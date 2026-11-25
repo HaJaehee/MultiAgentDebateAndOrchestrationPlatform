@@ -473,6 +473,11 @@ def version_caption(version: Dict[str, Any], total: int) -> str:
     return " · ".join(parts)
 
 
+def is_agent_speech(msg_type: str, sender_key: str) -> bool:
+    """에이전트(오케스트레이터 포함)의 발언인가. 사람의 글과 앱 안내는 아닙니다."""
+    return msg_type in ("agent", "orchestrator", "error") and sender_key not in ("", "user")
+
+
 def card_class_string(msg_type: str, sender_key: str) -> str:
     """발언 카드 컨테이너의 전체 CSS 클래스 문자열을 생성합니다. `mado-card` 클래스는 화면 밖 카드의 렌더링 연산을 최적화하는 CSS 규칙(`theme.py`)의 셀렉터입니다.
 

@@ -23,6 +23,7 @@ from app.ui.components.chat_feed.common import (
     card_class_string,
     card_time_text,
     counts_as_speech,
+    is_agent_speech,
     is_clampable,
     reveal_js,
     round_group_header,
@@ -48,7 +49,13 @@ class CardTimeline:
         render_turn_usage: Optional[Callable[[str], None]] = None,
         group_rounds: bool = False,
         link_citations: bool = False,
+        collapse_finished: bool = True,
+        on_focus_agent: Optional[Callable[[str], Any]] = None,
     ):
+        # 끝난 발언을 세 줄로 접을지. 발언 모아 보기 창은 한 사람의 말을 이어 읽는 곳이라 접지 않습니다.
+        self.collapse_finished = collapse_finished
+        # 이 발언자의 발언만 모아 보는 창을 여는 콜백 (발언자 키). 미지정 시 카드에 버튼이 없습니다.
+        self.on_focus_agent = on_focus_agent
         # 결론 카드에 해당 턴의 토큰·시간 패널을 렌더링하는 콜백 (턴 ID 전달, ADR-048). 미지정 시 패널이 표시되지 않습니다.
         self.render_turn_usage = render_turn_usage
         # 이 발언만 다시 실행하는 창을 여는 콜백 (발언 ID, ADR-036). 미지정 시 카드에 버튼이 없습니다.
@@ -405,7 +412,7 @@ class CardTimeline:
         # 스트리밍 중에는 확장 렌더링하고, 작성이 완료되면 간략히 축소합니다. 단, 사용자가
         # 직접 수동 확장한 카드는 상태를 보존합니다. 열람 중인 카드가 임의로 축소되는
         # 사용성 저하를 방지하기 위함입니다.
-        if (info.get("id") or "") not in self._user_expanded:
+        if self.collapse_finished and (info.get("id") or "") not in self._user_expanded:
             self._apply_clamp(info, collapsed=True)
         self.scroll_to_bottom()
 
@@ -593,6 +600,12 @@ class CardTimeline:
                         time_label.set_visibility(bool(time_text))
 
                 with ui.row().classes("items-center gap-1 no-wrap flex-shrink-0"):
+                    if self.on_focus_agent is not None and is_agent_speech(msg_type, sender_key):
+                        ui.button(
+                            icon="open_in_new", on_click=lambda k=sender_key: self.on_focus_agent(k),
+                        ).props("flat dense round size=11px color=slate-5").tooltip(
+                            f"{sender_name} 의 발언만 새 창에 모아 봅니다 (진행 중이면 실시간으로 이어 씁니다)"
+                        )
                     if node_badge:
                         ui.badge(node_badge, color="teal-10").props("dense text-[12px]").classes(
                             "text-teal-100"
@@ -756,7 +769,7 @@ class CardTimeline:
             info["view_n"] = next(int(v["n"]) for v in versions if v.get("live"))
             self._show_version_label(info)
         self._set_fallback(info, msg.get("llm_meta"))
-        self._apply_clamp(info, collapsed=not streaming)
+        self._apply_clamp(info, collapsed=self.collapse_finished and not streaming)
         if info["id"]:
             self._cards_by_id[info["id"]] = info
         if msg.get("speech_no"):

@@ -17,6 +17,14 @@ def compare_url(a: str, b: str = "") -> str:
     """두 세션을 나란히 비교하는 페이지 URL을 반환합니다. `b` 를 생략하고 `a` 가 분기 세션인 경우 원본 세션이 반대쪽에 자동으로 배치됩니다."""
     return f"{COMPARE_PAGE}?a={a}" + (f"&b={b}" if b else "")
 
+# 발언 모아 보기 창 경로 (`app/ui/focus/page.py`). 고른 에이전트의 발언만 따로 띄운 브라우저 창입니다.
+FOCUS_PAGE = "/focus"
+
+
+def focus_url(session_id: str, agent_keys: list) -> str:
+    """대화 하나에서 고른 에이전트의 발언만 모아 보는 창의 주소."""
+    return f"{FOCUS_PAGE}/{session_id}?agents=" + ",".join(agent_keys)
+
 EASY_HOME = "/trial/easy"
 EASY_BUILD = f"{EASY_HOME}/build"
 EASY_RUN = f"{EASY_HOME}/run"

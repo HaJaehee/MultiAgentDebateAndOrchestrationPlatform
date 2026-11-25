@@ -1,6 +1,6 @@
 # ADR-056. 다중 모델 배치를 위해 연결별 동시 요청을 제한하고, 폴백 연결 순서를 지정하며, 점검 권고는 사용자가 직접 눌러 적용한다
 
-> [ADR 목록](README.md) · 이전: [ADR-055](ADR-055-bench-checks-and-judged-rubric.md)
+> [ADR 목록](README.md) · 이전: [ADR-055](ADR-055-bench-checks-and-judged-rubric.md) · 다음: [ADR-057](ADR-057-focus-window-for-chosen-agents.md)
 
 ## 상태 (Status)
 

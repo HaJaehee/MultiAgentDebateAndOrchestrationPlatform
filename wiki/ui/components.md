@@ -1132,3 +1132,37 @@ early end, usage, files changed, the request, the last turn's conclusion and the
 selectors at the top pick other conversations. Given only a fork (`?a=<fork>`), the page puts its
 original on the left. Each side has 👍 / 👎 and a note for the last turn (`turns.rating`, click again to
 clear); the [bench](../operations/bench.md) report reads these ratings.
+
+### 1.8. Focus Window ([app/ui/focus/page.py](file:///d:/MultiAgentDebateOrchestration/app/ui/focus/page.py)) (v2.1, ADR-057)
+
+`/focus/<session id>?agents=coder,critic` shows only the chosen agents' speeches, in a separate browser window,
+so one agent's line of thought can be read on a second monitor next to the main page.
+
+- **Opening it**: the `open_in_new` button in an agent card's header in the feed (that speaker only; not on the
+  person's messages), or `발언 모아 보기` in the roster title row, which opens a picker with every roster agent
+  unchecked. The click calls `window.open` with features `popup,width=720,height=920` and a window name built from
+  the conversation and the agents, so opening the same choice again brings that window forward instead of a second
+  one. If the browser blocks the popup, a dialog offers the link instead. The built-in browser pane of the desktop app
+  does not open popups; it navigates its own tab.
+- **Controls**: an agent multi-select (changing it rewrites the address with `history.replaceState`, so a reload
+  keeps the choice), `요청 함께 보기` (default on: the person's requests and interjections stay in, or the reader
+  loses what the agent is answering), `최근 턴만`, and a copy button that puts the shown speeches on the clipboard
+  as Markdown. The window title names the agents.
+- **Read-only**: no input, stop, approvals, retry or comments; those stay on the main page.
+- **Cards**: the feed's own `CardTimeline` with `collapse_finished=False`, so finished speeches stay open; streaming
+  is batched and auto-follow works exactly as in §1.3.1 and the auto-scroll rules above. No round groups.
+- **Live updates**: the page attaches to the running turn with `RunBinding` and lets `FocusFilter`
+  ([app/ui/focus/filter.py](file:///d:/MultiAgentDebateOrchestration/app/ui/focus/filter.py)) pick events. Stream
+  chunks carry only a message id, so the id is recorded at `message_stream_start` (which has `sender_key`) and chunks
+  are matched against it; a window opened mid-speech builds the same list from the snapshot's `streaming_ids`.
+  The status line names whoever is speaking, chosen or not (`System Architect 발언 중`), so the window does not look
+  frozen while others talk.
+- **Next turn**: the window never starts a turn, so a 1-second `ui.timer` checks `runner.is_running()` while it is
+  not attached and attaches to a new run. On `run_finished` it redraws from the database, which also picks up a
+  discarded turn or a retried speech.
+- **Shared loading**: the database-row-to-card conversion and the snapshot merge moved out of the expert page into
+  [app/ui/feed_messages.py](file:///d:/MultiAgentDebateOrchestration/app/ui/feed_messages.py), so both windows draw
+  a speech the same way.
+- **Not included**: trial and beginner pages; answers given through peer consultation (`peers`), which live in the
+  asker's tool record.
+- Tested in `tests/test_focus_filter.py`; the window itself was checked with a scripted LLM in the built-in browser.

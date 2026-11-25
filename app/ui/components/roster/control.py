@@ -25,6 +25,7 @@ from app.ui.components.roster.skills_panel import SkillsPanelComponent
 from app.ui.components.roster.state import RosterState
 from app.ui.components.roster.tool_security_panel import ToolSecurityDialog
 from app.ui.components.roster.workspace_row import WorkspaceRowComponent
+from app.ui.focus.page import open_focus_window
 
 
 class AgentRosterControl:
@@ -160,6 +161,11 @@ class AgentRosterControl:
                         ).tooltip("참여에서 뺀 에이전트와 꺼 둔 에이전트를 감춥니다")
                     with ui.row().classes("items-center gap-2"):
                         self.admin.build_buttons()
+                        ui.button(
+                            "발언 모아 보기", icon="record_voice_over", on_click=self._open_focus_picker,
+                        ).props("flat dense no-caps color=indigo-4").classes("text-[11px]").tooltip(
+                            "고른 에이전트의 발언만 새 브라우저 창에 모아 봅니다 (진행 중이면 실시간으로 이어 씁니다)"
+                        )
                         self.persona_button = (
                             ui.button("페르소나 편집", icon="badge", on_click=self._open_persona_editor)
                             .props("flat dense color=indigo-4")
@@ -324,6 +330,41 @@ class AgentRosterControl:
             ui.notify("먼저 세션을 선택하거나 새로 생성하십시오.", type="warning", position="bottom-right")
             return
         ui.navigate.to(f"/personas/{self.state.session_id}")
+
+    def _open_focus_picker(self) -> None:
+        """발언 모아 보기 창에 띄울 에이전트를 고르는 작은 창. '열기' 클릭이 곧 새 창을 엽니다 (팝업 차단 회피)."""
+        if not self.state.session_id:
+            ui.notify("먼저 세션을 선택하거나 새로 생성하십시오.", type="warning", position="bottom-right")
+            return
+        session_id = self.state.session_id
+        boxes: Dict[str, Any] = {}
+        with ui.dialog() as dialog, ui.card().classes(
+            "bg-slate-900 border border-slate-700 text-slate-200 min-w-[320px]"
+        ):
+            ui.label("발언 모아 보기").classes("text-base font-bold")
+            ui.label("고른 에이전트의 발언만 새 창에 모읍니다. 진행 중인 토론은 실시간으로 이어 씁니다.").classes(
+                "text-xs text-slate-400"
+            )
+            with ui.column().classes("gap-0 max-h-[50vh] overflow-y-auto w-full"):
+                for agent in self.state.roster_agents():
+                    with ui.row().classes("items-center gap-2 no-wrap"):
+                        boxes[agent.key] = ui.checkbox(value=False).props("dense dark color=indigo-4")
+                        ui.avatar(agent.avatar, color=agent.color, text_color="white", size="20px")
+                        ui.label(agent.name).classes("text-[13px] truncate")
+
+            async def open_window() -> None:
+                keys = [key for key, box in boxes.items() if box.value]
+                await open_focus_window(session_id, keys)
+                if keys:
+                    dialog.close()
+
+            with ui.row().classes("w-full justify-end gap-2 mt-2"):
+                ui.button("취소", on_click=dialog.close).props("flat dense no-caps color=grey-4")
+                ui.button("새 창으로 열기", icon="open_in_new", on_click=open_window).props(
+                    "unelevated dense no-caps color=indigo-6"
+                )
+        dialog.on("hide", dialog.delete)
+        dialog.open()
 
     def _refresh_persona_controls(self) -> None:
         """잠금 상태에 따라 버튼 문구와 뱃지를 갱신합니다."""

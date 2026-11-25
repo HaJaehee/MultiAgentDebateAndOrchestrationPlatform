@@ -19,7 +19,7 @@ from app.agents.media import attachment_notices
 from app.agents.personas import effective_personas, resync_agent_configs, session_roster_agents
 from app.agents.skills import scan_skills
 from app.config import get_config, resolve_workspace_dir
-from app.database.models import ArtifactModel, MessageModel, SessionModel, TurnModel
+from app.database.models import ArtifactModel, SessionModel, TurnModel
 from app.database.session import get_session_factory
 from app.orchestration import ledger_edit, ledger_history, speech_comments, speech_retry
 from app.orchestration.graph_run import GraphRunTracker, last_graph_turn, node_labels
@@ -34,7 +34,7 @@ from app.session_ops import discard_turn, reviewable_changes, session_code_versi
 from app.ui.attention import ATTENTION_JS, WaitingTabTitle, WaitingWatcher
 from app.ui.components.artifact_viewer import ArtifactViewer, merge_artifacts
 from app.ui.components.chat_feed.feed import ChatFeed
-from app.ui.components.chat_feed.common import CITATION_JS, clip_reloaded_output, reveal_js
+from app.ui.components.chat_feed.common import CITATION_JS, reveal_js
 from app.ui.components.chat_feed.speech_actions import SPEECH_COMMENT_JS
 from app.ui.components.quiet_splitter import SPLITTER_FREEZE_JS, QuietSplitter
 from app.ui.components.roster.control import AgentRosterControl
@@ -46,6 +46,8 @@ from app.ui.components.workspace_download import WorkspaceDownloadDialog
 from app.ui.diagnostics_script import CLIENT_DIAGNOSTICS_JS
 from app.ui.expert.chrome import build_about_dialog, build_header
 from app.ui.expert.events import ExpertEventView
+from app.ui.feed_messages import load_feed_messages, merge_live_messages
+from app.ui.focus.page import open_focus_window
 from app.ui.mention_input import MENTION_JS
 from app.ui.mermaid_export import MERMAID_EXPORT_JS, MERMAID_IMAGE_JS
 from app.ui.run_binding import RunBinding
@@ -129,6 +131,7 @@ class ExpertPage:
             on_open_ledger=self.open_ledger,
             group_rounds=True,
             link_citations=True,
+            on_focus_agent=lambda key: open_focus_window(self.current_session_id, [key]),
         )
         # 결론으로 스킬 초안을 만드는 창. 초안은 토론과 같은 호출기로 씁니다 (바꿔 끼운 호출기도 그대로).
         self.skill_draft = SkillDraftDialog(
@@ -949,61 +952,7 @@ class ExpertPage:
                     graph_id=s_obj.graph_id or "",
                 )
 
-            # Load messages
-            stmt_m = select(MessageModel).where(MessageModel.session_id == sid).order_by(MessageModel.created_at)
-            res_m = await db.execute(stmt_m)
-            messages_db = res_m.scalars().all()
-            # 다시 실행한 발언의 지난 버전과 인라인 코멘트 (ADR-036).
-            revisions = await speech_retry.revisions_with_tools(db, messages_db)
-            for entries in revisions.values():
-                for entry in entries:
-                    for call in entry["tool_calls"]:
-                        call["output"] = clip_reloaded_output(call["output"])
-            comments = await speech_comments.comments_by_message(db, sid)
-
-            formatted_msgs: List[Dict[str, Any]] = []
-            for m in messages_db:
-                formatted_msgs.append({
-                    "id": m.id,
-                    "sender_key": m.sender_key,
-                    "sender_name": m.sender_name,
-                    "sender_role": m.sender_role,
-                    "content": m.content,
-                    "round_number": m.round_number,
-                    "msg_type": m.msg_type,
-                    # 카드에 시작·종료 시각을 적습니다. `created_at` 은 정렬 키라
-                    # 시각으로 쓰지 않지만, 두 컬럼이 생기기 전의 발언은 그것밖에
-                    # 없으므로 함께 넘깁니다 (`app.timestamps.speech_timing`).
-                    "created_at": m.created_at,
-                    "started_at": m.started_at,
-                    "finished_at": m.finished_at,
-                    "turn_started_at": m.turn_started_at,
-                    "graph_node_id": m.graph_node_id,
-                    "graph_port": m.graph_port,
-                    # 라운드 묶음 식별 키 (턴 ID, 라운드 번호).
-                    "turn_id": m.turn_id,
-                    # 발언 번호 (ADR-052). 카드의 `S14` 칩 렌더링 및 본문 인용 링크 연결에 사용됩니다.
-                    "speech_no": m.speech_no,
-                    "turn_meta": m.turn_meta,
-                    "llm_meta": m.llm_meta,
-                    "revisions": revisions.get(m.id),
-                    "comments": comments.get(m.id, []),
-                    "tool_calls": [
-                        {
-                            "tool_name": tc.tool_name,
-                            "arguments": tc.arguments,
-                            "output": clip_reloaded_output(tc.output),
-                            "status": tc.status,
-                            "security": {
-                                "decision": tc.decision or "",
-                                "risk": tc.risk or "",
-                                "rule": tc.rule or "",
-                                "approver": tc.approver or "",
-                            },
-                        }
-                        for tc in m.tool_calls
-                    ] if hasattr(m, "tool_calls") and m.tool_calls else [],
-                })
+            messages_db, formatted_msgs = await load_feed_messages(db, sid)
 
             # 턴마다 결론 카드 → (발언 id, 턴 id, 바뀐 파일 수). 체크포인트가 없는 턴은 파일 수가 None 입니다.
             checkpoints = {
@@ -1053,12 +1002,7 @@ class ExpertPage:
         streaming_ids: Set[str] = set()
         if running:
             snapshot = run.snapshot()
-            known = {m["id"] for m in formatted_msgs if m.get("id")}
-            formatted_msgs.extend(m for m in snapshot["messages"] if m.get("id") not in known)
-            streaming_ids = snapshot["streaming_ids"]
-            # 다시 실행 중인 발언은 기록에 옛 글이 있습니다. 조각이 그 뒤에 붙지 않게 지금까지 흐른 글로 바꿉니다.
-            streamed = {m["id"]: m for m in snapshot["messages"] if m.get("id") in streaming_ids}
-            formatted_msgs = [streamed.get(m.get("id"), m) for m in formatted_msgs]
+            formatted_msgs, streaming_ids = merge_live_messages(formatted_msgs, snapshot)
             if snapshot["artifacts"]:
                 # 스냅샷은 이번 턴 것뿐입니다. 덮어쓰면 이전 턴 산출물이 화면에서 사라집니다.
                 formatted_arts = merge_artifacts(formatted_arts, snapshot["artifacts"])

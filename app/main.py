@@ -36,6 +36,7 @@ from app.session_ops import maintain_workspace
 from app.trial import setup_trial
 from app.ui.expert.page import create_ui
 from app.ui.compare_page import create_compare_page
+from app.ui.focus.page import create_focus_page
 from app.ui.graph_page import create_graph_page
 from app.ui.math_markdown import warm_up_lexer_plugins
 from app.ui.personas_page import create_personas_page
@@ -199,6 +200,7 @@ create_ui()
 create_personas_page()
 create_graph_page()
 create_compare_page()
+create_focus_page()
 # 체험 서버 (app/trial). 켜져 있지 않으면 화면은 "꺼져 있음" 만 보이고 방문자 통로는 닫혀 있습니다.
 # 로그인 폼이 FastAPI 경로라 `ui.run_with` 보다 먼저 붙입니다.
 trial_gate = setup_trial(server)

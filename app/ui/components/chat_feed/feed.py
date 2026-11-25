@@ -71,6 +71,7 @@ class ChatFeed:
         on_reveal_round: Optional[RevealRound] = None,
         group_rounds: bool = False,
         link_citations: bool = False,
+        on_focus_agent: Optional[Callable[[str], Any]] = None,
     ):
         self.on_send_message = on_send_message
         # 토론 실행 도중 전달된 개입 입력 및 정지 요청 핸들러. 미지정 시
@@ -114,6 +115,7 @@ class ChatFeed:
             render_turn_usage=render_turn_usage,
             group_rounds=group_rounds,
             link_citations=link_citations,
+            on_focus_agent=on_focus_agent,
         )
         self.speech_actions = SpeechActions(
             alive=lambda: self.alive,
