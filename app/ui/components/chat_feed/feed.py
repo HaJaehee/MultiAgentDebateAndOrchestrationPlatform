@@ -206,8 +206,7 @@ class ChatFeed:
                 if self.ledger_strip is not None:
                     self.ledger_strip.build()
 
-                # 쉬머(Shimmer) 진행 막대. 스트리밍 지연 중에도 백그라운드 작업이 진행 중임을
-                # 것을 한눈에 보여줍니다.
+                # 쉬머(Shimmer) 진행 막대. 스트리밍 지연 중에도 백그라운드 작업이 진행 중임을 한눈에 보여줍니다.
                 self.progress_bar = ui.element("div").classes("feed-progress w-full")
                 self.progress_bar.set_visibility(False)
 
@@ -233,9 +232,9 @@ class ChatFeed:
             ui.timer(1.0, self._tick_elapsed)
             # 바닥 재조정. 예약이 없으면 아무것도 하지 않습니다.
             ui.timer(0.2, self.timeline.settle_scroll)
-            # 스트리밍 카드 그리기. 조각마다 그리지 않고 여기서 모아 그립니다.
-            # 청크를 수신하는 수신부는 백그라운드 태스크이므로 이벤트 루프 타이머가 정상 동작하도록
-            # (`CardTimeline.scroll_to_bottom` 주석), 여기 만든 시계가 깃발을 보고 처리합니다.
+            # 스트리밍 카드 렌더링. 청크마다 다시 그리지 않고 주기적으로 모아 그립니다.
+            # 청크 수신부는 백그라운드 태스크이므로 이벤트 루프 타이머가 정상 동작하도록
+            # (`CardTimeline.scroll_to_bottom` 주석 참고), UI 빌드 시점에 등록한 타이머가 플래그를 보고 일괄 처리합니다.
             ui.timer(STREAM_RENDER_INTERVAL, self.timeline.flush_streams)
 
             # 되돌릴 수 없는 삭제라 한 번 묻습니다. 정지(합성까지 진행)와 헷갈리기
@@ -439,8 +438,8 @@ class ChatFeed:
         """경과 시간을 1초마다 갱신합니다.
 
         서버 이벤트에 기대지 않는 것이 핵심입니다. 도구 하나가 30초를 잡아먹는
-        동안에는 이벤트가 발행되지 않으며, 사용자에게 시스템이 일시 정지된 것처럼 오인될 수 있습니다.
-        느끼는 구간입니다. 시계는 그동안에도 움직입니다.
+        동안에는 이벤트가 발행되지 않아, 사용자에게 시스템이 일시 정지된 것처럼
+        보일 수 있는 구간입니다. 타이머는 그동안에도 계속 올라갑니다.
         """
         if not self.alive:
             return

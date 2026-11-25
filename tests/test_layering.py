@@ -1,20 +1,20 @@
-"""모듈 사이 의존 방향.
+"""모듈 간 의존 방향 검증.
 
-`app/` 의 패키지는 아래 방향으로만 기댑니다. 거꾸로 가는 import 하나가 순환을 만들고, 그
-순환을 함수 안 import 로 가리면 어디가 무엇에 기대는지 아무도 모르게 됩니다. 그래서
-함수 안 import 도 똑같이 셉니다(`TYPE_CHECKING` 블록만 뺍니다).
+`app/`의 패키지는 아래 방향으로만 의존합니다. 역방향 import 하나가 순환 참조를 만들고, 그
+순환을 함수 내부 import로 가리면 어디가 무엇에 의존하는지 파악하기 어려워집니다. 그래서
+함수 내부 import도 동일하게 검사합니다(`TYPE_CHECKING` 블록만 제외합니다).
 
     화면 (ui · trial · easy)  ──▶  orchestration  ──▶  agents  ──▶  mcp  ──▶  config
                                      │                   │
                                      └──────────▶  database  ◀────┘
 
-- 토론을 돌리는 쪽(orchestration · agents · mcp · database · config)은 화면도, NiceGUI 도 모릅니다.
-  그래야 브라우저가 끊겨도 토론이 백그라운드에서 끝납니다.
-- 화면 패키지끼리는 서로 가져다 쓰지 않습니다. 함께 쓰는 것은 `app.ui.shared` 와
-  `app.ui.components` 에, 화면이 아닌 것은 아래층(`app.agents.draft`·`app.agents.catalog`)에 둡니다.
+- 토론 엔진 측(orchestration · agents · mcp · database · config)은 화면도, NiceGUI도 모릅니다.
+  그래야 브라우저 연결이 끊겨도 토론이 백그라운드에서 완료됩니다.
+- 화면 패키지끼리는 서로 참조하지 않습니다. 함께 쓰는 것은 `app.ui.shared`와
+  `app.ui.components`에, 화면이 아닌 것은 아래 계층(`app.agents.draft`·`app.agents.catalog`)에 둡니다.
 
-`KNOWN_VIOLATIONS` 는 알고도 남겨 둔 위반입니다 (지금은 없습니다). 줄이기만 하고 늘리지 않습니다.
-고쳐서 사라진 항목이 목록에 남아 있으면 그것도 실패로 알립니다.
+`KNOWN_VIOLATIONS`는 인지한 상태로 남겨 둔 예외 목록입니다 (현재는 없습니다). 줄이기만 하고 늘리지 않습니다.
+해결되어 사라진 항목이 목록에 남아 있으면 그것도 실패로 알립니다.
 """
 
 from __future__ import annotations
@@ -27,7 +27,7 @@ APP = Path(__file__).resolve().parents[1] / "app"
 
 SCREENS = ("app.ui", "app.trial", "app.easy")
 
-# `app.ui` 안의 두 갈래. 새 모듈은 반드시 어느 한쪽에 넣습니다 (`test_every_ui_module_is_classified`).
+# `app.ui`의 두 갈래. 새 모듈은 반드시 어느 한쪽에 분류해야 합니다 (`test_every_ui_module_is_classified`).
 EXPERT_UI = (
     "app.ui.expert", "app.ui.personas_page", "app.ui.graph_page",
     "app.ui.components.roster", "app.ui.components.sidebar", "app.ui.components.artifact_viewer",
@@ -45,17 +45,17 @@ SHARED_UI = (
 )
 ENGINE_SIDE = ("app.orchestration", "app.agents", "app.mcp", "app.database", "app.config")
 
-# (가져오는 쪽 접두어, 가져올 수 없는 접두어들)
+# (호출하는 쪽 접두어, 참조가 금지된 접두어 목록)
 RULES: Tuple[Tuple[str, Tuple[str, ...]], ...] = (
     ("app.orchestration", SCREENS + ("app.main",)),
     ("app.agents", SCREENS + ("app.main", "app.orchestration")),
     ("app.mcp", SCREENS + ("app.main", "app.orchestration", "app.agents")),
     ("app.database", SCREENS + ("app.main", "app.orchestration", "app.agents", "app.mcp")),
     ("app.config", SCREENS + ("app.main", "app.orchestration", "app.agents", "app.mcp", "app.database")),
-    # 도구 규칙 문법은 설정과 도구 보안 판정이 함께 기대는 바닥입니다.
+    # 도구 규칙 문법은 설정과 도구 보안 판정이 공통으로 의존하는 하위 계층입니다.
     ("app.tool_rules", SCREENS + ("app.main", "app.config", "app.orchestration", "app.agents", "app.mcp",
                                   "app.database")),
-    # 엔진은 조립만 합니다. 단계 실행기와 서비스는 엔진을 되부르지 않습니다.
+    # 엔진은 조립만 담당합니다. 단계 실행기와 서비스는 엔진을 역참조하지 않습니다.
     ("app.orchestration.phases", ("app.orchestration.engine", "app.orchestration.runner")),
     ("app.orchestration.context", ("app.orchestration.engine", "app.orchestration.phases")),
     ("app.orchestration.recording", ("app.orchestration.engine", "app.orchestration.phases",
@@ -63,30 +63,30 @@ RULES: Tuple[Tuple[str, Tuple[str, ...]], ...] = (
     ("app.orchestration.speech", ("app.orchestration.engine", "app.orchestration.phases")),
     ("app.orchestration.conversation", ("app.orchestration.engine", "app.orchestration.phases")),
     ("app.orchestration.turn_setup", ("app.orchestration.engine", "app.orchestration.phases")),
-    # 쉬운 화면은 체험 사이트(방문자 로그인·주소·표) 위에서 돕니다. 체험 쪽은 쉬운 화면을 모르고,
-    # 쉬운 화면은 체험 화면(`app.trial.pages`)을 가져다 쓰지 않습니다. 둘 다 전문가 화면을 모릅니다.
+    # 쉬운 화면은 체험 사이트(방문자 로그인·경로·표) 위에서 동작합니다. 체험 쪽은 쉬운 화면을 모르고,
+    # 쉬운 화면은 체험 화면(`app.trial.pages`)을 참조하지 않습니다. 둘 다 전문가 화면을 모릅니다.
     ("app.trial", ("app.easy",) + EXPERT_UI),
     ("app.easy", ("app.trial.pages",) + EXPERT_UI),
-    # 화면 공용 부품은 어느 화면에도 기대지 않습니다.
+    # 화면 공용 컴포넌트는 어느 화면에도 의존하지 않습니다.
     *((shared, ("app.trial", "app.easy") + EXPERT_UI) for shared in SHARED_UI),
-    # 전문가 화면은 쉬운 화면도 체험 화면도 모릅니다. 대화로 에이전트 만들기의 재료는 아래층에 있습니다
+    # 전문가 화면은 쉬운 화면도 체험 화면도 모릅니다. 대화로 에이전트 만들기의 기반 모듈은 하위 계층에 있습니다
     # (`app.agents.draft`·`app.agents.catalog`·`app.ui.components.agent_builder_chat`).
     *((expert, ("app.trial", "app.easy")) for expert in EXPERT_UI),
-    # 플러그인 로더는 전략과 호스트 도구 위에 있습니다. 토론을 돌리는 쪽은 등록된 결과만 봅니다.
+    # 플러그인 로더는 전략과 호스트 도구 위에 있습니다. 토론 엔진 측은 등록된 결과만 참조합니다.
     *((engine, ("app.plugins",)) for engine in ENGINE_SIDE),
 )
 
-# 토론을 돌리는 쪽은 NiceGUI 를 가져오지 않습니다. 로스터의 상태 객체도 화면 없이 돕니다.
+# 토론 엔진 측은 NiceGUI를 import하지 않습니다. 로스터의 상태 객체도 UI 없이 동작합니다.
 NO_NICEGUI = ENGINE_SIDE + ("app.ui.components.roster.state",)
 
-# 큰 화면 부품의 하위 컴포넌트가 가져와도 되는 것. 컴포넌트끼리는 서로를 모릅니다. 잇는 것은
-# 조립하는 파일(`control.py`, `feed.py`)이고, 나머지는 생성자로 받는 상태·서비스·콜백입니다.
+# 큰 화면 컴포넌트의 하위 모듈이 참조할 수 있는 범위. 하위 모듈끼리는 서로를 직접 참조하지 않으며,
+# 조립 파일(`control.py`, `feed.py`)이 연결하고 나머지는 생성자로 전달받는 상태·서비스·콜백만 사용합니다.
 COMPONENT_SIBLINGS = {
     "app.ui.components.roster": ("control", {"common", "state", "changes", "widgets", "builder_dialog"}),
     "app.ui.components.chat_feed": ("feed", {"common"}),
 }
 
-# 아직 남은 위반: (가져오는 모듈, 가져오는 모듈). 줄이기만 합니다.
+# 아직 남은 위반: (호출하는 모듈, 금지된 대상 모듈). 줄이기만 합니다.
 KNOWN_VIOLATIONS: Set[Tuple[str, str]] = set()
 
 
@@ -105,7 +105,7 @@ def _is_type_checking(node: ast.If) -> bool:
 
 
 def _imports(tree: ast.AST, module: str, is_package: bool) -> Iterator[str]:
-    """모듈이 가져오는 이름들(절대 경로). `TYPE_CHECKING` 블록은 건너뜁니다."""
+    """모듈이 import하는 대상 이름(절대 경로)을 순회합니다. `TYPE_CHECKING` 블록은 건너뜁니다."""
     stack = [tree]
     while stack:
         node = stack.pop()
@@ -126,7 +126,7 @@ def _imports(tree: ast.AST, module: str, is_package: bool) -> Iterator[str]:
                 else:
                     target = child.module or ""
                 yield target
-                # `from app.x import y` 의 y 가 서브모듈일 수 있습니다.
+                # `from app.x import y`의 `y`가 서브모듈일 수 있습니다.
                 for alias in child.names:
                     yield f"{target}.{alias.name}"
             stack.append(child)
@@ -165,23 +165,23 @@ def violations() -> Set[Tuple[str, str]]:
 
 def test_no_new_layer_violations():
     new = sorted(violations() - KNOWN_VIOLATIONS)
-    assert not new, "의존 방향을 거스르는 import 가 새로 생겼습니다:\n" + "\n".join(
+    assert not new, "의존 방향에 어긋나는 import가 새로 생겼습니다:\n" + "\n".join(
         f"  {a} → {b}" for a, b in new
     )
 
 
 def test_every_ui_module_is_classified():
-    """`app.ui` 의 모듈은 전문가 화면이거나 화면 공용 부품입니다. 어느 쪽인지 정해야 규칙이 걸립니다."""
+    """`app.ui`의 모듈은 전문가 화면이거나 화면 공용 컴포넌트입니다. 어느 쪽인지 분류해야 규칙이 적용됩니다."""
     loose = sorted(
         m for m in collect()
         if _under(m, "app.ui") and m not in ("app.ui", "app.ui.components")
         and not any(_under(m, p) for p in EXPERT_UI + SHARED_UI)
     )
-    assert not loose, f"EXPERT_UI 나 SHARED_UI 에 넣어 주세요: {loose}"
+    assert not loose, f"EXPERT_UI나 SHARED_UI에 분류해 주세요: {loose}"
 
 
 def test_components_do_not_import_each_other():
-    """하위 컴포넌트는 공용 모듈만 가져옵니다. 다른 컴포넌트가 필요하면 생성자로 콜백을 받습니다."""
+    """하위 컴포넌트는 공용 모듈만 참조합니다. 다른 컴포넌트가 필요하면 생성자로 콜백을 받습니다."""
     found = []
     graph = collect()
     for package, (assembler, allowed) in COMPONENT_SIBLINGS.items():
@@ -195,14 +195,14 @@ def test_components_do_not_import_each_other():
                     name = target[len(package) + 1:].split(".")[0]
                     if name in siblings and name not in allowed and name != own:
                         found.append(f"{module} → {name}")
-    assert not found, "컴포넌트끼리 직접 기대고 있습니다:\n" + "\n".join(sorted(set(found)))
+    assert not found, "컴포넌트끼리 직접 의존하고 있습니다:\n" + "\n".join(sorted(set(found)))
 
 
 def test_ui_components_are_composed_not_mixed():
-    """로스터와 피드의 클래스는 mixin 으로 한 객체를 이루지 않습니다.
+    """로스터와 피드의 클래스는 mixin으로 한 객체를 구성하지 않습니다.
 
-    한 객체를 여러 파일로 나누면 파일 하나를 읽을 수도, 시험할 수도 없습니다 — 다른 파일이 세운
-    속성에 기대기 때문입니다. 상속은 하나까지만 허용합니다 (`FormBuilderChat(BuilderChat)`).
+    한 객체를 여러 파일로 나누면 파일 하나를 독립적으로 읽을 수도, 테스트할 수도 없습니다 — 다른 파일에서 정의한
+    속성에 의존하기 때문입니다. 상속은 단일 상속만 허용합니다 (`FormBuilderChat(BuilderChat)`).
     """
     found = []
     for directory in (APP / "ui" / "components",):
@@ -216,8 +216,8 @@ def test_ui_components_are_composed_not_mixed():
 
 
 def test_known_violations_are_still_real():
-    """고쳐서 사라진 위반은 목록에서도 지웁니다 — 그래야 목록이 줄어든 것이 보입니다."""
+    """해결되어 사라진 위반은 목록에서도 제거합니다 — 그래야 목록이 줄어든 것을 확인할 수 있습니다."""
     stale = sorted(KNOWN_VIOLATIONS - violations())
-    assert not stale, "이미 사라진 위반이 KNOWN_VIOLATIONS 에 남아 있습니다:\n" + "\n".join(
+    assert not stale, "이미 사라진 위반이 KNOWN_VIOLATIONS에 남아 있습니다:\n" + "\n".join(
         f"  {a} → {b}" for a, b in stale
     )

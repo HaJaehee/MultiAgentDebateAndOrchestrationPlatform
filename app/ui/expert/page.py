@@ -1,8 +1,8 @@
 """전문가 화면(`/`): 세션 목록, 로스터, 토론 피드, 산출물 뷰어를 한 화면에 조립합니다.
 
-토론은 이 화면이 아니라 프로세스(`DebateRunner`)가 돌립니다. 화면은 `RunBinding` 으로 진행 중인
-실행에 붙어 이벤트를 그리고(`ExpertEventView`), 새로고침하면 DB 기록과 실행의 스냅샷으로 다시
-세웁니다(`load_session_state`).
+토론은 이 화면이 아니라 프로세스(`DebateRunner`)가 돌립니다. 화면은 `RunBinding`으로 진행 중인
+실행에 연결되어 이벤트를 그리고(`ExpertEventView`), 새로고침하면 DB 기록과 실행 스냅샷을 결합해 다시
+구성합니다(`load_session_state`).
 """
 
 from __future__ import annotations
@@ -153,8 +153,8 @@ class ExpertPage:
             on_open_workspace_files=self.workspace_download.open, load_code_versions=self.load_code_versions,
         )
 
-        # 로스터가 카드를 다시 그릴 때마다 채팅 피드도 같은 겉모습을 받습니다.
-        # 잠긴 대화에서는 이 값이 conf.json 이 아니라 그때 고정된 스냅샷에서 오므로,
+        # 로스터가 카드를 다시 그릴 때마다 채팅 피드도 같은 스타일을 전달받습니다.
+        # 잠긴 대화에서는 이 값이 conf.json이 아니라 잠금 시점에 고정된 스냅샷에서 오므로,
         # 나중에 색이나 아이콘을 바꿔도 지난 발언은 그대로 남습니다.
         self.roster_control.on_roster_changed = self.chat_feed.set_agent_styles
         # 첫 화면은 카드를 곧바로 그리므로 (`build_ui`) 위 콜백을 거치지 않습니다.
@@ -182,7 +182,7 @@ class ExpertPage:
         # 드래그하는 동안 서버가 값을 되돌려 보내지 않는 스플리터 (`QuietSplitter`).
         with QuietSplitter(value=58).classes("w-full h-[calc(100vh-65px)] overflow-hidden") as splitter:
             with splitter.before:
-                # flex-nowrap 이 없으면 NiceGUI 컬럼 기본값(flex-wrap: wrap) 때문에
+                # flex-nowrap이 없으면 NiceGUI 컬럼 기본값(flex-wrap: wrap) 때문에
                 # 로스터가 커졌을 때 채팅 카드가 다음 열로 줄바꿈되어 화면 밖으로 밀려납니다.
                 with ui.column().classes(
                     "w-full h-full p-3 gap-3 overflow-hidden flex flex-col flex-nowrap"
@@ -273,7 +273,7 @@ class ExpertPage:
                 await db.commit()
         # 도구 보안 모드는 진행 중인 턴에도 바로 걸립니다 (다음 도구 호출부터).
         self.runner.set_tool_mode(self.current_session_id, self.roster_control.state.tool_mode)
-        # 세션 카드의 'N Agents' 는 해당 대화에 실제 참여하는 에이전트 수(활성화된 에이전트, 그래프
+        # 세션 카드의 'N Agents'는 해당 대화에 실제 참여하는 에이전트 수(활성화된 에이전트, 그래프
         # 토론의 경우 그래프에 배치된 에이전트)를 표시합니다. 세션 목록을 갱신하지 않으면 세션 생성 시점의
         # 초기값(전원 활성화)이 첫 발언 전까지 잔존하여, 참여 변경이나 그래프 선택이 즉시 반영되지 않았습니다.
         # 본 함수는 지침 텍스트 수정 시에도 호출되므로, 실제 참여자 수에 변동이 발생했을 때만 목록을 다시 렌더링합니다.
@@ -281,10 +281,10 @@ class ExpertPage:
             await self.sidebar.refresh_list()
 
     async def on_resync_agents(self) -> None:
-        """잠긴 대화가 고정해 둔 에이전트 구성을 지금 conf.json 값으로 다시 맞춥니다.
+        """잠긴 대화가 고정해 둔 에이전트 구성을 현재 conf.json 값으로 다시 맞춥니다.
 
-        대화가 자기완결적이 된 대가입니다. 엔드포인트나 API 키가 바뀌면 옛 대화가
-        죽은 주소를 계속 두드리므로, 인격은 그대로 두고 운영 설정만 다시 고정합니다.
+        대화가 자기완결적으로 스냅샷을 유지하는 데 따른 조치입니다. 엔드포인트나 API 키가 바뀌면
+        기존 대화가 유효하지 않은 주소를 계속 호출하게 되므로, 페르소나는 유지한 채 연결·운영 설정만 다시 고정합니다.
         """
         if not self.current_session_id:
             return
@@ -347,11 +347,11 @@ class ExpertPage:
         return str(self.workspace_root() / UPLOAD_SUBDIR)
 
     async def with_references(self, text: str) -> Tuple[str, MentionReport]:
-        """보낼 글의 @언급을 풀어 참조 블록을 붙입니다. 뺀 언급은 알려 줍니다.
+        """전송할 메시지의 @언급을 해석해 참조 블록을 첨부하고, 제외된 언급은 사용자에게 알립니다.
 
-        글에는 파일 내용을 붙이지 않습니다 — 경로만. 전문가 지목도 글로만 전달합니다. 스킬 지정과 언급한
-        파일은 글과 함께 값으로도 돌려줍니다(`MentionReport`). 엔진이 그 전문가의 발언마다 스킬을 미리
-        불러 두고, 받을 형식을 켠 에이전트에게 파일 내용을 실으려면 글이 아니라 값으로 받아야 합니다.
+        본문에는 파일 내용 대신 경로만 남기며, 전문가 지목도 텍스트로만 전달합니다.
+        지정된 스킬과 첨부 파일은 메타데이터(`MentionReport`)로 함께 반환하여, 엔진이 해당 전문가의 발언마다
+        스킬을 사전 로드하고 입력 형식을 켠 에이전트에게는 파일 내용을 직접 실어 보낼 수 있게 합니다.
         """
         skills = await ng_run.io_bound(self.mention_skills)
         expanded, report = await ng_run.io_bound(
@@ -374,7 +374,7 @@ class ExpertPage:
     async def on_send_message(self, prompt: str) -> None:
         """토론을 시작하고 이 화면을 붙입니다. 실제 실행은 러너가 맡습니다.
 
-        `ChatFeed._handle_send()` 가 이미 입력을 잠근 채로 들어오므로, 시작하지
+        `ChatFeed._handle_send()`가 이미 입력을 잠근 채로 들어오므로, 시작하지
         못하고 돌아갈 때는 반드시 다시 풀어 주어야 합니다.
         """
         try:
@@ -392,7 +392,7 @@ class ExpertPage:
             # Save latest config before running
             await self.on_config_changed()
 
-            # 끊긴 턴이 있었다면 새 턴이 그것을 "버려짐" 으로 적습니다. 안내도 걷습니다.
+            # 끊긴 턴이 있었다면 새 턴이 그것을 "버려짐"으로 적습니다. 안내도 걷습니다.
             self.chat_feed.set_unfinished_turn(None)
 
             # 토론은 이 페이지가 아니라 프로세스가 소유합니다. 새로고침하거나
@@ -419,10 +419,10 @@ class ExpertPage:
             self.chat_feed.set_busy(False, run.status_text, run.round_info)
 
     def viewer_is_local(self) -> bool:
-        """이 화면이 서버 PC 에서 열렸는가. 모르면 원격으로 봅니다.
+        """이 화면이 서버 PC에서 열렸는지 확인합니다. 알 수 없으면 원격으로 간주합니다.
 
-        "항상 허용" 은 conf.json 을 고칩니다. 토큰 교체 버튼과 같은 원칙으로, 서버 PC
-        앞의 사람만 합니다.
+        "항상 허용"은 conf.json을 수정합니다. 토큰 교체 버튼과 같은 원칙으로, 서버 PC
+        앞의 사용자만 허용합니다.
         """
         try:
             return is_loopback(self.client.ip)
@@ -714,7 +714,7 @@ class ExpertPage:
         return False
 
     async def retry_options(self, message_id: str) -> Optional[Dict[str, Any]]:
-        """다시 실행 창에 보일 것. 다시 실행할 수 없으면 사유를 알리고 None."""
+        """단일 발언 재실행 대화상자에 전달할 옵션을 구성합니다. 재실행할 수 없는 상태면 사유를 알리고 None을 반환합니다."""
         if self._busy_with_debate():
             return None
         try:
@@ -768,7 +768,7 @@ class ExpertPage:
         )
 
     async def after_speech_revision(self, event: Dict[str, Any]) -> None:
-        """발언 고치기가 끝났습니다. 버전·코멘트·안내가 모두 기록에 있으므로 기록에서 다시 그리고 그 카드로 돌아갑니다."""
+        """단일 발언 재실행이 완료되었습니다. 버전·코멘트·안내가 모두 DB에 저장되었으므로 기록을 다시 불러온 뒤 해당 카드로 스크롤합니다."""
         self.chat_feed.set_single_speech(False)
         if not self.current_session_id:
             return
@@ -924,8 +924,8 @@ class ExpertPage:
             if s_obj:
                 pool = self.roster_control.state.agent_pool
                 personas = await effective_personas(db, sid, pool)
-                # 잠긴 대화는 잠글 때 고정된 에이전트로 로스터를 그립니다.
-                # conf.json 에서 지워진 에이전트도 이 대화에서는 계속 발언합니다.
+                # 잠긴 대화는 잠금 시점에 고정된 에이전트 스냅샷으로 로스터를 그립니다.
+                # conf.json에서 삭제된 에이전트도 이 대화에서는 계속 발언합니다.
                 frozen = await session_roster_agents(db, s_obj, pool)
                 graph_spec = s_obj.graph_snapshot or None
                 self.roster_control.load_from_session(
@@ -954,7 +954,7 @@ class ExpertPage:
 
             messages_db, formatted_msgs = await load_feed_messages(db, sid)
 
-            # 턴마다 결론 카드 → (발언 id, 턴 id, 바뀐 파일 수). 체크포인트가 없는 턴은 파일 수가 None 입니다.
+            # 턴마다 결론 카드 → (발언 ID, 턴 ID, 변경된 파일 수). 체크포인트가 없는 턴은 파일 수가 None입니다.
             checkpoints = {
                 turn_id: checkpoint
                 for turn_id, checkpoint in (await db.execute(
@@ -994,8 +994,8 @@ class ExpertPage:
                 for a in arts_db
             ]
 
-        # 진행 중인 토론이 있으면, 아직 DB 에 커밋되지 않은 발언까지 얹습니다.
-        # 끝난 토론은 전부 DB 에 들어가 있으므로 스냅샷을 보지 않습니다.
+        # 진행 중인 토론이 있으면, 아직 DB에 커밋되지 않은 발언까지 반영합니다.
+        # 종료된 토론은 모든 내용이 DB에 저장되어 있으므로 스냅샷을 참조하지 않습니다.
         # (스냅샷을 계속 신뢰하면 지난 턴의 산출물이 DB 기록을 덮어씁니다.)
         run = self.runner.get(sid)
         running = run is not None and run.status == "running"

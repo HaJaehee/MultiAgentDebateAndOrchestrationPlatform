@@ -164,7 +164,7 @@ class AgentRosterControl:
                         ui.button(
                             "발언 모아 보기", icon="record_voice_over", on_click=self._open_focus_picker,
                         ).props("flat dense no-caps color=indigo-4").classes("text-[11px]").tooltip(
-                            "고른 에이전트의 발언만 새 브라우저 창에 모아 봅니다 (진행 중이면 실시간으로 이어 씁니다)"
+                            "선택한 에이전트의 발언만 새 브라우저 창에 모아 봅니다 (진행 중이면 실시간으로 표시됩니다)"
                         )
                         self.persona_button = (
                             ui.button("페르소나 편집", icon="badge", on_click=self._open_persona_editor)
@@ -216,18 +216,18 @@ class AgentRosterControl:
         self.refresh_agent_cards()
 
     def _on_conf_applied(self) -> None:
-        """conf.json 을 고쳐 앱에 반영한 뒤."""
+        """conf.json 수정 사항을 앱에 반영한 뒤 호출됩니다."""
         self.mcp.refresh_status()
         # 풀을 다시 채웠으므로 선택 상태도 지금 있는 에이전트에 맞춥니다.
         # (에이전트를 추가·삭제한 직후에는 이것이 없으면 방금 사라진 키가
-        # 계속 `active_agents` 에 저장됩니다.)
+        # 계속 `active_agents`에 저장됩니다.)
         self.state.sync_with_pool()
         self.refresh_agent_cards()
         self.update_summary_badge()
         self.workspace.refresh_hint()
 
     def _on_conf_reloaded(self) -> None:
-        """conf.json 을 다시 읽은 뒤 (읽지 못했어도 불립니다)."""
+        """conf.json을 다시 읽은 뒤 호출됩니다 (읽기에 실패해도 호출됩니다)."""
         self.refresh_agent_cards()
         self.update_summary_badge()
         self.mcp.refresh_status()
@@ -299,7 +299,7 @@ class AgentRosterControl:
         self.tool_rules.set_rules(grants, denials)
 
     def refresh_global_tool_rules(self) -> None:
-        """승인 카드의 "항상" 이 conf.json 을 고쳤습니다. 전역 규칙 창이 열려 있으면 맞춥니다."""
+        """승인 카드의 '항상 허용'으로 conf.json이 수정되었을 때 호출됩니다. 전역 규칙 창이 열려 있으면 목록을 동기화합니다."""
         self.tool_security.render_rules()
 
     def set_decision_ledger(self, ledger: str) -> None:
@@ -332,7 +332,7 @@ class AgentRosterControl:
         ui.navigate.to(f"/personas/{self.state.session_id}")
 
     def _open_focus_picker(self) -> None:
-        """발언 모아 보기 창에 띄울 에이전트를 고르는 작은 창. '열기' 클릭이 곧 새 창을 엽니다 (팝업 차단 회피)."""
+        """발언 모아 보기 창에 띄울 에이전트를 선택하는 대화상자. 팝업 차단을 피하기 위해 '새 창으로 열기' 클릭 핸들러 안에서 직접 새 창을 엽니다."""
         if not self.state.session_id:
             ui.notify("먼저 세션을 선택하거나 새로 생성하십시오.", type="warning", position="bottom-right")
             return
@@ -342,7 +342,7 @@ class AgentRosterControl:
             "bg-slate-900 border border-slate-700 text-slate-200 min-w-[320px]"
         ):
             ui.label("발언 모아 보기").classes("text-base font-bold")
-            ui.label("고른 에이전트의 발언만 새 창에 모읍니다. 진행 중인 토론은 실시간으로 이어 씁니다.").classes(
+            ui.label("선택한 에이전트의 발언만 새 창에 모아 봅니다. 진행 중인 토론은 실시간으로 표시됩니다.").classes(
                 "text-xs text-slate-400"
             )
             with ui.column().classes("gap-0 max-h-[50vh] overflow-y-auto w-full"):

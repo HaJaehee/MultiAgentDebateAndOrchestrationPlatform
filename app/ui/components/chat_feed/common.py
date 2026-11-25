@@ -11,38 +11,38 @@ from app.timestamps import format_duration, speech_time_text, speech_timing, to_
 
 logger = logging.getLogger(__name__)
 
-# @언급 후보를 고르는 쪽. 친 글자를 받아 [{kind, label, detail, insert}] 를 돌려줍니다.
+# @언급 후보를 제공하는 콜백. 입력된 문자열을 받아 [{kind, label, detail, insert}] 목록을 반환합니다.
 MentionProvider = Callable[[str], Coroutine[None, None, List[Dict[str, str]]]]
-# 올린 파일을 작업 공간에 넣는 쪽. (파일 이름, 내용) → 작업 공간 기준 경로.
+# 업로드한 파일을 작업 공간에 저장하는 콜백. (파일 이름, 내용) → 작업 공간 기준 경로.
 UploadHandler = Callable[[str, bytes], Coroutine[None, None, str]]
-# 도구 승인 카드의 답을 받는 쪽. (요청 id, 결정, 허용 범위, 거부 사유) → 받아들여졌는가.
+# 도구 승인 카드의 응답을 처리하는 콜백. (요청 ID, 결정, 허용 범위, 거부 사유) → 수락 여부.
 ToolApprovalHandler = Callable[[str, str, List[str], str], Coroutine[None, None, bool]]
-# 계획 승인 카드의 답을 받는 쪽 (ADR-028).
-# (요청 id, 결정, 전문가별 태스크, 계획 전체 의견, 태스크별 의견) → 받아들여졌는가.
+# 계획 승인 카드의 응답을 처리하는 콜백 (ADR-028).
+# (요청 ID, 결정, 전문가별 태스크, 계획 전체 의견, 태스크별 의견) → 수락 여부.
 PlanApprovalHandler = Callable[
     [str, str, List[Dict[str, Any]], str, Dict[str, str]], Coroutine[None, None, bool]
 ]
 
 # 스트리밍 중인 카드를 다시 그리는 간격(초).
 #
-# 예전에는 조각이 올 때마다 카드 **전체 내용**으로 `set_content()` 를 불렀습니다.
-# NiceGUI 는 그때마다 서버의 이벤트 루프 위에서 마크다운 전체를 HTML 로 다시 바꾸고
-# (코드 블록이면 하이라이팅까지), 전체 HTML 을 브라우저로 다시 보냅니다. 스크롤도
-# 조각마다 따로 한 통씩 나갔습니다. 20,000자 보고서 한 편이면 전체 변환 6,667번에
-# 서버 CPU 82초였고, 뒤로 갈수록 이벤트 루프의 절반 이상을 먹었습니다.
+# 예전에는 청크가 올 때마다 카드 **전체 내용**으로 `set_content()`를 호출했습니다.
+# NiceGUI는 그때마다 서버의 이벤트 루프 위에서 마크다운 전체를 HTML로 다시 변환하고
+# (코드 블록이면 하이라이팅까지), 전체 HTML을 브라우저로 다시 보냅니다. 스크롤도
+# 청크마다 별도 메시지로 나갔습니다. 20,000자 보고서 한 편이면 전체 변환 6,667번에
+# 서버 CPU 82초였고, 뒤로 갈수록 이벤트 루프의 절반 이상을 점유했습니다.
 #
-# 그러면 서버와 브라우저가 둘 다 바빠 웹소켓이 끊기고, NiceGUI 는 다시 붙을 때 이미
-# 지운 화면이거나(3초 초과) 끊긴 사이 보낸 메시지가 1,000통을 넘으면 **페이지를
-# 새로고침**합니다. 0.25초마다 한 번이면 변환은 10분의 1, 서식은 그대로 보입니다.
+# 그러면 서버와 브라우저가 둘 다 바빠 웹소켓이 끊기고, NiceGUI는 다시 연결될 때 이미
+# 지운 화면이거나(3초 초과) 끊긴 사이 보낸 메시지가 1,000건을 넘으면 **페이지를
+# 새로고침**합니다. 0.25초마다 한 번이면 변환은 10분의 1로 줄고 서식은 그대로 유지됩니다.
 STREAM_RENDER_INTERVAL = 0.25
 
 
-# DB 에서 다시 그릴 때 도구 출력의 상한(글자).
+# DB에서 다시 그릴 때 도구 출력의 상한(글자).
 #
-# 파일 읽기나 샌드박스 실행 결과는 수십 KB 가 되기도 합니다. 지난 대화를 다시
+# 파일 읽기나 샌드박스 실행 결과는 수십 KB가 되기도 합니다. 지난 대화를 다시
 # 열면 그 세션의 모든 도구 출력이 한꺼번에 들어오는데, 아코디언이 접혀 있어도
-# 내용은 DOM 에 그대로 만들어집니다. 화면에서는 앞부분만 보여주고, 전문은 세션
-# 저장 파일에 남깁니다 (저장은 DB 에서 직접 읽습니다).
+# 내용은 DOM에 그대로 만들어집니다. 화면에서는 앞부분만 보여주고, 전문은 세션
+# 저장 파일에 남깁니다 (저장은 DB에서 직접 읽습니다).
 MAX_RELOADED_TOOL_OUTPUT = 4000
 
 
@@ -87,13 +87,13 @@ SPEECH_ATTRIBUTE = "data-mado-speech"
 
 # 입력칸에서 무엇이 '보내기' 인가.
 #
-# `.exact` 는 Ctrl·Shift·Alt·Meta 가 하나라도 눌려 있으면 핸들러를 아예 건너뜁니다.
-# 그래서 Shift+Enter 는 여기 걸리지 않고 브라우저의 기본 동작(줄바꿈)으로 갑니다 —
-# 입력칸이 autogrow 라 실제로 여러 줄을 쓸 수 있는데, 예전에는 `keydown.enter` 가
-# 조합 키를 가리지 않아 줄을 바꾸려는 손이 매번 요청을 보내 버렸습니다.
+# `.exact`는 Ctrl·Shift·Alt·Meta가 하나라도 눌려 있으면 핸들러를 아예 건너뜁니다.
+# 그래서 Shift+Enter는 여기 걸리지 않고 브라우저의 기본 동작(줄바꿈)으로 갑니다 —
+# 입력칸이 autogrow라 실제로 여러 줄을 쓸 수 있는데, 예전에는 `keydown.enter`가
+# 조합 키를 가리지 않아 줄을 바꾸려 할 때마다 요청을 보내 버렸습니다.
 #
-# `.prevent` 는 그 다음에 옵니다. 순서가 중요합니다: Vue 는 적힌 순서대로
-# 수식어를 적용하므로 `.prevent.exact` 로 쓰면 Shift+Enter 에서도 기본 동작이
+# `.prevent`는 그 다음에 옵니다. 순서가 중요합니다: Vue는 적힌 순서대로
+# 수식어를 적용하므로 `.prevent.exact`로 쓰면 Shift+Enter에서도 기본 동작이
 # 막혀 줄바꿈이 사라집니다.
 SUBMIT_KEY_EVENT = "keydown.enter.exact.prevent"
 
@@ -101,15 +101,15 @@ SUBMIT_KEY_EVENT = "keydown.enter.exact.prevent"
 # 발언 카드와 계획 승인 카드의 마크다운 확장.
 #
 # NiceGUI 기본값(`fenced-code-blocks`, `tables`)만 쓰면 빈 줄 없는 줄바꿈이 같은 문단 안에
-# 남아 화면에서 공백이 됩니다. 유저가 Shift+Enter 로 나눈 줄이 한 줄로 붙고, 오케스트레이터
-# 계획의 `**1. 이름**` 바로 다음 줄 `- 지시` 는 목록이 되지 못하고 제목 줄에 붙었습니다.
-# `break-on-newline` 은 그 줄바꿈을 `<br>` 로, `cuddled-lists` 는 글 줄 바로 아래 목록을
+# 남아 화면에서 공백이 됩니다. 사용자가 Shift+Enter로 나눈 줄이 한 줄로 붙고, 오케스트레이터
+# 계획의 `**1. 이름**` 바로 다음 줄 `- 지시`는 목록이 되지 못하고 제목 줄에 붙었습니다.
+# `break-on-newline`은 그 줄바꿈을 `<br>`로, `cuddled-lists`는 글 줄 바로 아래 목록을
 # 목록으로 그립니다. 표·코드 블록·번호 목록·문단 나눔은 그대로이고, 원문(`content`)과 복사도
 # 그대로입니다.
 FEED_MARKDOWN_EXTRAS = ["fenced-code-blocks", "tables", "cuddled-lists", "break-on-newline"]
 
 
-# 접힌 카드가 보여주는 줄 수. 값 자체는 theme.py 의 `.chat-body-clamped` 가
+# 접힌 카드가 보여주는 줄 수. 값 자체는 theme.py의 `.chat-body-clamped`가
 # 정하고, 여기서는 문구에만 씁니다.
 CLAMP_LINES = 3
 
@@ -123,7 +123,7 @@ CLAMP_MIN_NEWLINES = 3
 # 맨 아래로 보낼 때 쓰는 픽셀 값. 실제 높이보다 크기만 하면 되고, 브라우저가
 # 알아서 바닥으로 잘라 줍니다.
 #
-# `percent=1.0` 을 쓰면 안 됩니다. Quasar 는 퍼센트를 **자기가 캐시해 둔** 내용
+# `percent=1.0`을 쓰면 안 됩니다. Quasar는 퍼센트를 **자기가 캐시해 둔** 내용
 # 높이로 환산하는데, 스트리밍으로 방금 늘어난 만큼은 아직 그 값에 반영되지
 # 않아 늘 한 발 뒤에 섭니다 (측정해 보면 카드 하나 높이만큼, 200px 넘게).
 SCROLL_TO_BOTTOM_PX = 10_000_000
@@ -355,7 +355,7 @@ def unfinished_turn_text(info: Dict[str, Any]) -> str:
         # 계획 승인을 기다리다 멈춘 턴 (ADR-028). 답이 없었든 서버가 내려갔든 오류가 아니고,
         # 아무것도 실행되지 않았습니다.
         head = (
-            "계획 승인을 받지 못한 턴이 멈춰 있습니다 — '이어서 진행' 을 누르면 같은 계획으로 "
+            "계획 승인을 받지 못한 턴이 멈춰 있습니다 — '이어서 진행'을 누르면 같은 계획으로 "
             "승인 카드가 다시 열립니다"
         )
     elif info.get("status") == "failed":
@@ -393,7 +393,7 @@ def card_time_text(msg: Dict[str, Any]) -> Tuple[str, str]:
     카드는 한 대화 안에서 위아래로 이어 읽으므로 **시각만** 짧게 적고, 날짜까지
     붙은 전체 시각은 툴팁에 둡니다 (저장 문서와 같은 문구 — `speech_time_text`).
     시작과 끝의 날짜가 다르면 끝쪽에만 날짜를 붙입니다. 자정을 넘긴 발언에서
-    `23:59:50 → 00:00:12` 만 적으면 거꾸로 흐른 것처럼 보입니다.
+    `23:59:50 → 00:00:12`만 적으면 거꾸로 흐른 것처럼 보입니다.
     """
     label, full = _card_clock_text(msg)
     if not label:
@@ -427,7 +427,7 @@ def _card_clock_text(msg: Dict[str, Any]) -> Tuple[str, str]:
         at = started or finished
         return at.strftime(clock), at.strftime("%Y-%m-%d %H:%M:%S")
     if finished is None:
-        # 스트리밍 중인 카드. 끝나면 `_finalize_streaming_message` 가 고쳐 씁니다.
+        # 스트리밍 중인 카드. 끝나면 `_finalize_streaming_message`가 고쳐 씁니다.
         return f"{started.strftime(clock)} 시작 · 진행 중", f"시작 {started.strftime('%Y-%m-%d %H:%M:%S')}"
     if started is None:
         return f"{finished.strftime(clock)} 종료", speech_time_text(msg)
@@ -474,7 +474,7 @@ def version_caption(version: Dict[str, Any], total: int) -> str:
 
 
 def is_agent_speech(msg_type: str, sender_key: str) -> bool:
-    """에이전트(오케스트레이터 포함)의 발언인가. 사람의 글과 앱 안내는 아닙니다."""
+    """에이전트(오케스트레이터 포함)의 발언인지 판별합니다. 사용자 메시지와 시스템 안내는 제외합니다."""
     return msg_type in ("agent", "orchestrator", "error") and sender_key not in ("", "user")
 
 

@@ -1,11 +1,11 @@
 """앱 조립: FastAPI 서버 하나에 HTTP 엔드포인트, NiceGUI 화면, 체험·쉬운 화면, 접근 제어를 붙입니다.
 
 프로세스 전체에 하나씩인 것들(설정, DB 엔진, MCP 런타임 풀, 에이전트 풀, 엔진, 토론 실행기)은 각자의
-`get_*()` 가 처음 불릴 때 만들어 들고 있습니다. 시작 순서는 `lifespan` 한 곳에서 정합니다 —
-설정 → DB(→ 끊긴 턴 표시) → 기본 작업 공간의 MCP 런타임 → 에이전트 풀. 끝낼 때는 토론 실행기,
-MCP 런타임 순서로 정리합니다. DB 엔진은 처음 부른 쪽의 주소로 고정되므로, 밖에서 이 앱을 띄우는
-스크립트는 엔진을 만들기 전에 `get_config(config_path=…)` 와 `init_db(…)`(또는 `get_engine(…)`)를
-먼저 부릅니다.
+`get_*()`가 처음 불릴 때 생성해 유지합니다. 초기화 순서는 `lifespan` 한 곳에서 정합니다 —
+설정 → DB(→ 끊긴 턴 표시) → 기본 작업 공간의 MCP 런타임 → 에이전트 풀. 종료 시에는 토론 실행기,
+MCP 런타임 순서로 정리합니다. DB 엔진은 처음 호출한 쪽의 주소로 고정되므로, 외부에서 이 앱을 띄우는
+스크립트는 엔진을 생성하기 전에 `get_config(config_path=…)`와 `init_db(…)`(또는 `get_engine(…)`)를
+먼저 호출합니다.
 """
 
 import asyncio
@@ -57,7 +57,7 @@ def _install_process_guards() -> None:
     잡지 않은 예외가 나면, 파이썬은 그것을 알릴 뿐 프로세스를 세우지는 않습니다 —
     다만 아무 흔적 없이 지나가거나(태스크), 콘솔만 어지럽히고(스레드) 정작 무슨
     일이 있었는지는 남지 않습니다. 여기서 로거로 모아 두면 "에이전트가 죽었는데
-    이유를 모르겠다" 가 되지 않습니다.
+    이유를 모르겠다"가 되지 않습니다.
 
     앱의 다른 부분은 이미 각자 자리에서 실패를 흡수합니다 (도구 호출은
     MCPManager, 발언은 SpeechRunner.speak, 토론은 DebateRunner). 이건 그 밖으로 새어
@@ -201,8 +201,8 @@ create_personas_page()
 create_graph_page()
 create_compare_page()
 create_focus_page()
-# 체험 서버 (app/trial). 켜져 있지 않으면 화면은 "꺼져 있음" 만 보이고 방문자 통로는 닫혀 있습니다.
-# 로그인 폼이 FastAPI 경로라 `ui.run_with` 보다 먼저 붙입니다.
+# 체험 서버 (app/trial). 켜져 있지 않으면 화면에는 "꺼져 있음"만 표시되고 방문자 통로는 닫혀 있습니다.
+# 로그인 폼이 FastAPI 경로라 `ui.run_with`보다 먼저 붙입니다.
 trial_gate = setup_trial(server)
 # 비엔지니어 화면 (app/easy, `/trial/easy`). 체험 서버의 방문자 통로와 로그인을 그대로 씁니다.
 setup_easy()
@@ -211,18 +211,18 @@ ui.run_with(
     title=APP_NAME,
     favicon=FAVICON_SVG,
     dark=True,
-    # 브라우저가 다시 붙기를 기다리는 시간(기본 3초). 이 안에 붙으면 NiceGUI 가 끊긴
+    # 브라우저가 재연결되기를 기다리는 시간(기본 3초). 이 시간 안에 붙으면 NiceGUI가 끊긴
     # 사이의 갱신을 이어 보내고, 넘기면 서버가 그 화면을 지워 브라우저가 **페이지를
     # 새로고침**합니다. 긴 스트리밍으로 서버나 브라우저가 몇 초 바쁘거나, 모니터를 끄고
     # 절전에서 깨어나는 정도로 대화 화면이 통째로 다시 그려지면 안 됩니다. 비용은 닫힌
-    # 탭의 화면 정보를 30초 더 들고 있는 정도입니다.
+    # 탭의 화면 정보를 30초 더 유지하는 정도입니다.
     reconnect_timeout=30.0,
 )
 
 # 4. 원격 접속 토큰 (app/security.py)
 #
-# 맨 바깥에 붙입니다. NiceGUI 와 그 socket.io 가 `server` 안에 붙어 있어, 페이지·웹소켓·
-# /api/*·다운로드가 모두 이 계층을 지납니다. Starlette 는 마지막에 더한 미들웨어를 가장
+# 맨 바깥에 붙입니다. NiceGUI와 그 socket.io가 `server` 안에 붙어 있어, 페이지·웹소켓·
+# /api/*·다운로드가 모두 이 계층을 지납니다. Starlette는 마지막에 추가한 미들웨어를 가장
 # 바깥에 두므로 반드시 `ui.run_with` 뒤에 둡니다.
 get_access_control()
 server.add_middleware(AccessMiddleware, guest_gate=trial_gate)

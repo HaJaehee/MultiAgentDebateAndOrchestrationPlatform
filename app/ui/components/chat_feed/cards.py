@@ -35,7 +35,7 @@ from app.ui.math_markdown import MathMarkdown
 
 
 class CardTimeline:
-    """발언 카드 타임라인과 스크롤. 이 칸이 살아 있는지가 곧 피드가 살아 있는지입니다 (`alive`)."""
+    """발언 카드 타임라인과 스크롤 영역. 이 컨테이너의 생존 여부(`alive`)가 곧 피드의 활성 상태를 나타냅니다."""
 
     def __init__(
         self,
@@ -52,17 +52,17 @@ class CardTimeline:
         collapse_finished: bool = True,
         on_focus_agent: Optional[Callable[[str], Any]] = None,
     ):
-        # 끝난 발언을 세 줄로 접을지. 발언 모아 보기 창은 한 사람의 말을 이어 읽는 곳이라 접지 않습니다.
+        # 완료된 발언을 3줄로 접을지 여부. 발언 모아 보기 창은 한 에이전트의 발언을 연속으로 읽는 용도이므로 접지 않습니다.
         self.collapse_finished = collapse_finished
-        # 이 발언자의 발언만 모아 보는 창을 여는 콜백 (발언자 키). 미지정 시 카드에 버튼이 없습니다.
+        # 해당 발언자의 발언만 모아 보는 창을 여는 콜백 (발언자 키 전달). 미지정 시 카드에 버튼이 표시되지 않습니다.
         self.on_focus_agent = on_focus_agent
         # 결론 카드에 해당 턴의 토큰·시간 패널을 렌더링하는 콜백 (턴 ID 전달, ADR-048). 미지정 시 패널이 표시되지 않습니다.
         self.render_turn_usage = render_turn_usage
-        # 이 발언만 다시 실행하는 창을 여는 콜백 (발언 ID, ADR-036). 미지정 시 카드에 버튼이 없습니다.
+        # 이 발언만 다시 실행하는 창을 여는 콜백 (발언 ID, ADR-036). 미지정 시 카드에 버튼이 표시되지 않습니다.
         self.on_retry_speech = on_retry_speech
         # 지난 버전으로 되돌리는 콜백 (발언 ID, 버전 번호).
         self.on_restore_version = on_restore_version
-        # 아직 전달되지 않은 인라인 코멘트를 지우는 콜백 (코멘트 ID). 지웠으면 True.
+        # 아직 전달되지 않은 인라인 코멘트를 지우는 콜백 (코멘트 ID). 삭제했으면 True.
         self.on_delete_comment = on_delete_comment
         # 턴별 작업 공간 파일 변경 조회 및 되돌리기 콜백 (턴 ID). 미지정 시 결론 카드에
         # 파일 칩이 표시되지 않습니다 (`set_turn_actions`).
@@ -71,24 +71,24 @@ class CardTimeline:
         self.on_fork_turn = on_fork_turn
         # 해당 턴의 결론 기반으로 스킬 초안을 생성하는 콜백 (턴 ID, `app/orchestration/skill_draft.py`).
         self.on_draft_skill = on_draft_skill
-        # 렌더링된 카드 캐시 (message id → `_render_card` 의 카드 상태).
+        # 렌더링된 카드 캐시 (message id → `_render_card`의 카드 상태).
         self._cards_by_id: Dict[str, Dict[str, Any]] = {}
         self.scroll_area: Optional[ui.scroll_area] = None
         self.message_container: Optional[ui.column] = None
-        # 이 대화의 에이전트별 색·아이콘. 잠긴 대화는 conf.json 이 아니라 그때
-        # 고정된 스냅샷의 겉모습으로 그려야, 나중에 색을 바꿔도 지난 기록이 그대로
-        # 남습니다. 비어 있으면 예전처럼 키에서 정해집니다.
+        # 이 대화의 에이전트별 색상·아이콘. 잠긴 대화는 conf.json이 아니라 잠금 시점에
+        # 고정된 스냅샷의 스타일로 그려야, 이후에 색을 바꿔도 지난 기록이 그대로
+        # 유지됩니다. 비어 있으면 기존처럼 키를 기준으로 결정됩니다.
         self._agent_styles: Dict[str, Dict[str, Any]] = {}
         self._active_streams: Dict[str, Dict[str, Any]] = {}
         self._placeholder: Optional[ui.column] = None
-        # 사용자가 직접 펼쳐 둔 카드 (message id → `_render_card` 의 카드 상태). 하나라도
+        # 사용자가 직접 펼쳐 둔 카드 (message id → `_render_card`의 카드 상태). 하나라도
         # 있으면 자동 스크롤을 멈춥니다 — 읽는 중에 화면이 밑으로 끌려가면 읽을 수가 없습니다.
-        # 카드 상태까지 들고 있는 것은 "카드 모두 접기" 가 그것을 접어야 하기 때문입니다.
+        # 카드 상태까지 보관하는 이유는 "카드 모두 접기" 동작 시 해당 카드를 접어야 하기 때문입니다.
         # 스트리밍 카드는 펼쳐진 채로 그려지지만 여기 들어오지 않습니다. 그건
         # 사용자가 수동으로 펼친 것이 아닌 기본 렌더링 상태이며, 이를 포함할 경우 토론 실행 중
         # 자동 스크롤 추적이 영구적으로 비활성화됩니다.
         self._user_expanded: Dict[str, Dict[str, Any]] = {}
-        # 그래프 토론 발언에 붙는 노드 배지 ("구현 · 2회차"). 이름은 화면이 그 대화의 그래프에서 줍니다.
+        # 그래프 토론 발언에 붙는 노드 배지 ("구현 · 2회차"). 이름은 화면이 해당 대화의 그래프에서 전달합니다.
         self._node_badges = NodeBadges()
         # 사용자가 뷰포트 스크롤을 수동 조작했는지 여부. 카드를 축소한 후에도 실시간 출력을
         # 거슬러 탐색할 수 있도록 보장합니다 — 카드 상태와 관계없이 휠 스크롤 조작은
@@ -97,8 +97,8 @@ class CardTimeline:
         # 최하단 스크롤 재조정 작업의 예약 여부 및 사용자 명시적 조작에 의한 트리거 여부
         # (`scroll_to_bottom` docstring 참조).
         self._scroll_settle_pending: bool = False
-        # 다시 그려야 할 스트리밍 카드가 있는지. 조각은 내용에 덧붙이기만 하고,
-        # 실제 그리기는 화면의 시계(`flush_streams`)가 모아서 합니다.
+        # 다시 그려야 할 스트리밍 카드가 있는지 여부. 청크는 내용에 덧붙이기만 하고,
+        # 실제 렌더링은 UI 타이머(`flush_streams`)가 주기적으로 일괄 처리합니다.
         self._stream_dirty: bool = False
         self._scroll_settle_forced: bool = False
         self.collapse_all_button: Optional[ui.button] = None
@@ -363,8 +363,8 @@ class CardTimeline:
             self.append_message(msg)
             return
 
-        # 확정본이 비어 있으면 흘려보낸 것을 그대로 둡니다. `.get(key, default)` 는
-        # 키가 있고 값이 "" 일 때 기본값을 쓰지 않으므로, 예전에는 빈 확정본 하나가
+        # 확정본이 비어 있으면 스트리밍 중 표시한 내용을 그대로 둡니다. `.get(key, default)`는
+        # 키가 있고 값이 ""일 때 기본값을 쓰지 않으므로, 예전에는 빈 확정본 하나 때문에
         # 사용자가 열람 중이던 발언 카드가 공백으로 치환되는 문제가 발생했습니다 — 게다가 축소된
         # 길이로 인해 펼치기 트리거가 비활성화되어 내용이 누락되었는지 확인하기 어려웠습니다.
         final_content = msg.get("content") or info["content"]
@@ -466,15 +466,15 @@ class CardTimeline:
         if self.scroll_area is None or self.scroll_area.is_deleted:
             return
         self.scroll_area.scroll_to(pixels=SCROLL_TO_BOTTOM_PX)
-        # 배치가 끝난 뒤 한 번 더 — 실행은 `build_ui()` 가 만든 시계가 합니다.
-        # 여기서 `ui.timer(..., once=True)` 를 만들면 **돌지 않습니다**: 이 코드는
-        # 스트리밍 이벤트를 흘리는 백그라운드 태스크에서 불리고, 거기서 만든
-        # 타이머는 조용히 사라집니다. 예약은 깃발 하나로 남기는 편이 안전합니다.
+        # 배치가 끝난 뒤 한 번 더 — 실행은 `build_ui()`에서 등록한 타이머가 처리합니다.
+        # 여기서 `ui.timer(..., once=True)`를 만들면 **동작하지 않습니다**: 이 코드는
+        # 스트리밍 이벤트를 처리하는 백그라운드 태스크에서 호출되고, 거기서 만든
+        # 타이머는 조용히 사라집니다. 따라서 예약은 플래그로 남기는 편이 안전합니다.
         self._scroll_settle_pending = True
         self._scroll_settle_forced = self._scroll_settle_forced or force
 
     def settle_scroll(self) -> None:
-        """늘어난 내용까지 반영해 바닥을 다시 맞춥니다 (화면의 시계가 부릅니다)."""
+        """늘어난 내용까지 반영해 스크롤 최하단을 다시 맞춥니다 (UI 타이머가 호출합니다)."""
         if not self._scroll_settle_pending:
             return
         forced = self._scroll_settle_forced
@@ -490,9 +490,9 @@ class CardTimeline:
     def refresh_follow_button(self) -> None:
         """자동 스크롤이 멈춰 있다는 사실과 되돌아갈 방법을 함께 보여줍니다.
 
-        말없이 멈추면 이번에는 "스크롤이 고장 났다" 가 됩니다. 멈춘 이유를 문구에
+        말없이 멈추면 "스크롤이 고장 났다"고 오해할 수 있습니다. 멈춘 이유를 문구에
         적는 것도 그래서입니다 — 펼친 카드 때문이라면 접으면 풀리고, 스크롤을
-        움직여서라면 이 버튼이 풀어 줍니다. 곁의 "카드 모두 접기" 도 같은 장부를 보므로
+        움직여서라면 이 버튼이 풀어 줍니다. 곁의 "카드 모두 접기"도 같은 목록을 보므로
         여기서 함께 맞춥니다.
         """
         expanded = len(self._user_expanded) + len(self._user_expanded_groups)
@@ -519,10 +519,10 @@ class CardTimeline:
         self.scroll_to_bottom(force=True)
 
     def set_agent_styles(self, agents: Optional[List[Any]]) -> None:
-        """이 대화의 에이전트 목록으로 카드 겉모습을 맞춥니다.
+        """이 대화의 에이전트 목록으로 카드 스타일을 맞춥니다.
 
-        `Agent` 는 이미 conf.json 값(또는 잠긴 대화의 스냅샷)으로 색과 아이콘이
-        풀려 있으므로, 여기서는 키로 찾을 수 있게 옮겨 담기만 합니다.
+        `Agent`는 이미 conf.json 값(또는 잠긴 대화의 스냅샷)으로 색상과 아이콘이
+        해석되어 있으므로, 여기서는 키로 찾을 수 있게 옮겨 담기만 합니다.
         """
         self._agent_styles = {
             a.key: {"avatar": a.avatar, "color": a.color, "badge_color": a.badge_color,
@@ -535,7 +535,7 @@ class CardTimeline:
         known = self._agent_styles.get(sender_key)
         if known is not None:
             return known
-        # conf.json 에 새로 추가한 에이전트는 이 표에 없습니다. 예전에는 그때
+        # conf.json에 새로 추가한 에이전트는 이 표에 없습니다. 예전에는 그때
         # 사용자 스타일로 떨어져, 에이전트 발언이 사용자 말풍선처럼 보였습니다.
         return {**style_for_agent(sender_key), "custom": False}
 
@@ -604,7 +604,7 @@ class CardTimeline:
                         ui.button(
                             icon="open_in_new", on_click=lambda k=sender_key: self.on_focus_agent(k),
                         ).props("flat dense round size=11px color=slate-5").tooltip(
-                            f"{sender_name} 의 발언만 새 창에 모아 봅니다 (진행 중이면 실시간으로 이어 씁니다)"
+                            f"{sender_name}의 발언만 새 창에 모아 봅니다 (진행 중이면 실시간으로 표시됩니다)"
                         )
                     if node_badge:
                         ui.badge(node_badge, color="teal-10").props("dense text-[12px]").classes(
@@ -640,12 +640,12 @@ class CardTimeline:
                         # 그래프 토론의 라운드는 단계입니다 (상태 줄의 "N단계" 와 같은 수).
                         round_word = "Step" if msg.get("graph_node_id") else "Round"
                         ui.badge(f"{round_word} {round_num}", color="slate-700").props("dense text-[12px]")
-                    # 발언 번호 (ADR-052). 다른 발언이 본문에서 `[S14]` 로 이 발언을 가리킵니다.
+                    # 발언 번호 (ADR-052). 다른 발언이 본문에서 `[S14]`로 이 발언을 가리킵니다.
                     if self.link_citations and msg.get("speech_no"):
                         ui.badge(f"S{msg['speech_no']}", color="blue-grey-9").props(
                             "dense text-[12px]"
                         ).classes("font-mono text-slate-200").tooltip(
-                            "발언 번호 — 다른 발언이 [S" + str(msg["speech_no"]) + "] 로 이 발언을 가리킵니다"
+                            f"발언 번호 — 다른 발언에서 [S{msg['speech_no']}]로 이 발언을 인용할 수 있습니다"
                         )
                     # 다시 실행한 발언의 버전 넘기기 (`_show_version`). 지난 버전이 있을 때만 보입니다.
                     versions = speech_versions(msg)
@@ -865,7 +865,7 @@ class CardTimeline:
                 continue
             row["badge"].set_text("전달됨")
             row["badge"].props("color=teal-8")
-            row["badge"].tooltip(f"{agent_name} 의 발언에 전달했습니다." if agent_name else "에이전트의 발언에 전달했습니다.")
+            row["badge"].tooltip(f"{agent_name}의 발언에 전달했습니다." if agent_name else "에이전트의 발언에 전달했습니다.")
             row["delete"].set_visibility(False)
 
     def _render_comment(self, comment: Dict[str, Any]) -> None:
@@ -918,7 +918,7 @@ class CardTimeline:
         self._scroll_detached = True
         self.refresh_follow_button()
         card.classes(add="ring-2 ring-amber-400")
-        # 막 편 묶음은 Vue 가 DOM 을 고치기 전이라 아직 보이지 않습니다. 두 프레임 기다린 뒤 스크롤합니다 (`reveal_js`).
+        # 막 편 묶음은 Vue가 DOM을 고치기 전이라 아직 보이지 않습니다. 레이아웃이 안정화된 뒤 스크롤합니다 (`reveal_js`).
         ui.run_javascript(reveal_js(card.id, "center"))
         ui.timer(2.5, lambda: card.is_deleted or card.classes(remove="ring-2 ring-amber-400"), once=True)
         return True
@@ -941,7 +941,7 @@ class CardTimeline:
         return True
 
     def set_round_summaries(self, summaries: Dict[Tuple[str, int], Dict[str, Any]]) -> None:
-        """라운드마다의 장부 변화량 (`ledger_history.round_deltas`). 타임라인은 DB 를 모르므로 화면이 넘깁니다."""
+        """라운드마다의 장부 변화량 (`ledger_history.round_deltas`). 타임라인은 DB를 모르므로 화면에서 전달합니다."""
         self._round_summaries = dict(summaries or {})
         for key in self._groups:
             self._refresh_group_header(key)
@@ -975,7 +975,7 @@ class CardTimeline:
 
         실시간이면 직전 묶음을 접습니다. 다만 피드를 따라가는 중이고, 사용자가 그 묶음을 직접 펴지 않았고, 그 안에
         생성 중인 카드가 없을 때만입니다. 읽고 있는 글이 위로 사라지지 않게 하려는 것입니다. 접으면 피드 높이가 크게
-        줄어 브라우저가 스크롤을 새 바닥으로 당기지만, `scroll_to_bottom` 으로 배치가 끝난 뒤 한 번 더 맞춥니다.
+        줄어 브라우저가 스크롤을 새 바닥으로 당기지만, `scroll_to_bottom`으로 배치가 끝난 뒤 한 번 더 맞춥니다.
         """
         collapsed_previous = False
         previous = self._groups.get(self._latest_group) if live and self._latest_group != key else None
@@ -1130,7 +1130,7 @@ class CardTimeline:
         badge.set_visibility(bool(sentence))
 
     def mark_fallback(self, msg_id: str, llm_meta: Any) -> None:
-        """흘러나오는 발언에 '기본 모델로 응답' 을 붙입니다 (`llm_fallback` 이벤트)."""
+        """스트리밍 중인 발언에 '기본 모델로 응답' 배지를 표시합니다 (`llm_fallback` 이벤트)."""
         if not self.alive:
             return
         info = self._active_streams.get(msg_id)

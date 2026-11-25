@@ -1,7 +1,7 @@
-"""피드가 그릴 발언 목록: DB 기록을 카드용 딕셔너리로 옮기고, 진행 중인 턴의 스냅샷을 얹습니다.
+"""피드에 표시할 발언 목록 생성: DB 기록을 카드용 딕셔너리로 변환하고, 진행 중인 턴의 스냅샷을 반영합니다.
 
-전문가 화면(`/`)과 발언 모아 보기 창(`/focus/...`)이 같은 모양의 목록으로 같은 카드를 그리도록
-한 곳에 둡니다. 한쪽에만 필드를 더하면 두 창의 같은 발언이 다르게 보입니다.
+전문가 화면(`/`)과 발언 모아 보기 창(`/focus/...`)이 동일한 형식의 목록으로 같은 카드를 그리도록
+한곳에 모아 두었습니다. 한쪽에만 필드를 추가하면 두 창에서 같은 발언이 다르게 표시됩니다.
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from app.ui.components.chat_feed.common import clip_reloaded_output
 
 
 async def load_feed_messages(db: AsyncSession, session_id: str) -> Tuple[Sequence[MessageModel], List[Dict[str, Any]]]:
-    """대화의 발언 기록(행)과 카드용 딕셔너리 목록을 기록 순서대로 돌려줍니다."""
+    """대화의 발언 DB 행과 카드용 딕셔너리 목록을 기록된 시간 순서대로 반환합니다."""
     rows = (
         await db.execute(
             select(MessageModel).where(MessageModel.session_id == session_id).order_by(MessageModel.created_at)
@@ -44,8 +44,8 @@ def _card_message(
         "content": m.content,
         "round_number": m.round_number,
         "msg_type": m.msg_type,
-        # 카드에 시작·종료 시각을 적습니다. `created_at` 은 정렬 키라
-        # 시각으로 쓰지 않지만, 두 컬럼이 생기기 전의 발언은 그것밖에
+        # 카드에 시작·종료 시각을 표시합니다. `created_at`은 정렬 키이므로
+        # 시각 용도로 쓰지는 않지만, 두 컬럼이 도입되기 전의 발언에는 그것밖에
         # 없으므로 함께 넘깁니다 (`app.timestamps.speech_timing`).
         "created_at": m.created_at,
         "started_at": m.started_at,
@@ -82,13 +82,13 @@ def _card_message(
 def merge_live_messages(
     messages: List[Dict[str, Any]], snapshot: Dict[str, Any]
 ) -> Tuple[List[Dict[str, Any]], Set[str]]:
-    """진행 중인 턴의 스냅샷에서 아직 DB 에 없는 발언을 얹고, 흐르는 중인 발언 id 를 돌려줍니다.
+    """진행 중인 턴의 스냅샷에서 아직 DB에 저장되지 않은 발언을 반영하고, 현재 스트리밍 중인 발언 ID 집합을 반환합니다.
 
-    끝난 토론은 전부 DB 에 들어가 있으므로 스냅샷을 보지 않습니다 (부르는 쪽이 실행 중일 때만 부릅니다).
+    종료된 토론은 모든 내용이 DB에 저장되어 있으므로 스냅샷을 참조하지 않습니다(호출하는 쪽에서 실행 중일 때만 호출합니다).
     """
     known = {m["id"] for m in messages if m.get("id")}
     merged = list(messages) + [m for m in snapshot["messages"] if m.get("id") not in known]
     streaming_ids: Set[str] = set(snapshot["streaming_ids"])
-    # 다시 실행 중인 발언은 기록에 옛 글이 있습니다. 조각이 그 뒤에 붙지 않게 지금까지 흐른 글로 바꿉니다.
+    # 재실행 중인 발언은 DB에 이전 내용이 남아 있으므로, 스트리밍 청크가 그 뒤에 이어 붙지 않도록 현재까지 수신된 내용으로 교체합니다.
     streamed = {m["id"]: m for m in snapshot["messages"] if m.get("id") in streaming_ids}
     return [streamed.get(m.get("id"), m) for m in merged], streaming_ids
