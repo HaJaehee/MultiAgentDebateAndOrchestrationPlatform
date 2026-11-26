@@ -1,6 +1,6 @@
 # ADR-057. 선택한 에이전트의 발언만 별도 브라우저 창에 모아 보고, 기존 이벤트 구독에 필터링만 추가해 읽기 전용으로 동작시킨다
 
-> [ADR 목록](README.md) · 이전: [ADR-056](ADR-056-per-connection-limits-fallback-chain-and-applying-advice.md)
+> [ADR 목록](README.md) · 이전: [ADR-056](ADR-056-per-connection-limits-fallback-chain-and-applying-advice.md) · 다음: [ADR-058](ADR-058-no-subscription-login.md)
 
 ## 상태 (Status)
 
