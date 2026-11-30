@@ -1,4 +1,4 @@
-"""로스터 패널 — '라이브러리에서 추가': 라이브러리에서 찾아 고른 에이전트를 conf.json에 복사합니다."""
+"""로스터 패널 — '라이브러리에서 추가': 라이브러리에서 에이전트를 검색·선택해 conf.json에 복사합니다."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ logger = logging.getLogger(__name__)
 
 
 class LibraryAddComponent:
-    """버튼과 선택 창. 창은 처음 열 때 한 번만 짓고, 열 때마다 파일을 다시 읽습니다."""
+    """버튼과 선택 대화상자. 대화상자는 처음 열 때 한 번만 생성하고, 열 때마다 파일을 다시 읽습니다."""
 
     def __init__(self, state: RosterState, service: RosterService, changes: RosterChanges):
         self.state = state
@@ -36,7 +36,7 @@ class LibraryAddComponent:
         ).props("flat dense no-caps color=indigo-4").classes("text-[11px]")
         with self.button:
             self.tooltip = ui.tooltip("")
-        # 창이 놓일 자리. 카드 목록처럼 다시 그려지는 곳에 두면 열려 있는 동안 지워집니다.
+        # 대화상자가 위치할 컨테이너. 카드 목록처럼 다시 그려지는 영역 안에 두면 열려 있는 동안 사라질 수 있습니다.
         self.host = ui.element("div").classes("hidden")
         self.refresh_controls()
 
@@ -56,7 +56,7 @@ class LibraryAddComponent:
                 ui.button(
                     "라이브러리 관리", icon="edit_note", on_click=lambda: ui.navigate.to(LIBRARY_PAGE),
                 ).props("flat dense no-caps color=teal-3").classes("text-[11px]").tooltip(
-                    "라이브러리의 에이전트를 추가·수정·삭제하는 페이지로 이동합니다")
+                    "라이브러리의 에이전트를 추가·수정·삭제하는 관리 페이지로 이동합니다.")
             self.issues_box = ui.column().classes("w-full")
             with ui.column().classes("w-full gap-2 max-h-[66vh] overflow-y-auto pr-1"):
                 self.browser = LibraryBrowser(on_selection_changed=self._selection_changed)

@@ -16,7 +16,7 @@ MCP 서버 설치본까지 들고 있어 수백 MB 입니다. 그 런타임은 �
         ├── mcp_node/memory-scoped.mjs  그 실행 사본 (설치본의 것을 바로 갈아끼움)
         ├── trial_templates/          체험 서버의 공식 템플릿 (trial.templates_dir)
         ├── skills/                   기본 스킬 디렉터리 (skills.dir)
-        ├── agent_library/            에이전트 라이브러리 (*.json.new — 기동할 때 없는 파일만 들여놓음)
+        ├── agent_library/            에이전트 라이브러리 (*.json.new — 기동 시 없는 파일만 설치)
         ├── wheels/                   --with-wheels 지정 시에만 포함 (아래 참고)
         ├── real_llm_tests/           --with-acceptance 지정 시에만 포함 (아래 참고)
         ├── docs/
@@ -236,10 +236,10 @@ def collect_dir(src: Path, rel_root: str) -> list[tuple[Path, str]]:
 
 
 def collect_agent_library() -> list[tuple[Path, str]]:
-    """에이전트 라이브러리를 `*.json.new`라는 이름으로 담습니다.
+    """에이전트 라이브러리를 `*.json.new` 형태로 담습니다.
 
-    화면에서 고치는 파일이라 본 이름으로 담으면 압축을 덮어써 풀 때 대상 PC에서 고친 내용이 사라집니다. 앱이 기동할 때
-    없는 파일만 본 이름으로 바꿉니다 (`app/agents/library.py`의 `install_shipped_files`).
+    화면에서 수정할 수 있는 파일이므로 원래 이름으로 담으면 압축을 덮어써 풀 때 대상 PC에서 수정한 내용이 사라집니다.
+    앱이 기동할 때 대상 PC에 없는 파일만 원래 이름으로 설치합니다 (`app/agents/library.py`의 `install_shipped_files`).
     """
     src = ROOT_DIR / "agent_library"
     return [(path, f"agent_library/{path.name}.new") for path in sorted(src.glob("*.json"))] if src.is_dir() else []
@@ -425,9 +425,9 @@ def main() -> None:
 
     library = collect_agent_library()
     if not library:
-        sys.exit("agent_library/ 에 .json 파일이 없습니다. 에이전트 라이브러리 없이 패키지를 만들지 않습니다.")
+        sys.exit("agent_library/ 에 .json 파일이 없습니다. 에이전트 라이브러리 없이 패키지를 생성할 수 없습니다.")
     items.extend(library)
-    log(f"  agent_library/  {len(library)}개 (대상에 없는 파일만 들여놓습니다)")
+    log(f"  agent_library/  {len(library)}개 (대상 PC에 없는 파일만 설치됩니다)")
 
     if args.with_acceptance:
         found = collect_acceptance()

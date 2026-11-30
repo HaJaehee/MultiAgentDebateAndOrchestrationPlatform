@@ -1,7 +1,7 @@
-"""에이전트 라이브러리(`agent_library/*.json`) — 읽기의 안전성, 검색, 풀에 복사, 추가·수정·삭제, 패키지 반입.
+"""에이전트 라이브러리(`agent_library/*.json`) — 읽기 안전성, 검색, 풀 복사, 추가·수정·삭제, 패키지 설치 검증.
 
-가장 중요한 약속은 둘입니다. **어떤 파일이 놓여 있어도 앱이 멈추지 않는다**, 그리고 **읽지 못한 파일이나 그 사이 바뀐
-항목은 덮어쓰지 않는다.**
+가장 중요한 원칙은 두 가지입니다. **어떤 파일이 놓여 있어도 앱이 멈추지 않으며**, **읽지 못한 파일이나 그사이에 변경된
+항목은 덮어쓰지 않는다**는 것입니다.
 """
 
 import copy
@@ -201,20 +201,20 @@ def test_same_key_in_two_files_is_two_agents(lib):
     assert [a.id for a in scan_library(lib).agents] == ["agent_library.json/a", "b.json/a"]
 
 
-# ------------------------------------------------------------ 저장소에 실린 라이브러리
+# ------------------------------------------------------------ 저장소에 포함된 라이브러리
 
 
 def test_the_shipped_library_is_clean():
     view = scan_library(ROOT / "agent_library")
     assert view.issues == ()
     keys = [a.key for a in view.agents]
-    assert len(keys) == len(set(keys)), "예제끼리 키가 겹치지 않아야 합니다"
+    assert len(keys) == len(set(keys)), "예제 간에 키가 겹치지 않아야 합니다"
     base = [a for a in view.agents if a.file == library.DEFAULT_LIBRARY_FILE]
     assert {"architect", "coder", "critic", "diagnostician"} <= {a.key for a in base}
     assert len(view.agents) - len(base) >= 200
     for agent in view.agents:
         assert agent.category != library.UNCATEGORIZED and agent.tags and agent.system_prompt, agent.id
-        assert not {"model", "api_key", "api_base"} & set(agent.block), f"{agent.id}: 연결 정보는 llm을 상속합니다"
+        assert not {"model", "api_key", "api_base"} & set(agent.block), f"{agent.id}: 연결 정보는 llm 설정을 상속합니다"
         if agent.stance == "diagnostician":
             assert "sandbox" in agent.servers, f"{agent.id}: 실행 도구가 없으면 발언마다 미검증 경고가 붙습니다"
 
@@ -546,7 +546,7 @@ def test_packages_carry_the_library_under_the_shipped_name(tmp_path, monkeypatch
     package_offline.stage_agent_library()
     assert mine.read_text(encoding="utf-8") == '{"agents": {}}', "번들에서 고친 파일은 건드리지 않습니다"
     assert sorted(p.name for p in mine.parent.glob("*.new")) == [f"{n}.new" for n in names]
-    # 압축에는 실어 보내는 이름만 들어갑니다 (본 이름이 들어가면 풀 때 대상 PC의 파일을 덮습니다).
+    # 압축 파일에는 배포용 이름(*.json.new)만 포함합니다 (원래 이름이 들어가면 압축 해제 시 대상 PC의 파일을 덮어씁니다).
     assert package_offline._is_excluded(Path("agent_library/software.json"))  # noqa: SLF001
     assert not package_offline._is_excluded(Path("agent_library/software.json.new"))  # noqa: SLF001
 

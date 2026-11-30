@@ -1,7 +1,7 @@
-"""에이전트 라이브러리 화면 조각 — 검색·필터 목록(`LibraryBrowser`)과 풀에 복사하는 확인 창(`CopyDialog`).
+"""에이전트 라이브러리 UI 컴포넌트 — 검색·필터 목록(`LibraryBrowser`)과 풀 복사 확인 창(`CopyDialog`).
 
-로스터의 '라이브러리에서 추가' 창과 관리 페이지(`/agent-library`)가 같은 것을 씁니다. 파일을 읽고 쓰는 일은
-`app/agents/library.py`가, conf.json에 적는 일은 `RosterService`가 합니다.
+로스터의 '라이브러리에서 추가' 창과 관리 페이지(`/agent-library`)가 함께 사용합니다. 파일 입출력은
+`app/agents/library.py`가, conf.json 기록은 `RosterService`가 담당합니다.
 """
 
 from __future__ import annotations
@@ -38,13 +38,13 @@ def agent_avatar(agent: LibraryAgent, size: str = "sm") -> None:
 
 
 def render_issues(container: ui.element, issues: Sequence[LibraryIssue]) -> None:
-    """읽지 못한 파일·항목을 알리는 접이식 칸. 문제가 없으면 감춥니다."""
+    """읽지 못한 파일·항목을 안내하는 접이식 패널. 문제가 없으면 숨깁니다."""
     container.clear()
     container.set_visibility(bool(issues))
     if not issues:
         return
     with container, ui.expansion(
-        f"읽지 못한 라이브러리 파일·항목 {len(issues)}건 (나머지는 정상적으로 사용할 수 있습니다)", icon="warning",
+        f"읽지 못한 라이브러리 파일·항목 {len(issues)}건 (나머지 항목은 정상적으로 사용할 수 있습니다)", icon="warning",
     ).classes("w-full bg-amber-950/40 border border-amber-800/60 rounded-lg text-amber-200 text-xs"):
         with ui.column().classes("w-full gap-1 p-2 max-h-[30vh] overflow-y-auto"):
             for issue in issues:
@@ -55,7 +55,7 @@ def render_issues(container: ui.element, issues: Sequence[LibraryIssue]) -> None
 
 
 class LibraryBrowser:
-    """검색어·분야·태그·진영·파일로 좁히고, 여러 개를 골라 두는 목록."""
+    """검색어·분야·태그·진영·파일 조건으로 필터링하고, 여러 에이전트를 선택하는 목록 컴포넌트."""
 
     def __init__(
         self,
@@ -72,7 +72,7 @@ class LibraryBrowser:
         self.selected_ids: Set[str] = set()
         self._shown: List[LibraryAgent] = []
         self._page = 1
-        # 코드가 선택 칸의 값을 바꾸는 동안 켜 두어, 그 변경 알림으로 목록을 다시 그리지 않게 합니다.
+        # 코드에서 선택 컨트롤 값을 변경하는 동안 활성화해, 변경 이벤트로 목록이 중복 렌더링되지 않도록 합니다.
         self._syncing = False
 
     # ------------------------------------------------------------ 그리기
@@ -80,7 +80,7 @@ class LibraryBrowser:
     def build(self) -> None:
         with ui.row().classes("w-full items-center gap-2 flex-wrap"):
             self.query_in = ui.input(
-                placeholder="이름, 역할, 태그, 시스템 프롬프트 검색 (띄어 쓰면 모두 포함)",
+                placeholder="이름, 역할, 태그, 시스템 프롬프트 검색 (공백으로 구분 시 모두 포함)",
                 on_change=lambda e: self._set("query", e.value or ""),
             ).props("outlined dense dark clearable debounce=250").classes("flex-grow min-w-[240px] text-xs")
             with self.query_in.add_slot("prepend"):
@@ -98,7 +98,7 @@ class LibraryBrowser:
                 "flat dense no-caps color=indigo-4").classes("text-[11px]")
             ui.button("선택 해제", on_click=self._clear_selection).props(
                 "flat dense no-caps color=grey-5").classes("text-[11px]")
-            ui.button("조건 지우기", icon="filter_alt_off", on_click=self.reset_filter).props(
+            ui.button("필터 초기화", icon="filter_alt_off", on_click=self.reset_filter).props(
                 "flat dense no-caps color=grey-5").classes("text-[11px]")
         self.list_box = ui.column().classes("w-full gap-1.5")
         self.pager_box = ui.row().classes("w-full justify-center")
@@ -116,7 +116,7 @@ class LibraryBrowser:
         self.render()
 
     def set_view(self, view: LibraryView) -> None:
-        """다시 읽은 라이브러리로 갈아 끼웁니다. 아직 있는 선택과 조건은 유지합니다."""
+        """다시 불러온 라이브러리로 목록을 갱신합니다. 유효한 선택 상태와 필터 조건은 유지합니다."""
         self.view = view
         self.selected_ids &= {a.id for a in view.agents}
         files = list(dict.fromkeys(a.file for a in view.agents))
@@ -158,9 +158,9 @@ class LibraryBrowser:
         self.list_box.clear()
         with self.list_box:
             if not self.view.agents:
-                ui.label("라이브러리에 에이전트가 없습니다.").classes("text-xs text-slate-500 py-4")
+                ui.label("라이브러리에 등록된 에이전트가 없습니다.").classes("text-xs text-slate-500 py-4")
             elif not self._shown:
-                ui.label("조건에 맞는 에이전트가 없습니다.").classes("text-xs text-slate-500 py-4")
+                ui.label("검색 조건에 맞는 에이전트가 없습니다.").classes("text-xs text-slate-500 py-4")
             start = (self._page - 1) * self.page_size
             for agent in self._shown[start:start + self.page_size]:
                 self._render_row(agent)
@@ -176,7 +176,7 @@ class LibraryBrowser:
         self.render()
 
     def _render_row(self, agent: LibraryAgent) -> None:
-        """한 줄. 예상하지 못한 값이 들어 있어도 이 줄만 비우고 나머지를 계속 그립니다."""
+        """목록의 한 행을 그립니다. 예상치 못한 값으로 오류가 나더라도 해당 행만 오류 안내로 대체하고 나머지는 계속 그립니다."""
         row = ui.row().classes(
             "w-full items-center gap-2 no-wrap px-2 py-1.5 rounded-lg bg-slate-900/70 border border-slate-800"
         )
@@ -267,7 +267,7 @@ class LibraryBrowser:
 
 
 class CopyDialog:
-    """고른 에이전트가 풀에서 어떤 키가 되는지 보여 주고, 고쳐서 추가하게 하는 확인 창."""
+    """선택한 에이전트가 풀에서 사용할 키를 미리 보여 주고, 수정한 뒤 추가할 수 있는 확인 창."""
 
     def __init__(
         self,
@@ -285,8 +285,8 @@ class CopyDialog:
         ):
             ui.label("에이전트 풀에 추가").classes("text-lg font-bold")
             ui.label(
-                "conf.json의 agents에 복사합니다. 복사한 뒤에는 라이브러리와 연결되지 않으므로 한쪽을 수정해도 다른 쪽은 "
-                "바뀌지 않습니다. 이미 있는 키에는 번호가 붙으며, 키는 직접 수정할 수 있습니다."
+                "conf.json의 agents 항목에 복사합니다. 복사한 뒤에는 라이브러리와 연결되지 않으므로 한쪽을 수정해도 "
+                "다른 쪽에는 반영되지 않습니다. 이미 사용 중인 키에는 번호가 붙으며, 키는 직접 수정할 수 있습니다."
             ).classes("text-[12px] text-slate-400 leading-snug")
             self.rows = ui.column().classes("w-full gap-2 max-h-[55vh] overflow-y-auto pr-1")
             with ui.row().classes("w-full justify-end gap-2 mt-1"):
@@ -333,36 +333,36 @@ class CopyDialog:
         if problem:
             ui.notify(problem, type="warning", position="bottom-right")
             return
-        # 두 번 눌러 두 번 추가하지 않게 합니다.
+        # 중복 클릭으로 같은 에이전트가 두 번 추가되지 않도록 비활성화합니다.
         self.confirm_btn.disable()
         self.dialog.close()
         await self.on_confirm(items)
 
 
 def key_problem(keys: Sequence[str], taken: Sequence[str]) -> str:
-    """풀에 추가할 키들의 문제. 없으면 빈 문자열입니다."""
+    """풀에 추가할 키들의 유효성 오류 메시지를 반환합니다. 문제가 없으면 빈 문자열을 반환합니다."""
     for key in keys:
         if not BARE_KEY_PATTERN.fullmatch(key):
-            return f"키 '{key}'는 사용할 수 없습니다. 영문, 숫자, 밑줄, 하이픈만 사용하십시오."
+            return f"키 '{key}'는 사용할 수 없습니다. 영문, 숫자, 밑줄(_), 하이픈(-)만 사용할 수 있습니다."
         if key in taken:
             return f"'{key}' 키를 가진 에이전트가 풀에 이미 있습니다."
         if list(keys).count(key) > 1:
-            return f"'{key}' 키가 두 번 이상 적혀 있습니다."
+            return f"'{key}' 키가 두 번 이상 입력되었습니다."
     return ""
 
 
 def copy_notes(
     agent: LibraryAgent, key: str, servers: Set[str], skills: Sequence[str], restricted: Set[str],
 ) -> List[str]:
-    """복사하기 전에 알릴 것들."""
+    """복사하기 전에 안내할 주의 사항 목록을 반환합니다."""
     notes: List[str] = []
     no_servers, no_skills = missing_references(agent, servers, skills)
     if no_servers:
-        notes.append(f"conf.json에 없는 도구 서버입니다 (이름은 그대로 복사): {', '.join(no_servers)}")
+        notes.append(f"conf.json에 없는 도구 서버입니다 (이름은 그대로 복사됩니다): {', '.join(no_servers)}")
     if no_skills:
-        notes.append(f"스킬 폴더에 없는 스킬입니다 (이름은 그대로 복사): {', '.join(no_skills)}")
+        notes.append(f"스킬 폴더에 없는 스킬입니다 (이름은 그대로 복사됩니다): {', '.join(no_skills)}")
     if key != agent.key and agent.key in restricted and key not in restricted:
         notes.append(
-            f"tool_security.agents.{agent.key}의 도구 제한은 키를 기준으로 하므로 '{key}'에는 적용되지 않습니다."
+            f"tool_security.agents.{agent.key}의 도구 제한은 키를 기준으로 적용되므로 '{key}'에는 적용되지 않습니다."
         )
     return notes

@@ -103,7 +103,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     # 외부 토론 전략 및 호스트 도구 플러그인을 로드합니다. 플러그인 오류 발생 시 격리 기록 후 애플리케이션 기동을 지속합니다 (ADR-042).
     await asyncio.to_thread(load_plugins)
 
-    # 업데이트 패키지로 들어온 에이전트 라이브러리 중 이 PC에 없는 파일만 들여놓습니다 (기존 파일은 그대로 둡니다).
+    # 업데이트 패키지로 전달된 에이전트 라이브러리 중 이 PC에 없는 파일만 설치합니다 (기존 파일은 그대로 유지합니다).
     shipped = await asyncio.to_thread(install_shipped_files)
     if shipped:
         logger.info("Installed agent library files: %s", ", ".join(shipped))

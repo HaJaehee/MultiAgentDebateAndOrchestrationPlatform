@@ -123,7 +123,7 @@ MultiAgentDebateOrchestration/
 ├── docs/                     # 사용 설명서 (마크다운 원본 및 HTML 렌더러)
 │   ├── user_manual/          # 사용자 매뉴얼 (01-overview ~ 05-reference)
 │   └── render_user_manual.py # 독립형 정적 HTML 렌더러
-├── agent_library/            # 에이전트 라이브러리 (*.json, 풀에 복사해 쓰는 에이전트 모음)
+├── agent_library/            # 에이전트 라이브러리 (*.json, 에이전트 풀에 복사해 사용하는 에이전트 모음)
 ├── skills/                   # 스킬 디렉터리 (<이름>/SKILL.md 작업 지침)
 ├── strategies/, host_tools/  # 사용자 정의 토론 전략 및 호스트 도구 플러그인
 ├── trial_templates/          # 다중 사용자 체험 모드 시나리오 템플릿

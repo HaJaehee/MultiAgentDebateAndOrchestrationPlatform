@@ -15,7 +15,7 @@
     ├── mcp_sandbox/         AirgappedPySandbox (Python 코드 실행 MCP 서버)
     ├── trial_templates/     체험 서버의 공식 템플릿 (trial.templates_dir)
     ├── skills/              기본 스킬 디렉터리 (skills.dir)
-    ├── agent_library/       에이전트 라이브러리 (*.json.new — 기동할 때 없는 파일만 들여놓음)
+    ├── agent_library/       에이전트 라이브러리 (*.json.new — 기동 시 없는 파일만 설치)
     ├── docs/                사용자 설명서 (마크다운 원본 + 렌더링된 HTML) 및 플러그인 예제
     ├── workspace/           에이전트 공용 작업 공간
     └── run_mado.bat|ps1  실행 스크립트 (MCP 경로 환경변수 자동 주입)
@@ -234,11 +234,11 @@ def stage_sources() -> None:
 
 
 def stage_agent_library() -> None:
-    """에이전트 라이브러리를 `*.json.new`로 담습니다 (`app/agents/library.py`의 `install_shipped_files`).
+    """에이전트 라이브러리를 `*.json.new` 형태로 담습니다 (`app/agents/library.py`의 `install_shipped_files`).
 
-    화면에서 고치는 파일이라 본 이름으로 담지 않습니다. 앱이 기동할 때 대상 PC에 없는 파일만 본 이름으로 바꾸므로,
-    기존 설치본이나 번들 폴더에서 추가·수정·삭제한 내용이 남습니다. 담을 파일이 하나도 없으면 라이브러리가 빠진 번들을
-    만들지 않고 중단합니다.
+    화면에서 수정할 수 있는 파일이므로 원래 이름으로 담지 않습니다. 앱 기동 시 대상 PC에 없는 파일만 원래 이름으로
+    설치하므로, 기존 설치본이나 번들 폴더에서 추가·수정·삭제한 내용이 보존됩니다. 포함할 파일이 하나도 없으면
+    라이브러리가 누락된 번들을 만들지 않고 중단합니다.
     """
     sources = sorted((ROOT_DIR / "agent_library").glob("*.json"))
     if not sources:
@@ -250,7 +250,7 @@ def stage_agent_library() -> None:
     target.mkdir(parents=True, exist_ok=True)
     for path in sources:
         shutil.copy2(path, target / f"{path.name}.new")
-    print(f"      에이전트 라이브러리 {len(sources)}개 파일을 담았습니다.")
+    print(f"      에이전트 라이브러리 파일 {len(sources)}개를 담았습니다.")
 
 
 def stage_docs() -> None:
@@ -886,8 +886,8 @@ def write_launchers(has_node: bool, has_sandbox: bool, target_dir: Optional[Path
         "---\r\n\r\n"
         "## ⚙️ 설정 커스텀\r\n"
         "- `conf.json`: 에이전트 목록, 프롬프트, 라운드 수, MCP 서버 설정.\r\n"
-        "- `agent_library/`: 골라 쓰는 에이전트 모음. `*.json.new` 로 들어 있으며, 앱이 기동할 때 "
-        "같은 이름의 `.json` 이 없는 것만 들여놓습니다 (고친 라이브러리는 그대로 남습니다).\r\n"
+        "- `agent_library/`: 골라 사용할 수 있는 에이전트 모음. `*.json.new` 형태로 들어 있으며, 앱 기동 시 "
+        "같은 이름의 `.json` 파일이 없는 경우에만 설치됩니다 (직접 수정한 라이브러리는 그대로 유지됩니다).\r\n"
         "\r\n"
         "## 📖 사용 설명서\r\n\r\n"
         "`docs/user_manual_html/index.html` 을 브라우저로 열면 됩니다 (인터넷 불필요). "
@@ -926,8 +926,8 @@ def _is_excluded(rel: Path) -> bool:
             return False
         return not (len(parts) == 2 and parts[1] in WORKSPACE_KEEP)
 
-    # 3) 에이전트 라이브러리는 `*.json.new`만 보냅니다. 본 이름은 이 폴더에서 고친 파일이라, 담으면 압축을 풀 때
-    #    대상 PC에서 고친 라이브러리를 덮어씁니다.
+    # 3) 에이전트 라이브러리는 `*.json.new` 파일만 포함합니다. 원래 이름의 파일은 이 폴더에서 수정한 것이므로,
+    #    그대로 포함하면 압축 해제 시 대상 PC의 수정된 라이브러리를 덮어쓰게 됩니다.
     if parts[0] == "agent_library" and len(parts) > 1:
         return not parts[-1].endswith(".json.new")
 

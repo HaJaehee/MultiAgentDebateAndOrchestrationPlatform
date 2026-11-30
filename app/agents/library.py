@@ -1,18 +1,18 @@
-"""에이전트 라이브러리 — `agent_library/*.json`에 모아 둔 에이전트를 찾고, 고치고, 풀에 복사할 준비를 합니다.
+"""에이전트 라이브러리 — `agent_library/*.json`에 정의된 에이전트를 검색·편집하고, 에이전트 풀로 복사할 수 있도록 처리합니다.
 
-폴더 바로 아래의 모든 `.json` 파일에서 `agents` 객체를 읽습니다. 파일 이름과 개수에는 제한이 없고, 항목의 모양은
-conf.json의 `agents`와 같습니다 (`//` 주석 키, 문자열 배열로 적은 여러 줄 글, `${VAR}` 원문 보존까지). 라이브러리에만
-있는 항목은 `category`(분야)와 `tags`(태그) 둘이며, 풀에 복사할 때는 뺍니다.
+폴더 최상위의 모든 `.json` 파일에서 `agents` 객체를 읽습니다. 파일 이름과 개수에는 제한이 없으며, 각 항목의 형식은
+conf.json의 `agents`와 같습니다 (`//` 주석 키, 문자열 배열로 작성된 여러 줄 텍스트, `${VAR}` 환경변수 원문 보존 포함).
+라이브러리 전용 필드는 `category`(분야)와 `tags`(태그) 두 가지이며, 풀로 복사할 때는 제외됩니다.
 
-## 파일이 잘못되어도 앱은 멈추지 않습니다
+## 손상된 파일이 있어도 앱은 멈추지 않습니다
 
-라이브러리는 사람이 직접 편집하거나 다른 곳에서 받아 온 파일입니다. `scan_library()`는 **예외를 던지지 않습니다.**
-파일 하나가 깨졌으면 그 파일만, 항목 하나가 잘못되었으면 그 항목만 빼고, 무엇을 왜 뺐는지 `issues`에 적습니다.
-화면에 그리거나 conf.json에 복사한 **뒤에** 문제가 되는 값(화면 스타일을 깨는 색, JSON으로 다시 쓸 수 없는 글자)도
-여기서 걸러 냅니다.
+라이브러리는 사용자가 직접 편집하거나 외부에서 가져올 수 있는 파일입니다. `scan_library()`는 **예외를 발생시키지 않습니다.**
+특정 파일이 손상되었으면 해당 파일만, 특정 항목이 잘못되었으면 해당 항목만 제외하고, 제외한 대상과 사유를 `issues`에 기록합니다.
+화면에 렌더링하거나 conf.json에 복사한 **뒤에** 문제를 일으키는 값(스타일 파서를 깨뜨리는 색상 값, JSON으로 직렬화할 수 없는 문자 등)도
+이 단계에서 걸러 냅니다.
 
-쓰기는 반대로 엄격합니다. 읽지 못한 파일에는 아무것도 쓰지 않고, 화면이 본 뒤로 항목이 바뀌었으면 덮어쓰지 않으며,
-저장할 항목은 쓰기 전에 검증합니다. 고치는 항목 밖의 내용(주석, 다른 에이전트, 다른 최상위 항목)은 그대로 둡니다.
+반면 쓰기 작업은 엄격하게 처리합니다. 읽지 못한 파일에는 기록하지 않고, 화면에서 불러온 이후 변경된 항목은 덮어쓰지 않으며,
+저장할 항목은 기록하기 전에 검증합니다. 수정 대상 외의 내용(주석, 다른 에이전트, 그 밖의 최상위 항목)은 그대로 유지합니다.
 """
 
 from __future__ import annotations
@@ -47,20 +47,20 @@ logger = logging.getLogger(__name__)
 LIBRARY_DIR = PROJECT_ROOT / "agent_library"
 DEFAULT_LIBRARY_FILE = "agent_library.json"
 
-# 패키지가 실어 보내는 파일의 꼬리표. 대상 PC에 같은 이름의 라이브러리가 없을 때만 본 이름으로 바꿉니다
-# (`install_shipped_files`). 그래야 압축을 덮어써 풀어도 화면에서 고친 파일이 남습니다.
+# 배포 패키지에 포함된 파일의 임시 접미사. 대상 PC에 같은 이름의 라이브러리 파일이 없을 때만 원래 이름으로 변경합니다
+# (`install_shipped_files`). 그래야 패키지를 덮어써서 압축을 풀더라도 화면에서 수정한 파일이 덮어써지지 않고 유지됩니다.
 SHIPPED_SUFFIX = ".new"
 
-# 이보다 큰 파일은 읽지 않습니다. 잘못 놓인 데이터 파일 하나가 화면을 몇 초씩 붙잡지 않게 합니다.
+# 이 크기를 초과하는 파일은 읽지 않습니다. 잘못 배치된 대용량 데이터 파일 하나로 화면이 수 초간 멈추는 것을 방지합니다.
 MAX_LIBRARY_BYTES = 8 * 1024 * 1024
 
-# 라이브러리에만 있는 항목입니다. conf.json에는 복사하지 않습니다.
+# 라이브러리 전용 필드입니다. conf.json에는 복사하지 않습니다.
 LIBRARY_ONLY_FIELDS = ("category", "tags")
-# 복사할 때 함께 빼는 항목입니다. 발언 순서는 풀마다 다르므로 '에이전트 추가'와 같이 맨 뒤에 붙고,
-# 꺼 둔 채로 복사되면 추가했는데 카드가 보이지 않습니다.
+# 복사 시 함께 제외하는 필드입니다. 발언 순서는 풀마다 다르므로 '에이전트 추가'와 동일하게 맨 뒤에 배치하며,
+# 비활성(`enabled: false`) 상태로 복사되면 추가 직후 카드가 보이지 않는 혼란이 생기기 때문입니다.
 COPY_DROPPED_FIELDS = LIBRARY_ONLY_FIELDS + ("debate_priority", "enabled")
 
-# 입력 양식이 다루는 항목. 나머지는 고급 JSON 칸에서 고칩니다. 별칭(`color`, `avatar`)은 저장할 때 본 이름으로 바꿉니다.
+# 기본 입력 양식에서 편집하는 필드입니다. 나머지 필드는 고급 JSON 입력란에서 편집하며, 별칭(`color`, `avatar`)은 저장 시 표준 필드명으로 변환합니다.
 BASIC_FIELDS = (
     "name", "role", "category", "tags", "card_color", "icon", "debate_stance",
     "allowed_mcp_servers", "allowed_skills", "system_prompt",
@@ -74,21 +74,21 @@ _FILE_NAME_RE = re.compile(r"^[A-Za-z0-9_가-힣][A-Za-z0-9_가-힣 .-]{0,59}\.j
 _WINDOWS_RESERVED = frozenset(
     ["con", "prn", "aux", "nul"] + [f"{name}{n}" for name in ("com", "lpt") for n in range(1, 10)]
 )
-# 카드 테두리에 CSS로 그대로 들어가므로 색의 모양만 받습니다.
+# 카드 테두리 CSS에 그대로 적용되므로 유효한 색상 형식만 허용합니다.
 _COLOR_RE = re.compile(r"^(#[0-9A-Fa-f]{3}|#[0-9A-Fa-f]{6}|#[0-9A-Fa-f]{8}|[a-z]+(-[a-z]+)*(-\d{1,2})?)$")
 _CONTROL_RE = re.compile(r"[\x00-\x1f]")
 
-# 파일 하나를 읽고-고치고-쓰는 동안 다른 화면의 저장이 끼어들지 않게 합니다.
+# 파일을 읽고 수정해 저장하는 동안 다른 요청의 쓰기 작업이 끼어들지 않도록 직렬화합니다.
 _write_lock = threading.Lock()
 
 
 class LibraryError(ValueError):
-    """라이브러리를 고치지 못한 이유 (화면에 그대로 표시합니다)."""
+    """라이브러리 수정 실패 사유 (화면에 그대로 표시됩니다)."""
 
 
 @dataclass(frozen=True)
 class LibraryIssue:
-    """읽지 못한 파일이나 항목 하나. `key`가 비어 있으면 파일 전체의 문제입니다."""
+    """읽지 못한 파일이나 항목 정보. `key`가 비어 있으면 파일 전체의 오류입니다."""
 
     file: str
     message: str
@@ -97,7 +97,7 @@ class LibraryIssue:
 
 @dataclass(frozen=True)
 class LibraryAgent:
-    """라이브러리의 에이전트 하나. `block`은 파일에 적힌 원문입니다 (주석 키와 `${VAR}` 포함)."""
+    """라이브러리의 에이전트 항목. `block`은 파일에 기록된 원문입니다 (주석 키와 `${VAR}` 포함)."""
 
     file: str
     key: str
@@ -115,7 +115,7 @@ class LibraryAgent:
 
     @property
     def id(self) -> str:
-        """목록 안에서의 식별자. 같은 키가 다른 파일에 있을 수 있어 파일 이름과 함께 씁니다."""
+        """목록 내 식별자. 여러 파일에 같은 키가 있을 수 있으므로 파일 이름을 함께 사용합니다."""
         return f"{self.file}/{self.key}"
 
     @property
@@ -128,11 +128,11 @@ class LibraryAgent:
 
 @dataclass(frozen=True)
 class LibraryView:
-    """한 번 훑어본 결과."""
+    """라이브러리 스캔 결과."""
 
     agents: Tuple[LibraryAgent, ...] = ()
     issues: Tuple[LibraryIssue, ...] = ()
-    # 읽을 수 있었던 파일 (에이전트를 더 넣을 수 있는 파일).
+    # 정상적으로 읽은 파일 (새 에이전트를 추가할 수 있는 파일 목록).
     files: Tuple[str, ...] = ()
 
     def find(self, agent_id: str) -> Optional[LibraryAgent]:
@@ -153,11 +153,11 @@ class LibraryView:
 
 
 def _reject_constant(name: str) -> Any:
-    raise ValueError(f"JSON에 쓸 수 없는 값입니다: {name}")
+    raise ValueError(f"JSON에서 허용되지 않는 값입니다: {name}")
 
 
 def _parse(path: Path) -> Tuple[Dict[str, Any], List[str]]:
-    """파일 하나를 원문 그대로 읽어 (내용, 한 객체 안에 두 번 적힌 항목 이름)을 반환합니다. 읽지 못하면 예외입니다."""
+    """파일 하나를 원문 그대로 읽어 (내용, 한 객체 안에 중복으로 적힌 키 목록)을 반환합니다. 읽지 못하면 예외를 발생시킵니다."""
     size = path.stat().st_size
     if size > MAX_LIBRARY_BYTES:
         raise ValueError(
@@ -176,25 +176,25 @@ def _parse(path: Path) -> Tuple[Dict[str, Any], List[str]]:
     try:
         text = path.read_text(encoding="utf-8-sig")
     except UnicodeDecodeError as exc:
-        raise ValueError("UTF-8로 저장된 파일이 아닙니다.") from exc
+        raise ValueError("UTF-8 형식으로 저장된 파일이 아닙니다.") from exc
     try:
         data = json.loads(text, object_pairs_hook=collect, parse_constant=_reject_constant)
     except json.JSONDecodeError as exc:
-        raise ValueError(f"JSON 문법이 잘못되었습니다 (줄 {exc.lineno}, 칸 {exc.colno}): {exc.msg}") from exc
+        raise ValueError(f"JSON 문법 오류가 있습니다 ({exc.lineno}번째 줄, {exc.colno}번째 칸): {exc.msg}") from exc
     except RecursionError as exc:
-        raise ValueError("객체가 너무 깊게 중첩되어 있습니다.") from exc
+        raise ValueError("JSON 객체의 중첩 깊이가 너무 깊습니다.") from exc
     if not isinstance(data, dict):
-        raise ValueError("최상위는 JSON 객체여야 합니다.")
+        raise ValueError("최상위 구조는 JSON 객체여야 합니다.")
     _require_writable_json(data)
     return data, repeated
 
 
 def _require_writable_json(value: Any) -> None:
-    """다시 JSON 파일로 쓸 수 있고 화면으로 보낼 수 있는 값인지 확인합니다 (짝이 없는 서로게이트, 무한대 등)."""
+    """다시 JSON 파일로 저장하고 화면으로 전송할 수 있는 값인지 확인합니다 (짝 없는 서로게이트, 무한대 등)."""
     try:
         json.dumps(value, ensure_ascii=False, allow_nan=False).encode("utf-8")
     except (ValueError, TypeError, RecursionError) as exc:  # UnicodeEncodeError도 ValueError입니다
-        raise ValueError(f"JSON으로 저장할 수 없는 값이 들어 있습니다: {exc}") from exc
+        raise ValueError(f"JSON으로 저장할 수 없는 값이 포함되어 있습니다: {exc}") from exc
 
 
 def _text(value: Any) -> str:
@@ -216,20 +216,20 @@ def _names(value: Any) -> Tuple[str, ...]:
 
 
 def parse_tags(value: Any) -> Tuple[str, ...]:
-    """태그 목록. 쉼표로 이은 글도 받습니다 (입력 칸)."""
+    """태그 목록을 파싱합니다. 쉼표로 구분된 문자열도 허용합니다 (입력란용)."""
     if isinstance(value, str):
         value = value.split(",")
     return _names(value)
 
 
 def validate_block(key: Any, block: Any) -> None:
-    """라이브러리 항목 하나를 검증합니다. 잘못되었으면 `LibraryError`입니다."""
+    """라이브러리 항목 하나를 검증합니다. 잘못되었으면 `LibraryError`를 발생시킵니다."""
     if not isinstance(key, str) or not BARE_KEY_PATTERN.fullmatch(key):
         raise LibraryError(
-            f"키 '{key}'는 사용할 수 없습니다. 영문, 숫자, 밑줄, 하이픈만 사용하고 하이픈으로 시작하지 마십시오."
+            f"키 '{key}'는 사용할 수 없습니다. 영문, 숫자, 밑줄(_), 하이픈(-)만 사용할 수 있으며 하이픈으로 시작할 수 없습니다."
         )
     if key == ORCHESTRATOR_KEY:
-        raise LibraryError("오케스트레이터는 풀에 하나뿐인 필수 에이전트이므로 라이브러리에 둘 수 없습니다.")
+        raise LibraryError("오케스트레이터는 에이전트 풀에 하나만 존재해야 하는 필수 에이전트이므로 라이브러리에 추가할 수 없습니다.")
     if not isinstance(block, dict):
         raise LibraryError("에이전트 설정은 JSON 객체여야 합니다.")
     try:
@@ -245,10 +245,10 @@ def validate_block(key: Any, block: Any) -> None:
             raise LibraryError(f"{label}({field_name})은 비어 있지 않은 문자열이어야 합니다.")
     color = _first(resolved, "card_color")
     if color not in (None, "") and not (isinstance(color, str) and _COLOR_RE.fullmatch(color.strip())):
-        raise LibraryError(f"카드 색 '{color}'는 사용할 수 없습니다. '#rrggbb' 또는 Quasar 색 이름으로 적으십시오.")
+        raise LibraryError(f"카드 색상 '{color}'는 사용할 수 없습니다. '#rrggbb' 형식이나 Quasar 색상 이름으로 입력하십시오.")
     icon = _first(resolved, "icon")
     if isinstance(icon, str) and _CONTROL_RE.search(icon):
-        raise LibraryError("아이콘에는 줄바꿈 같은 제어 문자를 사용할 수 없습니다.")
+        raise LibraryError("아이콘에는 줄바꿈 등의 제어 문자를 사용할 수 없습니다.")
     for field_name, pattern, label in (
         ("allowed_mcp_servers", BARE_KEY_PATTERN, "MCP 서버"), ("allowed_skills", SKILL_NAME_PATTERN, "스킬"),
     ):
@@ -256,7 +256,7 @@ def validate_block(key: Any, block: Any) -> None:
         if names is None:
             continue
         if not isinstance(names, list):
-            raise LibraryError(f"{field_name}는 문자열 목록이어야 합니다.")
+            raise LibraryError(f"{field_name} 항목은 문자열 목록이어야 합니다.")
         for name in names:
             if not isinstance(name, str) or not pattern.fullmatch(name):
                 raise LibraryError(f"{label} 이름 '{name}'은 사용할 수 없습니다.")
@@ -300,15 +300,15 @@ def _is_comment(key: Any) -> bool:
 
 
 def _scan_file(path: Path) -> Tuple[List[LibraryAgent], List[LibraryIssue], bool]:
-    """파일 하나. (에이전트, 문제, 이 파일에 더 쓸 수 있는가)."""
+    """파일 하나를 읽어 (에이전트 목록, 오류 목록, 쓰기 가능 여부)를 반환합니다."""
     file = path.name
     data, repeated = _parse(path)
     issues: List[LibraryIssue] = []
     if repeated:
         names = ", ".join(dict.fromkeys(repeated))
         issues.append(LibraryIssue(
-            file, f"한 객체 안에 같은 항목이 두 번 적혀 있습니다 ({names}). 마지막 값을 읽었으며, "
-                  f"고칠 때 앞의 값이 사라지지 않도록 화면에서는 이 파일을 수정할 수 없습니다.",
+            file, f"한 객체 안에 같은 항목이 중복으로 적혀 있습니다 ({names}). 마지막 값만 읽었으며, "
+                  f"편집 시 이전 값이 유실되지 않도록 화면에서는 이 파일을 수정할 수 없습니다.",
         ))
     section = data.get("agents")
     if section is None:
@@ -331,7 +331,7 @@ def _scan_file(path: Path) -> Tuple[List[LibraryAgent], List[LibraryIssue], bool
 
 
 def scan_library(root: Optional[Path] = None) -> LibraryView:
-    """라이브러리 폴더를 읽습니다. **예외를 던지지 않으며**, 읽지 못한 것은 `issues`에 남깁니다."""
+    """라이브러리 폴더를 스캔합니다. **예외를 발생시키지 않으며**, 읽지 못한 대상은 `issues`에 기록합니다."""
     folder = Path(root) if root is not None else LIBRARY_DIR
     agents: List[LibraryAgent] = []
     issues: List[LibraryIssue] = []
@@ -348,7 +348,7 @@ def scan_library(root: Optional[Path] = None) -> LibraryView:
                 paths.append(entry)
         except OSError as exc:
             issues.append(LibraryIssue(entry.name, f"파일을 읽지 못했습니다: {exc}"))
-    # 기본 파일을 맨 앞에 둡니다.
+    # 기본 파일을 맨 앞에 배치합니다.
     paths.sort(key=lambda p: (p.name != DEFAULT_LIBRARY_FILE, p.name.casefold()))
 
     for path in paths:
@@ -374,13 +374,13 @@ def scan_library(root: Optional[Path] = None) -> LibraryView:
 
 @dataclass
 class LibraryFilter:
-    """목록을 좁히는 조건. 비어 있는 조건은 적용하지 않으며, 나머지는 모두 만족해야 합니다."""
+    """목록 필터링 조건. 비어 있는 조건은 무시하며, 지정된 조건은 모두 만족해야 합니다."""
 
     query: str = ""
     category: str = ""
     stance: str = ""
     file: str = ""
-    # 고른 태그를 모두 가진 에이전트만 남깁니다.
+    # 선택한 태그를 모두 가진 에이전트만 남깁니다.
     tags: Sequence[str] = ()
 
     def matches(self, agent: LibraryAgent) -> bool:
@@ -396,7 +396,7 @@ class LibraryFilter:
         return not words or all(word in agent.haystack for word in words)
 
     def apply(self, agents: Iterable[LibraryAgent]) -> List[LibraryAgent]:
-        """조건에 맞는 에이전트. 검색어가 이름·키·역할에 있는 것을 앞에 둡니다."""
+        """조건에 맞는 에이전트를 반환합니다. 검색어가 이름·키·역할에 포함된 항목을 우선 배치합니다."""
         found = [a for a in agents if self.matches(a)]
         words = (self.query or "").casefold().split()
         if words:
@@ -410,7 +410,7 @@ class LibraryFilter:
 
 
 def unique_key(wanted: str, taken: Iterable[str]) -> str:
-    """풀에 이미 있는 키면 `_2`, `_3`…을 붙입니다."""
+    """풀에 이미 존재하는 키이면 `_2`, `_3`… 접미사를 붙입니다."""
     used = set(taken) | {ORCHESTRATOR_KEY}
     if wanted not in used:
         return wanted
@@ -421,7 +421,7 @@ def unique_key(wanted: str, taken: Iterable[str]) -> str:
 
 
 def plan_copies(agents: Sequence[LibraryAgent], taken: Iterable[str]) -> List[Tuple[LibraryAgent, str]]:
-    """고른 에이전트마다 풀에서 쓸 키를 정합니다. 서로 다른 파일의 같은 키도 겹치지 않게 합니다."""
+    """선택한 에이전트마다 풀에서 사용할 키를 결정합니다. 서로 다른 파일에 같은 키가 있어도 겹치지 않게 합니다."""
     used = set(taken)
     plan: List[Tuple[LibraryAgent, str]] = []
     for agent in agents:
@@ -432,14 +432,14 @@ def plan_copies(agents: Sequence[LibraryAgent], taken: Iterable[str]) -> List[Tu
 
 
 def pool_block(agent: LibraryAgent) -> Dict[str, Any]:
-    """conf.json에 적을 블록. 라이브러리 전용 항목만 빼고 원문을 그대로 옮깁니다 (`${VAR}`, 없는 서버·스킬 이름 포함)."""
+    """conf.json에 기록할 설정 블록. 라이브러리 전용 필드만 제외하고 원문을 그대로 복사합니다 (`${VAR}`, 없는 서버·스킬 이름 포함)."""
     return {k: copy.deepcopy(v) for k, v in agent.block.items() if k not in COPY_DROPPED_FIELDS}
 
 
 def missing_references(
     agent: LibraryAgent, servers: Iterable[str], skills: Iterable[str],
 ) -> Tuple[List[str], List[str]]:
-    """이 PC에 없는 (도구 서버, 스킬) 이름. 복사는 그대로 하고 화면에 알리기만 합니다."""
+    """이 PC에 없는 (도구 서버, 스킬) 이름 목록. 복사 자체는 그대로 진행하고 화면에서 안내만 합니다."""
     known_servers, known_skills = set(servers), set(skills)
     return (
         [s for s in agent.servers if s not in known_servers],
@@ -453,14 +453,14 @@ def missing_references(
 
 
 def advanced_fields(block: Mapping[str, Any]) -> Dict[str, Any]:
-    """입력 양식이 다루지 않는 항목 (고급 JSON 칸). 주석 키도 포함합니다."""
+    """기본 입력 양식에서 다루지 않는 필드(고급 JSON 입력란). 주석 키도 포함합니다."""
     return {k: copy.deepcopy(v) for k, v in block.items() if k not in _BASIC_AND_ALIASES}
 
 
 def parse_advanced(text: str, base: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
-    """고급 JSON 칸의 글을 읽습니다. 비어 있으면 빈 객체입니다.
+    """고급 JSON 입력란의 텍스트를 파싱합니다. 비어 있으면 빈 객체를 반환합니다.
 
-    모르는 항목은 오타로 보고 거절하되, 파일에 이미 적혀 있던 것(`base`)은 그대로 둡니다.
+    알 수 없는 필드는 오타로 간주하여 거절하되, 파일에 이미 존재하던 필드(`base`)는 그대로 허용합니다.
     """
     if not (text or "").strip():
         return {}
@@ -477,16 +477,16 @@ def parse_advanced(text: str, base: Optional[Mapping[str, Any]] = None) -> Dict[
     try:
         data = json.loads(text, object_pairs_hook=collect, parse_constant=_reject_constant)
     except json.JSONDecodeError as exc:
-        raise LibraryError(f"고급 JSON의 문법이 잘못되었습니다 (줄 {exc.lineno}, 칸 {exc.colno}): {exc.msg}") from exc
+        raise LibraryError(f"고급 JSON 문법 오류가 있습니다 ({exc.lineno}번째 줄, {exc.colno}번째 칸): {exc.msg}") from exc
     except (ValueError, RecursionError) as exc:
         raise LibraryError(f"고급 JSON을 읽지 못했습니다: {exc}") from exc
     if not isinstance(data, dict):
-        raise LibraryError("고급 JSON은 객체({ })여야 합니다.")
+        raise LibraryError("고급 JSON은 객체({ }) 형태여야 합니다.")
     if repeated:
-        raise LibraryError(f"고급 JSON에 같은 항목이 두 번 적혀 있습니다: {', '.join(dict.fromkeys(repeated))}")
+        raise LibraryError(f"고급 JSON에 같은 항목이 두 번 이상 적혀 있습니다: {', '.join(dict.fromkeys(repeated))}")
     overlap = [k for k in data if k in _BASIC_AND_ALIASES]
     if overlap:
-        raise LibraryError(f"위 양식에 있는 항목은 고급 JSON에 적을 수 없습니다: {', '.join(overlap)}")
+        raise LibraryError(f"위 양식에 이미 있는 항목은 고급 JSON에 적을 수 없습니다: {', '.join(overlap)}")
     unknown = [k for k in data if not _is_comment(k) and k not in _known_advanced() and k not in (base or {})]
     if unknown:
         raise LibraryError(f"모르는 설정 항목입니다: {', '.join(unknown)}")
@@ -504,10 +504,10 @@ def _known_advanced() -> frozenset:
 def compose_block(
     basic: Mapping[str, Any], advanced: Mapping[str, Any], base: Optional[Mapping[str, Any]] = None,
 ) -> Dict[str, Any]:
-    """양식과 고급 JSON의 값으로 저장할 블록을 만듭니다.
+    """기본 양식과 고급 JSON 값을 합쳐 저장할 설정 블록을 생성합니다.
 
-    빈 값은 적지 않습니다. `base`(고치기 전 블록)가 있으면 이미 있던 항목의 자리를 지켜, 한 항목만 고쳤을 때
-    파일에서도 그 항목만 바뀌게 합니다.
+    빈 값은 생략합니다. `base`(수정 전 블록)가 있으면 기존 항목의 순서를 유지해, 한 항목만 수정했을 때
+    파일에서도 해당 항목만 변경되도록 합니다.
     """
     values: Dict[str, Any] = {}
     for name in BASIC_FIELDS:
@@ -517,7 +517,7 @@ def compose_block(
             if items or name == "allowed_mcp_servers":
                 values[name] = items
             continue
-        # 윈도우 브라우저에서 붙여 넣은 글의 줄바꿈을 파일 규칙에 맞춥니다.
+        # Windows 브라우저에서 붙여넣은 텍스트의 줄바꿈(\r\n)을 파일 규칙(\n)에 맞춥니다.
         text = str(value or "").replace("\r\n", "\n").strip()
         if not text or (name == "debate_stance" and text == "neutral"):
             continue
@@ -526,11 +526,11 @@ def compose_block(
 
     block: Dict[str, Any] = {}
     for name in base or ():
-        # 별칭으로 적혀 있던 항목은 그 자리에 본 이름으로 적습니다.
+        # 별칭으로 적혀 있던 항목은 해당 위치에 표준 필드명으로 기록합니다.
         canonical = next((main for main, names in _ALIASES.items() if name in names), name)
         if canonical in values and canonical not in block:
             old = (base or {}).get(name)
-            # 뜻이 같은 값은 적혀 있던 모양(문자열 배열 등)을 그대로 둡니다.
+            # 의미가 동일한 값은 기존 형식(문자열 배열 등)을 그대로 유지합니다.
             same = join_text_lines(old) == join_text_lines(values[canonical]) if isinstance(
                 values[canonical], (str, list)) and canonical in ("name", "role", "system_prompt") else False
             block[canonical] = copy.deepcopy(old) if same else values[canonical]
@@ -540,22 +540,22 @@ def compose_block(
 
 
 def check_file_name(name: str) -> str:
-    """새 라이브러리 파일 이름을 검증해 반환합니다. `.json`을 빼고 적으면 붙입니다."""
+    """새 라이브러리 파일 이름을 검증해 반환합니다. `.json` 확장자가 없으면 자동으로 붙입니다."""
     text = (name or "").strip()
     if text and not text.lower().endswith(".json"):
         text += ".json"
     stem = text[:-5]
     if not _FILE_NAME_RE.fullmatch(text) or ".." in text or stem != stem.rstrip(" ."):
         raise LibraryError(
-            f"파일 이름 '{name}'은 사용할 수 없습니다. 한글, 영문, 숫자, 밑줄, 하이픈으로 60자 이내로 적으십시오."
+            f"파일 이름 '{name}'은 사용할 수 없습니다. 한글, 영문, 숫자, 밑줄(_), 하이픈(-)을 사용해 60자 이내로 입력하십시오."
         )
     if stem.split(".")[0].strip().lower() in _WINDOWS_RESERVED:
-        raise LibraryError(f"'{stem}'은 Windows가 예약한 이름이라 파일 이름으로 사용할 수 없습니다.")
+        raise LibraryError(f"'{stem}'은 Windows 예약어이므로 파일 이름으로 사용할 수 없습니다.")
     return text
 
 
 def _path_of(file: str, root: Optional[Path]) -> Path:
-    """폴더 바로 아래의 라이브러리 파일 경로. 폴더 밖을 가리키는 이름은 거절합니다."""
+    """폴더 최상위의 라이브러리 파일 경로를 반환합니다. 폴더 바깥 경로는 거절합니다."""
     if not file or Path(file).name != file or not file.lower().endswith(".json"):
         raise LibraryError(f"라이브러리 파일 이름이 올바르지 않습니다: {file}")
     return (Path(root) if root is not None else LIBRARY_DIR) / file
@@ -565,12 +565,12 @@ def _load_for_write(path: Path) -> Tuple[Dict[str, Any], Dict[str, Any]]:
     try:
         data, repeated = _parse(path)
     except FileNotFoundError as exc:
-        raise LibraryError(f"{path.name} 파일이 없습니다. 새로 고침 후 다시 시도하십시오.") from exc
+        raise LibraryError(f"{path.name} 파일을 찾을 수 없습니다. 새로고침 후 다시 시도하십시오.") from exc
     except Exception as exc:  # noqa: BLE001 - 읽지 못한 파일에는 쓰지 않습니다
         raise LibraryError(f"{path.name} 파일을 읽지 못해 저장하지 않았습니다: {exc}") from exc
     if repeated:
         raise LibraryError(
-            f"{path.name}에 같은 항목이 두 번 적혀 있어 저장하지 않았습니다: {', '.join(dict.fromkeys(repeated))}"
+            f"{path.name}에 같은 항목이 중복으로 적혀 있어 저장하지 않았습니다: {', '.join(dict.fromkeys(repeated))}"
         )
     agents = data.get("agents")
     if agents is None:
@@ -587,7 +587,7 @@ def _save(path: Path, data: Dict[str, Any]) -> None:
     except OSError as exc:
         raise LibraryError(f"{path.name} 파일을 저장하지 못했습니다: {exc}") from exc
     finally:
-        # 갈아 끼우지 못했으면 임시 파일이 남습니다.
+        # 교체에 실패하면 임시 파일이 남을 수 있으므로 정리합니다.
         try:
             path.with_name(path.name + ".tmp").unlink(missing_ok=True)
         except OSError:
@@ -620,10 +620,10 @@ def add_library_agent(
 
 def _require_unchanged(agents: Mapping[str, Any], key: str, expected: Mapping[str, Any], file: str) -> None:
     if key not in agents:
-        raise LibraryError(f"{file}에 '{key}' 에이전트가 없습니다. 다른 곳에서 삭제되었을 수 있으니 새로 고침 하십시오.")
+        raise LibraryError(f"{file}에 '{key}' 에이전트가 없습니다. 다른 곳에서 삭제되었을 수 있으니 새로고침하십시오.")
     if agents[key] != expected:
         raise LibraryError(
-            f"{file}의 '{key}' 에이전트가 그 사이 다른 곳에서 수정되었습니다. 새로 고침 후 다시 시도하십시오."
+            f"{file}의 '{key}' 에이전트가 그사이에 다른 곳에서 수정되었습니다. 새로고침 후 다시 시도하십시오."
         )
 
 
@@ -631,7 +631,7 @@ def update_library_agent(
     file: str, key: str, new_key: str, block: Mapping[str, Any], *,
     expected: Mapping[str, Any], root: Optional[Path] = None,
 ) -> None:
-    """에이전트를 고칩니다. `expected`(화면이 읽은 원문)와 지금 파일이 다르면 덮어쓰지 않습니다."""
+    """에이전트 설정을 수정합니다. `expected`(화면에서 읽은 원문)와 현재 파일 내용이 다르면 덮어쓰지 않습니다."""
     entry = copy.deepcopy(dict(block))
     validate_block(new_key, entry)
     path = _path_of(file, root)
@@ -640,7 +640,7 @@ def update_library_agent(
         _require_unchanged(agents, key, expected, file)
         if new_key != key and new_key in agents:
             raise LibraryError(f"'{new_key}' 키가 이미 {file}에 있습니다.")
-        # 키를 바꿔도 파일 안의 자리와 다른 항목의 순서는 그대로 둡니다.
+        # 키를 변경하더라도 파일 내 위치와 다른 항목의 순서는 그대로 유지합니다.
         data["agents"] = {
             (new_key if k == key else k): (entry if k == key else v) for k, v in agents.items()
         }
@@ -650,7 +650,7 @@ def update_library_agent(
 def remove_library_agent(
     file: str, key: str, *, expected: Mapping[str, Any], root: Optional[Path] = None,
 ) -> None:
-    """에이전트를 지웁니다. 파일과 `//` 설명은 남깁니다 (conf.json의 에이전트 삭제와 같은 규칙)."""
+    """에이전트를 삭제합니다. 파일 자체와 `//` 주석은 남깁니다 (conf.json의 에이전트 삭제와 동일한 규칙)."""
     path = _path_of(file, root)
     with _write_lock:
         data, agents = _load_for_write(path)
@@ -660,15 +660,15 @@ def remove_library_agent(
 
 
 # ---------------------------------------------------------------------------
-# 패키지가 실어 온 파일
+# 패키지 포함 파일 설치
 # ---------------------------------------------------------------------------
 
 
 def install_shipped_files(root: Optional[Path] = None) -> List[str]:
-    """패키지가 실어 온 `*.json.new` 중 이 PC에 없는 라이브러리만 들여놓고, 들여놓은 파일 이름을 반환합니다.
+    """패키지에 포함된 `*.json.new` 파일 중 이 PC에 없는 라이브러리만 설치하고, 설치된 파일 이름 목록을 반환합니다.
 
-    같은 이름의 파일이 이미 있으면 건드리지 않고 실어 온 쪽을 지웁니다. 남겨 두면 사용자가 나중에 그 라이브러리를
-    지웠을 때 다음 기동에서 되살아납니다. **예외를 던지지 않습니다** — 앱 기동 중에 불립니다.
+    같은 이름의 파일이 이미 있으면 기존 파일을 건드리지 않고 `.new` 파일만 삭제합니다. 남겨 두면 사용자가 나중에 해당 라이브러리를
+    삭제했을 때 다음 기동 시 다시 복원되기 때문입니다. **예외를 발생시키지 않습니다** — 앱 기동 중에 호출됩니다.
     """
     folder = Path(root) if root is not None else LIBRARY_DIR
     installed: List[str] = []

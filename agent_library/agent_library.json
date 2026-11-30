@@ -1,10 +1,10 @@
 {
   "//": [
-    "에이전트 라이브러리입니다. 이 폴더(agent_library)의 모든 .json 파일에서 agents 객체를 읽습니다.",
+    "에이전트 라이브러리입니다. agent_library 폴더 최상위의 모든 .json 파일에서 agents 객체를 읽습니다.",
     "로스터의 '라이브러리에서 추가' 또는 /agent-library 페이지에서 검색해 에이전트 풀(conf.json)에 복사합니다.",
-    "항목의 모양은 conf.json의 agents와 같고, category(분야)와 tags(태그)만 라이브러리 전용입니다 (복사할 때 제외).",
-    "model, api_base, api_key를 적지 않은 에이전트는 conf.json의 llm 설정을 상속합니다.",
-    "API 키는 값을 직접 적지 말고 ${OPENAI_API_KEY}처럼 환경변수로 적으십시오."
+    "항목의 형식은 conf.json의 agents와 같으며, category(분야)와 tags(태그)만 라이브러리 전용 필드입니다 (풀로 복사할 때는 제외됩니다).",
+    "model, api_base, api_key를 지정하지 않은 에이전트는 conf.json의 llm 설정을 상속합니다.",
+    "API 키는 실제 값을 직접 적지 말고 ${OPENAI_API_KEY}처럼 환경변수로 입력하십시오."
   ],
   "agents": {
     "architect": {

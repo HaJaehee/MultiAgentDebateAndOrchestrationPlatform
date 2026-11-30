@@ -1,7 +1,7 @@
 """에이전트 라이브러리 관리 페이지 — `/agent-library`.
 
-`agent_library/*.json`의 에이전트를 검색하고, 추가·수정·삭제하고, 풀에 복사합니다. 라이브러리 파일만 고치는 일은
-진행 중인 토론과 무관하므로 잠그지 않습니다. 풀에 복사하는 일만 로스터의 '에이전트 추가'와 같은 규칙으로 막습니다.
+`agent_library/*.json`의 에이전트를 검색하고, 추가·수정·삭제하거나 풀에 복사합니다. 라이브러리 파일만 수정하는 작업은
+진행 중인 토론과 무관하므로 잠그지 않으며, 풀에 복사하는 작업만 로스터의 '에이전트 추가'와 동일한 규칙으로 제한합니다.
 """
 
 from __future__ import annotations
@@ -38,7 +38,7 @@ from app.ui.theme import CUSTOM_CSS, FAVICON_SVG
 
 logger = logging.getLogger(__name__)
 
-# 저장할 파일 선택 칸에서 '새 파일'을 뜻하는 값. 파일 이름은 .json으로 끝나므로 겹치지 않습니다.
+# 저장할 파일 선택란에서 '새 파일'을 뜻하는 값. 파일 이름은 .json으로 끝나므로 겹치지 않습니다.
 NEW_FILE = "+"
 
 
@@ -47,7 +47,7 @@ def _notify(message: str, level: str = "positive") -> None:
 
 
 class LibraryEditDialog:
-    """추가·수정 양식. 기본 항목은 입력 칸으로, 나머지는 고급 JSON 칸으로 고칩니다."""
+    """추가·수정 대화상자. 기본 항목은 입력란으로, 나머지 항목은 고급 JSON 입력란으로 편집합니다."""
 
     def __init__(self, service: RosterService, on_saved: Callable[[str], Awaitable[None]]):
         self.service = service
@@ -132,9 +132,9 @@ class LibraryEditDialog:
             "w-full bg-slate-800/40 rounded-lg border border-slate-800"
         ):
             ui.label(
-                "model, temperature, sequential_thinking, decision_llm 등 위 양식에 없는 항목을 JSON 객체로 적습니다. "
-                "적지 않은 항목은 conf.json의 llm 설정을 상속합니다. API 키는 값을 직접 적지 말고 "
-                "${OPENAI_API_KEY}처럼 환경변수로 적으십시오."
+                "model, temperature, sequential_thinking, decision_llm 등 위 양식에 없는 항목을 JSON 객체로 입력합니다. "
+                "입력하지 않은 항목은 conf.json의 llm 설정을 상속합니다. API 키는 값을 직접 적지 말고 "
+                "${OPENAI_API_KEY}처럼 환경변수로 입력하십시오."
             ).classes("text-[12px] text-slate-500 leading-snug px-2")
             self.advanced_in = ui.textarea(
                 value=json.dumps(advanced, ensure_ascii=False, indent=2) if advanced else "",
@@ -151,7 +151,7 @@ class LibraryEditDialog:
 
     @staticmethod
     def _choices(label: str, known: List[str], chosen: Tuple[str, ...], unknown_note: str) -> Dict[str, ui.checkbox]:
-        """체크박스 목록. 이 PC에 없는 이름도 이미 적혀 있으면 보여 주어, 저장할 때 사라지지 않게 합니다."""
+        """체크박스 목록을 생성합니다. 이 PC에 없는 항목도 이미 설정되어 있으면 함께 표시하여 저장 시 누락되지 않도록 합니다."""
         boxes: Dict[str, ui.checkbox] = {}
         ui.label(label).classes("text-[11px] font-semibold text-slate-400")
         names = known + [name for name in chosen if name not in known]
@@ -204,7 +204,7 @@ class LibraryEditDialog:
 
 
 class LibraryPage:
-    """관리 페이지의 조립."""
+    """에이전트 라이브러리 관리 페이지 UI 구성."""
 
     def __init__(self, service: Optional[RosterService] = None):
         self.service = service or RosterService()
@@ -222,7 +222,7 @@ class LibraryPage:
                     ui.label("에이전트 라이브러리").classes("text-base font-bold text-white tracking-wide")
                     ui.label(f"{LIBRARY_DIR.name} 폴더의 모든 .json 파일").classes("text-[11px] text-slate-400")
             with ui.row().classes("items-center gap-2"):
-                ui.button("새로 고침", icon="refresh", on_click=self._refresh_clicked).props(
+                ui.button("새로고침", icon="refresh", on_click=self._refresh_clicked).props(
                     "flat dense no-caps color=teal-4").classes("text-xs")
                 ui.button("에이전트 추가", icon="person_add", on_click=lambda: self.edit_dialog.open(self.view)).props(
                     "flat dense no-caps color=indigo-3").classes("text-xs")
@@ -243,7 +243,7 @@ class LibraryPage:
         ):
             ui.label("라이브러리에서 삭제").classes("text-lg font-bold text-red-400")
             self.delete_label = ui.label("").classes("text-xs text-slate-300 leading-snug")
-            ui.label("복구할 수 없습니다. 이미 풀에 복사한 에이전트에는 영향이 없습니다.").classes(
+            ui.label("삭제한 항목은 복구할 수 없습니다. 이미 풀에 복사한 에이전트에는 영향을 주지 않습니다.").classes(
                 "text-[12px] text-slate-500 leading-snug")
             with ui.row().classes("w-full justify-end gap-2 mt-2"):
                 ui.button("취소", on_click=self.delete_dialog.close).props("flat color=grey")
@@ -263,7 +263,7 @@ class LibraryPage:
 
     async def _refresh_clicked(self) -> None:
         await self.refresh()
-        _notify(f"라이브러리를 다시 읽었습니다 — 에이전트 {len(self.view.agents)}개")
+        _notify(f"라이브러리를 다시 불러왔습니다 — 에이전트 {len(self.view.agents)}개")
 
     async def _saved(self, message: str) -> None:
         await self.refresh()
@@ -317,7 +317,7 @@ class LibraryPage:
         return bool(reason)
 
     def _open_copy(self, agents: object = None) -> None:
-        # 버튼 이벤트로 불리면 이벤트 객체가 들어옵니다. 목록일 때만 그 목록을 씁니다.
+        # 버튼 클릭 이벤트로 호출되면 이벤트 객체가 전달되므로, 목록이 전달된 경우에만 해당 목록을 사용합니다.
         if not self._blocked():
             self.copy_dialog.open(agents if isinstance(agents, list) else self.browser.selected)
 

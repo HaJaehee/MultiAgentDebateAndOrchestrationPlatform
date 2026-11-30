@@ -203,11 +203,11 @@ class RosterService:
 
     @staticmethod
     async def library_view() -> LibraryView:
-        """에이전트 라이브러리 (`agent_library/*.json`). 파일이 많아도 화면이 멈추지 않도록 스레드에서 읽습니다."""
+        """에이전트 라이브러리 (`agent_library/*.json`). 파일이 많아도 화면이 멈추지 않도록 별도 스레드에서 읽습니다."""
         return await asyncio.to_thread(scan_library)
 
     def pool_keys(self) -> List[str]:
-        """conf.json의 `agents`에 지금 적혀 있는 키 (꺼 둔 에이전트 포함)."""
+        """conf.json의 `agents`에 현재 등록된 키 목록 (비활성화된 에이전트 포함)."""
         return list(self.configured_agents())
 
     @staticmethod
@@ -259,7 +259,7 @@ class RosterService:
         add_agent_to_conf_file(key, name, role, config_path=self.conf_path(), **fields)
 
     def copy_from_library(self, items: Sequence[Tuple[LibraryAgent, str]]) -> None:
-        """라이브러리에서 선택한 에이전트를 (에이전트, 풀에서 쓸 키)대로 한 번에 추가합니다."""
+        """라이브러리에서 선택한 에이전트를 (에이전트, 풀에서 사용할 키) 목록대로 한 번에 추가합니다."""
         keys = [key for _, key in items]
         repeated = sorted({key for key in keys if keys.count(key) > 1})
         if repeated:

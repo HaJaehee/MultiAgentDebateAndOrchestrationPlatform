@@ -775,17 +775,17 @@ def add_agent_blocks_to_conf_file(
     blocks: Mapping[str, Mapping[str, Any]],
     config_path: str | Path = DEFAULT_CONFIG_PATH,
 ) -> List[str]:
-    """`agents`에 **이미 만들어진 블록**을 원문 그대로 추가하고, 추가된 키 목록을 반환합니다 (라이브러리 복사).
+    """`agents`에 **이미 구성된 블록**을 원문 그대로 추가하고, 추가된 키 목록을 반환합니다 (라이브러리 복사).
 
-    `add_agent_to_conf_file`과 달리 항목을 골라 적지 않으므로 어떤 설정이든 그대로 옮겨집니다. 그래서 쓰기 전에
-    **고친 뒤의 설정 전체**를 앱이 기동할 때와 같은 방법으로 검증합니다. 하나라도 잘못되면 아무것도 기록하지 않습니다 —
-    잘못된 블록이 한 번 적히면 앱이 다시 뜨지 못합니다.
+    `add_agent_to_conf_file`과 달리 필드를 선별하지 않으므로 모든 설정이 그대로 복사됩니다. 따라서 기록하기 전에
+    **변경 후의 전체 설정**을 앱 기동 시와 동일한 방식으로 검증합니다. 하나라도 올바르지 않으면 아무것도 기록하지 않습니다 —
+    잘못된 블록이 한 번 기록되면 앱이 다시 기동되지 못하기 때문입니다.
     """
     keys = [_require_key(key, "에이전트 키") for key in blocks]
     if not keys:
         return []
     if ORCHESTRATOR_KEY in keys:
-        raise ValueError("오케스트레이터는 하나뿐이므로 추가할 수 없습니다.")
+        raise ValueError("오케스트레이터는 하나만 존재해야 하므로 추가할 수 없습니다.")
     path = Path(config_path)
 
     data = read_conf_file(path)
@@ -801,7 +801,7 @@ def add_agent_blocks_to_conf_file(
         # 전체 오류에는 환경변수가 풀린 입력값(API 키 등)이 들어갈 수 있어, 위치와 이유만 전합니다.
         error = exc.errors(include_input=False)[0]
         where = ".".join(str(part) for part in error.get("loc", ()))
-        raise ValueError(f"추가한 뒤의 설정이 올바르지 않습니다 ({where}): {error.get('msg')}") from None
+        raise ValueError(f"추가 후 전체 설정이 올바르지 않습니다 ({where}): {error.get('msg')}") from None
 
     write_conf_file(path, data)
     reload_config_if_active(path)
