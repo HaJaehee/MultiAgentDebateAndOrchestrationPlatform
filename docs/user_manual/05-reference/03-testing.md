@@ -19,6 +19,7 @@ pytest -k "snapshot"
 | `test_events.py` | 이벤트 이름은 `EventType` 으로만 쓰고, 쓰이지 않는 이름이 없으며, 스냅샷 리듀서는 아는 이벤트만 처리 |
 | `test_config.py` | `conf.json` 파싱 로딩, 중첩 환경변수 치환, 오케스트레이터 필수 존재 검증 |
 | `test_agent_admin.py` | 에이전트 추가/비활성화/삭제 시 `conf.json` 원자적 편집과 UI 잠금 규칙 |
+| `test_agent_library.py` | 에이전트 라이브러리: 깨진 파일·항목의 격리, 검색과 필터, 풀 복사(원자적 기록·키 번호), 추가·수정·삭제의 덮어쓰기 방지, 관리 페이지, 패키지 반입 |
 | `test_mcp_admin.py` | MCP 서버 추가/삭제/on-off, 주석(`//`) 및 `${VAR}` 보존, 런타임 실서버 반영 |
 | `test_mcp.py` | MCP 클라이언트 stdio 연결 수립, 도구 스키마 검색 및 안전 실행 |
 | `test_mcp_runtime_pool.py` | 런타임 풀: 참조 카운팅·유휴 TTL·회수, FIFO 대기열(순번 보장, 타임아웃, 취소, 사용자 중단), 라운드 경계 협업적 슬롯 양보(트리거 조건, 동일 매니저 인스턴스 복원, 단일 슬롯 환경 복수 토론 완주), 유휴 유지보수 훅 |

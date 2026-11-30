@@ -244,6 +244,7 @@ app/
 | 비엔지니어 화면 (홈·대화형 빌더·생각/행동/관찰 단계) | `easy/` — 도구 레이블/안내 문구는 `agents/catalog.py`, 설계도와 도우미 프롬프트는 `agents/draft.py` |
 | 체험·쉬운 화면 공용 틀 | `ui/shared/page.py` · 화면 주소는 `routes.py` |
 | 스킬 (스캔·도구·스크립트 복사) | `agents/skills.py` · 기본 스킬 디렉터리는 루트의 `skills/` |
+| 에이전트 라이브러리 | 읽기·검색·쓰기는 `agents/library.py`, 목록과 복사 확인 창은 `ui/components/agent_library.py`, 로스터 창은 `ui/components/roster/library_dialog.py`, 관리 페이지는 `ui/library_page.py` · 파일은 루트의 `agent_library/` |
 | 산출물 렌더링 | `ui/components/artifact_viewer.py` |
 | 내보내기 형식 | `export.py` |
 | 발언·보고서 시각 표기 | `timestamps.py` (화면·저장 문서·보고서가 모두 여기를 거칩니다) |

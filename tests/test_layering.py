@@ -35,6 +35,7 @@ EXPERT_UI = (
     "app.ui.components.turn_changes", "app.ui.compare_page", "app.ui.components.skill_draft_dialog",
     "app.ui.components.diff_viewer", "app.ui.components.code_compare", "app.ui.components.usage_chart",
     "app.ui.components.graph_builder_dialog", "app.ui.focus",
+    "app.ui.components.agent_library", "app.ui.library_page",
 )
 SHARED_UI = (
     "app.ui.shared", "app.ui.run_binding", "app.ui.attention", "app.ui.components.chat_feed",

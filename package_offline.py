@@ -15,6 +15,7 @@
     ├── mcp_sandbox/         AirgappedPySandbox (Python 코드 실행 MCP 서버)
     ├── trial_templates/     체험 서버의 공식 템플릿 (trial.templates_dir)
     ├── skills/              기본 스킬 디렉터리 (skills.dir)
+    ├── agent_library/       에이전트 라이브러리 (*.json.new — 기동할 때 없는 파일만 들여놓음)
     ├── docs/                사용자 설명서 (마크다운 원본 + 렌더링된 HTML) 및 플러그인 예제
     ├── workspace/           에이전트 공용 작업 공간
     └── run_mado.bat|ps1  실행 스크립트 (MCP 경로 환경변수 자동 주입)
@@ -182,6 +183,8 @@ def stage_sources() -> None:
         shutil.copytree(ROOT_DIR / "skills", staging_skills,
                         ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
 
+    stage_agent_library()
+
     # open_browser.py 는 실행 스크립트가 백그라운드로 띄웁니다 (서버가 응답하면 브라우저 열기).
     # LICENSE.md 는 배포물과 반드시 함께 다녀야 합니다 (LGPL-3.0 제4조 고지 의무).
     # conf.example.json은 번들에서 직접 수정하는 파일이 아니라 새 설정 항목을 반영할 때 참고하는
@@ -228,6 +231,24 @@ def stage_sources() -> None:
             print("      workspace 를 git 저장소로 초기화 완료.")
     except Exception as exc:
         print(f"      [경고] workspace git 초기화 실패: {exc}")
+
+
+def stage_agent_library() -> None:
+    """에이전트 라이브러리를 `*.json.new`로 담습니다 (`app/agents/library.py`의 `install_shipped_files`).
+
+    화면에서 고치는 파일이라 본 이름으로 담지 않습니다. 앱이 기동할 때 대상 PC에 없는 파일만 본 이름으로 바꾸므로,
+    기존 설치본이나 번들 폴더에서 추가·수정·삭제한 내용이 남습니다.
+    """
+    src = ROOT_DIR / "agent_library"
+    target = STAGING_DIR / "agent_library"
+    if target.is_dir():
+        for stale in target.glob("*.json.new"):
+            stale.unlink()
+    if not src.is_dir():
+        return
+    target.mkdir(parents=True, exist_ok=True)
+    for path in sorted(src.glob("*.json")):
+        shutil.copy2(path, target / f"{path.name}.new")
 
 
 def stage_docs() -> None:
@@ -900,6 +921,11 @@ def _is_excluded(rel: Path) -> bool:
         if parts[1] == ".git":
             return False
         return not (len(parts) == 2 and parts[1] in WORKSPACE_KEEP)
+
+    # 3) 에이전트 라이브러리는 `*.json.new`만 보냅니다. 본 이름은 이 폴더에서 고친 파일이라, 담으면 압축을 풀 때
+    #    대상 PC에서 고친 라이브러리를 덮어씁니다.
+    if parts[0] == "agent_library" and len(parts) > 1:
+        return not parts[-1].endswith(".json.new")
 
     return False
 

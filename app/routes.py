@@ -25,6 +25,9 @@ def focus_url(session_id: str, agent_keys: list) -> str:
     """특정 대화에서 선택한 에이전트의 발언만 모아 보는 페이지 URL을 반환합니다."""
     return f"{FOCUS_PAGE}/{session_id}?agents=" + ",".join(agent_keys)
 
+# 에이전트 라이브러리 관리 페이지 경로 (`app/ui/library_page.py`).
+LIBRARY_PAGE = "/agent-library"
+
 EASY_HOME = "/trial/easy"
 EASY_BUILD = f"{EASY_HOME}/build"
 EASY_RUN = f"{EASY_HOME}/run"

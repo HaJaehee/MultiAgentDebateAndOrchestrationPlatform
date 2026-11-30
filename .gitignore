@@ -9,6 +9,9 @@ conf.json.tmp
 conf.toml
 conf.toml.bak
 
+# 에이전트 라이브러리를 저장하는 도중의 임시 파일
+agent_library/*.tmp
+
 # --- Build & packaging output ---
 dist/
 # 사용 설명서 HTML (docs/render_user_manual.py 가 생성)

@@ -19,6 +19,7 @@ from app.ui.components.roster.agent_dialogs import AgentDialogs
 from app.ui.components.roster.changes import RosterChanges
 from app.ui.components.roster.graph_row import GraphRowComponent
 from app.ui.components.roster.ledger_panel import LedgerPanelComponent
+from app.ui.components.roster.library_dialog import LibraryAddComponent
 from app.ui.components.roster.mcp_panel import McpPanelComponent
 from app.ui.components.roster.session_settings import SessionSettingsComponent, ToolRulesDialog
 from app.ui.components.roster.skills_panel import SkillsPanelComponent
@@ -81,6 +82,7 @@ class AgentRosterControl:
             on_resync_agents=on_resync_agents,
             on_reloaded=self._on_conf_reloaded,
         )
+        self.library = LibraryAddComponent(self.state, self.service, self.changes)
         self.cards = AgentCardsComponent(
             self.state, self.service, self.changes,
             open_tools=self.dialogs.open_tools,
@@ -161,6 +163,7 @@ class AgentRosterControl:
                         ).tooltip("참여에서 뺀 에이전트와 꺼 둔 에이전트를 감춥니다")
                     with ui.row().classes("items-center gap-2"):
                         self.admin.build_buttons()
+                        self.library.build_button()
                         ui.button(
                             "발언 모아 보기", icon="record_voice_over", on_click=self._open_focus_picker,
                         ).props("flat dense no-caps color=indigo-4").classes("text-[11px]").tooltip(
@@ -283,6 +286,7 @@ class AgentRosterControl:
         self.cards.fill(agents)
         self.admin.refresh_disabled()
         self.admin.refresh_controls()
+        self.library.refresh_controls()
         self.cards.refresh_order_preview()
         if self.on_roster_changed is not None:
             self.on_roster_changed(agents)

@@ -139,6 +139,24 @@ so the rules above apply unchanged.
 - The chat lives as long as the dialog. Reopening it continues the conversation from the form's current
   values, and the next message carries them as `[지금 설계도]`.
 
+### 3.1. Copying from the agent library
+
+`agent_library/*.json` ([app/agents/library.py](file:///d:/MultiAgentDebateOrchestration/app/agents/library.py)) is read on demand; nothing is cached, and the pool never
+depends on it. The two directions have opposite failure rules:
+
+- **Reading never raises.** `scan_library()` returns agents, issues and the files that may be written to. One
+  broken file or entry is dropped on its own. Validation covers what would break later as well: a `card_color`
+  that is not a colour breaks NiceGUI's style parser on the expert page, and a lone surrogate or `Infinity`
+  cannot be sent to the browser or written back.
+- **Writing refuses anything uncertain.** A file that cannot be read, or that repeats a key inside one object,
+  is never rewritten. Update and delete take the block the screen showed (`expected`) and refuse if the file
+  now says something else. Everything outside the edited entry is preserved.
+
+Copying goes through `add_agent_blocks_to_conf_file()`, which adds raw blocks and validates the whole resulting
+configuration before writing; a refused copy names the field and reason only, never the resolved input.
+`tool_security.agents.<key>` is keyed by agent key, so a numbered copy (`diagnostician_2`) is **not** covered by
+the rule for `diagnostician`; the confirm dialog says so.
+
 ---
 
 ## 4. Disable versus delete

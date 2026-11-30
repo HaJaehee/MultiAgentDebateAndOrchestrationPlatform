@@ -20,6 +20,7 @@ from fastapi import FastAPI
 from nicegui import ui
 
 from app.about import APP_NAME, APP_VERSION
+from app.agents.library import install_shipped_files
 from app.agents.pool import get_agent_pool
 from app import mcp_server
 from app.api import router as api_router
@@ -38,6 +39,7 @@ from app.ui.expert.page import create_ui
 from app.ui.compare_page import create_compare_page
 from app.ui.focus.page import create_focus_page
 from app.ui.graph_page import create_graph_page
+from app.ui.library_page import create_library_page
 from app.ui.math_markdown import warm_up_lexer_plugins
 from app.ui.personas_page import create_personas_page
 from app.ui.theme import FAVICON_SVG
@@ -100,6 +102,11 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     logger.info(f"Web UI: http://{cfg.app.host}:{cfg.app.port}")
     # 외부 토론 전략 및 호스트 도구 플러그인을 로드합니다. 플러그인 오류 발생 시 격리 기록 후 애플리케이션 기동을 지속합니다 (ADR-042).
     await asyncio.to_thread(load_plugins)
+
+    # 업데이트 패키지로 들어온 에이전트 라이브러리 중 이 PC에 없는 파일만 들여놓습니다 (기존 파일은 그대로 둡니다).
+    shipped = await asyncio.to_thread(install_shipped_files)
+    if shipped:
+        logger.info("Installed agent library files: %s", ", ".join(shipped))
 
     # 2. Initialize Database Tables
     await init_db(cfg.app.db_url)
@@ -201,6 +208,7 @@ create_personas_page()
 create_graph_page()
 create_compare_page()
 create_focus_page()
+create_library_page()
 # 체험 서버 (app/trial). 켜져 있지 않으면 화면에는 "꺼져 있음"만 표시되고 방문자 통로는 닫혀 있습니다.
 # 로그인 폼이 FastAPI 경로라 `ui.run_with`보다 먼저 붙입니다.
 trial_gate = setup_trial(server)

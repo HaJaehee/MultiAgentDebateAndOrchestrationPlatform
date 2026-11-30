@@ -9,11 +9,13 @@ DebateRunner, MCP 매니저, AgentPool 및 시스템 설정을 모두 참조할 
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
+from app.agents.library import LibraryAgent, LibraryView, pool_block, scan_library
 from app.agents.pool import AgentPool, get_agent_pool, reload_agent_pool
 from app.agents.skills import Skill, scan_skills, skills_root
 from app.config import (
@@ -22,6 +24,7 @@ from app.config import (
     RootConfig,
     ToolSecurityConfig,
     active_config_path,
+    add_agent_blocks_to_conf_file,
     add_agent_to_conf_file,
     add_mcp_server_to_conf_file,
     add_tool_security_rules_to_conf_file,
@@ -199,6 +202,15 @@ class RosterService:
             return [], None
 
     @staticmethod
+    async def library_view() -> LibraryView:
+        """에이전트 라이브러리 (`agent_library/*.json`). 파일이 많아도 화면이 멈추지 않도록 스레드에서 읽습니다."""
+        return await asyncio.to_thread(scan_library)
+
+    def pool_keys(self) -> List[str]:
+        """conf.json의 `agents`에 지금 적혀 있는 키 (꺼 둔 에이전트 포함)."""
+        return list(self.configured_agents())
+
+    @staticmethod
     def mcp_fingerprint() -> Dict[str, Any]:
         """지금 떠 있어야 할 MCP 서버 구성. 값이 달라지면 다시 띄워야 합니다."""
         try:
@@ -245,6 +257,14 @@ class RosterService:
 
     def add_agent(self, key: str, name: str, role: str, **fields: Any) -> None:
         add_agent_to_conf_file(key, name, role, config_path=self.conf_path(), **fields)
+
+    def copy_from_library(self, items: Sequence[Tuple[LibraryAgent, str]]) -> None:
+        """라이브러리에서 선택한 에이전트를 (에이전트, 풀에서 쓸 키)대로 한 번에 추가합니다."""
+        keys = [key for _, key in items]
+        repeated = sorted({key for key in keys if keys.count(key) > 1})
+        if repeated:
+            raise ValueError(f"동일한 키가 두 번 이상 포함되어 있습니다: {', '.join(repeated)}")
+        add_agent_blocks_to_conf_file({key: pool_block(agent) for agent, key in items}, self.conf_path())
 
     def set_debate_order(self, keys: List[str]) -> None:
         set_agent_debate_order_in_conf_file(keys, self.conf_path())
