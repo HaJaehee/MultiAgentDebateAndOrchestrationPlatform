@@ -1133,7 +1133,7 @@ selectors at the top pick other conversations. Given only a fork (`?a=<fork>`), 
 original on the left. Each side has 👍 / 👎 and a note for the last turn (`turns.rating`, click again to
 clear); the [bench](../operations/bench.md) report reads these ratings.
 
-### 1.8. Focus Window ([app/ui/focus/page.py](file:///d:/MultiAgentDebateOrchestration/app/ui/focus/page.py)) (v2.1, ADR-057)
+### 1.8. Focus Window ([app/ui/focus/page.py](file:///d:/MultiAgentDebateOrchestration/app/ui/focus/page.py)) (v2.2, ADR-057)
 
 `/focus/<session id>?agents=coder,critic` shows only the chosen agents' speeches, in a separate browser window,
 so one agent's line of thought can be read on a second monitor next to the main page.

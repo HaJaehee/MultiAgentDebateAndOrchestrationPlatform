@@ -237,18 +237,20 @@ def stage_agent_library() -> None:
     """에이전트 라이브러리를 `*.json.new`로 담습니다 (`app/agents/library.py`의 `install_shipped_files`).
 
     화면에서 고치는 파일이라 본 이름으로 담지 않습니다. 앱이 기동할 때 대상 PC에 없는 파일만 본 이름으로 바꾸므로,
-    기존 설치본이나 번들 폴더에서 추가·수정·삭제한 내용이 남습니다.
+    기존 설치본이나 번들 폴더에서 추가·수정·삭제한 내용이 남습니다. 담을 파일이 하나도 없으면 라이브러리가 빠진 번들을
+    만들지 않고 중단합니다.
     """
-    src = ROOT_DIR / "agent_library"
+    sources = sorted((ROOT_DIR / "agent_library").glob("*.json"))
+    if not sources:
+        raise FileNotFoundError("agent_library/ 에 .json 파일이 없습니다.")
     target = STAGING_DIR / "agent_library"
     if target.is_dir():
         for stale in target.glob("*.json.new"):
             stale.unlink()
-    if not src.is_dir():
-        return
     target.mkdir(parents=True, exist_ok=True)
-    for path in sorted(src.glob("*.json")):
+    for path in sources:
         shutil.copy2(path, target / f"{path.name}.new")
+    print(f"      에이전트 라이브러리 {len(sources)}개 파일을 담았습니다.")
 
 
 def stage_docs() -> None:
@@ -884,6 +886,8 @@ def write_launchers(has_node: bool, has_sandbox: bool, target_dir: Optional[Path
         "---\r\n\r\n"
         "## ⚙️ 설정 커스텀\r\n"
         "- `conf.json`: 에이전트 목록, 프롬프트, 라운드 수, MCP 서버 설정.\r\n"
+        "- `agent_library/`: 골라 쓰는 에이전트 모음. `*.json.new` 로 들어 있으며, 앱이 기동할 때 "
+        "같은 이름의 `.json` 이 없는 것만 들여놓습니다 (고친 라이브러리는 그대로 남습니다).\r\n"
         "\r\n"
         "## 📖 사용 설명서\r\n\r\n"
         "`docs/user_manual_html/index.html` 을 브라우저로 열면 됩니다 (인터넷 불필요). "

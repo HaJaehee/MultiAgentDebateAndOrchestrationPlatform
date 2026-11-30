@@ -6,6 +6,7 @@
 
 import copy
 import json
+import sys
 from pathlib import Path
 from typing import Any, Dict
 
@@ -548,6 +549,22 @@ def test_packages_carry_the_library_under_the_shipped_name(tmp_path, monkeypatch
     # 압축에는 실어 보내는 이름만 들어갑니다 (본 이름이 들어가면 풀 때 대상 PC의 파일을 덮습니다).
     assert package_offline._is_excluded(Path("agent_library/software.json"))  # noqa: SLF001
     assert not package_offline._is_excluded(Path("agent_library/software.json.new"))  # noqa: SLF001
+
+
+def test_packaging_stops_when_the_library_is_missing(tmp_path, monkeypatch):
+    import package_offline
+    import package_source
+
+    monkeypatch.setattr(package_offline, "ROOT_DIR", tmp_path)
+    monkeypatch.setattr(package_offline, "STAGING_DIR", tmp_path / "bundle")
+    with pytest.raises(FileNotFoundError, match="agent_library"):
+        package_offline.stage_agent_library()
+
+    monkeypatch.setattr(package_source, "ROOT_DIR", tmp_path)
+    monkeypatch.setattr(sys, "argv", ["package_source.py", "--out-dir", str(tmp_path / "dist")])
+    with pytest.raises(SystemExit, match="agent_library"):
+        package_source.main()
+    assert not (tmp_path / "dist").exists(), "반쪽짜리 패키지를 남기지 않습니다"
 
 
 # ------------------------------------------------------------ 화면

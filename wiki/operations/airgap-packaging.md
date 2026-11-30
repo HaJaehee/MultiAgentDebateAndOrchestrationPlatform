@@ -17,6 +17,7 @@ MultiAgentDebateOrchestration_bundle/
 ├── node_runtime/              # Standalone node.exe binary (no npm needed)
 ├── mcp_node/                  # Pre-installed Node MCP servers
 ├── mcp_sandbox/               # AirgappedPySandbox Python code runner
+├── agent_library/             # Agent library as *.json.new (installed at startup only where the .json is missing)
 ├── workspace/                 # Initialized workspace directory & git repository
 ├── install_wheels_offline.bat # Re-installation verification utility
 ├── open_browser.py            # Waits for the port to answer, then opens the default browser

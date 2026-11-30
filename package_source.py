@@ -424,6 +424,8 @@ def main() -> None:
         log(f"  {name}/  {len(found)}개")
 
     library = collect_agent_library()
+    if not library:
+        sys.exit("agent_library/ 에 .json 파일이 없습니다. 에이전트 라이브러리 없이 패키지를 만들지 않습니다.")
     items.extend(library)
     log(f"  agent_library/  {len(library)}개 (대상에 없는 파일만 들여놓습니다)")
 
