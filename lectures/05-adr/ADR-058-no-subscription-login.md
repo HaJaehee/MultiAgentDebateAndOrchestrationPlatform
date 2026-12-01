@@ -1,6 +1,6 @@
 # ADR-058. 구독 계정 로그인으로 모델을 쓰는 기능은 넣지 않고, 인터넷 PC와 폐쇄망의 쓰임을 나눈다
 
-> [ADR 목록](README.md) · 이전: [ADR-057](ADR-057-focus-window-for-chosen-agents.md)
+> [ADR 목록](README.md) · 이전: [ADR-057](ADR-057-focus-window-for-chosen-agents.md) · 다음: [ADR-059](ADR-059-defer-dynamic-recruitment.md)
 
 ## 상태 (Status)
 
