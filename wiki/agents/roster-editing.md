@@ -92,10 +92,12 @@ Adding then deleting an agent restores the file **byte for byte**; that round-tr
 
 ## 3. Adding an agent: prefilled, but not written back
 
-The add dialog prefills every LLM field — model, API URL, API key, provider, temperature, context
-window, response tokens, timeout, retries, tool-loop limit — from
+The add dialog prefills the LLM tuning fields — temperature, context window, response tokens, timeout,
+retries, tool-loop limit, `api_version` — from
 [`agent_defaults_from_llm()`](file:///d:/MultiAgentDebateOrchestration/app/config/editors.py), which resolves the
-effective default (the `llm` value if set, otherwise the `AgentConfig` default).
+effective default (the `llm` value if set, otherwise the `AgentConfig` default). The connection itself (model,
+API URL, API key, provider) is chosen with the model picker (§3.2) and starts on "the global connection, the
+global model".
 
 **Fields left untouched are not written to the file.**
 [`prune_agent_overrides()`](file:///d:/MultiAgentDebateOrchestration/app/config/editors.py) drops anything equal to
@@ -156,6 +158,50 @@ Copying goes through `add_agent_blocks_to_conf_file()`, which adds raw blocks an
 configuration before writing; a refused copy names the field and reason only, never the resolved input.
 `tool_security.agents.<key>` is keyed by agent key, so a numbered copy (`diagnostician_2`) is **not** covered by
 the rule for `diagnostician`; the confirm dialog says so.
+
+### 3.2. Choosing a connection and a model
+
+The add dialog's **LLM 설정** and the card's **모델** dialog (System 2) share one picker,
+[app/ui/components/model_picker.py](file:///d:/MultiAgentDebateOrchestration/app/ui/components/model_picker.py), backed by
+[app/agents/model_catalog.py](file:///d:/MultiAgentDebateOrchestration/app/agents/model_catalog.py). It replaces four
+free-text fields (model, provider, API URL, a plaintext key override) that required knowing LiteLLM's
+`provider/model` spelling and the name of the right `.env` variable.
+
+**Connections** (first dropdown):
+
+| Entry | Found from | Written to the agent |
+| :--- | :--- | :--- |
+| 전역 기본 연결 | `llm` | nothing for the connection — it keeps inheriting |
+| `<Provider> · <VAR>` | a non-empty provider key in the environment (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `DEEPSEEK_API_KEY`, `MISTRAL_API_KEY`, `GROQ_API_KEY`, `XAI_API_KEY`, `OPENROUTER_API_KEY`, Together, Fireworks, Cohere, Perplexity) | `api_key: "${VAR}"`; `api_base` and `provider` removed |
+| OpenAI 호환 서버 · host | an `api_base` already on some agent, or a `*_API_BASE` variable other than `LLM_API_BASE` | that `api_base` text as written (e.g. `${CODER_API_BASE}`), its key only if it is a `${…}` reference |
+| ✎ 연결 직접 입력 | typed: API URL, provider, **the name** of the key variable | `api_base`, `provider`, `api_key: "${NAME}"` |
+
+**Models** (second dropdown, searchable): `✎ 모델 직접 입력` is always the first entry, then the server's live
+list (`GET /models`; Anthropic and Gemini use their own headers, and the Gemini key goes in `x-goog-api-key`, never
+in the address). When the provider cannot be reached, its LiteLLM built-in list (`mode == "chat"`) stands in and
+the status line says it may be out of date — on 2026-12-02 it did not have `gemini/gemini-3.8-flash`, which the live
+list did. A connection with an address (vLLM, Ollama, a gateway) never falls back to a built-in list: those models
+are not on that server, so the list stays empty and the model is typed. Embedding, speech and image models are left
+out. Lists are cached for 10 minutes; ↻ asks again. The global connection adds `전역 모델 그대로 (지금: …)`.
+
+**Direct input is saved as typed** (trimmed), whether or not any list has it, including `${VAR}` references. A model
+written as a reference opens in the direct-input box with its resolved value shown, so the reference stays visible.
+`목록에서 고르기` returns to the list and selects the typed value (or its resolved value) if the list has it, and
+nothing otherwise.
+
+**Only what changed is written.** Opening the dialog and saving leaves the entry as it was. Changing only the model
+writes `model`. Changing the connection writes all four fields, with `""` meaning "remove so it inherits". When
+reading the current entry, a reference that resolves to nothing (the default `${ARCHITECT_API_BASE}`) counts as not
+set, exactly as the loader treats it. An entry that matches no listed connection opens as `✎ 연결 직접 입력` with its
+values filled in.
+
+**Keys never reach the browser.** The picker shows variable names only; values are used on the server to list models
+and for `연결 확인`. A key written into `conf.json` as plain text is not shown and is kept unless a variable name is
+typed; it is never copied to another agent. `연결 확인` sends one 16-token request on the chosen connection and model
+through the same probe as the model status dialog.
+
+**Limit.** A provider entry cannot stop an agent from inheriting a global `llm.api_base`; when one is set, the picker
+says so under the connection.
 
 ---
 

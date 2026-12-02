@@ -29,6 +29,7 @@ from app.config import (
     add_mcp_server_to_conf_file,
     add_tool_security_rules_to_conf_file,
     get_config,
+    read_conf_file,
     read_raw_agent_entry,
     remove_agent_from_conf_file,
     remove_mcp_server_from_conf_file,
@@ -134,6 +135,15 @@ class RosterService:
         except Exception as e:  # noqa: BLE001
             logger.warning(f"Could not read raw agent entry '{agent_key}' from conf.json: {e}")
             return {}
+
+    def raw_agents(self) -> Dict[str, Any]:
+        """conf.json 의 `agents` 원본 전체(환경변수 치환 전). 모델 선택기가 이미 적힌 연결을 찾는 데 씁니다."""
+        try:
+            agents = read_conf_file(self.conf_path()).get("agents")
+        except Exception as e:  # noqa: BLE001
+            logger.warning(f"Could not read agents from conf.json: {e}")
+            return {}
+        return dict(agents) if isinstance(agents, dict) else {}
 
     @staticmethod
     def default_tool_mode() -> str:

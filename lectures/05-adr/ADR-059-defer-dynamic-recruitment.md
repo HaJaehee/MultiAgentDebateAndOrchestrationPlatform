@@ -1,6 +1,6 @@
 # ADR-059. 토론 도중 에이전트를 만들어 참여시키는 전략은 구현을 보류하고, 사전 실험의 결과만 남긴다
 
-> [ADR 목록](README.md) · 이전: [ADR-058](ADR-058-no-subscription-login.md)
+> [ADR 목록](README.md) · 이전: [ADR-058](ADR-058-no-subscription-login.md) · 다음: [ADR-060](ADR-060-pick-models-from-connections.md)
 
 ## 상태 (Status)
 

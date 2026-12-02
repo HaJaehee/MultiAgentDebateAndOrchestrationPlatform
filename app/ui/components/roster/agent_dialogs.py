@@ -15,10 +15,12 @@ from app.config import (
     DEFAULT_PEER_TOOL_ITERATIONS,
     INPUT_MODALITIES,
     ORCHESTRATOR_KEY,
+    LLMConfig,
     PEERS_TOOL_PREFIX,
     TOOL_ITERATION_CEILING,
 )
 from app.orchestration.roster_service import RosterService
+from app.ui.components.model_picker import ModelPicker
 from app.ui.components.roster.changes import RosterChanges
 from app.ui.components.roster.common import peer_candidates, peer_selection_summary, unknown_tool_servers
 from app.ui.components.roster.state import RosterState
@@ -398,10 +400,7 @@ class AgentDialogs:
         is_orchestrator = agent.key == ORCHESTRATOR_KEY
         dcfg = agent.decision_llm
 
-        s2_init_model = str(raw_entry.get("model") or "")
-        s2_init_provider = str(raw_entry.get("provider") or raw_entry.get("custom_llm_provider") or "")
-        s2_init_base = str(raw_entry.get("api_base") or raw_entry.get("api_url") or raw_entry.get("base_url") or "")
-        has_s2_conf_key = bool(str(raw_entry.get("api_key") or "").strip())
+        raw_agents = self.service.raw_agents()
 
         dl_init_model = str(raw_dl.get("model") or "")
         dl_init_base = str(raw_dl.get("api_base") or raw_dl.get("api_url") or raw_dl.get("base_url") or "")
@@ -419,7 +418,7 @@ class AgentDialogs:
                 ).props("dense").classes("text-xs")
             ui.label(
                 "conf.json 에 저장되어 아직 시작하지 않은 세션과 향후 생성할 세션에 적용됩니다. "
-                "API 키는 1차적으로 .env(JEV_API_KEY, LAYA_API_KEY 등)에서 읽고, 아래에서 입력한 값만 conf.json 오버라이드로 기록됩니다."
+                "API 키는 .env 에 두고, conf.json 에는 ${변수} 참조만 적습니다."
             ).classes("text-[12px] text-amber-400 mb-1 leading-snug")
 
             with ui.column().classes("w-full gap-2.5 max-h-[64vh] overflow-y-auto pr-1"):
@@ -517,45 +516,12 @@ class AgentDialogs:
                 with ui.column().classes(
                     "w-full gap-2 p-2.5 rounded-lg bg-slate-800/40 border border-slate-700/80"
                 ):
-                    with ui.row().classes("w-full items-center justify-between"):
-                        ui.label("🤖 System 2 생성형 LLM 오버라이드").classes(
-                            "text-xs font-bold text-indigo-300"
-                        )
-                        if has_s2_conf_key:
-                            ui.badge("conf.json 키 오버라이드 중", color="amber-8").props("dense").classes("text-[11px]")
-                        else:
-                            ui.badge("전역 llm / .env 상속", color="indigo-9").props("dense").classes("text-[11px]")
-
-                    inherited_model = getattr(global_llm, "model", None) or agent.model
-                    inherited_base = getattr(global_llm, "api_base", None) or "Provider 기본 주소"
-                    with ui.row().classes("w-full gap-2 flex-wrap"):
-                        s2_model_in = ui.input(
-                            "System 2 모델 (비우면 전역 llm 상속)",
-                            value=s2_init_model,
-                            placeholder=f"전역 기본값: {inherited_model}",
-                        ).props("outlined dense dark").classes("flex-grow min-w-[200px] text-xs")
-                        s2_provider_in = ui.input(
-                            "Provider (선택)",
-                            value=s2_init_provider,
-                            placeholder=getattr(global_llm, "provider", None) or "자동 판별",
-                        ).props("outlined dense dark").classes("w-44 text-xs")
-
-                    s2_base_in = ui.input(
-                        "System 2 API URL (비우면 전역 llm 상속)",
-                        value=s2_init_base,
-                        placeholder=f"전역 기본값: {inherited_base}",
-                    ).props("outlined dense dark").classes("w-full text-xs")
-                    s2_key_in = ui.input(
-                        "System 2 API 키 오버라이드 (conf.json)",
-                        value="",
-                        placeholder="비워 두면 전역 llm / .env 의 API 키를 그대로 상속",
-                    ).props("outlined dense dark type=password").classes("w-full text-xs")
-                    clear_s2_key_cb: Optional[ui.checkbox] = None
-                    if has_s2_conf_key:
-                        clear_s2_key_cb = ui.checkbox(
-                            "conf.json System 2 API 키 오버라이드 제거 (전역 llm / .env 로 복귀)",
-                            value=False,
-                        ).props("dense dark color=amber-5").classes("text-xs text-amber-300")
+                    ui.label("🤖 System 2 생성형 LLM").classes("text-xs font-bold text-indigo-300")
+                    picker = ModelPicker(
+                        llm=global_llm if global_llm is not None else LLMConfig(),
+                        raw_agents=raw_agents,
+                        raw_entry=raw_entry,
+                    )
 
                 def _sync_s1_emphasis() -> None:
                     if s1_box.is_deleted:
@@ -609,25 +575,18 @@ class AgentDialogs:
                 else:
                     clear_dl_key = bool(clear_dl_key_cb is not None and clear_dl_key_cb.value)
 
+                try:
+                    picked = picker.result()
+                except ValueError as e:
+                    ui.notify(str(e), type="warning", position="bottom-right")
+                    return
                 s2_overrides: Dict[str, Any] = {}
                 s2_clears: List[str] = []
-                for field_name, widget, init_val in (
-                    ("model", s2_model_in, s2_init_model),
-                    ("provider", s2_provider_in, s2_init_provider),
-                    ("api_base", s2_base_in, s2_init_base),
-                ):
-                    cur_val = (widget.value or "").strip()
-                    if cur_val != init_val.strip():
-                        if cur_val:
-                            s2_overrides[field_name] = cur_val
-                        elif init_val.strip():
-                            s2_clears.append(field_name)
-
-                new_s2_key = (s2_key_in.value or "").strip()
-                if new_s2_key:
-                    s2_overrides["api_key"] = new_s2_key
-                elif clear_s2_key_cb is not None and clear_s2_key_cb.value:
-                    s2_clears.append("api_key")
+                for field_name, value in (picked or {}).items():
+                    if value:
+                        s2_overrides[field_name] = value
+                    else:
+                        s2_clears.append(field_name)
 
                 dialog.close()
                 summary_mode = (

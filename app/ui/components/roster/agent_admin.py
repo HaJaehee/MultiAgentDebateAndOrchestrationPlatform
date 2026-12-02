@@ -13,6 +13,7 @@ from app.agents.host_tools import assignable_plugin_tools
 from app.config import BARE_KEY_PATTERN, DEBATE_STANCES, agent_defaults_from_llm, prune_agent_overrides
 from app.orchestration.roster_service import RosterService
 from app.ui.components.agent_appearance import AgentAppearanceEditor
+from app.ui.components.model_picker import ModelPicker
 from app.ui.components.roster.builder_dialog import FormBuilderChat
 from app.ui.components.roster.changes import RosterChanges, show_notice
 from app.ui.components.roster.common import INT_AGENT_FIELDS, STANCE_LABELS
@@ -305,11 +306,11 @@ class AgentAdminComponent:
         boxes: Dict[str, ui.checkbox] = {}
         skill_boxes: Dict[str, ui.checkbox] = {}
 
-        def _text(field: str, label: str, hint: str = "", password: bool = False) -> None:
+        def _text(field: str, label: str, hint: str = "") -> None:
             default = defaults.get(field)
             element = ui.input(
                 label, value="" if default is None else str(default), placeholder=hint
-            ).props("outlined dense dark" + (" type=password" if password else "")).classes(
+            ).props("outlined dense dark").classes(
                 "flex-grow min-w-[180px] text-xs"
             )
             text_fields[field] = element
@@ -389,16 +390,13 @@ class AgentAdminComponent:
                     ui.label(
                         "아래 값은 .env 와 conf.json 의 llm 에서 가져온 현재 기본값입니다. "
                         "그대로 두면 파일에 적지 않고 llm 을 상속하므로 .env 를 바꾸면 이 "
-                        "에이전트도 함께 따라갑니다. 바꾼 항목만 기록됩니다."
+                        "에이전트도 함께 따라갑니다. 바꾼 항목만 기록됩니다. "
+                        "API 키는 값이 아니라 .env 의 ${변수} 참조로 적습니다."
                     ).classes("text-[12px] text-slate-500 leading-snug px-2 pb-1")
                     with ui.column().classes("w-full gap-2 p-2 pt-0"):
+                        picker = ModelPicker(llm=cfg.llm, raw_agents=self.service.raw_agents())
                         with ui.row().classes("w-full gap-2 flex-wrap"):
-                            _text("model", "모델", "openai/gpt-4o")
-                            _text("provider", "provider", "openai / azure / ollama ...")
-                        with ui.row().classes("w-full gap-2 flex-wrap"):
-                            _text("api_base", "LLM API URL", "https://gateway/v1")
                             _text("api_version", "api_version", "Azure 전용")
-                        _text("api_key", "API 키", "비우면 llm 값을 상속", password=True)
                         with ui.row().classes("w-full gap-2 flex-wrap"):
                             _number("temperature", "온도", step=0.05)
                             _number("top_p", "top_p", step=0.05)
@@ -587,6 +585,13 @@ class AgentAdminComponent:
                         int(element.value) if field in INT_AGENT_FIELDS else float(element.value)
                     )
                 overrides = prune_agent_overrides(raw, defaults)
+                try:
+                    picked = picker.result()
+                except ValueError as e:
+                    ui.notify(str(e), type="warning", position="bottom-right")
+                    return
+                # 새 에이전트에는 지울 값이 없습니다. 고른 연결과 모델 가운데 적을 것만 더합니다.
+                overrides.update({f: v for f, v in (picked or {}).items() if v})
 
                 # 단계적 사고도 같은 규칙입니다. 전부 기본값과 같으면 하위 블록을
                 # 아예 만들지 않아 [llm.sequential_thinking] 을 그대로 상속합니다.

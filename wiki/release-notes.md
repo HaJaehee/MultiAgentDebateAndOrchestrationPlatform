@@ -4,6 +4,10 @@ Change history for the MADO: Multi-Agent Debate & Orchestration Platform, newest
 entry links to the topic page carrying the full explanation — this file is an index of *what
 changed*, not a second copy of the documentation.
 
+## Unreleased
+
+**Models are chosen from a list, and keys are written as references.** The add dialog's LLM settings and the card's `모델` dialog now pick a connection first — the global one, a provider whose key is in `.env` (shown by variable name), an OpenAI-compatible server already in `conf.json`, or one typed in — and then a model from that connection's live `/models` list, with LiteLLM's built-in list standing in when a provider cannot be reached. `✎ 모델 직접 입력` is always the first entry and saves what is typed, even when no list has it; `✎ 연결 직접 입력` takes an address and the name of a key variable. The plaintext key override fields are gone: a key is written as `${VAR}`, key values are never sent to the page, and an existing plaintext key is kept, not shown. Saving without changes writes nothing, so references such as `${CODER_MODEL:-…}` survive. `연결 확인` sends one short request on the chosen model. Checked on the real page against a live Gemini list and an unreachable server. → [Roster Editing §3.2](agents/roster-editing.md#32-choosing-a-connection-and-a-model) · `tests/test_model_catalog.py`
+
 ## v2.2
 
 An agent library to copy agents from, carried by both packages, and a window that follows selected agents.
