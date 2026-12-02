@@ -22,6 +22,12 @@
 3. 직접 입력 — 화면이 늘 따로 둡니다. 폐쇄망에는 새 모델이 예고 없이 들어옵니다.
 
 결과는 `CACHE_SECONDS` 동안 다시 씁니다. 실패는 예외가 아니라 `ModelListing.state` 로 돌려줍니다.
+
+## System 1 결정 LLM (Jev · Laya)
+
+LiteLLM 연결이 아니라 `/v1/systemone` 전용 API 이므로 따로 묻습니다. `list_decision_models` 는 같은 서버의
+`/v1/models` (Jev: `{"models": [{"name": ...}]}`, OpenAI 호환: `{"data": [{"id": ...}]}`) 를 읽습니다.
+내장 목록은 없습니다. 키 후보는 `decision_key_vars` 가 `.env` 의 변수 이름으로만 돌려줍니다.
 """
 
 from __future__ import annotations
@@ -33,12 +39,13 @@ import os
 import re
 import time
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 from urllib.parse import urlparse
 
 import httpx
 
-from app.config import LLMConfig, resolve_env_vars
+from app.agents.decision import build_systemone_urls
+from app.config import DEFAULT_JEV_API_BASE, DecisionLLMConfig, LLMConfig, resolve_env_vars
 from app.config.schema import is_blank
 
 logger = logging.getLogger(__name__)
@@ -62,6 +69,7 @@ AUTH = "auth"
 UNREACHABLE = "unreachable"
 FAILED = "failed"
 NO_KEY = "no_key"
+LOCAL = "local"
 
 LISTING_INFO: Dict[str, Tuple[str, str]] = {
     LIVE: ("서버 실시간 목록", "good"),
@@ -70,10 +78,13 @@ LISTING_INFO: Dict[str, Tuple[str, str]] = {
     UNREACHABLE: ("서버에 닿지 못함", "warn"),
     FAILED: ("목록 조회 실패", "warn"),
     NO_KEY: ("키 없음", "idle"),
+    LOCAL: ("로컬 laya 패키지 · 목록 없음", "idle"),
 }
 
 _ENV_REF = re.compile(r"^\$\{([A-Za-z0-9_]+)(?::-.*)?\}$")
 _API_BASE_VAR = re.compile(r"^([A-Z0-9_]+)_API_BASE$")
+# System 2 연결 후보에서 빼는 주소 변수: 전역 연결(따로 보임)과 System 1 결정 LLM 전용 서버(대화 API 가 아님).
+_NOT_CHAT_BASE_VARS = frozenset({"LLM_API_BASE", "JEV_API_BASE", "LAYA_API_BASE", "DECISION_API_BASE"})
 
 
 @dataclass(frozen=True)
@@ -269,7 +280,7 @@ def find_connections(
         candidates.append((base_ref.strip(), key_ref, str(provider_raw).strip()))
     for name in sorted(env):
         match = _API_BASE_VAR.match(name)
-        if not match or name == "LLM_API_BASE" or is_blank(env.get(name)):
+        if not match or name in _NOT_CHAT_BASE_VARS or is_blank(env.get(name)):
             continue
         key_var = f"{match.group(1)}_API_KEY"
         candidates.append((f"${{{name}}}", f"${{{key_var}}}" if not is_blank(env.get(key_var)) else "", ""))
@@ -494,13 +505,18 @@ async def list_models(
         listing = ModelListing(NO_KEY, fallback, fetched_at=wall())
     else:
         style, url, headers, params = request
-        listing = await _fetch(style, url, headers, params, prefix, fallback, transport, timeout_seconds, wall)
+
+        def pick(payload: Any) -> List[str]:
+            ids = _ids_from_reply(style, payload)
+            return sorted({with_prefix(prefix, i) for i in ids if _is_chat(with_prefix(prefix, i), i)})
+
+        listing = await _fetch(url, headers, params, pick, fallback, transport, timeout_seconds, wall)
     _cache[cache_key] = listing
     return listing
 
 
 async def _fetch(
-    style: str, url: str, headers: Dict[str, str], params: Dict[str, str], prefix: str,
+    url: str, headers: Dict[str, str], params: Dict[str, str], pick: Callable[[Any], Sequence[str]],
     fallback: Tuple[str, ...], transport: Optional[httpx.AsyncBaseTransport], timeout_seconds: float, wall: Any,
 ) -> ModelListing:
     try:
@@ -518,13 +534,90 @@ async def _fetch(
     if reply.status_code != 200:
         return ModelListing(FAILED, fallback, detail=f"HTTP {reply.status_code}", fetched_at=wall())
     try:
-        ids = _ids_from_reply(style, reply.json())
+        names = list(pick(reply.json()))
     except ValueError:
         return ModelListing(FAILED, fallback, detail="JSON 아님", fetched_at=wall())
-    names = sorted({with_prefix(prefix, i) for i in ids if _is_chat(with_prefix(prefix, i), i)})
     if not names:
         return ModelListing(FAILED, fallback, detail="빈 목록", fetched_at=wall())
     return ModelListing(LIVE, tuple(names), fetched_at=wall())
+
+
+# ---------------------------------------------------------------- System 1 결정 LLM
+
+# 결정 LLM 키로 먼저 보여 줄 변수 (백엔드마다 설정이 비었을 때 읽는 순서와 같습니다).
+DECISION_KEY_VARS = {
+    "jev": ("JEV_API_KEY", "DECISION_API_KEY"),
+    "laya": ("LAYA_API_KEY", "DECISION_API_KEY"),
+}
+_KEY_VAR = re.compile(r"^[A-Z][A-Z0-9_]*_API_KEY$")
+
+
+def decision_key_vars(environ: Mapping[str, str], backend: str) -> List[str]:
+    """키로 고를 만한 환경변수 이름 (값이 있는 `*_API_KEY` 만). 이 백엔드의 기본 변수가 앞에 옵니다.
+
+    값은 돌려주지 않습니다. `MADO_ACCESS_TOKEN` 같은 MADO 자체의 비밀은 후보에 올리지 않습니다. 고르면
+    결정 서버로 보내지기 때문입니다.
+    """
+    preferred = [v for v in DECISION_KEY_VARS.get(backend, ()) if not is_blank(environ.get(v))]
+    others = sorted(
+        name for name, value in environ.items()
+        if _KEY_VAR.match(name) and not name.startswith("MADO_") and not is_blank(value) and name not in preferred
+    )
+    return preferred + others
+
+
+def decision_models_url(cfg: DecisionLLMConfig) -> Optional[str]:
+    """결정 서버의 모델 목록 주소. HTTP 주소가 없으면(로컬 laya 패키지) None."""
+    base = cfg.effective_api_base
+    if not base:
+        return None
+    primary, _ = build_systemone_urls(base, cfg.backend)
+    for tail in ("/systemone", "/predict"):
+        if primary.endswith(tail):
+            root = primary[: -len(tail)]
+            return f"{root}/models" if root.endswith("/v1") else f"{root}/v1/models"
+    return f"{primary.rstrip('/')}/v1/models"
+
+
+def _decision_names(payload: Any) -> List[str]:
+    names: List[str] = []
+    if isinstance(payload, Mapping):
+        for entry in payload.get("models") or []:
+            if isinstance(entry, Mapping) and entry.get("name"):
+                names.append(str(entry["name"]))
+            elif isinstance(entry, str):
+                names.append(entry)
+        for entry in payload.get("data") or []:
+            if isinstance(entry, Mapping) and entry.get("id"):
+                names.append(str(entry["id"]))
+    return sorted(set(n.strip() for n in names if n.strip()))
+
+
+async def list_decision_models(
+    cfg: DecisionLLMConfig, *,
+    force: bool = False,
+    transport: Optional[httpx.AsyncBaseTransport] = None,
+    timeout_seconds: float = LIST_TIMEOUT_SECONDS,
+    wall: Any = time.time,
+) -> ModelListing:
+    """결정 LLM 서버의 모델 목록. 예외를 올리지 않습니다. 내장 목록이 없으므로 실패하면 빈 목록입니다."""
+    url = decision_models_url(cfg)
+    if url is None:
+        return ModelListing(LOCAL, (), fetched_at=wall())
+    key = (cfg.effective_api_key or "").strip()
+    key_hash = hashlib.sha256(key.encode("utf-8")).hexdigest()[:16]
+    cache_key = "\x00".join(("decision", cfg.backend, url, key_hash))
+    cached = _cache.get(cache_key)
+    if cached is not None and not force and wall() - cached.fetched_at < CACHE_SECONDS:
+        return cached
+    # 호스팅 Jev 는 키 없이 물으면 403 입니다. 자체 서버(Laya HTTP 등)는 키 없이도 물어봅니다.
+    if not key and cfg.backend == "jev" and cfg.effective_api_base == DEFAULT_JEV_API_BASE:
+        listing = ModelListing(NO_KEY, (), fetched_at=wall())
+    else:
+        headers = {"Authorization": f"Bearer {key}"} if key else {}
+        listing = await _fetch(url, headers, {}, _decision_names, (), transport, timeout_seconds, wall)
+    _cache[cache_key] = listing
+    return listing
 
 
 __all__ = [
@@ -537,6 +630,8 @@ __all__ = [
     "PROVIDER",
     "PROVIDERS",
     "SERVER",
+    "DECISION_KEY_VARS",
+    "LOCAL",
     "CurrentChoice",
     "ModelConnection",
     "ModelListing",
@@ -544,8 +639,11 @@ __all__ = [
     "clear_cache",
     "current_choice",
     "custom_connection",
+    "decision_key_vars",
+    "decision_models_url",
     "env_ref_name",
     "find_connections",
+    "list_decision_models",
     "list_models",
     "model_prefix",
 ]

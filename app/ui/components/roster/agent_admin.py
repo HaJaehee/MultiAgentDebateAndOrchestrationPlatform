@@ -13,6 +13,7 @@ from app.agents.host_tools import assignable_plugin_tools
 from app.config import BARE_KEY_PATTERN, DEBATE_STANCES, agent_defaults_from_llm, prune_agent_overrides
 from app.orchestration.roster_service import RosterService
 from app.ui.components.agent_appearance import AgentAppearanceEditor
+from app.ui.components.decision_picker import DecisionPicker
 from app.ui.components.model_picker import ModelPicker
 from app.ui.components.roster.builder_dialog import FormBuilderChat
 from app.ui.components.roster.changes import RosterChanges, show_notice
@@ -441,50 +442,21 @@ class AgentAdminComponent:
                     with ui.column().classes("w-full gap-2 p-2"):
                         ui.label(
                             "켜면 이 에이전트는 발언 차례에 System 1 결정 모델(Jev / Laya) 단일 패스 평가를 사용합니다. "
-                            "API 키는 .env(JEV_API_KEY, LAYA_API_KEY)에서 1차로 읽고, 아래 입력 시 conf.json 에만 오버라이드합니다."
+                            "API 키는 .env 에 두고, conf.json 에는 ${변수} 참조만 적습니다."
                         ).classes("text-[11px] text-slate-400 leading-snug")
                         dl_enabled = ui.checkbox(
                             "System 1 결정 LLM 사용 (기본값은 System 2 생성형 LLM)",
                             value=bool(dl_default.enabled),
                         ).props("dense dark color=cyan-4").classes("text-xs")
-                        with ui.row().classes("w-full gap-2 items-center flex-wrap"):
-                            dl_backend = ui.select(
-                                {
-                                    "jev": "Jev (TypeSafe AI)",
-                                    "laya": "Laya (Convai Open-Weight)",
-                                },
-                                value=dl_default.backend,
-                                label="백엔드",
-                            ).props("outlined dense dark options-dense").classes("w-52 text-xs")
-                            dl_model = ui.input(
-                                "결정 모델 이름",
-                                value=dl_default.model or "",
-                                placeholder="비우면 백엔드 기본값",
-                            ).props("outlined dense dark").classes("flex-grow min-w-[160px] text-xs")
-                            dl_threshold = ui.number(
-                                "임계치",
-                                value=float(dl_default.threshold),
-                                min=0.0,
-                                max=1.0,
-                                step=0.05,
-                                format="%.2f",
-                            ).props("outlined dense dark").classes("w-28 text-xs")
-                        with ui.row().classes("w-full gap-2 flex-wrap"):
-                            dl_api_base = ui.input(
-                                "결정 API URL (선택)",
-                                value=dl_default.api_base or "",
-                                placeholder="비우면 .env / 기본 엔드포인트",
-                            ).props("outlined dense dark").classes("flex-grow min-w-[180px] text-xs")
-                            dl_model_path = ui.input(
-                                "Laya 로컬 경로 (선택)",
-                                value=dl_default.model_path or "",
-                                placeholder="비우면 .env LAYA_MODEL_PATH",
-                            ).props("outlined dense dark").classes("flex-grow min-w-[160px] text-xs")
-                        dl_api_key = ui.input(
-                            "결정 API 키 오버라이드 (선택)",
-                            value="",
-                            placeholder="비워 두면 .env 의 JEV_API_KEY / LAYA_API_KEY 사용",
-                        ).props("outlined dense dark type=password").classes("w-full text-xs")
+                        dl_picker = DecisionPicker(raw_dl={}, global_dl=dl_default, backend=dl_default.backend)
+                        dl_threshold = ui.number(
+                            "임계치",
+                            value=float(dl_default.threshold),
+                            min=0.0,
+                            max=1.0,
+                            step=0.05,
+                            format="%.2f",
+                        ).props("outlined dense dark").classes("w-28 text-xs")
 
                 ui.label("사용할 MCP 서버").classes(
                     "text-[11px] font-semibold text-slate-400 mt-1"
@@ -615,27 +587,23 @@ class AgentAdminComponent:
                 dl_thresh_val = float(
                     dl_threshold.value if dl_threshold.value is not None else dl_default.threshold
                 )
+                try:
+                    dl_choice = dl_picker.result()
+                except ValueError as e:
+                    ui.notify(str(e), type="warning", position="bottom-right")
+                    return
                 decision_cfg: Dict[str, Any] = {}
                 if bool(dl_enabled.value) != bool(dl_default.enabled):
                     decision_cfg["enabled"] = bool(dl_enabled.value)
-                if (dl_backend.value or "jev") != dl_default.backend:
-                    decision_cfg["backend"] = dl_backend.value or "jev"
-                if (dl_model.value or "").strip() != (dl_default.model or "").strip():
-                    if (dl_model.value or "").strip():
-                        decision_cfg["model"] = (dl_model.value or "").strip()
+                if dl_choice.backend != dl_default.backend:
+                    decision_cfg["backend"] = dl_choice.backend
                 if abs(dl_thresh_val - float(dl_default.threshold)) > 1e-6:
                     decision_cfg["threshold"] = dl_thresh_val
-                if (dl_api_base.value or "").strip() != (dl_default.api_base or "").strip():
-                    if (dl_api_base.value or "").strip():
-                        decision_cfg["api_base"] = (dl_api_base.value or "").strip()
-                if (dl_model_path.value or "").strip() != (dl_default.model_path or "").strip():
-                    if (dl_model_path.value or "").strip():
-                        decision_cfg["model_path"] = (dl_model_path.value or "").strip()
-                if (dl_api_key.value or "").strip():
-                    decision_cfg["api_key"] = (dl_api_key.value or "").strip()
+                # 새 에이전트에는 아무것도 적혀 있지 않으니, 빈 값(기본값 사용)은 적지 않습니다.
+                decision_cfg.update({k: v for k, v in dl_choice.fields.items() if v})
                 if decision_cfg and bool(dl_enabled.value):
                     decision_cfg.setdefault("enabled", True)
-                    decision_cfg.setdefault("backend", dl_backend.value or "jev")
+                    decision_cfg.setdefault("backend", dl_choice.backend)
 
                 chosen = [n for n, box in boxes.items() if box.value]
                 chosen_skills = [n for n, box in skill_boxes.items() if box.value]

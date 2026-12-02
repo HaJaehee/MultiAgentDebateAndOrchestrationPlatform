@@ -173,7 +173,7 @@ free-text fields (model, provider, API URL, a plaintext key override) that requi
 | :--- | :--- | :--- |
 | 전역 기본 연결 | `llm` | nothing for the connection — it keeps inheriting |
 | `<Provider> · <VAR>` | a non-empty provider key in the environment (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `DEEPSEEK_API_KEY`, `MISTRAL_API_KEY`, `GROQ_API_KEY`, `XAI_API_KEY`, `OPENROUTER_API_KEY`, Together, Fireworks, Cohere, Perplexity) | `api_key: "${VAR}"`; `api_base` and `provider` removed |
-| OpenAI 호환 서버 · host | an `api_base` already on some agent, or a `*_API_BASE` variable other than `LLM_API_BASE` | that `api_base` text as written (e.g. `${CODER_API_BASE}`), its key only if it is a `${…}` reference |
+| OpenAI 호환 서버 · host | an `api_base` already on some agent, or a `*_API_BASE` variable other than `LLM_API_BASE` and the System 1 addresses (`JEV_`, `LAYA_`, `DECISION_API_BASE`) | that `api_base` text as written (e.g. `${CODER_API_BASE}`), its key only if it is a `${…}` reference |
 | ✎ 연결 직접 입력 | typed: API URL, provider, **the name** of the key variable | `api_base`, `provider`, `api_key: "${NAME}"` |
 
 **Models** (second dropdown, searchable): `✎ 모델 직접 입력` is always the first entry, then the server's live
@@ -202,6 +202,29 @@ through the same probe as the model status dialog.
 
 **Limit.** A provider entry cannot stop an agent from inheriting a global `llm.api_base`; when one is set, the picker
 says so under the connection.
+
+### 3.3. The System 1 decision LLM (Jev, Laya)
+
+The **⚡ System 1** box of the card's **모델** dialog and the add dialog's **결정 LLM** section use a second picker,
+[app/ui/components/decision_picker.py](file:///d:/MultiAgentDebateOrchestration/app/ui/components/decision_picker.py).
+Jev and Laya are not LiteLLM connections (they answer `/v1/systemone`), so there is no connection list; the rules are
+the same as §3.2.
+
+- **Model**: `✎ 모델 직접 입력` first, then `기본값 (지금: …)` (writes nothing, so the global `decision_llm`, then
+  `JEV_MODEL`/`LAYA_MODEL`/`DECISION_MODEL`, then `jev-latest`/`laya-latest` decide), then the decision server's live
+  list. The list is `GET <root>/v1/models` next to `/v1/systemone` (Jev answers `{"models": [{"name": …}]}`; an
+  OpenAI-style `{"data": [{"id": …}]}` is also read). Hosted Jev without a key is not asked (it answers 403), and the
+  local `laya` package has no list. There is no built-in list to fall back on. On 2026-12-02 Jev listed `jev-latest`
+  and `jev-preview`; versioned names such as `jev-1.13.0` are accepted but not listed, so they are typed.
+- **API key**: `기본` writes no `api_key` (the global `decision_llm` key, else `JEV_API_KEY`/`LAYA_API_KEY`, then
+  `DECISION_API_KEY`); the other entries are the names of non-empty `*_API_KEY` variables, the backend's own first,
+  saved as `${NAME}`. `MADO_*` variables are never offered, because the chosen key is sent to the decision server.
+  `✎ 변수 이름 직접 입력` takes a variable name and refuses anything that is not one, so a pasted key value is not saved.
+  A plain-text key already in `conf.json` appears as its own hidden entry and is kept until another entry is chosen.
+- **API URL and Laya model path** stay text fields (references allowed); the line under the model shows the address
+  and model that would actually be called.
+- **연결 확인** sends one `noul` question through the model status probe (`DecisionCaller.probe`).
+- Threshold, timeout and the System 1 / System 2 switch are unchanged. Only changed fields are written, as in §3.2.
 
 ---
 

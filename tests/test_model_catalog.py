@@ -68,11 +68,12 @@ def test_servers_come_from_agent_entries_and_api_base_variables_without_copying_
         "empty": {"api_base": "${UNSET_API_BASE}"},
     }
     env = _env(CODER_API_BASE="http://gpu-box:8000/v1", GATEWAY_KEY=GATEWAY_SECRET,
-               VLLM_API_BASE="http://vllm:9000/v1", VLLM_API_KEY="vk")
+               VLLM_API_BASE="http://vllm:9000/v1", VLLM_API_KEY="vk",
+               JEV_API_BASE="https://api.typesafe.ai/v1/systemone", JEV_API_KEY="jk")
     conns = mc.find_connections(_gemini_llm(), raw_agents, env)
     servers = [c for c in conns if c.kind == mc.SERVER]
 
-    assert [c.api_base for c in servers] == ["http://gpu-box:8000/v1", "http://10.0.0.5:8000/v1", "http://vllm:9000/v1"]
+    assert [c.api_base for c in servers] == ["http://gpu-box:8000/v1", "http://10.0.0.5:8000/v1", "http://vllm:9000/v1"],         "System 1 결정 LLM 주소(JEV_API_BASE)는 대화 모델 서버가 아니므로 후보가 아닙니다"
     gpu, local, vllm = servers
     assert gpu.base_ref == "${CODER_API_BASE}" and gpu.key_ref == "${GATEWAY_KEY}" and gpu.has_key
     assert local.key_ref == "", "평문 키는 참조가 아니라 다른 에이전트로 옮기지 않습니다"

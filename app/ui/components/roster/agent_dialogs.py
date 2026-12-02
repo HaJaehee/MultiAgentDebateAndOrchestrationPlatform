@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List
 
 from nicegui import ui
 
@@ -15,11 +15,13 @@ from app.config import (
     DEFAULT_PEER_TOOL_ITERATIONS,
     INPUT_MODALITIES,
     ORCHESTRATOR_KEY,
+    DecisionLLMConfig,
     LLMConfig,
     PEERS_TOOL_PREFIX,
     TOOL_ITERATION_CEILING,
 )
 from app.orchestration.roster_service import RosterService
+from app.ui.components.decision_picker import DecisionPicker
 from app.ui.components.model_picker import ModelPicker
 from app.ui.components.roster.changes import RosterChanges
 from app.ui.components.roster.common import peer_candidates, peer_selection_summary, unknown_tool_servers
@@ -402,10 +404,7 @@ class AgentDialogs:
 
         raw_agents = self.service.raw_agents()
 
-        dl_init_model = str(raw_dl.get("model") or "")
-        dl_init_base = str(raw_dl.get("api_base") or raw_dl.get("api_url") or raw_dl.get("base_url") or "")
-        dl_init_path = str(raw_dl.get("model_path") or "")
-        has_dl_conf_key = bool(str(raw_dl.get("api_key") or "").strip())
+        raw_dl_key = str(raw_dl.get("api_key") or "").strip()
 
         with ui.dialog() as dialog, ui.card().classes(
             "p-4 w-[620px] max-w-full bg-slate-900 text-white border border-slate-700"
@@ -449,39 +448,20 @@ class AgentDialogs:
                         ui.label("⚡ System 1 결정 LLM 설정 (Jev / Laya)").classes(
                             "text-xs font-bold text-cyan-300"
                         )
-                        if has_dl_conf_key:
-                            ui.badge("conf.json 키 오버라이드 중", color="amber-8").props("dense").classes("text-[11px]")
+                        if raw_dl_key and "${" not in raw_dl_key:
+                            ui.badge("conf.json 평문 키", color="amber-8").props("dense").classes("text-[11px]")
+                        elif raw_dl_key:
+                            ui.badge("키: conf.json 참조", color="teal-8").props("dense").classes("text-[11px]")
                         elif dcfg.has_env_api_key:
-                            ui.badge(".env 1차 키 연결됨", color="teal-8").props("dense").classes("text-[11px]")
+                            ui.badge(".env 기본 키 연결됨", color="teal-8").props("dense").classes("text-[11px]")
                         else:
-                            ui.badge("API 키 미설정 (.env 권장)", color="grey-8").props("dense").classes("text-[11px]")
+                            ui.badge("API 키 없음 (.env 권장)", color="grey-8").props("dense").classes("text-[11px]")
 
-                    with ui.row().classes("w-full gap-2 flex-wrap"):
-                        dl_backend = ui.select(
-                            {
-                                "jev": "Jev (TypeSafe AI · 호스팅 API)",
-                                "laya": "Laya (Convai · 오픈웨이트 로컬/HTTP)",
-                            },
-                            value=dcfg.backend,
-                            label="결정 모델 백엔드",
-                        ).props("outlined dense dark options-dense").classes("w-64 text-xs")
-                        dl_model_in = ui.input(
-                            "결정 모델 이름 (선택)",
-                            value=dl_init_model,
-                            placeholder=f"비우면 기본값 ({dcfg.effective_model})",
-                        ).props("outlined dense dark").classes("flex-grow min-w-[180px] text-xs")
-
-                    with ui.row().classes("w-full gap-2 flex-wrap"):
-                        dl_base_in = ui.input(
-                            "결정 API URL 오버라이드 (선택)",
-                            value=dl_init_base,
-                            placeholder="비우면 .env 또는 백엔드 기본 엔드포인트",
-                        ).props("outlined dense dark").classes("flex-grow min-w-[200px] text-xs")
-                        dl_path_in = ui.input(
-                            "Laya 로컬 모델 경로 (선택)",
-                            value=dl_init_path,
-                            placeholder="비우면 .env LAYA_MODEL_PATH",
-                        ).props("outlined dense dark").classes("flex-grow min-w-[180px] text-xs")
+                    dl_picker = DecisionPicker(
+                        raw_dl=raw_dl,
+                        global_dl=global_llm.decision_llm if global_llm is not None else DecisionLLMConfig(),
+                        backend=dcfg.backend,
+                    )
 
                     with ui.row().classes("w-full gap-2 items-center flex-wrap"):
                         dl_threshold_in = ui.number(
@@ -500,18 +480,6 @@ class AgentDialogs:
                             step=1.0,
                             format="%.0f",
                         ).props("outlined dense dark").classes("w-36 text-xs")
-
-                    dl_key_in = ui.input(
-                        "결정 API 키 오버라이드 (conf.json)",
-                        value="",
-                        placeholder="비워 두면 .env(JEV_API_KEY / LAYA_API_KEY / DECISION_API_KEY)를 그대로 사용",
-                    ).props("outlined dense dark type=password").classes("w-full text-xs")
-                    clear_dl_key_cb: Optional[ui.checkbox] = None
-                    if has_dl_conf_key:
-                        clear_dl_key_cb = ui.checkbox(
-                            "conf.json 결정 API 키 오버라이드 제거 (.env 1차 키로 복귀)",
-                            value=False,
-                        ).props("dense dark color=amber-5").classes("text-xs text-amber-300")
 
                 with ui.column().classes(
                     "w-full gap-2 p-2.5 rounded-lg bg-slate-800/40 border border-slate-700/80"
@@ -536,7 +504,12 @@ class AgentDialogs:
 
             async def do_save() -> None:
                 enable_s1 = mode_radio.value == "system1"
-                backend_val = str(dl_backend.value or "jev").strip().lower()
+                try:
+                    dl_choice = dl_picker.result()
+                except ValueError as e:
+                    ui.notify(str(e), type="warning", position="bottom-right")
+                    return
+                backend_val = dl_choice.backend
                 try:
                     threshold_val = float(
                         dl_threshold_in.value if dl_threshold_in.value is not None else DEFAULT_DECISION_THRESHOLD
@@ -559,21 +532,8 @@ class AgentDialogs:
                     "threshold": threshold_val,
                     "timeout": timeout_val,
                 }
-                for field_name, widget, init_val in (
-                    ("model", dl_model_in, dl_init_model),
-                    ("api_base", dl_base_in, dl_init_base),
-                    ("model_path", dl_path_in, dl_init_path),
-                ):
-                    cur_val = (widget.value or "").strip()
-                    if cur_val != init_val.strip():
-                        dl_payload[field_name] = cur_val
-
-                new_dl_key = (dl_key_in.value or "").strip()
-                if new_dl_key:
-                    dl_payload["api_key"] = new_dl_key
-                    clear_dl_key = False
-                else:
-                    clear_dl_key = bool(clear_dl_key_cb is not None and clear_dl_key_cb.value)
+                dl_payload.update(dl_choice.fields)
+                clear_dl_key = dl_choice.clear_api_key
 
                 try:
                     picked = picker.result()

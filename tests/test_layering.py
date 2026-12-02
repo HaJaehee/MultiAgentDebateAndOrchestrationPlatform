@@ -40,7 +40,7 @@ EXPERT_UI = (
 SHARED_UI = (
     "app.ui.shared", "app.ui.run_binding", "app.ui.attention", "app.ui.components.chat_feed",
     "app.ui.components.model_status",
-    "app.ui.components.agent_appearance", "app.ui.components.model_picker", "app.ui.components.quiet_splitter",
+    "app.ui.components.agent_appearance", "app.ui.components.decision_picker", "app.ui.components.model_picker", "app.ui.components.quiet_splitter",
     "app.ui.math_markdown",
     "app.ui.clipboard", "app.ui.theme", "app.ui.mermaid_export", "app.ui.mention_input",
     "app.ui.diagnostics_script", "app.ui.components.agent_builder_chat", "app.ui.feed_messages",
