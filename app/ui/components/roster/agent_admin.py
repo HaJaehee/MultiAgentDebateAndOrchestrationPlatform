@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from typing import Any, Callable, Coroutine, Dict, Optional
+from typing import Any, Awaitable, Callable, Coroutine, Dict, Optional
 
 from nicegui import ui
 
@@ -11,7 +11,7 @@ from app.agents.catalog import server_options, skill_options
 from app.agents.draft import AgentDraft, agent_key_for
 from app.agents.host_tools import assignable_plugin_tools
 from app.config import BARE_KEY_PATTERN, DEBATE_STANCES, agent_defaults_from_llm, prune_agent_overrides
-from app.orchestration.roster_service import RosterService
+from app.orchestration.roster_service import ReloadResult, RosterService
 from app.ui.components.agent_appearance import AgentAppearanceEditor
 from app.ui.components.decision_picker import DecisionPicker
 from app.ui.components.model_picker import ModelPicker
@@ -53,6 +53,7 @@ class AgentAdminComponent:
         self.hint: Optional[ui.label] = None
         self.resync_btn: Optional[ui.button] = None
         self.reload_conf_btn: Optional[ui.button] = None
+        self.reload_env_btn: Optional[ui.button] = None
         # conf.json 에 있지만 꺼 둔 에이전트. 풀에는 등록되지 않아 카드로는 보이지
         # 않으므로, 여기서 따로 보여주지 않으면 다시 켤 방법이 없습니다.
         self.disabled_row: Optional[ui.row] = None
@@ -90,6 +91,16 @@ class AgentAdminComponent:
             "앱을 다시 띄우지 않고 conf.json 을 다시 읽어 에이전트 목록과 "
             "모델·도구 설정을 갱신합니다"
         )
+        self.reload_env_btn = (
+            ui.button(".env 다시 읽기", icon="key",
+                      on_click=self.on_reload_env)
+            .props("flat dense no-caps color=teal-4")
+            .classes("text-[11px]")
+        )
+        self.reload_env_btn.tooltip(
+            "앱을 다시 띄우지 않고 .env 를 다시 읽은 뒤 conf.json 도 다시 읽습니다. "
+            ".env 에 넣거나 바꾼 API 키가 에이전트와 모델 선택 창에 반영됩니다"
+        )
 
     def build_hint(self) -> None:
         self.hint = ui.label("").classes(
@@ -107,6 +118,9 @@ class AgentAdminComponent:
             # 설정을 다시 읽으면 에이전트 풀이 통째로 바뀌고, MCP 서버까지 다시
             # 띄울 수 있습니다. 진행 중인 토론 밑에서 할 일이 아닙니다.
             self.reload_conf_btn.disable() if self.state.mcp_locked else self.reload_conf_btn.enable()
+        if self.reload_env_btn and not self.reload_env_btn.is_deleted:
+            # .env 다시 읽기도 설정을 다시 읽으므로 같은 잠금을 따릅니다.
+            self.reload_env_btn.disable() if self.state.mcp_locked else self.reload_env_btn.enable()
 
     def refresh_controls(self) -> None:
         """추가 버튼과 안내 문구를 잠금 상태에 맞춥니다."""
@@ -635,16 +649,25 @@ class AgentAdminComponent:
                 ui.button("취소", on_click=dialog.close).props("flat color=grey")
                 ui.button("추가", on_click=do_add).props("unelevated color=indigo-6")
 
+        self.changes.link_env_reload(picker, dl_picker)
+        self.changes.refresh_when_closed(dialog)
         dialog.open()
 
     async def on_reload_conf(self) -> None:
         """conf.json 을 다시 읽어 에이전트 풀(과 필요하면 MCP 서버)을 갱신합니다 (`RosterService.reload_conf`)."""
+        await self._reload("conf.json 을 다시 읽는 중입니다...", self.service.reload_conf)
+
+    async def on_reload_env(self) -> None:
+        """.env 를 다시 읽고 conf.json 도 다시 읽습니다 (`RosterService.reload_env`)."""
+        await self._reload(".env 를 다시 읽는 중입니다...", self.service.reload_env)
+
+    async def _reload(self, message: str, reload: Callable[[Any], Awaitable[ReloadResult]]) -> None:
         if self.changes.blocked_by_running_debate():
             return
 
-        progress = self.changes.progress_toast("conf.json 을 다시 읽는 중입니다...")
+        progress = self.changes.progress_toast(message)
         try:
-            result = await self.service.reload_conf(self.state.agent_pool)
+            result = await reload(self.state.agent_pool)
             if result.pool is not None:
                 self.state.agent_pool = result.pool
                 self.state.sync_with_pool()

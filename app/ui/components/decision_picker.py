@@ -6,6 +6,8 @@ System 2 의 `ModelPicker` 와 같은 원칙을 따릅니다 (ADR-060).
 - 키: `.env` 의 변수 이름만 보여 주고 `${JEV_API_KEY}` 같은 참조로 적습니다. 키 값은 화면에 오지 않습니다.
   이미 평문으로 적힌 키는 보이지 않은 채 그대로 둘 수 있습니다.
 - 주소·Laya 모델 경로는 글로 적되(참조 가능), 실제로 쓰일 값을 아래에 보여 줍니다.
+- 창을 연 채로 `.env` 에 키를 넣었다면 `.env 다시 읽기` 로 후보를 새로 만듭니다 (`ModelPicker` 와 같이
+  `set_env_reloader` 를 받을 때만 보이고, 새로 채우는 일은 `rescan_env`).
 
 `result()` 는 바뀐 항목만 돌려줍니다. 창을 열고 저장만 누르면 `${DECISION_MODEL}` 같은 원래 값이 그대로입니다.
 """
@@ -32,7 +34,7 @@ from app.agents.model_catalog import (
     list_decision_models,
 )
 from app.agents.model_status import ModelStatus, ModelTarget, probe
-from app.config import DecisionLLMConfig, resolve_env_vars
+from app.config import DecisionLLMConfig, LLMConfig, resolve_env_vars
 from app.config.schema import is_blank
 
 logger = logging.getLogger(__name__)
@@ -61,6 +63,8 @@ _TONE_CLASS = {
 
 Lister = Callable[..., Awaitable[ModelListing]]
 Prober = Callable[[ModelTarget], Awaitable[ModelStatus]]
+# `.env 다시 읽기` 버튼이 부르는 함수 (`ModelPicker` 와 같은 모양).
+EnvReloader = Callable[[], Awaitable[None]]
 
 
 @dataclass
@@ -95,6 +99,7 @@ class DecisionPicker:
     ) -> None:
         self._env: Mapping[str, str] = os.environ if environ is None else environ
         self._global = global_dl
+        self._env_reloader: Optional[EnvReloader] = None
         self._lister = lister or (lambda cfg, force=False: list_decision_models(cfg, force=force))
         self._prober = prober or (lambda target: probe(target))
         raw = dict(raw_dl or {})
@@ -143,6 +148,11 @@ class DecisionPicker:
                 ).props("outlined dense dark").classes("w-56 text-xs")
                 self.key_input.on("blur", lambda _: self._reload(force=False))
                 self.key_input.tooltip("conf.json 에는 ${변수} 참조로 적습니다. 키 값은 .env 에 두세요")
+                self.env_button = ui.button(
+                    ".env 다시 읽기", icon="key", on_click=lambda: self._reload_env(),
+                ).props("flat dense no-caps size=sm color=teal-3")
+                self.env_button.tooltip(".env 를 다시 읽어 새로 넣은 키를 후보에 올립니다 (conf.json 도 함께 다시 읽음)")
+                self.env_button.set_visibility(False)  # set_env_reloader 를 받으면 보입니다
 
             with ui.row().classes("w-full gap-2 flex-wrap"):
                 self.base_input = ui.input(
@@ -397,6 +407,40 @@ class DecisionPicker:
             options.setdefault(f"${{{name}}}", name)
         options[KEY_CUSTOM] = CUSTOM_KEY_LABEL
         return options
+
+    async def _reload_env(self) -> None:
+        if self._env_reloader is None:
+            return
+        self.env_button.disable()
+        try:
+            await self._env_reloader()
+        finally:
+            if not self.env_button.is_deleted:
+                self.env_button.enable()
+
+    def set_env_reloader(self, reloader: Optional[EnvReloader]) -> None:
+        """`.env 다시 읽기` 버튼이 부를 함수. 주면 버튼이 보입니다."""
+        self._env_reloader = reloader
+        self.env_button.set_visibility(reloader is not None)
+
+    def rescan_env(self, llm: LLMConfig) -> None:
+        """다시 읽은 `.env` 와 전역 설정으로 키 후보를 새로 만듭니다. 고른 키 변수는 값이 사라져도 그대로 둡니다."""
+        if self.key_select.is_deleted:
+            return
+        self._global = llm.decision_llm
+        current = self.key_select.value or KEY_DEFAULT
+        options = self._key_options()
+        if current not in options:
+            # 고른 변수가 .env 에서 빠졌어도 저장 때 기본 키로 바뀌지 않게 남깁니다.
+            options[current] = f"{env_ref_name(current) or current} (값 없음)"
+        self._syncing = True
+        try:
+            self.key_select.set_options(options, value=current)
+        finally:
+            self._syncing = False
+        self.probe_label.set_text("")
+        self._refresh_visibility()
+        self._reload(force=True)
 
     def _reload(self, *, force: bool) -> None:
         self._load_serial += 1

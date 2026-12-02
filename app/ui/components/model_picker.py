@@ -7,6 +7,8 @@
 - 직접 입력한 모델은 목록에 있는지 따지지 않고 적은 그대로 저장합니다. `${VAR}` 참조도 됩니다.
 
 키 값은 화면에 오지 않습니다. 화면은 변수 이름만 보고, 저장도 `${GEMINI_API_KEY}` 같은 참조로 합니다.
+창을 연 채로 `.env` 에 키를 넣었다면 `.env 다시 읽기` 로 후보를 새로 만듭니다. 버튼은 창을 연 쪽이
+`set_env_reloader` 로 다시 읽을 함수를 줄 때만 보이고, 그 함수가 창 안의 선택기마다 `rescan_env` 를 부릅니다.
 
 `result()` 는 conf.json 에 적을 값만 돌려줍니다. 사람이 아무것도 바꾸지 않았으면 None 이라, 창을 열었다가
 저장만 눌러도 `${CODER_MODEL:-...}` 같은 원래 적힌 값이 바뀌지 않습니다.
@@ -55,6 +57,8 @@ _TONE_CLASS = {
 
 Lister = Callable[..., Awaitable[ModelListing]]
 Prober = Callable[[ModelTarget], Awaitable[ModelStatus]]
+# `.env 다시 읽기` 버튼이 부르는 함수. 다시 읽고 선택기마다 `rescan_env` 를 부르는 것까지 부른 쪽이 합니다.
+EnvReloader = Callable[[], Awaitable[None]]
 
 
 class ModelPicker:
@@ -72,6 +76,8 @@ class ModelPicker:
     ) -> None:
         self._env: Mapping[str, str] = os.environ if environ is None else environ
         self._llm = llm
+        self._raw_agents = raw_agents
+        self._env_reloader: Optional[EnvReloader] = None
         self._lister = lister or (lambda conn, force=False: list_models(conn, force=force))
         self._prober = prober or (lambda target: probe(target))
         self.connections: List[ModelConnection] = find_connections(llm, raw_agents, self._env)
@@ -102,6 +108,11 @@ class ModelPicker:
                     icon="refresh", on_click=lambda: self._reload(force=True),
                 ).props("flat dense round size=sm color=grey-5")
                 self.refresh_button.tooltip("모델 목록을 서버에 다시 묻습니다")
+                self.env_button = ui.button(
+                    ".env 다시 읽기", icon="key", on_click=lambda: self._reload_env(),
+                ).props("flat dense no-caps size=sm color=teal-3")
+                self.env_button.tooltip(".env 를 다시 읽어 새로 넣은 키를 연결 후보에 올립니다 (conf.json 도 함께 다시 읽음)")
+                self.env_button.set_visibility(False)  # set_env_reloader 를 받으면 보입니다
 
             with ui.column().classes("w-full gap-1.5") as self.custom_box:
                 with ui.row().classes("w-full gap-2 flex-wrap"):
@@ -314,6 +325,49 @@ class ModelPicker:
         for name in models:
             options[name] = name
         return options
+
+    async def _reload_env(self) -> None:
+        if self._env_reloader is None:
+            return
+        self.env_button.disable()
+        try:
+            await self._env_reloader()
+        finally:
+            if not self.env_button.is_deleted:
+                self.env_button.enable()
+
+    def set_env_reloader(self, reloader: Optional[EnvReloader]) -> None:
+        """`.env 다시 읽기` 버튼이 부를 함수. 주면 버튼이 보입니다."""
+        self._env_reloader = reloader
+        self.env_button.set_visibility(reloader is not None)
+
+    def rescan_env(self, llm: LLMConfig) -> None:
+        """다시 읽은 `.env` 와 전역 설정으로 연결 후보를 새로 만듭니다. 고른 연결은 후보에서 빠져도 그대로 둡니다."""
+        if self.connection_select.is_deleted:
+            return
+        self._llm = llm
+        current = self.connection_select.value or INHERIT_ID
+        kept = self._by_id.get(current)
+        connections = find_connections(llm, self._raw_agents, self._env)
+        gone = kept is not None and all(c.id != kept.id for c in connections)
+        if gone:
+            connections.append(kept)  # 바꾸지 않은 선택이 저장 때 엉뚱한 연결로 바뀌지 않게 남깁니다
+        self.connections = connections
+        self._by_id = {c.id: c for c in connections}
+        options = {c.id: c.label for c in connections}
+        if gone:
+            options[kept.id] = f"{kept.label} (값 없음)"
+        options[CUSTOM_ID] = CUSTOM_CONNECTION_LABEL
+        self._syncing = True
+        try:
+            self.connection_select.set_options(options, value=current if current in options else INHERIT_ID)
+        finally:
+            self._syncing = False
+        self.probe_label.set_text("")
+        self._listing = None
+        self._refresh_visibility()
+        if self.connection_select.value != CUSTOM_ID:
+            self._reload(force=True)
 
     def _reload(self, *, force: bool) -> None:
         self._load_serial += 1

@@ -12,6 +12,7 @@ from typing import Any, Callable, Coroutine, Optional
 
 from nicegui import ui
 
+from app.config import LLMConfig
 from app.orchestration.roster_service import Notice, RosterService
 from app.ui.components.roster.common import PROGRESS_TOAST_TIMEOUT
 from app.ui.components.roster.state import RosterState
@@ -48,6 +49,8 @@ class RosterChanges:
         self.on_applied = on_applied
         self.on_write_failed = on_write_failed
         self.on_config_changed = on_config_changed
+        # 모델 창에서 `.env` 를 다시 읽었는지. 창을 닫을 때 카드를 다시 그릴지 정합니다.
+        self._reloaded_in_dialog = False
 
     # ------------------------------------------------------------ 대화 설정 저장
 
@@ -127,6 +130,59 @@ class RosterChanges:
         """
         await self.apply_conf_change(write, done_message, restart_servers=False)
         await self.config_changed_now()
+
+    # ------------------------------------------------------------ .env 다시 읽기 (모델 창)
+
+    def link_env_reload(self, *pickers: Any) -> None:
+        """창 안의 선택기들에 `.env 다시 읽기` 를 겁니다. 어느 버튼을 눌러도 모두 새 후보로 바뀝니다."""
+
+        async def reload() -> None:
+            llm = await self.reload_env_for_dialog()
+            if llm is None:
+                return
+            for picker in pickers:
+                picker.rescan_env(llm)
+
+        for picker in pickers:
+            picker.set_env_reloader(reload)
+
+    async def reload_env_for_dialog(self) -> Optional[LLMConfig]:
+        """모델 창의 `.env 다시 읽기`: `.env` 와 conf.json 을 다시 읽고 새 전역 `llm` 설정을 돌려줍니다.
+
+        패널 버튼(`AgentAdminComponent.on_reload_env`)과 같은 일을 하되, 창이 열려 있는 동안에는
+        카드를 다시 그리지 않습니다. 창이 카드에 매달려 있어 카드와 함께 지워지기 때문입니다.
+        창을 닫을 때 `refresh_when_closed` 가 다시 그립니다.
+        """
+        if self.blocked_by_running_debate():
+            return None
+        progress = self.progress_toast(".env 를 다시 읽는 중입니다...")
+        try:
+            result = await self.service.reload_env(self.state.agent_pool)
+        finally:
+            self.dismiss_toast(progress)
+        for notice in result.notices:
+            show_notice(notice)
+        if result.pool is None:
+            return None
+        self.state.agent_pool = result.pool
+        self.state.sync_with_pool()
+        self._reloaded_in_dialog = True
+        try:
+            return self.service.config().llm
+        except Exception:  # noqa: BLE001 - 방금 읽었으므로 드물지만, 실패하면 후보를 그대로 둡니다
+            return None
+
+    def refresh_when_closed(self, dialog: ui.dialog) -> None:
+        """창을 닫을 때, 열려 있는 동안 `.env` 를 다시 읽었다면 카드를 다시 그립니다."""
+        self._reloaded_in_dialog = False
+
+        def _closed(event: Any) -> None:
+            if not event.value and self._reloaded_in_dialog:
+                self._reloaded_in_dialog = False
+                self.on_applied()
+                self.config_changed_later()
+
+        dialog.on_value_change(_closed)
 
     # ------------------------------------------------------------ 진행 토스트
 

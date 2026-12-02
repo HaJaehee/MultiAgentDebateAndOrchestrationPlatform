@@ -4,7 +4,7 @@ conf.json 은 JSON 이라 표준 라이브러리 `json` 만으로 읽고 씁니�
 `//` 로 시작하는 키는 설명이라 읽을 때 걷어 내고, `system_prompt` 같은 여러 줄 글은 문자열 배열로 적으면
 줄바꿈으로 잇습니다. `${VAR}` · `${VAR:-기본값}` 은 환경 변수로 풉니다.
 
-- `env` — `.env` 읽기와 환경 변수 치환 (이 패키지를 부르면 가장 먼저 돕니다)
+- `env` — `.env` 읽기·다시 읽기와 환경 변수 치환 (이 패키지를 부르면 가장 먼저 돕니다)
 - `paths` — 프로젝트 루트, 데이터 폴더, 작업 공간, 에이전트 아이콘
 - `schema` — 설정의 모양 (Pydantic)
 - `loader` — 파일 읽기·쓰기와 설정 싱글턴 `get_config`
@@ -13,7 +13,7 @@ conf.json 은 JSON 이라 표준 라이브러리 `json` 만으로 읽고 씁니�
 여기서 내보내는 이름이 이 패키지의 공개 API 입니다. 앱 안의 모듈은 이 이름으로 가져다 씁니다.
 """
 
-from app.config.env import join_text_lines, resolve_env_vars
+from app.config.env import DotenvReload, join_text_lines, reload_dotenv, resolve_env_vars
 from app.config.paths import (
     DATA_DIR,
     DEFAULT_CONFIG_PATH,
@@ -137,6 +137,7 @@ __all__ = [
     "AgentConfig",
     "AppConfig",
     "DecisionLLMConfig",
+    "DotenvReload",
     "LLMConfig",
     "MCPServerConfig",
     "PeerConsultationConfig",
@@ -161,6 +162,7 @@ __all__ = [
     "prune_agent_overrides",
     "read_conf_file",
     "read_raw_agent_entry",
+    "reload_dotenv",
     "remove_agent_from_conf_file",
     "remove_mcp_server_from_conf_file",
     "remove_tool_security_rule_from_conf_file",

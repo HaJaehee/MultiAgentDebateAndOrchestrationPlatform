@@ -569,4 +569,6 @@ class AgentDialogs:
                 ui.button("취소", on_click=dialog.close).props("flat color=grey")
                 ui.button("저장", on_click=do_save).props("unelevated color=indigo-6")
 
+        self.changes.link_env_reload(picker, dl_picker)
+        self.changes.refresh_when_closed(dialog)
         dialog.open()

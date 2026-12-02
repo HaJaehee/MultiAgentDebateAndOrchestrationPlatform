@@ -664,7 +664,7 @@ NiceGUI's socket.io mount (`/_nicegui_ws/`), `/api/*`, `/agent-icon` and `/_mado
 **Rotation (loopback only).** `build_access_buttons()` puts a key button right of the info button on
 loopback pages and a logout button on remote pages. Hiding is convenience: both handlers re-check
 `ui.context.client.ip` on every click. The dialog offers (1) *apply the `.env` token*: re-reads the file
-itself with `dotenv_values` (`load_dotenv` only ran at startup, so `os.environ` is stale); a missing or
+itself with `dotenv_values` (`os.environ` holds what was read at startup or by the last `.env 다시 읽기`, so it may be stale); a missing or
 malformed value is **not applied** and the current token stays, so one mis-click cannot lock the owner
 out. (2) *generate and store*: `secrets`-based 24 characters, written to `.env` **first** and applied only
 if the write succeeded (otherwise memory and file would diverge and the next restart would silently

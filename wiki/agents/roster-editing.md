@@ -203,6 +203,10 @@ through the same probe as the model status dialog.
 **Limit.** A provider entry cannot stop an agent from inheriting a global `llm.api_base`; when one is set, the picker
 says so under the connection.
 
+**A key added while the dialog is open.** The app reads `.env` once at startup, so a key added later is not a
+candidate until `.env` is read again. Both dialogs have a **.env 다시 읽기** button beside the connection (System 2)
+and the key (System 1); see [§7.1](#71-re-reading-env).
+
 ### 3.3. The System 1 decision LLM (Jev, Laya)
 
 The **⚡ System 1** box of the card's **모델** dialog and the add dialog's **결정 LLM** section use a second picker,
@@ -322,6 +326,32 @@ and restarting them costs seconds for nothing. A broken `conf.json` leaves the r
 untouched: `get_config()` swaps the global only after a successful parse.
 
 The **conf.json 다시 읽기** button reaches the same end state for edits made in an external editor.
+
+### 7.1. Re-reading `.env`
+
+`.env` is read once when the app starts, and every `${VAR}` in `conf.json` is resolved when the configuration is read.
+A key added to `.env` later therefore reaches neither the environment nor the agents. **.env 다시 읽기** (next to
+**conf.json 다시 읽기**, and inside the model and add dialogs) fixes both
+([ADR-061](../../lectures/05-adr/ADR-061-reload-dotenv-at-runtime.md)):
+
+1. [`reload_dotenv()`](file:///d:/MultiAgentDebateOrchestration/app/config/env.py) reads the `.env` found at startup
+   again under the startup rule: variables that existed before `.env` was first read (operating system, launch script)
+   are never overwritten. New lines are added, changed values replaced, and lines deleted from `.env` are deleted
+   from the environment, so a revoked key stops being used.
+2. [`RosterService.reload_env()`](file:///d:/MultiAgentDebateOrchestration/app/orchestration/roster_service.py) then
+   runs `reload_conf()`: the pool is refilled in place and MCP servers restart only if their resolved command,
+   arguments or `env` changed. The lock is the one for **conf.json 다시 읽기** (not during a running debate).
+3. The notice and the log name variables (`새 변수`, `바뀐 값`, `지운 변수`) and never show values; a read error is
+   reported by exception type only.
+
+In a dialog, one button refreshes **both** pickers: new connections and key variables appear, and a connection or
+key already chosen stays chosen with `(값 없음)` when its variable left `.env`, so re-reading alone never changes
+what would be saved. The cards are redrawn when the dialog closes, not while it is open, because the dialog hangs
+off a card.
+
+Not changed by it: conversations that already started keep the keys they fixed at their start (use **설정 갱신**);
+the remote access token keeps its startup value (the notice points to **① .env 의 토큰 적용** when that line
+changed); values the app reads only at startup, such as the port, need a restart.
 
 Turning a **skill** on or off is not one of the six: it lives in the roster panel's 스킬 section, is not
 locked during a debate, and reloads nothing but the config — the next speech reads the skills folder

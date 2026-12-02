@@ -21,6 +21,7 @@ from app.agents.skills import Skill, scan_skills, skills_root
 from app.config import (
     DEFAULT_CONFIG_PATH,
     DEFAULT_TOOL_DENY_RULES,
+    DotenvReload,
     RootConfig,
     ToolSecurityConfig,
     active_config_path,
@@ -31,6 +32,7 @@ from app.config import (
     get_config,
     read_conf_file,
     read_raw_agent_entry,
+    reload_dotenv,
     remove_agent_from_conf_file,
     remove_mcp_server_from_conf_file,
     remove_tool_security_rule_from_conf_file,
@@ -51,6 +53,7 @@ from app.mcp.manager import MCPManager
 from app.mcp.pool import get_runtime_pool
 from app.orchestration.runner import get_debate_runner
 from app.orchestration.tool_audit import AUDIT_PAGE_SIZE, BlockedCall, blocked_tool_calls
+from app.security import TOKEN_ENV
 
 logger = logging.getLogger(__name__)
 
@@ -70,6 +73,27 @@ class ReloadResult:
 
     pool: Optional[AgentPool]
     notices: Tuple[Notice, ...]
+
+
+def env_reload_notice(change: DotenvReload) -> Notice:
+    """`.env` 다시 읽기 결과를 한 줄로 알립니다. 변수 이름만 적습니다."""
+    if not change.found:
+        where = change.path or "프로젝트 폴더"
+        return Notice(f".env 파일이 없습니다 ({where}). .env 에서 왔던 변수는 지웠습니다.", "warning")
+    if not change.any_change:
+        return Notice(".env 를 다시 읽었습니다 — 바뀐 변수 없음", "info")
+    parts = []
+    if change.added:
+        parts.append("새 변수: " + ", ".join(change.added))
+    if change.changed:
+        parts.append("바뀐 값: " + ", ".join(change.changed))
+    if change.removed:
+        parts.append("지운 변수: " + ", ".join(change.removed))
+    message = ".env 를 다시 읽었습니다 — " + " · ".join(parts)
+    if TOKEN_ENV in change.added + change.changed + change.removed:
+        # 접속 검사는 시작할 때 받은 토큰을 따로 들고 있어, 환경 변수만 바뀌어서는 닿지 않습니다.
+        message += f" · 원격 접속 토큰({TOKEN_ENV})은 이것으로 바뀌지 않습니다 — 접속 관리 창의 '① .env 의 토큰 적용'을 쓰세요"
+    return Notice(message, "positive", multi_line=True)
 
 
 def agent_admin_lock_reason(running_reason: str, personas_locked: bool) -> str:
@@ -380,6 +404,27 @@ class RosterService:
             logger.error(f"Applying the new configuration failed: {e}", exc_info=True)
             return Notice(f"conf.json 은 저장했지만 실행 중인 앱에 반영하지 못했습니다: {e}", "negative")
         return Notice(done_message, "positive")
+
+    async def reload_env(self, current_pool: AgentPool) -> ReloadResult:
+        """`.env` 를 다시 읽은 뒤 conf.json 도 다시 읽어 `${VAR}` 을 새 값으로 풉니다.
+
+        앱은 시작할 때 `.env` 를 한 번만 읽습니다. 실행 중에 키를 넣거나 바꾸면 환경 변수와
+        이미 풀어 둔 설정이 둘 다 옛 값이라, 둘을 함께 맞춥니다. 나머지(에이전트 풀, 바뀐 MCP
+        서버 재시작)는 `reload_conf` 와 같습니다. 알림에는 **변수 이름만** 적고 값은 적지 않습니다.
+        """
+        try:
+            change = reload_dotenv()
+        except Exception as e:  # noqa: BLE001 - 깨진 .env 로 앱이 죽으면 안 됩니다
+            logger.error(f"Could not reload .env: {type(e).__name__}", exc_info=True)
+            return ReloadResult(None, (Notice(
+                f".env 를 읽지 못했습니다. 실행 중인 설정은 그대로입니다: {type(e).__name__}", "negative",
+            ),))
+        logger.info(
+            ".env reloaded from %s: added=%s changed=%s removed=%s",
+            change.path or "(none)", list(change.added), list(change.changed), list(change.removed),
+        )
+        result = await self.reload_conf(current_pool)
+        return ReloadResult(result.pool, (env_reload_notice(change),) + result.notices)
 
     async def reload_conf(self, current_pool: AgentPool) -> ReloadResult:
         """conf.json을 다시 읽어 에이전트 풀 및 MCP 런타임을 최신 구성으로 갱신합니다.
