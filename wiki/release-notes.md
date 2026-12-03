@@ -4,7 +4,9 @@ Change history for the MADO: Multi-Agent Debate & Orchestration Platform, newest
 entry links to the topic page carrying the full explanation — this file is an index of *what
 changed*, not a second copy of the documentation.
 
-## Unreleased
+## v2.3
+
+Models picked from lists instead of typed: System 1 and System 2 backends and models chosen from live or built-in lists, well-known providers offered before their key exists, keys saved only as `${VAR}` references, and `.env` read again without a restart.
 
 **System 2 uses the same words and layout as System 1.** The first dropdown is now **모델 백엔드** (it was 연결), with `✎ 백엔드 직접 입력` as its first entry, matching the System 1 backend list. An agent whose written values resolve to exactly the global connection — same address, key value and provider, and a model that follows the global one — now opens on `전역 기본 연결` instead of a provider: the `conf.example` critic (`${GEMINI_API_KEY}` equal to `LLM_API_KEY`, model `${CRITIC_MODEL:-${LLM_MODEL}}`) used to open as `Google Gemini`. New agents start on `전역 기본 연결` as before. Checked on the real page: the label, the order, and the default in both the model and add dialogs. → [Roster Editing §3.2](agents/roster-editing.md#32-choosing-a-connection-and-a-model) · `tests/test_model_catalog.py`
 
