@@ -209,7 +209,7 @@ class Agent(BaseModel):
     def display_model(self) -> str:
         """카드·폴백 안내에 표기할 활성 모델 식별자."""
         if self.decision_llm.enabled and self.key != ORCHESTRATOR_KEY:
-            return f"{self.decision_llm.backend}/{self.decision_llm.effective_model}"
+            return self.decision_llm.label
         return self.model
 
     @property

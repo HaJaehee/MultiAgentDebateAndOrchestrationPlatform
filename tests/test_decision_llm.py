@@ -836,7 +836,7 @@ async def test_agent_pool_ui_switches_models_and_respects_lock(
             assert radios and radios[-1].value == "system2"
             radios[-1].value = "system1"
             # 결정 모델 백엔드 칸은 선택지로 찾습니다 (아래에 모델 선택기의 칸들이 더 있습니다).
-            backend = next(el for el in selects if set(el.options) == {"jev", "laya"})
+            backend = next(el for el in selects if {"jev", "laya"} <= set(el.options))
             backend.value = "laya"
 
             await handlers["저장"]()

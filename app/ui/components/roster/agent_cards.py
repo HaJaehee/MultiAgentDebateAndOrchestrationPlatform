@@ -316,9 +316,9 @@ class AgentCardsComponent:
                 if agent.decision_llm.enabled:
                     ui.badge(
                         f"S1·{agent.decision_llm.backend.upper()}",
-                        color="cyan-8" if agent.decision_llm.backend == "jev" else "deep-orange-8",
+                        color={"jev": "cyan-8", "laya": "deep-orange-8"}.get(agent.decision_llm.backend, "purple-8"),
                     ).props("dense").classes("text-[11px] flex-shrink-0").tooltip(
-                        f"System 1 결정 LLM ({agent.decision_llm.backend}/{agent.decision_llm.effective_model})"
+                        f"System 1 결정 LLM ({agent.decision_llm.label})"
                     )
                 if agent.sequential_thinking.enabled and (not agent.decision_llm.enabled or is_orchestrator):
                     ui.badge(f"ST·{agent.sequential_thinking.mode}", color="teal-9").props("dense").classes("text-[12px]")
@@ -395,7 +395,7 @@ class AgentCardsComponent:
             ui.tooltip(
                 f"model: {agent.model}\r\n"
                 f"decision llm: "
-                f"{f'{agent.decision_llm.backend}/{agent.decision_llm.effective_model} (threshold {agent.decision_llm.threshold:.2f})' if agent.decision_llm.enabled else 'disabled (System 2)'}\r\n"
+                f"{f'{agent.decision_llm.label} (threshold {agent.decision_llm.threshold:.2f})' if agent.decision_llm.enabled else 'disabled (System 2)'}\r\n"
                 f"endpoint: {agent.endpoint_label}\r\n"
                 f"temperature: {agent.temperature} / max_tokens: {agent.max_tokens}\r\n"
                 f"sequential thinking: "

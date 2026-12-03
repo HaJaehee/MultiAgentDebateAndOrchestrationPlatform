@@ -45,7 +45,7 @@ from urllib.parse import urlparse
 import httpx
 
 from app.agents.decision import build_systemone_urls
-from app.config import DEFAULT_JEV_API_BASE, DecisionLLMConfig, LLMConfig, resolve_env_vars
+from app.config import DEFAULT_JEV_API_BASE, DecisionLLMConfig, LLMConfig, decision_env_prefix, resolve_env_vars
 from app.config.schema import is_blank
 
 logger = logging.getLogger(__name__)
@@ -216,6 +216,17 @@ def _connection_id(*parts: str) -> str:
     return hashlib.sha256("\x00".join(parts).encode("utf-8")).hexdigest()[:12]
 
 
+def _decision_base_vars(llm: LLMConfig, raw_agents: Mapping[str, Any]) -> set:
+    """설정에 적힌 System 1 백엔드들의 주소 변수 (`MY_JUDGE_API_BASE` 등). 대화 API 가 아니므로 연결 후보에서 뺍니다."""
+    backends = {llm.decision_llm.backend}
+    for raw in raw_agents.values():
+        dl = raw.get("decision_llm") if isinstance(raw, Mapping) else None
+        name = dl.get("backend") if isinstance(dl, Mapping) else None
+        if isinstance(name, str) and name.strip() and "${" not in name:
+            backends.add(name.strip().lower())
+    return {f"{decision_env_prefix(b)}_API_BASE" for b in backends}
+
+
 def find_connections(
     llm: LLMConfig,
     raw_agents: Mapping[str, Any],
@@ -278,9 +289,10 @@ def find_connections(
         key_ref = key_raw.strip() if _is_reference(key_raw) else ""
         provider_raw = entry.get("provider") or entry.get("custom_llm_provider") or ""
         candidates.append((base_ref.strip(), key_ref, str(provider_raw).strip()))
+    not_chat = _NOT_CHAT_BASE_VARS | _decision_base_vars(llm, raw_agents)
     for name in sorted(env):
         match = _API_BASE_VAR.match(name)
-        if not match or name in _NOT_CHAT_BASE_VARS or is_blank(env.get(name)):
+        if not match or name in not_chat or is_blank(env.get(name)):
             continue
         key_var = f"{match.group(1)}_API_KEY"
         candidates.append((f"${{{name}}}", f"${{{key_var}}}" if not is_blank(env.get(key_var)) else "", ""))
@@ -545,10 +557,10 @@ async def _fetch(
 # ---------------------------------------------------------------- System 1 결정 LLM
 
 # 결정 LLM 키로 먼저 보여 줄 변수 (백엔드마다 설정이 비었을 때 읽는 순서와 같습니다).
-DECISION_KEY_VARS = {
-    "jev": ("JEV_API_KEY", "DECISION_API_KEY"),
-    "laya": ("LAYA_API_KEY", "DECISION_API_KEY"),
-}
+def decision_default_key_vars(backend: str) -> Tuple[str, str]:
+    """이 백엔드가 기본으로 찾는 키 변수 (`<접두어>_API_KEY` → `DECISION_API_KEY`)."""
+    return (f"{decision_env_prefix(backend)}_API_KEY", "DECISION_API_KEY")
+
 _KEY_VAR = re.compile(r"^[A-Z][A-Z0-9_]*_API_KEY$")
 
 
@@ -558,7 +570,7 @@ def decision_key_vars(environ: Mapping[str, str], backend: str) -> List[str]:
     값은 돌려주지 않습니다. `MADO_ACCESS_TOKEN` 같은 MADO 자체의 비밀은 후보에 올리지 않습니다. 고르면
     결정 서버로 보내지기 때문입니다.
     """
-    preferred = [v for v in DECISION_KEY_VARS.get(backend, ()) if not is_blank(environ.get(v))]
+    preferred = [v for v in decision_default_key_vars(backend) if not is_blank(environ.get(v))]
     others = sorted(
         name for name, value in environ.items()
         if _KEY_VAR.match(name) and not name.startswith("MADO_") and not is_blank(value) and name not in preferred
@@ -630,7 +642,6 @@ __all__ = [
     "PROVIDER",
     "PROVIDERS",
     "SERVER",
-    "DECISION_KEY_VARS",
     "LOCAL",
     "CurrentChoice",
     "ModelConnection",
@@ -639,6 +650,7 @@ __all__ = [
     "clear_cache",
     "current_choice",
     "custom_connection",
+    "decision_default_key_vars",
     "decision_key_vars",
     "decision_models_url",
     "env_ref_name",

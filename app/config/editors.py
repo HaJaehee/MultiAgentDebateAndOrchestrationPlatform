@@ -25,7 +25,7 @@ from app.config.schema import (
     BARE_KEY_PATTERN,
     DEBATE_PRIORITY_STEP,
     DEBATE_STANCES,
-    DECISION_BACKENDS,
+    check_decision_backend,
     DEFAULT_DECISION_THRESHOLD,
     DEFAULT_DECISION_TIMEOUT,
     INPUT_MODALITIES,
@@ -676,13 +676,7 @@ def _normalize_decision_llm_dict(raw: Optional[Dict[str, Any]]) -> Dict[str, Any
                 cleaned["enabled"] = bool(value)
         elif field == "backend":
             if not is_blank(value):
-                backend = str(value).strip().lower()
-                if backend not in DECISION_BACKENDS:
-                    raise ValueError(
-                        f"'{value}' 는 쓸 수 없는 결정 LLM 백엔드입니다. "
-                        f"{' | '.join(DECISION_BACKENDS)} 중에서 고르세요."
-                    )
-                cleaned["backend"] = backend
+                cleaned["backend"] = check_decision_backend(str(value))
         elif field == "threshold":
             if not is_blank(value):
                 threshold = float(value)

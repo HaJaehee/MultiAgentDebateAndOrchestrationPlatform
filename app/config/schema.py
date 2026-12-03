@@ -177,7 +177,11 @@ class SequentialThinkingConfig(BaseModel):
             return self.prompt_template
 
 
+# 코드에 따로 들어 있는 결정 LLM 백엔드. 다른 이름도 적을 수 있고, 그런 백엔드는 Jev 와 같은
+# HTTP 규약(`<주소>/v1/systemone`)으로 부릅니다 (ADR-062).
 DECISION_BACKENDS = ("jev", "laya")
+# 직접 적는 백엔드 이름. 환경변수 접두어(`MY-JUDGE` → `MY_JUDGE_API_KEY`)로도 쓰이므로 짧은 영문·숫자만 받습니다.
+DECISION_BACKEND_NAME = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
 DEFAULT_JEV_MODEL = "jev-latest"
 DEFAULT_LAYA_MODEL = "laya-latest"
 DEFAULT_JEV_API_BASE = "https://api.typesafe.ai/v1"
@@ -194,6 +198,25 @@ def _first_env(*names: str) -> Optional[str]:
     return None
 
 
+def decision_env_prefix(backend: str) -> str:
+    """결정 LLM 백엔드의 환경변수 접두어 (`jev` → `JEV`, `my-judge` → `MY_JUDGE`)."""
+    return backend.strip().upper().replace("-", "_")
+
+
+def check_decision_backend(value: str) -> str:
+    """백엔드 이름을 정규화하고 쓸 수 있는지 봅니다. 못 쓰면 ValueError (화면에 보여 줄 문장)."""
+    backend = value.strip().lower()
+    if not DECISION_BACKEND_NAME.match(backend):
+        raise ValueError(
+            f"'{value}' 는 결정 LLM 백엔드 이름으로 쓸 수 없습니다. "
+            "영문 소문자로 시작하고 영문·숫자·_·- 만 쓴 32자 이하로 적으세요 (예: jev, laya, my-judge)."
+        )
+    if backend.startswith("mado"):
+        # 접두어가 MADO_ 면 원격 접속 토큰 같은 MADO 자체 비밀이 결정 서버의 키로 쓰일 수 있습니다.
+        raise ValueError("'mado' 로 시작하는 이름은 결정 LLM 백엔드로 쓸 수 없습니다.")
+    return backend
+
+
 class DecisionLLMConfig(BaseModel):
     """System 1 결정 LLM 설정 (`llm.decision_llm` 및 `agents.<key>.decision_llm`).
 
@@ -208,8 +231,9 @@ class DecisionLLMConfig(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
     enabled: bool = Field(default=False, description="Enable System 1 Decision LLM (Jev or Laya)")
-    backend: Literal["jev", "laya"] = Field(
-        default="jev", description="Decision LLM engine ('jev' | 'laya')"
+    backend: str = Field(
+        default="jev",
+        description="Decision LLM engine ('jev' | 'laya' | any name served over the same /v1/systemone HTTP API)",
     )
     model: Optional[str] = Field(
         default=None, description="Decision LLM model identifier (e.g. 'jev-latest', 'laya-latest')"
@@ -245,7 +269,7 @@ class DecisionLLMConfig(BaseModel):
         if v is None or (isinstance(v, str) and not v.strip()):
             return (_first_env("DECISION_BACKEND") or "jev").lower()
         if isinstance(v, str):
-            return v.strip().lower()
+            return check_decision_backend(v)
         return v
 
     @field_validator("model", "api_base", "api_key", "model_path", mode="before")
@@ -261,11 +285,19 @@ class DecisionLLMConfig(BaseModel):
         return v.rstrip("/") if isinstance(v, str) else v
 
     @property
+    def is_builtin_backend(self) -> bool:
+        """코드에 따로 들어 있는 백엔드(Jev·Laya)인지. 아니면 주소가 꼭 있어야 하는 HTTP 백엔드입니다."""
+        return self.backend in DECISION_BACKENDS
+
+    @property
+    def env_prefix(self) -> str:
+        """이 백엔드의 환경변수 접두어 (`JEV`, `LAYA`, `MY_JUDGE` …)."""
+        return decision_env_prefix(self.backend)
+
+    @property
     def env_api_key(self) -> Optional[str]:
-        """`.env` (`os.environ`) 에 설정된 결정 LLM 1차 API 키."""
-        if self.backend == "jev":
-            return _first_env("JEV_API_KEY", "DECISION_API_KEY")
-        return _first_env("LAYA_API_KEY", "DECISION_API_KEY")
+        """`.env` (`os.environ`) 에 설정된 결정 LLM 1차 API 키 (`<접두어>_API_KEY` → `DECISION_API_KEY`)."""
+        return _first_env(f"{self.env_prefix}_API_KEY", "DECISION_API_KEY")
 
     @property
     def has_conf_api_key(self) -> bool:
@@ -289,11 +321,7 @@ class DecisionLLMConfig(BaseModel):
         """`conf.json` 또는 `.env` 에 명시적으로 지정된 엔드포인트 URL."""
         if self.api_base and self.api_base.strip():
             return self.api_base.strip().rstrip("/")
-        env_url = (
-            _first_env("JEV_API_BASE", "DECISION_API_BASE")
-            if self.backend == "jev"
-            else _first_env("LAYA_API_BASE", "DECISION_API_BASE")
-        )
+        env_url = _first_env(f"{self.env_prefix}_API_BASE", "DECISION_API_BASE")
         return env_url.rstrip("/") if env_url else None
 
     @property
@@ -310,9 +338,20 @@ class DecisionLLMConfig(BaseModel):
         """실제 호출에 사용할 결정 LLM 모델 이름."""
         if self.model and self.model.strip():
             return self.model.strip()
+        env_model = _first_env(f"{self.env_prefix}_MODEL", "DECISION_MODEL")
+        if env_model:
+            return env_model
         if self.backend == "jev":
-            return _first_env("JEV_MODEL", "DECISION_MODEL") or DEFAULT_JEV_MODEL
-        return _first_env("LAYA_MODEL", "DECISION_MODEL") or DEFAULT_LAYA_MODEL
+            return DEFAULT_JEV_MODEL
+        if self.backend == "laya":
+            return DEFAULT_LAYA_MODEL
+        return ""  # 직접 적은 백엔드는 모델을 정하지 않으면 서버가 정합니다
+
+    @property
+    def label(self) -> str:
+        """화면·로그에 적을 `백엔드/모델`. 모델을 서버가 정하면 백엔드 이름만 적습니다."""
+        model = self.effective_model
+        return f"{self.backend}/{model}" if model else self.backend
 
     @property
     def effective_model_path(self) -> Optional[str]:
@@ -326,6 +365,8 @@ class DecisionLLMConfig(BaseModel):
         """결정 LLM 호출에 필요한 연결 정보(키·URL·로컬 패키지)가 준비되어 있는지."""
         if self.backend == "jev":
             return bool(self.effective_api_key or self.explicit_api_base)
+        if self.backend != "laya":
+            return bool(self.explicit_api_base)  # 직접 적은 백엔드는 기본 주소가 없습니다
         if self.effective_api_base or self.effective_model_path or self.effective_api_key:
             return True
         return "laya" in sys.modules or importlib.util.find_spec("laya") is not None

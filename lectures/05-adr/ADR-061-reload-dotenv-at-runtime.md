@@ -1,6 +1,6 @@
 # ADR-061. `.env` 는 앱을 다시 띄우지 않고 버튼으로 다시 읽으며, 다시 읽은 뒤에는 conf.json 도 함께 다시 읽는다
 
-> [ADR 목록](README.md) · 이전: [ADR-060](ADR-060-pick-models-from-connections.md)
+> [ADR 목록](README.md) · 이전: [ADR-060](ADR-060-pick-models-from-connections.md) · 다음: [ADR-062](ADR-062-typed-decision-backends.md)
 
 ## 상태 (Status)
 

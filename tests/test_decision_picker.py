@@ -27,6 +27,7 @@ _DECISION_VARS = (
     "DECISION_BACKEND", "DECISION_MODEL", "DECISION_API_BASE", "DECISION_API_KEY",
     "JEV_API_KEY", "JEV_API_BASE", "JEV_MODEL",
     "LAYA_API_KEY", "LAYA_API_BASE", "LAYA_MODEL", "LAYA_MODEL_PATH",
+    "MY_JUDGE_API_KEY", "MY_JUDGE_API_BASE", "MY_JUDGE_MODEL",
 )
 
 
@@ -228,6 +229,96 @@ async def test_direct_model_input_and_switching_to_laya(ui_page):
         assert picker.path_input.visible
         assert picker.model_select.options[dp.DEFAULT_MODEL] == "기본값 (지금: laya-latest)"
         assert picker.result().backend == "laya"
+
+
+# ---------------------------------------------------------------- 4. 직접 적은 백엔드 (ADR-062)
+
+
+def test_a_typed_backend_reads_its_own_env_prefix_and_needs_an_address(monkeypatch):
+    monkeypatch.setenv("MY_JUDGE_API_KEY", OTHER_SECRET)
+    monkeypatch.setenv("MY_JUDGE_MODEL", "judge-2")
+    cfg = DecisionLLMConfig(backend=" My-Judge ")
+    assert cfg.backend == "my-judge" and cfg.env_prefix == "MY_JUDGE" and not cfg.is_builtin_backend
+    assert cfg.effective_api_key == OTHER_SECRET and cfg.effective_model == "judge-2"
+    assert cfg.effective_api_base is None and not cfg.is_live, "기본 주소가 없으니 키만으로는 부를 수 없습니다"
+
+    monkeypatch.setenv("MY_JUDGE_API_BASE", "http://judge:9000/v1/")
+    assert cfg.effective_api_base == "http://judge:9000/v1" and cfg.is_live
+    monkeypatch.delenv("MY_JUDGE_MODEL")
+    assert cfg.effective_model == "", "모델을 정하지 않으면 서버가 정합니다"
+    assert mc.decision_key_vars({"MY_JUDGE_API_KEY": "x", "JEV_API_KEY": "y"}, "my-judge")[0] == "MY_JUDGE_API_KEY"
+
+    for bad in ("1judge", "my judge", "mado", "mado-x", "x" * 33):
+        with pytest.raises(ValueError):
+            DecisionLLMConfig(backend=bad)
+
+
+def test_the_conf_editor_accepts_a_typed_backend_and_refuses_a_bad_name():
+    from app.config.editors import _normalize_decision_llm_dict
+
+    assert _normalize_decision_llm_dict({"backend": "My-Judge"}) == {"backend": "my-judge"}
+    with pytest.raises(ValueError, match="mado"):
+        _normalize_decision_llm_dict({"backend": "mado"})
+
+
+@pytest.mark.asyncio
+async def test_a_typed_backend_is_called_over_the_systemone_http_api(monkeypatch):
+    from app.agents.decision import DecisionCaller, DecisionQuestion
+
+    monkeypatch.setenv("MY_JUDGE_API_KEY", OTHER_SECRET)
+    seen = []
+
+    def handler(request):
+        return httpx.Response(200, json={"model": "judge-2", "answers": {"g": {"type": "noul", "noul": 0.7}}})
+
+    caller = DecisionCaller(http_transport=_transport(handler, seen))
+    cfg = DecisionLLMConfig(enabled=True, backend="my-judge", api_base="http://judge:9000")
+    resp = await caller.evaluate(cfg, "상태", {"g": DecisionQuestion(type="noul", instructions="?")})
+    assert str(seen[0].url) == "http://judge:9000/v1/systemone"
+    assert seen[0].headers["authorization"] == f"Bearer {OTHER_SECRET}"
+    assert resp.answers["g"].noul == pytest.approx(0.7)
+
+
+@pytest.mark.asyncio
+async def test_backend_direct_input_is_on_top_and_saves_the_typed_name(ui_page, monkeypatch):
+    monkeypatch.setenv("MY_JUDGE_API_KEY", OTHER_SECRET)
+    with ui_page:
+        picker = _picker(models={"jev": ["jev-latest"], "my-judge": ["judge-1", "judge-2"]})
+        await _settle()
+        assert list(picker.backend_select.options)[0] == dp.CUSTOM_BACKEND, "'백엔드 직접 입력' 은 늘 맨 위입니다"
+        assert not picker.backend_input.visible
+
+        picker.backend_select.value = dp.CUSTOM_BACKEND
+        assert picker.backend_input.visible
+        with pytest.raises(ValueError):
+            picker.result()
+        picker.backend_input.value = "my judge"
+        with pytest.raises(ValueError):
+            picker.result()
+
+        picker.backend_input.value = "My-Judge"
+        picker._on_backend_change()  # noqa: SLF001 - 칸을 벗어날 때
+        await _settle()
+        assert picker.backend == "my-judge"
+        assert "MY_JUDGE_API_KEY" in picker.key_select.options[dp.KEY_DEFAULT], "기본 키는 이 백엔드의 변수입니다"
+        assert "judge-2" in picker.model_select.options and picker.model_select.options[dp.DEFAULT_MODEL] \
+            == "기본값 (지금: 서버가 정함)"
+        assert "/v1/systemone" in picker.hint_label.text and "MY_JUDGE_API_BASE" in picker.hint_label.text
+        picker.model_select.value = "judge-2"
+        choice = picker.result()
+        assert choice.backend == "my-judge" and choice.fields == {"model": "judge-2"}
+        assert OTHER_SECRET not in _texts(ui_page)
+
+
+@pytest.mark.asyncio
+async def test_a_saved_typed_backend_comes_back_as_its_own_choice(ui_page):
+    with ui_page:
+        picker = _picker({"backend": "my-judge", "api_base": "http://judge:9000"}, backend="my-judge")
+        await _settle()
+        assert picker.backend_select.value == "my-judge" and not picker.backend_input.visible
+        assert "직접 입력한 백엔드" in picker.backend_select.options["my-judge"]
+        choice = picker.result()
+        assert choice.backend == "my-judge" and choice.fields == {}
 
 
 @pytest.mark.asyncio

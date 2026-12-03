@@ -132,7 +132,7 @@ class DecisionResponse:
 
 def _decision_model_label(cfg: DecisionLLMConfig) -> str:
     """실패 안내에 적을 결정 모델 이름 (`Agent.display_model` 과 같은 `백엔드/모델` 모양)."""
-    return f"{cfg.backend}/{cfg.effective_model}"
+    return cfg.label
 
 
 def build_systemone_urls(api_base: str, backend: str) -> Tuple[str, Optional[str]]:

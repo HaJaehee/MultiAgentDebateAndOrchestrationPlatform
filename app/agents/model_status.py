@@ -179,7 +179,7 @@ def collect_targets(config: Optional[RootConfig] = None) -> List[ModelTarget]:
     for _sig, (dcfg, users) in s1_grouped.items():
         targets.append(ModelTarget(
             id=connection_id(dcfg),
-            model=f"{dcfg.backend}/{dcfg.effective_model}",
+            model=dcfg.label,
             api_base=dcfg.effective_api_base,
             api_key=dcfg.effective_api_key,
             api_version=None,

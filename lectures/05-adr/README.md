@@ -96,6 +96,7 @@ ADR은 **기존 내용을 수정하지 않고 불변의 문서로 누적 보존�
 | [059](ADR-059-defer-dynamic-recruitment.md) | 토론 도중 에이전트를 만들어 참여시키는 전략은 구현을 보류하고, 사전 실험의 결과만 남긴다 | 12-02 | **보류** |
 | [060](ADR-060-pick-models-from-connections.md) | 모델은 연결을 먼저 고른 뒤 그 서버의 실시간 목록에서 고르고, 키는 화면에 보내지 않으며 `${변수}` 참조로만 적는다 | 12-02 | 채택됨 |
 | [061](ADR-061-reload-dotenv-at-runtime.md) | `.env` 는 앱을 다시 띄우지 않고 버튼으로 다시 읽으며, 다시 읽은 뒤에는 conf.json 도 함께 다시 읽는다 | 12-03 | 채택됨 |
+| [062](ADR-062-typed-decision-backends.md) | System 1 결정 LLM 백엔드는 Jev · Laya 말고도 직접 적을 수 있고, 그런 백엔드는 `/v1/systemone` HTTP 규약으로 부른다 | 12-03 | 채택됨 |
 
 날짜는 모두 2026년 기준입니다.
 

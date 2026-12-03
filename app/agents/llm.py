@@ -44,6 +44,16 @@ from app.mcp.pool import get_runtime_pool
 
 logger = logging.getLogger(__name__)
 
+
+def _decision_env_hint(cfg: Any) -> str:
+    """결정 LLM 연결 정보가 없을 때 안내할 `.env` 변수 이름."""
+    prefix = cfg.env_prefix
+    if cfg.backend == "jev":
+        return f"{prefix}_API_KEY"
+    if cfg.backend == "laya":
+        return f"{prefix}_API_KEY / {prefix}_API_BASE"
+    return f"{prefix}_API_BASE(주소 필수) / {prefix}_API_KEY"
+
 # Suppress litellm verbose logging
 litellm.suppress_debug_info = True
 
@@ -436,7 +446,7 @@ class LLMCaller(RequestBuilderMixin, AnswerRecoveryMixin, ToolCallMixin, ToolLoo
             raise LLMUnavailableError(
                 agent,
                 f"결정 LLM({cfg.backend.upper()}) 연결 정보가 설정되어 있지 않습니다. "
-                f".env 의 {'JEV_API_KEY' if cfg.backend == 'jev' else 'LAYA_API_KEY / LAYA_API_BASE'} "
+                f".env 의 {_decision_env_hint(cfg)} "
                 f"또는 conf.json 의 agents.{agent.key}.decision_llm 설정을 확인하세요.",
             )
 

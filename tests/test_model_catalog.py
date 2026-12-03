@@ -80,6 +80,15 @@ def test_servers_come_from_agent_entries_and_api_base_variables_without_copying_
     assert vllm.base_ref == "${VLLM_API_BASE}" and vllm.key_ref == "${VLLM_API_KEY}"
     assert all(c.model_prefix == "openai" for c in servers)
 
+    # 직접 적은 System 1 백엔드의 주소 변수도 대화 서버 후보가 아닙니다 (ADR-062).
+    judged = dict(raw_agents, judge={"decision_llm": {"enabled": True, "backend": "My-Judge"}})
+    env_judge = dict(env, MY_JUDGE_API_BASE="http://judge:9000/v1")
+    bases = [c.api_base for c in mc.find_connections(_gemini_llm(), judged, env_judge) if c.kind == mc.SERVER]
+    assert "http://judge:9000/v1" not in bases
+    assert "http://judge:9000/v1" in [
+        c.api_base for c in mc.find_connections(_gemini_llm(), raw_agents, env_judge) if c.kind == mc.SERVER
+    ], "그 백엔드를 쓰는 곳이 없으면 그냥 OpenAI 호환 서버 주소로 봅니다"
+
 
 def test_a_global_gateway_warns_that_provider_connections_still_go_through_it():
     llm = LLMConfig(model="openai/qwen", api_base="https://gw.corp/v1", api_key=GATEWAY_SECRET)

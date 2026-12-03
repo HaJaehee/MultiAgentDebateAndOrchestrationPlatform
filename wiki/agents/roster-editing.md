@@ -207,20 +207,28 @@ says so under the connection.
 candidate until `.env` is read again. Both dialogs have a **.env 다시 읽기** button beside the connection (System 2)
 and the key (System 1); see [§7.1](#71-re-reading-env).
 
-### 3.3. The System 1 decision LLM (Jev, Laya)
+### 3.3. The System 1 decision LLM (Jev, Laya, typed backends)
 
 The **⚡ System 1** box of the card's **모델** dialog and the add dialog's **결정 LLM** section use a second picker,
 [app/ui/components/decision_picker.py](file:///d:/MultiAgentDebateOrchestration/app/ui/components/decision_picker.py).
 Jev and Laya are not LiteLLM connections (they answer `/v1/systemone`), so there is no connection list; the rules are
 the same as §3.2.
 
+- **Backend**: `✎ 백엔드 직접 입력` first, then Jev and Laya. A typed name (lowercase letter first, then letters,
+  digits, `_`, `-`, at most 32; not starting with `mado`) is saved lowercased and called like Jev: `POST
+  <address>/v1/systemone`, list from `<address>/v1/models`. It has no default address, so it needs the API URL or
+  `<PREFIX>_API_BASE`; only Laya retries `/predict` or runs the local package. Every backend looks up
+  `<PREFIX>_API_KEY`, `<PREFIX>_API_BASE` and `<PREFIX>_MODEL` (prefix: `my-judge` → `MY_JUDGE`), then `DECISION_*`.
+  A typed backend with no model sends an empty `model` and shows as `기본값 (지금: 서버가 정함)`; cards and logs then
+  show only the backend name. Its `*_API_BASE` is not offered as a System 2 server while some agent uses it.
+  See [ADR-062](../../lectures/05-adr/ADR-062-typed-decision-backends.md).
 - **Model**: `✎ 모델 직접 입력` first, then `기본값 (지금: …)` (writes nothing, so the global `decision_llm`, then
-  `JEV_MODEL`/`LAYA_MODEL`/`DECISION_MODEL`, then `jev-latest`/`laya-latest` decide), then the decision server's live
+  `<PREFIX>_MODEL`/`DECISION_MODEL`, then `jev-latest`/`laya-latest`; a typed backend has none), then the decision server's live
   list. The list is `GET <root>/v1/models` next to `/v1/systemone` (Jev answers `{"models": [{"name": …}]}`; an
   OpenAI-style `{"data": [{"id": …}]}` is also read). Hosted Jev without a key is not asked (it answers 403), and the
   local `laya` package has no list. There is no built-in list to fall back on. On 2026-12-02 Jev listed `jev-latest`
   and `jev-preview`; versioned names such as `jev-1.13.0` are accepted but not listed, so they are typed.
-- **API key**: `기본` writes no `api_key` (the global `decision_llm` key, else `JEV_API_KEY`/`LAYA_API_KEY`, then
+- **API key**: `기본` writes no `api_key` (the global `decision_llm` key, else `<PREFIX>_API_KEY`, then
   `DECISION_API_KEY`); the other entries are the names of non-empty `*_API_KEY` variables, the backend's own first,
   saved as `${NAME}`. `MADO_*` variables are never offered, because the chosen key is sent to the decision server.
   `✎ 변수 이름 직접 입력` takes a variable name and refuses anything that is not one, so a pasted key value is not saved.

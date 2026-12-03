@@ -2,6 +2,8 @@
 
 System 2 의 `ModelPicker` 와 같은 원칙을 따릅니다 (ADR-060).
 
+- 백엔드: Jev · Laya · **✎ 백엔드 직접 입력** (늘 맨 위). 직접 적은 백엔드는 Jev 와 같은 HTTP 규약
+  (`<주소>/v1/systemone`)으로 부르므로 주소가 꼭 있어야 합니다 (ADR-062).
 - 모델: 결정 서버의 실시간 목록(`/v1/models`) · **✎ 모델 직접 입력** (늘 맨 위) · 기본값(비워 둠).
 - 키: `.env` 의 변수 이름만 보여 주고 `${JEV_API_KEY}` 같은 참조로 적습니다. 키 값은 화면에 오지 않습니다.
   이미 평문으로 적힌 키는 보이지 않은 채 그대로 둘 수 있습니다.
@@ -25,25 +27,34 @@ from nicegui import ui
 
 from app.agents.connection import STATE_INFO
 from app.agents.model_catalog import (
-    DECISION_KEY_VARS,
     LOCAL,
     NO_KEY,
     ModelListing,
+    decision_default_key_vars,
     decision_key_vars,
     env_ref_name,
     list_decision_models,
 )
 from app.agents.model_status import ModelStatus, ModelTarget, probe
-from app.config import DecisionLLMConfig, LLMConfig, resolve_env_vars
+from app.config import (
+    DECISION_BACKENDS,
+    DecisionLLMConfig,
+    LLMConfig,
+    check_decision_backend,
+    decision_env_prefix,
+    resolve_env_vars,
+)
 from app.config.schema import is_blank
 
 logger = logging.getLogger(__name__)
 
+CUSTOM_BACKEND = "__custom_backend__"
 CUSTOM_MODEL = "__custom_model__"
 DEFAULT_MODEL = "__default_model__"
 KEY_DEFAULT = "__default_key__"
 KEY_PLAIN = "__plain_key__"
 KEY_CUSTOM = "__custom_key__"
+CUSTOM_BACKEND_LABEL = "✎ 백엔드 직접 입력"
 CUSTOM_MODEL_LABEL = "✎ 모델 직접 입력"
 CUSTOM_KEY_LABEL = "✎ 변수 이름 직접 입력"
 
@@ -103,7 +114,10 @@ class DecisionPicker:
         self._lister = lister or (lambda cfg, force=False: list_decision_models(cfg, force=force))
         self._prober = prober or (lambda target: probe(target))
         raw = dict(raw_dl or {})
-        self.init_backend = backend if backend in BACKENDS else "jev"
+        try:
+            self.init_backend = check_decision_backend(backend or "jev")
+        except ValueError:
+            self.init_backend = "jev"
         self.init_model = _raw_text(raw, "model")
         self.init_base = _raw_text(raw, "api_base", "api_url", "base_url")
         self.init_path = _raw_text(raw, "model_path")
@@ -132,8 +146,17 @@ class DecisionPicker:
         with ui.column().classes("w-full gap-1.5"):
             with ui.row().classes("w-full items-center gap-2 no-wrap"):
                 self.backend_select = ui.select(
-                    BACKENDS, label="결정 모델 백엔드", on_change=lambda _: self._on_backend_change(),
+                    self._backend_options(), label="결정 모델 백엔드", on_change=lambda _: self._on_backend_select(),
                 ).props("outlined dense dark options-dense").classes("flex-grow min-w-0 text-xs")
+                self.backend_input = ui.input(
+                    "백엔드 이름", placeholder="예: my-judge (영문·숫자·_·-)",
+                ).props("outlined dense dark").classes("w-56 text-xs")
+                self.backend_input.on("blur", lambda _: self._on_backend_change())
+                self.backend_input.on("keydown.enter", lambda _: self._on_backend_change())
+                self.backend_input.tooltip(
+                    "Jev 와 같은 HTTP 규약(<주소>/v1/systemone)을 따르는 결정 서버. "
+                    ".env 에서 <이름>_API_KEY · <이름>_API_BASE · <이름>_MODEL 을 찾습니다"
+                )
                 self.refresh_button = ui.button(
                     icon="refresh", on_click=lambda: self._reload(force=True),
                 ).props("flat dense round size=sm color=grey-5")
@@ -203,8 +226,21 @@ class DecisionPicker:
 
     @property
     def backend(self) -> str:
-        value = str(self.backend_select.value or "jev").strip().lower()
-        return value if value in BACKENDS else "jev"
+        """고른 백엔드 이름. 직접 입력 칸이 비었거나 쓸 수 없는 이름이면 빈 문자열입니다."""
+        value = self.backend_select.value or "jev"
+        if value == CUSTOM_BACKEND:
+            value = self.backend_input.value or ""
+        try:
+            return check_decision_backend(str(value))
+        except ValueError:
+            return ""
+
+    def _backend_options(self) -> Dict[str, str]:
+        options: Dict[str, str] = {CUSTOM_BACKEND: CUSTOM_BACKEND_LABEL}
+        options.update(BACKENDS)
+        if self.init_backend not in BACKENDS:
+            options[self.init_backend] = f"{self.init_backend} (직접 입력한 백엔드 · /v1/systemone HTTP)"
+        return options
 
     def selected_model(self) -> str:
         """적을 모델 문자열. 빈 문자열은 기본값(전역 설정 → .env → 백엔드 기본)을 쓴다는 뜻입니다."""
@@ -238,7 +274,10 @@ class DecisionPicker:
             k: v for k, v in self._global.model_dump(include={"model", "api_base", "api_key", "model_path", "timeout"}).items()
             if not is_blank(v)
         }
-        data.update({"enabled": True, "backend": self.backend})
+        backend = self.backend
+        if not backend:  # 비워 두면 스키마가 jev 로 채우므로 여기서 막습니다
+            raise ValueError("결정 모델 백엔드 이름이 비었거나 쓸 수 없는 이름입니다.")
+        data.update({"enabled": True, "backend": backend})
         for name, raw in (
             ("model", self.selected_model()),
             ("api_base", (self.base_input.value or "").strip()),
@@ -260,6 +299,11 @@ class DecisionPicker:
 
     def result(self) -> DecisionChoice:
         """바뀐 항목만 담습니다. 쓸 수 없는 값이면 ValueError (화면에 보여 줄 문장)."""
+        if self.backend_select.value == CUSTOM_BACKEND:
+            typed = (self.backend_input.value or "").strip()
+            if not typed:
+                raise ValueError("결정 모델 백엔드 이름을 적거나 목록에서 고르세요.")
+            check_decision_backend(typed)
         choice = DecisionChoice(backend=self.backend)
         for name, now, before in (
             ("model", self.selected_model(), self.init_model),
@@ -286,6 +330,14 @@ class DecisionPicker:
         return choice
 
     # ------------------------------------------------------------------ 동작
+
+    def _on_backend_select(self) -> None:
+        if self._syncing:
+            return
+        if self.backend_select.value == CUSTOM_BACKEND and not (self.backend_input.value or "").strip():
+            self._refresh_visibility()  # 이름을 적고 칸을 벗어날 때 목록을 묻습니다
+            return
+        self._on_backend_change()
 
     def _on_backend_change(self) -> None:
         if self._syncing:
@@ -373,13 +425,13 @@ class DecisionPicker:
         data = {
             k: v for k, v in self._global.model_dump(include={"model"}).items() if not is_blank(v)
         }
-        data["backend"] = self.backend
+        data["backend"] = self.backend or "jev"
         return DecisionLLMConfig.model_validate(data).effective_model
 
     def _model_options(self) -> Dict[str, str]:
         options: Dict[str, str] = {
             CUSTOM_MODEL: CUSTOM_MODEL_LABEL,
-            DEFAULT_MODEL: f"기본값 (지금: {self._default_model_name()})",
+            DEFAULT_MODEL: f"기본값 (지금: {self._default_model_name() or '서버가 정함'})",
         }
         models = self._listing.models if self._listing is not None else ()
         if self._pinned and self._pinned not in models and self.backend == self.init_backend:
@@ -390,7 +442,7 @@ class DecisionPicker:
 
     def _key_options(self) -> Dict[str, str]:
         backend = self.backend
-        default_vars = DECISION_KEY_VARS.get(backend, ())
+        default_vars = decision_default_key_vars(backend) if backend else ("DECISION_API_KEY",)
         if self._global.has_conf_api_key:
             default_label = "기본 — 전역 결정 LLM 설정의 키"
         else:
@@ -483,7 +535,9 @@ class DecisionPicker:
             self._set_tone(self.listing_label, "warn")
         else:
             detail = f" ({listing.detail})" if listing.detail else ""
-            if listing.state == LOCAL:
+            if listing.state == LOCAL and self.backend != "laya":
+                tail = " · 주소가 없어 목록을 묻지 않았습니다. 결정 API URL 을 적으세요"
+            elif listing.state == LOCAL:
                 tail = " · 모델은 경로로 정해집니다. 이름이 필요하면 ✎ 모델 직접 입력"
             elif listing.state == NO_KEY:
                 tail = " · 키를 고르면 서버 목록을 불러옵니다"
@@ -503,7 +557,7 @@ class DecisionPicker:
             self._set_tone(self.probe_label, "warn")
             return
         target = ModelTarget(
-            id="decision-picker", model=f"{cfg.backend}/{cfg.effective_model}", api_base=None, api_key=None,
+            id="decision-picker", model=cfg.label, api_base=None, api_key=None,
             api_version=None, provider=None, extra_headers=(), extra_body="{}", users=(),
             is_live=cfg.is_live, decision_cfg=cfg,
         )
@@ -526,6 +580,7 @@ class DecisionPicker:
     # ------------------------------------------------------------------ 표시
 
     def _refresh_visibility(self) -> None:
+        self.backend_input.set_visibility(self.backend_select.value == CUSTOM_BACKEND)
         self.key_input.set_visibility(self.key_select.value == KEY_CUSTOM)
         self.path_input.set_visibility(self.backend == "laya" or bool((self.path_input.value or "").strip()))
         self.model_select.set_visibility(not self._custom_model)
@@ -535,6 +590,15 @@ class DecisionPicker:
 
     def _refresh_hint(self) -> None:
         parts: List[str] = []
+        backend = self.backend
+        if not backend:
+            parts.append("백엔드 이름을 영문 소문자로 시작해 영문·숫자·_·- 로 적으세요 (예: my-judge)")
+        elif backend not in DECISION_BACKENDS:
+            prefix = decision_env_prefix(backend)
+            parts.append(
+                f"직접 적은 백엔드는 Jev 와 같은 HTTP 규약(<주소>/v1/systemone)으로 부릅니다. "
+                f"결정 API URL 이나 .env {prefix}_API_BASE 가 있어야 하고, 키는 .env {prefix}_API_KEY 를 찾습니다"
+            )
         try:
             cfg = self.effective_config()
         except Exception as exc:  # noqa: BLE001
