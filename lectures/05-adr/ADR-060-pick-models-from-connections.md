@@ -24,7 +24,9 @@
   - 전역 기본 연결(`llm` 블록을 그대로 물려받음)
   - `.env`에 값이 있는 Provider 키 변수(OpenAI·Anthropic·Gemini·DeepSeek 등)
   - `conf.json`의 에이전트들이 이미 쓰는 서버 주소와 `.env`의 `*_API_BASE` 변수(같은 주소는 하나로 합침)
-  - `✎ 연결 직접 입력`(주소·Provider·키 변수 이름)
+  - `✎ 연결 직접 입력`(주소·Provider·키 변수 이름). 2026-12-03 부터 화면 용어를 System 1 과 맞춰 드롭다운 이름은 `모델 백엔드`, 이 항목은 `✎ 백엔드 직접 입력` 이고 목록 맨 위에 둡니다.
+  - (2026-12-03) 풀고 나면 전역 기본 연결과 같은 항목(주소·키 값·Provider 가 같고 모델이 전역을 따름)은 Provider 가 아니라 `전역 기본 연결` 로 엽니다. 따로 고른 것처럼 보이지 않게 하기 위해서입니다.
+  - (2026-12-03 추가) 널리 쓰이는 Provider 는 `.env` 에 키가 없어도 맨 뒤에 `○ 키 없음 (변수 이름)` 으로 나옵니다. OpenAI(ChatGPT)·Anthropic(Claude)·Gemini·DeepSeek·xAI(Grok)·Mistral·Moonshot(Kimi)·DashScope(Qwen)·Z.ai(GLM)·Groq·OpenRouter·Together·Fireworks·Cohere·Perplexity 입니다. 키를 넣기 전에도 고를 수 있어야 하기 때문입니다. 고르면 `${변수}` 참조로 적고, 모델은 내장 목록에서 보여 주며, 키를 넣고 `.env 다시 읽기`(ADR-061)를 누르기 전에는 답하지 못한다고 알립니다.
 - 모델은 고른 연결의 서버에서 실시간 목록을 받아 보여 줍니다(10분 캐시, 5초 제한). 받지 못하면 Provider 연결은 LiteLLM 내장 목록으로 대신하고 "최신이 아닐 수 있음"이라고 표시합니다. **주소가 있는 연결은 내장 목록으로 대신하지 않습니다.** 자체 서버에는 다른 Provider의 모델이 없으므로, 대신 보여 주면 없는 모델을 고르게 됩니다.
 
 ### 2. `✎ 모델 직접 입력`은 목록 맨 위에 늘 있습니다

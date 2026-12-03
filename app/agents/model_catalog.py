@@ -96,23 +96,32 @@ class ProviderSpec:
     key_vars: Tuple[str, ...]
     list_base: Optional[str]
     style: str = "openai"  # openai · anthropic · gemini · none
+    # LiteLLM 내장 목록의 `litellm_provider` 가 접두사와 다를 때 (Cohere 대화 모델은 `cohere_chat`).
+    catalog: Optional[str] = None
 
 
+# 널리 쓰이는 Provider. `.env` 에 키가 없어도 연결 후보에 늘 나옵니다 (키 없음 표시 · 내장 모델 목록).
+# 키 변수 이름과 주소는 LiteLLM 이 쓰는 것과 같아야 합니다. 첫 변수가 저장할 때 적을 참조입니다.
 PROVIDERS: Tuple[ProviderSpec, ...] = (
-    ProviderSpec("openai", "OpenAI", ("OPENAI_API_KEY",), "https://api.openai.com/v1"),
-    ProviderSpec("anthropic", "Anthropic", ("ANTHROPIC_API_KEY",), "https://api.anthropic.com/v1", "anthropic"),
+    ProviderSpec("openai", "OpenAI (ChatGPT · GPT)", ("OPENAI_API_KEY",), "https://api.openai.com/v1"),
+    ProviderSpec("anthropic", "Anthropic (Claude)", ("ANTHROPIC_API_KEY",), "https://api.anthropic.com/v1",
+                 "anthropic"),
     ProviderSpec("gemini", "Google Gemini", ("GEMINI_API_KEY",),
                  "https://generativelanguage.googleapis.com/v1beta", "gemini"),
     ProviderSpec("deepseek", "DeepSeek", ("DEEPSEEK_API_KEY",), "https://api.deepseek.com"),
+    ProviderSpec("xai", "xAI (Grok)", ("XAI_API_KEY",), "https://api.x.ai/v1"),
     ProviderSpec("mistral", "Mistral", ("MISTRAL_API_KEY",), "https://api.mistral.ai/v1"),
+    ProviderSpec("moonshot", "Moonshot (Kimi)", ("MOONSHOT_API_KEY",), "https://api.moonshot.ai/v1"),
+    ProviderSpec("dashscope", "Alibaba DashScope (Qwen)", ("DASHSCOPE_API_KEY",),
+                 "https://dashscope.aliyuncs.com/compatible-mode/v1"),
+    ProviderSpec("zai", "Z.ai (GLM)", ("ZAI_API_KEY",), "https://api.z.ai/api/paas/v4"),
     ProviderSpec("groq", "Groq", ("GROQ_API_KEY",), "https://api.groq.com/openai/v1"),
-    ProviderSpec("xai", "xAI", ("XAI_API_KEY",), "https://api.x.ai/v1"),
     ProviderSpec("openrouter", "OpenRouter", ("OPENROUTER_API_KEY",), "https://openrouter.ai/api/v1"),
     ProviderSpec("together_ai", "Together AI", ("TOGETHERAI_API_KEY", "TOGETHER_API_KEY"),
                  "https://api.together.xyz/v1"),
     ProviderSpec("fireworks_ai", "Fireworks AI", ("FIREWORKS_AI_API_KEY", "FIREWORKS_API_KEY"),
                  "https://api.fireworks.ai/inference/v1"),
-    ProviderSpec("cohere", "Cohere", ("COHERE_API_KEY",), None, "none"),
+    ProviderSpec("cohere", "Cohere", ("COHERE_API_KEY",), None, "none", catalog="cohere_chat"),
     ProviderSpec("perplexity", "Perplexity", ("PERPLEXITYAI_API_KEY", "PERPLEXITY_API_KEY"), None, "none"),
 )
 _BY_PROVIDER: Dict[str, ProviderSpec] = {spec.provider: spec for spec in PROVIDERS}
@@ -232,7 +241,8 @@ def find_connections(
     raw_agents: Mapping[str, Any],
     environ: Optional[Mapping[str, str]] = None,
 ) -> List[ModelConnection]:
-    """고를 수 있는 연결: 전역 기본 연결, `.env` 의 Provider 키, 이미 적힌 OpenAI 호환 서버 순입니다.
+    """고를 수 있는 연결: 전역 기본 연결, `.env` 에 키가 있는 Provider, 이미 적힌 OpenAI 호환 서버,
+    키가 아직 없는 널리 쓰이는 Provider 순입니다.
 
     `raw_agents` 는 conf.json 의 `agents` 원본(환경변수가 풀리기 전)입니다.
     """
@@ -263,15 +273,26 @@ def find_connections(
             "Provider 에 직접 붙이려면 전역 api_base 를 비우거나 그 게이트웨이의 모델을 고르세요."
         )
 
-    # 2. .env 의 Provider 키
+    # 2. .env 에 키가 있는 Provider. 키가 없는 Provider 는 맨 뒤(4)에 둡니다.
+    keyless: List[ModelConnection] = []
     for spec in PROVIDERS:
         var = next((v for v in spec.key_vars if not is_blank(env.get(v))), None)
-        if var is None:
+        if var is not None:
+            found.append(ModelConnection(
+                id=f"provider:{spec.provider}", kind=PROVIDER, label=f"{spec.label} · {var}",
+                model_prefix=spec.provider, key_ref=f"${{{var}}}", api_key=env.get(var),
+                provider=spec.provider, note=inherit_note,
+            ))
             continue
-        found.append(ModelConnection(
-            id=f"provider:{spec.provider}", kind=PROVIDER, label=f"{spec.label} · {var}",
-            model_prefix=spec.provider, key_ref=f"${{{var}}}", api_key=env.get(var),
-            provider=spec.provider, note=inherit_note,
+        var = spec.key_vars[0]
+        missing = (
+            f".env 에 {var} 가 없습니다. 저장하면 ${{{var}}} 참조로 적히지만, .env 에 키를 넣고 "
+            "[.env 다시 읽기] 를 누르기 전에는 이 에이전트가 답하지 못합니다. 모델은 내장 목록에서 고릅니다."
+        )
+        keyless.append(ModelConnection(
+            id=f"provider:{spec.provider}", kind=PROVIDER, label=f"{spec.label} · ○ 키 없음 ({var})",
+            model_prefix=spec.provider, key_ref=f"${{{var}}}", api_key=None, provider=spec.provider,
+            note=" ".join(n for n in (missing, inherit_note) if n),
         ))
 
     # 3. OpenAI 호환 서버: 에이전트에 적힌 주소, 환경의 *_API_BASE
@@ -311,6 +332,9 @@ def find_connections(
             provider_ref=provider_ref, api_base=base, api_key=_resolved(key_ref, env) or None,
             provider=provider,
         ))
+
+    # 4. 키가 아직 없는 널리 쓰이는 Provider
+    found.extend(keyless)
     return found
 
 
@@ -327,7 +351,7 @@ def custom_connection(
     base = _resolved(base_ref, env) or None
     provider = _resolved(provider_ref, env) or None
     return ModelConnection(
-        id=CUSTOM_ID, kind=CUSTOM, label="연결 직접 입력",
+        id=CUSTOM_ID, kind=CUSTOM, label="백엔드 직접 입력",
         model_prefix=model_prefix(None, provider) if base else (provider or "openai"),
         key_ref=key_ref, base_ref=base_ref, provider_ref=provider_ref,
         api_base=base, api_key=_resolved(key_ref, env) or None, provider=provider,
@@ -348,6 +372,30 @@ class CurrentChoice:
     custom_key_var: str = ""
     custom_provider: str = ""
     plain_key: bool = False
+
+
+def _same_as_global(
+    base: str, key: str, provider: str, model: str,
+    connections: Sequence[ModelConnection], env: Mapping[str, str],
+) -> bool:
+    """적힌 값이 풀고 나면 전역 기본 연결과 똑같은지 (주소·키 값·Provider·모델).
+
+    conf.example 의 critic 처럼 `${GEMINI_API_KEY}` 를 적었지만 그 값이 전역 `LLM_API_KEY` 와 같고 모델도
+    `${CRITIC_MODEL:-${LLM_MODEL}}` 로 전역을 따르면, 실제로 부르는 곳은 전역 연결과 같습니다. 그런 항목을
+    `Google Gemini · GEMINI_API_KEY` 로 열면 따로 고른 것처럼 보이므로 전역 기본 연결로 엽니다.
+    키 값은 서버 안에서만 비교하고 화면에 싣지 않습니다.
+    """
+    glob = next((c for c in connections if c.kind == INHERIT), None)
+    if glob is None:
+        return False
+    if (_resolved(base, env) or None) != (glob.api_base or None):
+        return False
+    if (_resolved(provider, env) or None) not in (None, glob.provider or None):
+        return False
+    if key and (_resolved(key, env) or None) != (glob.api_key or None):
+        return False
+    resolved_model = _resolved(model, env) if model else ""
+    return not resolved_model or resolved_model == glob.inherited_model
 
 
 def current_choice(
@@ -377,6 +425,19 @@ def current_choice(
     provider = raw("provider", "custom_llm_provider")
 
     if not base and not key and not provider:
+        # `${ANTHROPIC_API_KEY}` 처럼 키가 아직 .env 에 없는 Provider 를 골라 둔 경우: 전역 연결로 보이면
+        # 고른 것과 다르게 보입니다. 주소 없이 키 참조만 적혔으면 그 Provider 로 엽니다.
+        pending = env_ref_name(raw_entry.get("api_key"))
+        has_base = any(isinstance(raw_entry.get(k), str) and raw_entry.get(k).strip()
+                       for k in ("api_base", "api_url", "base_url"))
+        # 모델이 `${CODER_MODEL:-…}` 같은 참조면 conf.example 식 기본 항목입니다. 실행할 때 빈 키는 전역 키를
+        # 물려받으므로 전역 연결로 보는 것이 맞습니다.
+        if pending and not has_base and model and "${" not in model:
+            for conn in connections:
+                if conn.kind == PROVIDER and env_ref_name(conn.key_ref) == pending:
+                    return CurrentChoice(conn.id, model)
+        return CurrentChoice(INHERIT_ID, model)
+    if _same_as_global(base, key, provider, model, connections, env):
         return CurrentChoice(INHERIT_ID, model)
     key_name = env_ref_name(key)
     for conn in connections:
@@ -418,9 +479,11 @@ def with_prefix(prefix: str, model_id: str) -> str:
 
 def catalog_models(provider: str) -> Tuple[str, ...]:
     """LiteLLM 내장 목록에서 이 Provider 의 대화 모델 (`mode == "chat"`)."""
+    spec = _BY_PROVIDER.get(provider)
+    listed_as = (spec.catalog if spec is not None and spec.catalog else provider)
     names = set()
     for name, info in _cost_map().items():
-        if not isinstance(info, Mapping) or info.get("litellm_provider") != provider:
+        if not isinstance(info, Mapping) or info.get("litellm_provider") != listed_as:
             continue
         if info.get("mode") != "chat":
             continue

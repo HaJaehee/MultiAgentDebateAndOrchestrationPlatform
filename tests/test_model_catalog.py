@@ -48,7 +48,12 @@ def test_the_global_connection_comes_first_and_env_keys_become_provider_connecti
 
     assert conns[0].id == mc.INHERIT_ID and conns[0].inherited_model == "gemini/gemini-3.8-flash"
     by_id = {c.id: c for c in conns}
-    assert "provider:openai" not in by_id, "빈 키는 연결이 아닙니다"
+    openai = by_id["provider:openai"]
+    assert not openai.has_key and "키 없음" in openai.label and "OPENAI_API_KEY" in openai.label,         "키가 비어도 널리 쓰이는 Provider 는 후보에 나오고, 키가 없다고 표시합니다"
+    assert openai.key_ref == "${OPENAI_API_KEY}" and "OPENAI_API_KEY" in openai.note
+    ids = [c.id for c in conns]
+    assert ids.index("provider:anthropic") < ids.index("provider:openai"), "키가 있는 Provider 가 앞입니다"
+    assert {"provider:openai", "provider:anthropic", "provider:gemini", "provider:xai"} <= set(by_id)
     gemini = by_id["provider:gemini"]
     anthropic = by_id["provider:anthropic"]
     assert gemini.key_ref == "${GEMINI_API_KEY}" and gemini.model_prefix == "gemini"
@@ -254,7 +259,9 @@ async def test_the_picker_returns_nothing_when_untouched_and_never_puts_a_key_on
             lister=_listing({"gemini": ["gemini/gemini-3.8-flash"]}),
         )
         await _settle()
-        assert picker.connection_select.value == "provider:gemini"
+        assert picker.connection_select.value == mp.INHERIT_ID, \
+            "키 값·모델이 풀고 나면 전역과 같으므로 전역 기본 연결로 엽니다"
+        assert list(picker.connection_select.options)[0] == mp.CUSTOM_ID, "'백엔드 직접 입력' 은 늘 맨 위입니다"
         assert picker.model_input.visible and picker.model_input.value == raw["model"], \
             "참조로 적힌 모델은 직접 입력 칸에 그대로 보입니다"
         assert picker.result() is None, "아무것도 바꾸지 않으면 적을 것이 없습니다"
@@ -289,6 +296,58 @@ async def test_choosing_a_connection_and_a_listed_model_writes_a_key_reference(u
             "model": "anthropic/claude-y", "api_base": "", "api_key": "${ANTHROPIC_API_KEY}", "provider": "",
         }
         assert ANTHROPIC_SECRET not in _texts(ui_page)
+
+
+@pytest.mark.asyncio
+async def test_a_well_known_provider_without_a_key_can_be_picked_and_reopens_as_itself(ui_page, monkeypatch):
+    env = _env()  # ANTHROPIC_API_KEY 없음
+    monkeypatch.setattr(mp.os, "environ", env)
+    with ui_page:
+        picker = mp.ModelPicker(llm=_gemini_llm(), raw_agents={}, raw_entry={}, lister=mc.list_models)
+        await _settle()
+        picker.connection_select.value = "provider:anthropic"
+        await _settle()
+        assert picker.note_label.visible and "ANTHROPIC_API_KEY" in picker.note_label.text, \
+            "키가 없다는 것과 넣는 곳을 알려 줍니다"
+        assert "키 없음" in picker.listing_label.text and len(picker.model_select.options) > 2, \
+            "키가 없으면 서버에 묻지 않고 내장 목록을 보여 줍니다"
+        model = next(m for m in picker.model_select.options if str(m).startswith("anthropic/"))
+        picker.model_select.value = model
+        saved = picker.result()
+        assert saved == {"model": model, "api_base": "", "api_key": "${ANTHROPIC_API_KEY}", "provider": ""}
+
+    choice = mc.current_choice(saved, mc.find_connections(_gemini_llm(), {"a": saved}, env), env)
+    assert choice.connection_id == "provider:anthropic" and choice.model == model, \
+        "키가 아직 비어 있어도 전역 연결이 아니라 고른 Provider 로 다시 엽니다"
+    other = {"model": "openai/x", "api_key": "${ARCHITECT_API_KEY}"}
+    assert mc.current_choice(other, mc.find_connections(_gemini_llm(), {}, env), env).connection_id == mc.INHERIT_ID
+
+
+def test_an_entry_that_resolves_to_the_global_connection_opens_as_global():
+    template = {"model": "${CRITIC_MODEL:-${LLM_MODEL}}", "api_key": "${GEMINI_API_KEY}",
+                "api_base": "${CRITIC_API_BASE}"}
+    same = _env(LLM_MODEL="gemini/gemini-3.8-flash")
+    assert mc.current_choice(template, mc.find_connections(_gemini_llm(), {}, same), same).connection_id \
+        == mc.INHERIT_ID, "conf.example 식 항목은 실제로 전역과 같은 곳을 부르므로 전역 기본 연결입니다"
+
+    other_key = _env(LLM_MODEL="gemini/gemini-3.8-flash", GEMINI_API_KEY="another-gemini-key")
+    assert mc.current_choice(template, mc.find_connections(_gemini_llm(), {}, other_key), other_key).connection_id \
+        == "provider:gemini", "키 값이 다르면 따로 고른 연결입니다"
+    other_model = _env(CRITIC_MODEL="gemini/gemini-3.5-pro")
+    assert mc.current_choice(template, mc.find_connections(_gemini_llm(), {}, other_model), other_model) \
+        .connection_id == "provider:gemini", "모델이 다르면 따로 고른 연결입니다"
+
+    unset = {"model": "${ORCHESTRATOR_MODEL:-${LLM_MODEL:-openai/gpt-4o}}", "api_key": "${OPENAI_API_KEY}"}
+    env = _env()
+    assert mc.current_choice(unset, mc.find_connections(_gemini_llm(), {}, env), env).connection_id \
+        == mc.INHERIT_ID, "빈 키 참조는 실행할 때 전역 키를 물려받으므로 '키 없음' Provider 로 열지 않습니다"
+
+
+def test_cohere_reads_its_chat_models_from_the_builtin_list():
+    assert mc.catalog_models("cohere"), "LiteLLM 은 Cohere 대화 모델을 cohere_chat 으로 적습니다"
+    assert all(m.startswith("cohere/") for m in mc.catalog_models("cohere"))
+    for provider in ("openai", "anthropic", "gemini", "xai", "moonshot", "dashscope", "zai"):
+        assert mc.catalog_models(provider), f"{provider} 내장 목록이 비었습니다"
 
 
 @pytest.mark.asyncio

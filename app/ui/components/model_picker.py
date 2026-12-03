@@ -1,8 +1,10 @@
-"""모델 선택기 — 연결을 고르고, 그 연결의 모델을 고릅니다.
+"""모델 선택기 — 모델 백엔드(연결)를 고르고, 그 백엔드의 모델을 고릅니다.
 
 에이전트 추가 창과 모델 설정 창이 함께 씁니다. 연결과 모델 목록은 `app/agents/model_catalog.py` 가 찾습니다.
 
-- 연결 드롭다운: 전역 기본 연결 · `.env` 의 Provider 키 · 이미 적힌 OpenAI 호환 서버 · **✎ 연결 직접 입력**
+- 모델 백엔드 드롭다운: **✎ 백엔드 직접 입력** (늘 맨 위, System 1 과 같은 자리) · 전역 기본 연결 · `.env` 에
+  키가 있는 Provider · 이미 적힌 OpenAI 호환 서버 · 키가 아직 없는 널리 쓰이는 Provider.
+  화면 용어는 System 1 과 같은 "모델 백엔드" 이고, 코드 안에서는 `ModelConnection` 이라 부릅니다.
 - 모델 드롭다운: 서버 실시간 목록(없으면 내장 목록) · **✎ 모델 직접 입력** (늘 맨 위)
 - 직접 입력한 모델은 목록에 있는지 따지지 않고 적은 그대로 저장합니다. `${VAR}` 참조도 됩니다.
 
@@ -46,7 +48,7 @@ logger = logging.getLogger(__name__)
 CUSTOM_MODEL = "__custom_model__"
 INHERIT_MODEL = "__inherit_model__"
 CUSTOM_MODEL_LABEL = "✎ 모델 직접 입력"
-CUSTOM_CONNECTION_LABEL = "✎ 연결 직접 입력"
+CUSTOM_CONNECTION_LABEL = "✎ 백엔드 직접 입력"
 
 _TONE_CLASS = {
     "good": "text-emerald-400",
@@ -97,12 +99,12 @@ class ModelPicker:
     # ------------------------------------------------------------------ 화면
 
     def _build(self) -> None:
-        options = {c.id: c.label for c in self.connections}
-        options[CUSTOM_ID] = CUSTOM_CONNECTION_LABEL
+        options = {CUSTOM_ID: CUSTOM_CONNECTION_LABEL}
+        options.update({c.id: c.label for c in self.connections})
         with ui.column().classes("w-full gap-1.5"):
             with ui.row().classes("w-full items-center gap-2 no-wrap"):
                 self.connection_select = ui.select(
-                    options, label="연결", on_change=lambda _: self._on_connection_change(),
+                    options, label="모델 백엔드", on_change=lambda _: self._on_connection_change(),
                 ).props("outlined dense dark options-dense").classes("flex-grow min-w-0 text-xs")
                 self.refresh_button = ui.button(
                     icon="refresh", on_click=lambda: self._reload(force=True),
@@ -111,7 +113,7 @@ class ModelPicker:
                 self.env_button = ui.button(
                     ".env 다시 읽기", icon="key", on_click=lambda: self._reload_env(),
                 ).props("flat dense no-caps size=sm color=teal-3")
-                self.env_button.tooltip(".env 를 다시 읽어 새로 넣은 키를 연결 후보에 올립니다 (conf.json 도 함께 다시 읽음)")
+                self.env_button.tooltip(".env 를 다시 읽어 새로 넣은 키를 모델 백엔드 후보에 올립니다 (conf.json 도 함께 다시 읽음)")
                 self.env_button.set_visibility(False)  # set_env_reloader 를 받으면 보입니다
 
             with ui.column().classes("w-full gap-1.5") as self.custom_box:
@@ -127,7 +129,7 @@ class ModelPicker:
                 ).props("outlined dense dark").classes("w-full text-xs")
                 self.key_input.tooltip("conf.json 에는 ${변수} 참조로 적습니다. 키 값은 .env 에 두세요")
                 self.custom_apply = ui.button(
-                    "이 연결로 목록 불러오기", icon="playlist_add_check", on_click=lambda: self._reload(force=True),
+                    "이 백엔드로 목록 불러오기", icon="playlist_add_check", on_click=lambda: self._reload(force=True),
                 ).props("flat dense no-caps size=sm color=indigo-3")
 
             self.note_label = ui.label("").classes("text-[11px] text-amber-400 leading-snug")
@@ -148,7 +150,7 @@ class ModelPicker:
                 self.probe_button = ui.button(
                     "연결 확인", icon="network_check", on_click=lambda: self._probe(),
                 ).props("flat dense no-caps size=sm color=teal-3")
-                self.probe_button.tooltip("고른 연결과 모델로 짧은 요청을 한 번 보내 봅니다 (출력 16토큰)")
+                self.probe_button.tooltip("고른 백엔드와 모델로 짧은 요청을 한 번 보내 봅니다 (출력 16토큰)")
             self.hint_label = ui.label("").classes("text-[11px] text-slate-500 leading-snug -mt-1")
             self.probe_label = ui.label("").classes("text-[11px] leading-snug")
 
@@ -228,10 +230,10 @@ class ModelPicker:
 
         conn = self.selected_connection()
         if conn.kind != INHERIT and not model:
-            raise ValueError("이 연결에서 쓸 모델을 고르거나 직접 입력해 주세요.")
+            raise ValueError("이 백엔드에서 쓸 모델을 고르거나 직접 입력해 주세요.")
         if conn.id == CUSTOM_ID and not conn.base_ref and not conn.key_ref and not conn.provider_ref \
                 and not self.initial.plain_key:
-            raise ValueError("연결 직접 입력에는 API URL 이나 키 환경변수 이름 중 하나는 있어야 합니다.")
+            raise ValueError("백엔드 직접 입력에는 API URL 이나 키 환경변수 이름 중 하나는 있어야 합니다.")
 
         if not connection_changed:
             return {"model": model}
@@ -253,7 +255,7 @@ class ModelPicker:
         if self.connection_select.value != CUSTOM_ID:
             self._reload(force=False)
         else:
-            self.listing_label.set_text("API URL 과 키 변수 이름을 적고 [이 연결로 목록 불러오기]를 누르세요")
+            self.listing_label.set_text("API URL 과 키 변수 이름을 적고 [이 백엔드로 목록 불러오기]를 누르세요")
             self._set_tone(self.listing_label, "idle")
 
     def _on_model_change(self) -> None:
@@ -354,10 +356,10 @@ class ModelPicker:
             connections.append(kept)  # 바꾸지 않은 선택이 저장 때 엉뚱한 연결로 바뀌지 않게 남깁니다
         self.connections = connections
         self._by_id = {c.id: c for c in connections}
-        options = {c.id: c.label for c in connections}
+        options = {CUSTOM_ID: CUSTOM_CONNECTION_LABEL}
+        options.update({c.id: c.label for c in connections})
         if gone:
             options[kept.id] = f"{kept.label} (값 없음)"
-        options[CUSTOM_ID] = CUSTOM_CONNECTION_LABEL
         self._syncing = True
         try:
             self.connection_select.set_options(options, value=current if current in options else INHERIT_ID)

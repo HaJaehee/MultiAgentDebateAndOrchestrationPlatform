@@ -167,14 +167,24 @@ The add dialog's **LLM 설정** and the card's **모델** dialog (System 2) shar
 free-text fields (model, provider, API URL, a plaintext key override) that required knowing LiteLLM's
 `provider/model` spelling and the name of the right `.env` variable.
 
-**Connections** (first dropdown):
+**Model backends** (first dropdown, labelled **모델 백엔드** like the System 1 backend in §3.3; the code calls them connections):
 
 | Entry | Found from | Written to the agent |
 | :--- | :--- | :--- |
-| 전역 기본 연결 | `llm` | nothing for the connection — it keeps inheriting |
-| `<Provider> · <VAR>` | a non-empty provider key in the environment (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `DEEPSEEK_API_KEY`, `MISTRAL_API_KEY`, `GROQ_API_KEY`, `XAI_API_KEY`, `OPENROUTER_API_KEY`, Together, Fireworks, Cohere, Perplexity) | `api_key: "${VAR}"`; `api_base` and `provider` removed |
+| ✎ 백엔드 직접 입력 | always first, as in System 1; typed: API URL, provider, **the name** of the key variable | `api_base`, `provider`, `api_key: "${NAME}"` |
+| 전역 기본 연결 | `llm`; the default for a new agent and for an entry that inherits | nothing for the connection — it keeps inheriting |
+| `<Provider> · <VAR>` | a non-empty provider key in the environment (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `DEEPSEEK_API_KEY`, `XAI_API_KEY`, `MISTRAL_API_KEY`, `MOONSHOT_API_KEY`, `DASHSCOPE_API_KEY`, `ZAI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`, Together, Fireworks, Cohere, Perplexity) | `api_key: "${VAR}"`; `api_base` and `provider` removed |
 | OpenAI 호환 서버 · host | an `api_base` already on some agent, or a `*_API_BASE` variable other than `LLM_API_BASE` and the System 1 addresses (`JEV_`, `LAYA_`, `DECISION_API_BASE`) | that `api_base` text as written (e.g. `${CODER_API_BASE}`), its key only if it is a `${…}` reference |
-| ✎ 연결 직접 입력 | typed: API URL, provider, **the name** of the key variable | `api_base`, `provider`, `api_key: "${NAME}"` |
+| `<Provider> · ○ 키 없음 (<VAR>)` | the same well-known providers whose key is not in `.env` yet, listed last | as above; the agent cannot answer until the key is added and `.env 다시 읽기` is pressed |
+
+Well-known providers are always listed so that Claude, Gemini, ChatGPT and the rest can be chosen before a key
+exists. Labels carry the product name: `OpenAI (ChatGPT · GPT)`, `Anthropic (Claude)`, `Google Gemini`, `xAI (Grok)`,
+`Moonshot (Kimi)`, `Alibaba DashScope (Qwen)`, `Z.ai (GLM)`. A provider without a key is not asked for its models;
+its LiteLLM built-in list is shown instead, and a note under the connection names the variable to add. An entry
+saved that way (`api_key: "${ANTHROPIC_API_KEY}"` with the variable still empty) reopens on that provider, not on the
+global connection. Variable names and default addresses follow LiteLLM
+([model_catalog.py](file:///d:/MultiAgentDebateOrchestration/app/agents/model_catalog.py) `PROVIDERS`). Cohere chat
+models are listed under `cohere_chat` in the built-in list, which is now read for `cohere`.
 
 **Models** (second dropdown, searchable): `✎ 모델 직접 입력` is always the first entry, then the server's live
 list (`GET /models`; Anthropic and Gemini use their own headers, and the Gemini key goes in `x-goog-api-key`, never
@@ -192,8 +202,12 @@ nothing otherwise.
 **Only what changed is written.** Opening the dialog and saving leaves the entry as it was. Changing only the model
 writes `model`. Changing the connection writes all four fields, with `""` meaning "remove so it inherits". When
 reading the current entry, a reference that resolves to nothing (the default `${ARCHITECT_API_BASE}`) counts as not
-set, exactly as the loader treats it. An entry that matches no listed connection opens as `✎ 연결 직접 입력` with its
-values filled in.
+set, exactly as the loader treats it. An entry whose values, once resolved, are the global connection's (same address,
+same key value, same provider, and a model that is empty or resolves to the global model, as in the `conf.example`
+agents' `${CRITIC_MODEL:-${LLM_MODEL}}` with `${GEMINI_API_KEY}` holding the global key) opens as `전역 기본 연결`; key
+values are compared on the server only. A key reference that is still empty reopens on that provider only when the
+model is plain text (picked in this dialog); with a referenced model it inherits, as at run time. An entry that
+matches no listed backend opens as `✎ 백엔드 직접 입력` with its values filled in.
 
 **Keys never reach the browser.** The picker shows variable names only; values are used on the server to list models
 and for `연결 확인`. A key written into `conf.json` as plain text is not shown and is kept unless a variable name is

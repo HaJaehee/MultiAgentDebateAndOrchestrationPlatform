@@ -217,7 +217,7 @@ async def test_one_button_refreshes_both_pickers_and_keeps_what_was_chosen(ui_pa
         changes.link_env_reload(system2, system1)
         await _settle()
         assert system2.env_button.visible and system1.env_button.visible
-        assert "provider:anthropic" not in system2.connection_select.options
+        assert "키 없음" in system2.connection_select.options["provider:anthropic"]
         assert "${TEAM_B_API_KEY}" not in system1.key_select.options
         before = system2.connection_select.value
         system1.key_select.value = "${TEAM_A_API_KEY}"
@@ -226,9 +226,9 @@ async def test_one_button_refreshes_both_pickers_and_keeps_what_was_chosen(ui_pa
         await _settle()
 
         assert calls == [1]
-        assert "provider:anthropic" in system2.connection_select.options, "같은 창의 다른 선택기도 새로 채웁니다"
+        assert system2.connection_select.options["provider:anthropic"] == "Anthropic (Claude) · ANTHROPIC_API_KEY",             "같은 창의 다른 선택기도 새로 채웁니다"
         assert system2.connection_select.value == before and system2.result() is None,             "다시 읽기만으로는 아무것도 바뀌지 않습니다"
-        assert list(system2.connection_select.options)[-1] == mp.CUSTOM_ID
+        assert list(system2.connection_select.options)[0] == mp.CUSTOM_ID, "'백엔드 직접 입력' 은 늘 맨 위입니다"
         assert system1.key_select.options["${TEAM_B_API_KEY}"] == "TEAM_B_API_KEY"
         assert system1.key_select.value == "${TEAM_A_API_KEY}", "고른 변수는 값이 사라져도 그대로 둡니다"
         assert "(값 없음)" in system1.key_select.options["${TEAM_A_API_KEY}"]
@@ -253,7 +253,7 @@ async def test_a_kept_connection_survives_when_its_key_leaves_dotenv(ui_page):
         environ.pop("GEMINI_API_KEY")
         picker.rescan_env(llm)
         assert picker.connection_select.value == "provider:gemini" and picker.result() is None
-        assert picker.connection_select.options["provider:gemini"].endswith("(값 없음)")
+        assert "키 없음" in picker.connection_select.options["provider:gemini"],             "널리 쓰이는 Provider 는 키가 빠져도 후보에 남고, 키가 없다고 표시합니다"
 
 
 def test_startup_state_remembers_the_dotenv_path():
