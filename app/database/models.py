@@ -1,5 +1,6 @@
+import threading
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, List, Optional
 from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, JSON, UniqueConstraint
 from sqlalchemy.ext.compiler import compiles
@@ -20,6 +21,34 @@ def _postgres_strings_have_no_limit(element, compiler, **kw) -> str:
 
 def utc_now() -> datetime:
     return datetime.now(timezone.utc)
+
+
+# 발언 기록의 정렬 시각(`MessageModel.created_at`)은 이 프로세스 안에서 늘 앞으로만 갑니다.
+_ORDER_STEP = timedelta(milliseconds=1)
+_order_lock = threading.Lock()
+_last_order_time: Optional[datetime] = None
+
+
+def order_time(slots: int = 1) -> datetime:
+    """기록 정렬 시각을 `slots` 칸(1ms 간격) 예약하고 첫 칸을 돌려줍니다.
+
+    벽시계를 그대로 쓰면 Windows 에서는 약 15ms 단위로만 움직여, 병렬 단계가 `시작 시각 + 순번(ms)` 으로 예약한
+    시각보다 **다음** 단계의 시각이 같거나 앞설 수 있습니다. 그러면 다시 읽을 때 다음 단계 발언이 앞 단계 발언 사이에
+    끼어듭니다. 그래서 지금 시각과 마지막으로 예약한 시각 다음 칸 중 늦은 쪽을 씁니다 — 벽시계보다 앞서는 것은
+    몇 ms 이고, 사람에게 보여 줄 시각은 따로 적는 `started_at`·`finished_at` 입니다.
+    """
+    global _last_order_time
+    with _order_lock:
+        start = utc_now()
+        if _last_order_time is not None and start <= _last_order_time:
+            start = _last_order_time + _ORDER_STEP
+        _last_order_time = start + _ORDER_STEP * (max(1, slots) - 1)
+        return start
+
+
+def next_order_time() -> datetime:
+    """발언 한 줄의 정렬 시각 (`MessageModel.created_at` 기본값)."""
+    return order_time(1)
 
 
 
@@ -243,8 +272,9 @@ class MessageModel(Base):
     # 병렬 라운드에서는 아예 `라운드 기준 시각 + 지시 순번(ms)` 으로 덮어씁니다 —
     # 완료 순서가 제각각이라 커밋 시각을 그대로 쓰면 새로고침할 때마다 발언 순서가
     # 달라지기 때문입니다 (`SpeechRunner.speak`). 기록을 다시 읽을 때
-    # `order_by(created_at)` 이 이것을 씁니다. 사람에게 보여줄 시각은 아래 둘입니다.
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    # `order_by(created_at)` 이 이것을 씁니다. 값은 `order_time` 이 정해 늘 앞으로만 갑니다.
+    # 사람에게 보여줄 시각은 아래 둘입니다.
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=next_order_time)
     # 발언이 실제로 시작된 시각과 끝난 시각 (벽시계). 병렬 라운드에서는 여러
     # 발언의 구간이 겹칩니다 — 그게 사실입니다.
     #

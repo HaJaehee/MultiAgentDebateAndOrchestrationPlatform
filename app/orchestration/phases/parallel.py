@@ -9,7 +9,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 
 from app.agents.base import Agent
 from app.agents.llm_types import LLMUnavailableError
-from app.database.models import utc_now
+from app.database.models import order_time
 from app.events import EventCallback, EventType
 from app.orchestration import turns
 from app.orchestration.control import TurnControl
@@ -105,7 +105,8 @@ class ParallelRoundRunner(PhaseExecutor):
                 prompt_state, agent, instruction, orchestrator=orchestrator, on_event=on_event,
             )
 
-        base_time = utc_now()
+        # 배정마다 1ms 칸을 미리 잡습니다 (`order_time`). 뒤에 기록되는 발언은 늘 이 칸들보다 뒤입니다.
+        base_time = order_time(len(assignments))
         db_lock = asyncio.Lock()
         semaphore = asyncio.Semaphore(parallel_limit)
         start_index = len(state.messages)

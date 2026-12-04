@@ -331,7 +331,14 @@ async def _rows(sid):
 
 
 @pytest.mark.asyncio
-async def test_the_example_graph_runs_end_to_end(graphs):
+@pytest.mark.parametrize("frozen_clock", [False, True], ids=["clock", "frozen-clock"])
+async def test_the_example_graph_runs_end_to_end(graphs, monkeypatch, frozen_clock):
+    if frozen_clock:
+        # Windows 벽시계는 약 15ms 단위로만 움직입니다. 단계가 그보다 빨리 끝나도 다음 단계 기록이 앞 단계 사이에
+        # 끼어들면 안 됩니다 (`order_time`).
+        from app.database import models
+        stopped = models.utc_now()
+        monkeypatch.setattr(models, "utc_now", lambda: stopped)
     graph_store.save_graph(parse_graph(example()))
     sid = await _session()
     llm = GraphLLM(gate_answers=['{"decision": "no", "reason": "인증 누락"}', '{"decision": "yes", "reason": "해결됨"}'])

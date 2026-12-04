@@ -15,7 +15,7 @@ from app.agents.base import Agent
 from app.agents.llm_types import LLMUnavailableError
 from app.agents.llm_context import context_budget
 from app.agents.reasoning import strip_reasoning_trace
-from app.database.models import SessionModel, utc_now
+from app.database.models import SessionModel, order_time
 from app.events import EventCallback, EventType
 from app.orchestration import context_memory as memory, ledger_history, observed, turns
 from app.orchestration.control import TurnControl
@@ -418,7 +418,8 @@ class GraphRunner(PhaseExecutor):
                 notice=turns.resume_notice(redo.pop(speaker.key)) if speaker.key in redo else "",
             )
 
-        base_time = utc_now()
+        # 노드마다 1ms 칸을 미리 잡습니다. 앞 단계가 잡은 칸보다 늘 뒤라서, 다시 읽어도 단계 순서가 섞이지 않습니다.
+        base_time = order_time(len(activations))
         db_lock = asyncio.Lock()
         semaphore = asyncio.Semaphore(max(1, parallel_limit))
         start_index = len(state.messages)
