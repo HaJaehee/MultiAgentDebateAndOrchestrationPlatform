@@ -174,8 +174,18 @@ free-text fields (model, provider, API URL, a plaintext key override) that requi
 | ✎ 백엔드 직접 입력 | always first, as in System 1; typed: API URL, provider, **the name** of the key variable | `api_base`, `provider`, `api_key: "${NAME}"` |
 | 전역 기본 연결 | `llm`; the default for a new agent and for an entry that inherits | nothing for the connection — it keeps inheriting |
 | `<Provider> · <VAR>` | a non-empty provider key in the environment (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `DEEPSEEK_API_KEY`, `XAI_API_KEY`, `MISTRAL_API_KEY`, `MOONSHOT_API_KEY`, `DASHSCOPE_API_KEY`, `ZAI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`, Together, Fireworks, Cohere, Perplexity) | `api_key: "${VAR}"`; `api_base` and `provider` removed |
-| OpenAI 호환 서버 · host | an `api_base` already on some agent, or a `*_API_BASE` variable other than `LLM_API_BASE` and the System 1 addresses (`JEV_`, `LAYA_`, `DECISION_API_BASE`) | that `api_base` text as written (e.g. `${CODER_API_BASE}`), its key only if it is a `${…}` reference |
+| `[NAME ·] OpenAI 호환 서버 · host` | an `api_base` already on some agent, or a `<NAME>_API_BASE` variable other than `LLM_API_BASE`, the System 1 addresses (`JEV_`, `LAYA_`, `DECISION_API_BASE`) and `MADO_*` | that `api_base` text as written (e.g. `${OLLAMA_API_BASE}`), its key only if it is a `${…}` reference; from `.env` also `${NAME_API_KEY}` and `${NAME_PROVIDER}` when set |
 | `<Provider> · ○ 키 없음 (<VAR>)` | the same well-known providers whose key is not in `.env` yet, listed last | as above; the agent cannot answer until the key is added and `.env 다시 읽기` is pressed |
+
+**Several local servers** (2026-12-04): each `<NAME>_API_BASE` line in `.env` adds one backend, so Ollama, vLLM
+and LM Studio can sit side by side (`OLLAMA_API_BASE`, `VLLM_GPU2_API_BASE`, `LMSTUDIO_API_BASE`). `<NAME>` comes
+first in the label, because two servers on `localhost` are otherwise told apart only by port. `<NAME>_API_KEY` and
+`<NAME>_PROVIDER` are optional; with provider `ollama` or `ollama_chat` the model list is read from Ollama's own
+`/api/tags` instead of `/models`. A server entry without a key does **not** inherit `llm.api_key`: the global key
+is only inherited by agents on the same server (scheme and host:port) as `llm.api_base`, so it never reaches a local
+or LAN server ([ADR-063](../../lectures/05-adr/ADR-063-global-key-stays-with-its-server.md)). Write
+`<NAME>_API_KEY=${LLM_API_KEY}` when that server really needs it.
+`.env.example` shows the lines.
 
 Well-known providers are always listed so that Claude, Gemini, ChatGPT and the rest can be chosen before a key
 exists. Labels carry the product name: `OpenAI (ChatGPT · GPT)`, `Anthropic (Claude)`, `Google Gemini`, `xAI (Grok)`,

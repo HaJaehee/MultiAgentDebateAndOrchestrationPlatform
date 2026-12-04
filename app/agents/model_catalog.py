@@ -10,6 +10,9 @@
   선택 시 `api_key`에 **실제 키 값이 아니라 `${GEMINI_API_KEY}` 참조**를 기록합니다.
 - **OpenAI 호환 서버** — 기존 에이전트에 설정된 `api_base`와 환경 변수의 `*_API_BASE`입니다(vLLM, Ollama,
   사내 게이트웨이 등). 원본 표기(`${CODER_API_BASE}` 등)를 그대로 보존합니다.
+  로컬 서버를 여러 개 두려면 `.env`에 이름마다 `<이름>_API_BASE`(필수)·`<이름>_API_KEY`·`<이름>_PROVIDER`(선택)를
+  적습니다. 이름(`OLLAMA`, `VLLM_GPU2` 등)은 화면 항목 앞에 표시되며, 같은 주소는 하나로 합칩니다.
+  Provider가 `ollama`·`ollama_chat`이면 모델 목록을 Ollama 자체 API(`/api/tags`)에서 읽습니다.
 
 API 키 평문은 이 모듈 외부로 노출되지 않습니다. `ModelConnection.api_key`는 서버 측 모델 목록 조회에만 쓰이며
 화면에는 변수 이름만 표시합니다. 평문으로 기록된 기존 키는 참조 형태가 아니므로 다른 에이전트로 복사하지 않습니다.
@@ -85,6 +88,8 @@ _ENV_REF = re.compile(r"^\$\{([A-Za-z0-9_]+)(?::-.*)?\}$")
 _API_BASE_VAR = re.compile(r"^([A-Z0-9_]+)_API_BASE$")
 # System 2 연결 후보에서 제외할 주소 변수: 전역 연결(별도 표시)과 System 1 결정 LLM 전용 서버(채팅 API 아님).
 _NOT_CHAT_BASE_VARS = frozenset({"LLM_API_BASE", "JEV_API_BASE", "LAYA_API_BASE", "DECISION_API_BASE"})
+# 모델 목록을 OpenAI 호환 `/models`가 아니라 Ollama 자체 API(`/api/tags`)로 읽는 Provider.
+OLLAMA_PROVIDERS = frozenset({"ollama", "ollama_chat"})
 
 
 @dataclass(frozen=True)
@@ -236,6 +241,31 @@ def _decision_base_vars(llm: LLMConfig, raw_agents: Mapping[str, Any]) -> set:
     return {f"{decision_env_prefix(b)}_API_BASE" for b in backends}
 
 
+def _server_refs(prefix: str, env: Mapping[str, str]) -> Tuple[str, str]:
+    """`.env`의 `<이름>_API_BASE`와 짝을 이루는 `<이름>_API_KEY`·`<이름>_PROVIDER` 참조를 반환합니다(값이 비어 있으면 "")."""
+    key_var, provider_var = f"{prefix}_API_KEY", f"{prefix}_PROVIDER"
+    return (
+        f"${{{key_var}}}" if not is_blank(env.get(key_var)) else "",
+        f"${{{provider_var}}}" if not is_blank(env.get(provider_var)) else "",
+    )
+
+
+def server_name(base_ref: str) -> str:
+    """주소가 `${OLLAMA_API_BASE}` 같은 `<이름>_API_BASE` 참조이면 백엔드 이름(`OLLAMA`)을, 아니면 ""를 반환합니다."""
+    match = _API_BASE_VAR.match(env_ref_name(base_ref) or "")
+    return match.group(1) if match else ""
+
+
+def server_label(base: str, base_ref: str, key_ref: str, provider: Optional[str]) -> str:
+    """자체 서버 연결의 화면 표시 이름. 여러 로컬 서버를 구별할 수 있도록 `.env` 변수에서 얻은 이름을 앞에 붙입니다.
+
+    예: `OLLAMA · OpenAI 호환 서버 · localhost:11434`, `GPU2 · hosted_vllm 서버 · 10.0.0.7:8000 · GPU2_API_KEY`
+    """
+    kind = f"{provider} 서버" if provider and provider != "openai" else "OpenAI 호환 서버"
+    parts = [server_name(base_ref), kind, host_label(base), env_ref_name(key_ref) or ""]
+    return " · ".join(p for p in parts if p)
+
+
 def find_connections(
     llm: LLMConfig,
     raw_agents: Mapping[str, Any],
@@ -315,8 +345,10 @@ def find_connections(
         match = _API_BASE_VAR.match(name)
         if not match or name in not_chat or is_blank(env.get(name)):
             continue
-        key_var = f"{match.group(1)}_API_KEY"
-        candidates.append((f"${{{name}}}", f"${{{key_var}}}" if not is_blank(env.get(key_var)) else "", ""))
+        prefix = match.group(1)
+        if prefix == "MADO" or prefix.startswith("MADO_"):  # MADO 자체 설정 변수는 백엔드 이름으로 쓰지 않습니다 (ADR-062와 동일)
+            continue
+        candidates.append((f"${{{name}}}", *_server_refs(prefix, env)))
 
     for base_ref, key_ref, provider_ref in candidates:
         base = _resolved(base_ref, env)
@@ -324,10 +356,9 @@ def find_connections(
             continue
         seen_bases.add(base)
         provider = _resolved(provider_ref, env) or None
-        key_name = env_ref_name(key_ref)
         found.append(ModelConnection(
             id=f"server:{_connection_id(base)}", kind=SERVER,
-            label=f"OpenAI 호환 서버 · {host_label(base)}" + (f" · {key_name}" if key_name else ""),
+            label=server_label(base, base_ref, key_ref, provider),
             model_prefix=model_prefix(None, provider), key_ref=key_ref, base_ref=base_ref,
             provider_ref=provider_ref, api_base=base, api_key=_resolved(key_ref, env) or None,
             provider=provider,
@@ -509,6 +540,10 @@ def _is_chat(full_name: str, bare: str) -> bool:
 
 
 def _ids_from_reply(style: str, payload: Any) -> List[str]:
+    if style == "ollama":
+        entries = payload.get("models") if isinstance(payload, Mapping) else None
+        return [str(e.get("name") or e.get("model")) for e in entries or []
+                if isinstance(e, Mapping) and (e.get("name") or e.get("model"))]
     if style == "gemini":
         entries = payload.get("models") if isinstance(payload, Mapping) else None
         ids = []
@@ -531,6 +566,9 @@ def _request_for(conn: ModelConnection) -> Optional[Tuple[str, str, Dict[str, st
     key = (conn.api_key or "").strip()
     if conn.api_base:
         headers = {"Authorization": f"Bearer {key}"} if key else {}
+        if (conn.provider or "") in OLLAMA_PROVIDERS:
+            # Ollama 자체 API(`ollama_chat/` 등)는 `/v1` 없는 주소를 쓰므로 OpenAI 호환 `/models` 대신 `/api/tags`를 읽습니다.
+            return "ollama", conn.api_base.rstrip("/") + "/api/tags", headers, {}
         return "openai", conn.api_base.rstrip("/") + "/models", headers, {}
     spec = _BY_PROVIDER.get(conn.model_prefix)
     if spec is None or spec.list_base is None or spec.style == "none":

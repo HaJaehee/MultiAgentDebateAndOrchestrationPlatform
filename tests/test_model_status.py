@@ -87,7 +87,10 @@ def test_a_different_key_or_header_is_a_different_connection():
 def test_targets_never_carry_the_key_in_what_gets_printed():
     for target in ms.collect_targets(make_config()):
         assert SHARED_KEY not in repr(target) and SHARED_KEY not in target.id
-        assert target.api_key == SHARED_KEY, "확인 요청에는 써야 하므로 값은 들고 있습니다"
+        if target.api_base == "http://llm.local/v1":
+            assert target.api_key == SHARED_KEY, "확인 요청에는 써야 하므로 값은 들고 있습니다"
+        else:
+            assert not target.api_key, "전역과 다른 서버(critic)에는 전역 키가 따라가지 않습니다"
 
 
 def test_without_any_connection_info_there_is_one_row_that_is_not_live():

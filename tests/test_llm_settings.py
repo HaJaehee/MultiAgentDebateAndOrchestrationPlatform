@@ -81,6 +81,35 @@ def test_blank_env_value_falls_back_to_global():
     assert orch.api_key == "global-key"
 
 
+def test_the_global_key_is_not_sent_to_a_different_server():
+    def agents(llm):
+        return RootConfig.model_validate({"llm": llm, "agents": {
+            "orchestrator": {"name": "O", "role": "L"},
+            "local": {"name": "L", "role": "R", "api_base": "http://localhost:11434/v1"},
+            "same_host": {"name": "S", "role": "R", "base_url": "https://GW.corp/coder/v1"},
+            "own_key": {"name": "K", "role": "R", "api_base": "http://10.0.0.7:8000/v1", "api_key": "vk"},
+            "blank_base": {"name": "B", "role": "R", "api_base": "  "},
+        }}).agents
+
+    gw = agents({"api_base": "https://gw.corp/v1", "api_key": "global-key"})
+    assert gw["orchestrator"].api_key == "global-key"
+    assert not gw["local"].api_key, "전역과 다른 서버에는 전역 키를 보내지 않습니다"
+    assert gw["same_host"].api_key == "global-key", "같은 게이트웨이의 다른 경로는 같은 서버로 봅니다"
+    assert gw["own_key"].api_key == "vk"
+    assert gw["blank_base"].api_key == "global-key" and gw["blank_base"].api_base == "https://gw.corp/v1"
+
+    provider = agents({"model": "gemini/gemini-3.8-flash", "api_key": "gemini-key"})
+    assert provider["orchestrator"].api_key == "gemini-key"
+    assert not provider["local"].api_key and not provider["same_host"].api_key, \
+        "전역이 Provider 직결이면 주소를 가진 에이전트는 모두 다른 서버입니다"
+
+    caller = LLMCaller.__new__(LLMCaller)
+    local = Agent(key="local", name="L", role="R", model="openai/qwen3", api_base=provider["local"].api_base,
+                  api_key=provider["local"].api_key)
+    kwargs = caller.build_completion_kwargs(local, [{"role": "user", "content": "hi"}], tools=[])
+    assert kwargs["api_key"] == LOCAL_API_KEY_PLACEHOLDER
+
+
 def test_is_live_detection():
     assert Agent(key="a", name="A", role="R", api_base="http://localhost:11434").is_live
     assert Agent(key="a", name="A", role="R", api_key="sk-123").is_live

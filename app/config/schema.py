@@ -7,7 +7,8 @@ import os
 import re
 import sys
 from pathlib import Path
-from typing import Any, Dict, List, Literal, Mapping, Optional
+from typing import Any, Dict, List, Literal, Mapping, Optional, Tuple
+from urllib.parse import urlparse
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -413,6 +414,18 @@ def is_blank(value: Any) -> bool:
     """None, empty string, or whitespace-only string (e.g. an unresolved env var)."""
     return value is None or (isinstance(value, str) and not value.strip())
 
+
+def _server_of(raw: Mapping[str, Any]) -> Optional[Tuple[str, str]]:
+    """설정 블록의 주소(`api_base`·`api_url`·`base_url`)가 가리키는 서버 `(scheme, host:port)`. 주소가 없으면 None.
+
+    경로는 비교하지 않습니다. 같은 게이트웨이의 다른 경로(`/v1`, `/coder/v1`)는 같은 키를 쓰는 경우가 많기 때문입니다.
+    """
+    base = next((raw[k] for k in _ALIAS_GROUPS[0] if isinstance(raw.get(k), str) and raw[k].strip()), None)
+    if base is None:
+        return None
+    text = base.strip()
+    parsed = urlparse(text if "://" in text else f"http://{text}")
+    return parsed.scheme.lower(), (parsed.netloc or text).lower()
 
 # 단일 턴에서 허용하는 MCP 도구 루프의 최대 상한.
 #
@@ -998,7 +1011,12 @@ class RootConfig(BaseModel):
     @model_validator(mode="before")
     @classmethod
     def apply_llm_defaults(cls, data: Any) -> Any:
-        """Merges the global "llm" object into every agent that does not override a field."""
+        """Merges the global "llm" object into every agent that does not override a field.
+
+        예외: 에이전트가 전역과 **다른 서버**(`api_base`의 scheme·host·port가 다름)를 지정했으면 전역 `api_key`를
+        물려받지 않습니다. 전역 키는 전역 서버(또는 Provider)용으로 발급된 것이라, 로컬·LAN 서버로 보내면 키가 새어
+        나갑니다. 그 서버에 전역 키가 필요하면 에이전트에 `"api_key": "${LLM_API_KEY}"`처럼 명시합니다.
+        """
         if not isinstance(data, dict):
             return data
 
@@ -1010,13 +1028,18 @@ class RootConfig(BaseModel):
         data = copy.deepcopy(data)
         llm_raw = data["llm"]
         agents_raw = data["agents"]
+        global_server = _server_of(llm_raw)
 
         for agent_raw in agents_raw.values():
             if not isinstance(agent_raw, dict):
                 continue
+            own_server = _server_of(agent_raw)
+            other_server = own_server is not None and own_server != global_server
 
             for field in INHERITABLE_LLM_FIELDS:
                 if is_blank(llm_raw.get(field)):
+                    continue
+                if field == "api_key" and other_server:
                     continue
                 group = next((g for g in _ALIAS_GROUPS if field in g), (field,))
                 # An agent value that resolved to an empty string (unset env var) still inherits.

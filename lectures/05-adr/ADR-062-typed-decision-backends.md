@@ -1,6 +1,6 @@
 # ADR-062. System 1 결정 LLM 백엔드는 Jev · Laya 말고도 직접 적을 수 있고, 그런 백엔드는 `/v1/systemone` HTTP 규약으로 부른다
 
-> [ADR 목록](README.md) · 이전: [ADR-061](ADR-061-reload-dotenv-at-runtime.md)
+> [ADR 목록](README.md) · 이전: [ADR-061](ADR-061-reload-dotenv-at-runtime.md) · 다음: [ADR-063](ADR-063-global-key-stays-with-its-server.md)
 
 ## 상태 (Status)
 

@@ -95,6 +95,45 @@ def test_servers_come_from_agent_entries_and_api_base_variables_without_copying_
     ], "그 백엔드를 쓰는 곳이 없으면 그냥 OpenAI 호환 서버 주소로 봅니다"
 
 
+def test_several_local_servers_in_env_each_become_a_named_backend():
+    env = _env(
+        OLLAMA_API_BASE="http://localhost:11434/v1",
+        LMSTUDIO_API_BASE="http://localhost:1234/v1",
+        VLLM_GPU2_API_BASE="http://10.0.0.7:8000/v1", VLLM_GPU2_API_KEY="vk-secret",
+        OLLAMA_NATIVE_API_BASE="http://localhost:11434", OLLAMA_NATIVE_PROVIDER="ollama_chat",
+        SAME_AS_OLLAMA_API_BASE="http://localhost:11434/v1",
+        MADO_API_BASE="http://localhost:9999/v1",
+        EMPTY_KEY_API_BASE="http://localhost:7000/v1", EMPTY_KEY_API_KEY="", EMPTY_KEY_PROVIDER="",
+    )
+    servers = {c.base_ref: c for c in mc.find_connections(_gemini_llm(), {}, env) if c.kind == mc.SERVER}
+
+    assert set(servers) == {
+        "${EMPTY_KEY_API_BASE}", "${LMSTUDIO_API_BASE}", "${OLLAMA_API_BASE}", "${OLLAMA_NATIVE_API_BASE}",
+        "${VLLM_GPU2_API_BASE}",
+    }, "같은 주소는 하나로 합치고(이름순 앞의 것), MADO_ 이름은 백엔드로 쓰지 않습니다"
+    ollama = servers["${OLLAMA_API_BASE}"]
+    assert ollama.label == "OLLAMA · OpenAI 호환 서버 · localhost:11434", "localhost 서버끼리 이름으로 구별합니다"
+    assert ollama.key_ref == "" and ollama.provider_ref == "" and ollama.model_prefix == "openai"
+    gpu2 = servers["${VLLM_GPU2_API_BASE}"]
+    assert gpu2.label == "VLLM_GPU2 · OpenAI 호환 서버 · 10.0.0.7:8000 · VLLM_GPU2_API_KEY"
+    assert gpu2.fields("openai/qwen3") == {
+        "model": "openai/qwen3", "api_base": "${VLLM_GPU2_API_BASE}", "api_key": "${VLLM_GPU2_API_KEY}",
+        "provider": "",
+    }
+    assert "vk-secret" not in gpu2.label and "vk-secret" not in repr(gpu2)
+    native = servers["${OLLAMA_NATIVE_API_BASE}"]
+    assert native.label == "OLLAMA_NATIVE · ollama_chat 서버 · localhost:11434"
+    assert native.provider_ref == "${OLLAMA_NATIVE_PROVIDER}" and native.model_prefix == "ollama_chat"
+    empty = servers["${EMPTY_KEY_API_BASE}"]
+    assert empty.key_ref == "" and empty.provider_ref == "", "빈 값은 참조로 적지 않습니다"
+
+    # 저장한 뒤 다시 열면 같은 백엔드로 엽니다.
+    conns = mc.find_connections(_gemini_llm(), {}, env)
+    entry = gpu2.fields("openai/qwen3")
+    assert mc.current_choice(entry, conns, env).connection_id == gpu2.id
+    assert mc.current_choice(native.fields("ollama_chat/qwen3:8b"), conns, env).connection_id == native.id
+
+
 def test_a_global_gateway_warns_that_provider_connections_still_go_through_it():
     llm = LLMConfig(model="openai/qwen", api_base="https://gw.corp/v1", api_key=GATEWAY_SECRET)
     conns = mc.find_connections(llm, {}, _env())
@@ -155,6 +194,18 @@ async def test_an_openai_compatible_server_lists_chat_models_with_the_provider_p
     assert listing.state == mc.LIVE and listing.models == ("openai/qwen3-32b",)
     assert str(seen[0].url) == "http://gpu-box:8000/v1/models"
     assert seen[0].headers["authorization"] == f"Bearer {GATEWAY_SECRET}"
+
+
+@pytest.mark.asyncio
+async def test_an_ollama_provider_lists_models_from_its_own_api():
+    seen = []
+    payload = {"models": [{"name": "qwen3:8b", "model": "qwen3:8b"}, {"name": "nomic-embed-text:latest"}]}
+    conn = mc.custom_connection("http://localhost:11434", "", "ollama_chat", environ={})
+    listing = await mc.list_models(conn, transport=_transport(lambda r: httpx.Response(200, json=payload), seen))
+
+    assert str(seen[0].url) == "http://localhost:11434/api/tags", "Ollama 자체 API 는 /v1/models 가 없습니다"
+    assert "authorization" not in seen[0].headers
+    assert listing.state == mc.LIVE and listing.models == ("ollama_chat/qwen3:8b",), "임베딩 모델은 뺍니다"
 
 
 @pytest.mark.asyncio
