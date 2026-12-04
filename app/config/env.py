@@ -1,6 +1,7 @@
 """환경 변수 관리: `.env` 로드·재로드, `${VAR}` · `${VAR:-기본값}` · 중첩 치환, 여러 줄 텍스트 결합.
 
-이 모듈을 임포트하는 시점에 `.env`를 읽고 `PYTHON_BIN` 기본값을 설정합니다 (`app.config` 임포트 시 가장 먼저 실행됩니다).
+이 모듈을 임포트하는 시점에 `.env`를 읽고 `PYTHON_BIN` 기본값을 설정하며 `WORKSPACE_DIR`을 절대 경로로 고정합니다
+(`app.config` 임포트 시 가장 먼저 실행됩니다).
 실행 중에 `.env`를 수정한 경우 `reload_dotenv()`로 다시 불러올 수 있습니다 (화면의 `.env 다시 읽기`).
 """
 
@@ -13,6 +14,10 @@ from typing import Any, Dict, List, Mapping, MutableMapping, Optional, Set, Tupl
 
 from dotenv import dotenv_values, find_dotenv
 
+from .paths import resolve_workspace_dir
+
+WORKSPACE_VAR = "WORKSPACE_DIR"
+
 
 def _apply_python_bin_default(environ: MutableMapping[str, str]) -> None:
     """Python으로 구동되는 MCP 서버는 기본적으로 **메인 앱과 동일한 인터프리터**로 실행합니다.
@@ -23,6 +28,25 @@ def _apply_python_bin_default(environ: MutableMapping[str, str]) -> None:
     """
     if not environ.get("PYTHON_BIN"):
         environ["PYTHON_BIN"] = sys.executable
+
+
+def _apply_workspace_default(environ: MutableMapping[str, str]) -> None:
+    """작업 공간은 **절대 경로**로 고정합니다 (비어 있으면 `<프로젝트 루트>/workspace`).
+
+    conf.json이 `${WORKSPACE_DIR:-./workspace}`로 상대 경로를 넘기면 받는 쪽이 각자의 cwd로 풉니다.
+    filesystem MCP(node)와 sandbox MCP(python)는 서로 다른 프로세스라서, 같은 `./workspace`를 받아도 서로 다른
+    폴더를 볼 수 있습니다. 여기서 한 번 절대 경로로 만들어 두면 argv로 가든 env로 가든 같은 곳을 가리킵니다.
+    """
+    environ[WORKSPACE_VAR] = _workspace_value(environ.get(WORKSPACE_VAR))
+
+
+def _workspace_value(raw: Optional[str]) -> str:
+    return str(resolve_workspace_dir(raw))
+
+
+def _apply_defaults(environ: MutableMapping[str, str]) -> None:
+    _apply_python_bin_default(environ)
+    _apply_workspace_default(environ)
 
 
 @dataclass
@@ -58,7 +82,11 @@ def _read_values(path: str) -> Dict[str, str]:
     if not path or not Path(path).is_file():
         return {}
     # 값이 없는 줄(`NAME`만 적힌 줄)은 None으로 파싱됩니다. `load_dotenv`와 동일하게 이러한 항목은 제외합니다.
-    return {k: v for k, v in dotenv_values(path).items() if v is not None}
+    values = {k: v for k, v in dotenv_values(path).items() if v is not None}
+    # 환경 변수에는 절대 경로로 고정해 두므로, 다시 읽을 때도 같은 모양으로 비교해야 매번 '변경됨'으로 나오지 않습니다.
+    if WORKSPACE_VAR in values:
+        values[WORKSPACE_VAR] = _workspace_value(values[WORKSPACE_VAR])
+    return values
 
 
 def load_dotenv_into(
@@ -107,7 +135,7 @@ def reload_dotenv(
             changed.append(name)
         environ[name] = values[name]
     state.loaded = set(values)
-    _apply_python_bin_default(environ)
+    _apply_defaults(environ)
     return DotenvReload(path=path or "", found=found,
                         added=tuple(added), changed=tuple(changed), removed=tuple(removed))
 
@@ -115,7 +143,7 @@ def reload_dotenv(
 # 기동 시 .env 파일이 있으면 불러옵니다. 기존 `load_dotenv()`와 동일하게 상위 디렉터리를 탐색해 경로를 찾고,
 # 이후 재로드 시에도 동일한 파일을 읽도록 경로를 기록해 둡니다.
 _STATE: DotenvState = load_dotenv_into(os.environ, find_dotenv())
-_apply_python_bin_default(os.environ)
+_apply_defaults(os.environ)
 
 ENV_VAR_PATTERN = re.compile(r"\$\{([A-Za-z0-9_]+)(?::-(.*?))?\}")
 

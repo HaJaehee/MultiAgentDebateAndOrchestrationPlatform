@@ -66,6 +66,25 @@ def test_a_missing_file_removes_what_dotenv_had_given(tmp_path):
     assert environ.get("PYTHON_BIN"), "PYTHON_BIN 기본값(앱의 인터프리터)은 다시 채웁니다"
 
 
+def test_the_workspace_stays_absolute_across_reloads(tmp_path):
+    from app.config import PROJECT_ROOT
+
+    dotenv = tmp_path / ".env"
+    _write(dotenv, WORKSPACE_DIR="./ws-a")
+    environ = {}
+    state = load_dotenv_into(environ, str(dotenv))
+    first = reload_dotenv(environ, state)
+    assert environ["WORKSPACE_DIR"] == str((PROJECT_ROOT / "ws-a").resolve()), \
+        "상대 경로는 cwd 가 아니라 프로젝트 루트 기준 절대 경로로 고정합니다"
+    assert not reload_dotenv(environ, state).any_change, "같은 값을 다시 읽어도 '변경됨'으로 나오지 않습니다"
+    assert first.changed == ()
+
+    _write(dotenv, A_API_KEY="a")
+    change = reload_dotenv(environ, state)
+    assert change.removed == ("WORKSPACE_DIR",)
+    assert environ["WORKSPACE_DIR"] == str(PROJECT_ROOT / "workspace"), "지우면 기본 작업 공간으로 돌아갑니다"
+
+
 def test_the_notice_names_variables_and_never_values():
     from app.orchestration.roster_service import env_reload_notice
 
