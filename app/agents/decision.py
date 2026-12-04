@@ -1,18 +1,19 @@
-"""System 1 결정 LLM 호출기 (`app/agents/decision.py`): Jev 및 Laya `/v1/systemone` 단일 패스 평가.
+"""System 1 결정 LLM 호출기 (`app/agents/decision.py`): Jev·Laya 및 호환 `/v1/systemone` 단일 패스 평가.
 
-기존 에이전트 발언·합성이 자기회귀 생성형 모델(System 2, LiteLLM)을 쓰는 것과 달리,
-`decision_llm.enabled = true` 로 켜진 에이전트는 단일 포워드 패스(Single Forward Pass)로
+기존 에이전트의 발언·합성이 자기회귀 생성형 모델(System 2, LiteLLM)을 사용하는 것과 달리,
+`decision_llm.enabled = true`로 활성화된 에이전트는 단일 포워드 패스(Single Forward Pass)로
 `noul`(이진 확률)·`choice`(다지선다)·`score`(다단계 척도 점수) 질문 묶음을 동시에 판정합니다.
 
 지원 백엔드:
 - **Jev** (TypeSafe AI): 기본 `https://api.typesafe.ai/v1/systemone` HTTP 엔드포인트
 - **Laya** (Convai Innovations): `api_base`(`LAYA_API_BASE`) 지정 시 HTTP 엔드포인트(`/v1/systemone` 또는 `/predict`),
   미지정 시 인프로세스 Python `laya.Router` 실행
+- **사용자 정의 백엔드**: `/v1/systemone` 규약을 따르는 외부·사내 HTTP 엔드포인트 (ADR-062)
 
 보안 및 계측:
-- API 키는 `DecisionLLMConfig.effective_api_key` 를 통해 `.env` (`JEV_API_KEY`, `LAYA_API_KEY`, `DECISION_API_KEY`)
-  를 1차 참조하고 `conf.json` 오버라이드를 우선 적용합니다.
-- 모든 호출은 `get_llm_gate().slot()` 동시성 상한과 `llm_usage` 토큰·호출 시간 계측을 거칩니다.
+- API 키는 `DecisionLLMConfig.effective_api_key`를 통해 `.env`(`JEV_API_KEY`, `LAYA_API_KEY`, `<접두어>_API_KEY`,
+  `DECISION_API_KEY`)를 기본으로 참조하며, `conf.json`에 오버라이드가 지정된 경우 이를 우선 적용합니다.
+- 모든 호출은 `get_llm_gate().slot()` 동시성 상한 제어와 `llm_usage` 토큰·호출 시간 계측을 거칩니다.
 """
 
 from __future__ import annotations
@@ -44,13 +45,13 @@ _ISSUE_TAG = re.compile(r"^\[I-(\d{1,5})\]\s*")
 
 # 단일 패스 입력 텍스트 상한 (과도한 프롬프트로 인한 결정 모델 컨텍스트 초과 방지)
 MAX_DECISION_STATE_CHARS = 32_000
-# 서브 토론 판정이 한 번에 묻는 쟁점 수의 상한과, 질문에서 쟁점을 짚을 때 옮기는 본문 길이. 본문 전체는 state 에 있습니다.
+# 서브 토론 판정이 한 번에 질의하는 최대 쟁점 수와 질문 내에 인용할 본문 앞부분 길이입니다. 전체 본문은 `state`에 포함됩니다.
 MAX_SUB_DEBATE_ISSUES = 16
 ISSUE_HEAD_CHARS = 120
 
 
 def _issue_head(issue: str) -> str:
-    """질문에서 쟁점 하나를 짚는 말: `쟁점 [I-3] '본문 앞부분'`. 번호가 없으면 본문만 씁니다."""
+    """질문에서 개별 쟁점을 지칭하는 표기(`쟁점 [I-3] '본문 앞부분'`)를 생성합니다. 번호가 없으면 본문만 사용합니다."""
     text = issue.strip()
     tag = _ISSUE_TAG.match(text)
     body = text[tag.end():].strip() if tag else text
@@ -59,13 +60,13 @@ def _issue_head(issue: str) -> str:
 
 
 def _noul(resp: "DecisionResponse", qid: str) -> float:
-    """noul 답의 확률. 답이 없으면 0 (열지 않는 쪽)."""
+    """`noul` 응답의 확률값을 반환합니다. 응답이 없으면 0.0(개시하지 않음)을 반환합니다."""
     ans = resp.answers.get(qid)
     return ans.noul if (ans is not None and ans.noul is not None) else 0.0
 
 
 class DecisionHTTPStatusError(RuntimeError):
-    """HTTP 상태 코드를 보존하여 `app.agents.connection.classify` 가 실패 갈래를 정확히 분류하게 합니다."""
+    """HTTP 상태 코드를 보존하여 `app.agents.connection.classify`가 실패 유형을 정확히 분류하도록 합니다."""
 
     def __init__(self, status_code: int, message: str) -> None:
         super().__init__(f"HTTP {status_code}: {message}")
@@ -74,14 +75,14 @@ class DecisionHTTPStatusError(RuntimeError):
 
 @dataclass(frozen=True)
 class DecisionQuestion:
-    """`/v1/systemone` 의 단일 질문 명세.
+    """`/v1/systemone`의 단일 질문 명세.
 
-    `criteria` 는 질문 종류에 따라 뜻이 다릅니다.
+    `criteria`는 질문 유형에 따라 형식이 달라집니다.
 
-    - `score`: 낮은 단계부터 적은 단계 이름 목록. 목록 그대로 보냅니다.
-    - `choice`: 선택지 이름. 답의 `choice` 와 `probabilities` 키가 이 이름으로 돌아옵니다.
-      Jev 는 choice 의 criteria 를 `{이름: 설명}` 사전으로만 받고, 목록을 보내면 422 로 거절합니다.
-      설명은 `choice_notes` 에 같은 순서로 적고, 비워 두면 이름을 그대로 설명으로 씁니다.
+    - `score`: 낮은 단계부터 순서대로 나열한 척도 이름 목록이며, 리스트 형태로 전송합니다.
+    - `choice`: 선택지 식별자 목록이며, 응답의 `choice`와 `probabilities` 키가 이 이름으로 반환됩니다.
+      Jev는 `choice`의 `criteria`를 `{이름: 설명}` 딕셔너리로만 허용하며 리스트를 전송하면 422 오류를 반환합니다.
+      선택지 설명은 `choice_notes`에 같은 순서로 지정하며, 비워 두면 선택지 이름을 그대로 설명으로 사용합니다.
     """
 
     type: QuestionKind
@@ -122,7 +123,7 @@ class DecisionAnswer:
 
 @dataclass(frozen=True)
 class DecisionResponse:
-    """`/v1/systemone` 또는 `laya.Router.predict` 의 정규화된 응답."""
+    """`/v1/systemone` 또는 `laya.Router.predict`의 정규화된 응답."""
 
     model: str
     answers: Dict[str, DecisionAnswer]
@@ -131,12 +132,12 @@ class DecisionResponse:
 
 
 def _decision_model_label(cfg: DecisionLLMConfig) -> str:
-    """실패 안내에 적을 결정 모델 이름 (`Agent.display_model` 과 같은 `백엔드/모델` 모양)."""
+    """오류 안내에 표기할 결정 모델 식별자 (`Agent.display_model`과 동일한 `백엔드/모델` 형식)."""
     return cfg.label
 
 
 def build_systemone_urls(api_base: str, backend: str) -> Tuple[str, Optional[str]]:
-    """`api_base` 로부터 주 호출 URL(`/v1/systemone`)과 Laya 전용 폴백 URL(`/predict`)을 만듭니다."""
+    """`api_base`로부터 기본 호출 URL(`/v1/systemone`)과 Laya 전용 폴백 URL(`/predict`)을 생성합니다."""
     base = api_base.strip().rstrip("/")
     if base.endswith("/systemone") or base.endswith("/predict"):
         return base, None
@@ -158,7 +159,7 @@ def _clamp_prob(value: Any, default: float = 0.0) -> float:
 
 
 def _parse_answer(q_spec: Optional[DecisionQuestion], raw: Any) -> DecisionAnswer:
-    """Jev / Laya 의 다양한 응답 표현(사전·숫자·문자열·객체)을 `DecisionAnswer` 로 정규화합니다."""
+    """Jev·Laya의 다양한 응답 형식(딕셔너리·숫자·문자열·객체)을 `DecisionAnswer`로 정규화합니다."""
     expected_type = q_spec.type if q_spec is not None else "noul"
     if isinstance(raw, (int, float)) and not isinstance(raw, bool):
         if expected_type == "score":
@@ -248,7 +249,7 @@ def _normalize_response(
 
     answers_raw = raw.get("answers")
     if not isinstance(answers_raw, Mapping):
-        # 일부 Laya 로컬 버전은 최상위에 바로 {qid: answer} 사전을 돌려줍니다.
+        # 일부 Laya 로컬 버전은 최상위에 바로 `{qid: answer}` 딕셔너리를 반환합니다.
         if isinstance(raw, Mapping) and any(qid in raw for qid in questions):
             answers_raw = {qid: raw[qid] for qid in questions if qid in raw}
         else:
@@ -326,10 +327,14 @@ class DecisionCaller:
     ) -> DecisionResponse:
         """단일 포워드 패스로 `questions` 전체를 평가합니다."""
         if not cfg.is_live:
+            env_hint = (
+                "JEV_API_KEY" if cfg.backend == "jev"
+                else "LAYA_API_KEY / LAYA_API_BASE" if cfg.backend == "laya"
+                else f"{cfg.env_prefix}_API_BASE / {cfg.env_prefix}_API_KEY"
+            )
             reason = (
                 f"결정 LLM({cfg.backend.upper()}) 연결 정보가 설정되어 있지 않습니다. "
-                f".env 의 {'JEV_API_KEY' if cfg.backend == 'jev' else 'LAYA_API_KEY / LAYA_API_BASE'} "
-                f"또는 conf.json 의 decision_llm 설정을 확인하세요."
+                f".env의 {env_hint} 또는 conf.json의 decision_llm 설정을 확인하세요."
             )
             if agent is not None:
                 raise LLMUnavailableError(agent, reason, model=_decision_model_label(cfg), endpoint=cfg.endpoint_label)
@@ -532,31 +537,32 @@ class DecisionCaller:
         issues: Sequence[str],
         candidates: Sequence[Agent],
     ) -> Optional[Tuple[List[Agent], str, str, Optional[int]]]:
-        """라운드 경계에서 서브 토론을 열지, 어느 쟁점을 누구 둘이 다룰지 두 단계로 정합니다.
+        """라운드 경계에서 서브 토론 개시 여부와 대상 쟁점 및 참여 전문가 두 명을 2단계로 판정합니다.
 
-        1단계는 쟁점마다 "두 전문가가 서로 다른 안을 고수하는가" 를 묻습니다. 기준을 넘는 쟁점이 없으면 열지 않습니다
-        (호출 1번으로 끝). 2단계는 가장 높은 쟁점 하나를 짚어 "본 토론의 다음 차례에서 풀리겠는가" 와, 후보마다 "이 쟁점에서
-        맞선 안을 낸 당사자인가" 를 묻습니다. 풀리겠다는 확률이 기준을 넘으면 열지 않고, 아니면 당사자 확률이 높은 두 사람을 고릅니다.
-        기준은 다른 판정과 같은 `decision_llm.threshold` 입니다.
+        1단계에서는 각 쟁점에 대해 "두 전문가가 서로 다른 안을 고수하고 있는가"를 질의합니다. 임계치를 넘는 쟁점이 없으면
+        서브 토론을 열지 않습니다(단일 호출로 종료). 2단계에서는 충돌 확률이 가장 높은 쟁점 하나를 지정하여 "본 토론의 다음
+        차례에서 해소될 가능성이 높은가"와 각 후보에 대해 "해당 쟁점에서 대립하는 안을 제시한 당사자인가"를 질의합니다. 본 토론에서
+        해소될 확률이 임계치 이상이면 열지 않고, 그 미만이면 당사자 확률이 가장 높은 두 전문가를 선정합니다. 임계치는 다른 판정과
+        동일하게 `decision_llm.threshold`를 사용합니다.
 
-        예전에는 한 패스에서 "충돌에서 비롯되어 지금 열어야 하는가" 라는 복합 질문 하나와, 어느 쟁점인지 말하지 않은 당사자
-        질문을 했습니다. 기록된 경계 8곳을 Jev 에 다시 물으니 복합 질문은 상태와 무관하게 0.24~0.37 이라 한 번도 열리지 않았고,
-        쟁점별 질문은 같은 상태 안에서도 0.10~0.86 으로 갈렸습니다 (ADR-034, 2026-11-11).
+        과거에는 단일 패스에서 "충돌에서 비롯되어 지금 열어야 하는가"라는 복합 질문 하나와, 대상 쟁점을 명시하지 않은 당사자 질문을
+        함께 보냈습니다. 실제 기록된 라운드 경계 8건을 Jev로 재평가한 결과 복합 질문은 상태와 무관하게 0.24~0.37에 머물러 한 번도
+        열리지 않았던 반면, 쟁점별 질문은 동일 상태 내에서도 0.10~0.86으로 뚜렷이 구분되었습니다(ADR-034, 2026-11-11).
 
-        반환값은 (선정된 두 전문가, 쟁점 본문, 선정 사유, 쟁점 번호) 튜플입니다. 장부의 미해결 쟁점은 `[I-3] 내용` 형태이므로(ADR-051),
+        반환값은 `(선정된 두 전문가, 쟁점 본문, 선정 사유, 쟁점 번호)` 튜플입니다. 장부의 미해결 쟁점은 `[I-3] 내용` 형태이므로(ADR-051),
         선정된 항목에서 식별 태그를 분리하여 번호와 순수 본문 텍스트를 각각 반환합니다.
         """
         if len(candidates) < 2 or not issues:
             return None
         cfg = orchestrator.decision_llm
-        # 장부 뒤쪽이 최근 쟁점입니다. 한 번에 묻는 질문 수를 묶어 두려고 넘치면 최근 것만 묻습니다.
+        # 장부 뒤쪽 항목이 최근 쟁점이므로, 단일 호출의 질문 수를 제한하기 위해 상한 초과 시 최근 쟁점만 질의합니다.
         asked = list(issues)[-MAX_SUB_DEBATE_ISSUES:]
         conflicts = {
             f"conflict_{i}": DecisionQuestion(
                 type="noul",
                 instructions=(
-                    f"{_issue_head(issue)} 에서 두 전문가가 서로 다른 안을 내놓고 각자 자기 안을 고수하고 있습니까? "
-                    "방향은 합의하고 조건·세부만 남았거나, 한 사람만 안을 냈거나, 유저·외부 팀의 확인을 기다리는 쟁점이면 "
+                    f"{_issue_head(issue)}에서 두 전문가가 서로 다른 안을 내놓고 각자 자신의 안을 고수하고 있습니까? "
+                    "방향에는 합의하고 조건·세부 사항만 남았거나, 한 사람만 안을 제시했거나, 사용자·외부 팀의 확인을 기다리는 쟁점이면 "
                     "아니오입니다."
                 ),
             )
@@ -574,13 +580,13 @@ class DecisionCaller:
         follow_up: Dict[str, DecisionQuestion] = {
             "settles": DecisionQuestion(
                 type="noul",
-                instructions=f"{head} 은 별도 서브 토론 없이 본 토론의 다음 차례 발언에서 풀릴 것 같습니까?",
+                instructions=f"{head}에 대해 별도 서브 토론 없이 본 토론의 다음 차례 발언에서 해결될 가능성이 높습니까?",
             ),
         }
         for cand in candidates:
             follow_up[f"party_{cand.key}"] = DecisionQuestion(
                 type="noul",
-                instructions=f"{head} 에서 서로 맞선 안 가운데 하나를 '{cand.name}' ({cand.role}) 전문가가 냈거나 지지하고 있습니까?",
+                instructions=f"{head}에서 서로 맞선 안 가운데 하나를 '{cand.name}' ({cand.role}) 전문가가 제시했거나 지지하고 있습니까?",
             )
         second = await self.evaluate(cfg, state_text, follow_up, agent=orchestrator)
         settles_prob = _noul(second, "settles")
@@ -613,7 +619,7 @@ class DecisionCaller:
         *,
         on_chunk: Optional[Callable[[str], Any]] = None,
     ) -> Tuple[str, List[Dict[str, Any]]]:
-        """`decision_llm.enabled` 가 켜진 전문가 에이전트의 단일 패스 구조화 판정 발언을 생성합니다."""
+        """`decision_llm.enabled`가 활성화된 전문가 에이전트의 단일 패스 구조화 판정 발언을 생성합니다."""
         cfg = agent.decision_llm
         state_text = _compile_messages_to_state(formatted_messages)
         role_context = f"{agent.name} ({agent.role})"
@@ -624,8 +630,8 @@ class DecisionCaller:
             "대체로 타당·부분 개선",
             "우수·즉시 채택 가능",
         )
-        # 선택지 이름은 짧은 영문 키로 보내고 화면에는 설명(한국어)을 씁니다. Jev 문서의 예시가
-        # 이 모양이고, 답의 `choice`·`probabilities` 는 키로 돌아옵니다.
+        # 선택지 키는 간결한 영문 식별자로 전송하고 화면에는 한국어 설명을 표시합니다. Jev 공식 예시와 동일한
+        # 방식이며, 응답의 `choice`·`probabilities`는 해당 영문 키로 반환됩니다.
         action_choices: Dict[str, str] = {
             "approve": "승인 및 합의 진행",
             "revise": "구체적 보완 후 진행",
@@ -647,7 +653,7 @@ class DecisionCaller:
             ),
             "action": DecisionQuestion(
                 type="choice",
-                instructions=f"{role_context} 로서 다음 단계에 권고할 조치를 선택하세요.",
+                instructions=f"{role_context} 관점에서 다음 단계에 권고할 조치를 선택하세요.",
                 criteria=tuple(action_choices),
                 choice_notes=tuple(action_choices.values()),
             ),
@@ -699,7 +705,7 @@ class DecisionCaller:
             (
                 f"{agent.name}({agent.role})의 System 1(`{cfg.backend}/{resp.model}`) 단일 패스 판정 결과: "
                 f"**{verdict_badge}** (충족 확률 {prob:.1%}, 척도 {raw_score:.2f}/{max_idx}: {quality_label}), "
-                f"권고 조치는 **{recommended}** 입니다."
+                f"권고 조치는 **{recommended}**입니다."
             ),
         ])
         report = "\n".join(lines)

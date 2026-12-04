@@ -60,7 +60,7 @@ logger = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class Notice:
-    """사람에게 알릴 일 하나. `level` 은 positive·negative·warning·info 입니다."""
+    """사용자에게 전달할 알림 메시지 모델. `level`은 `positive`·`negative`·`warning`·`info` 중 하나입니다."""
 
     message: str
     level: str = "positive"
@@ -69,19 +69,19 @@ class Notice:
 
 @dataclass(frozen=True)
 class ReloadResult:
-    """conf.json 다시 읽기의 결과. 읽지 못했으면 `pool` 이 None 이고 지금 구성이 그대로 남습니다."""
+    """설정 재로드 결과. 로드에 실패하면 `pool`이 None이며 기존 런타임 구성이 그대로 유지됩니다."""
 
     pool: Optional[AgentPool]
     notices: Tuple[Notice, ...]
 
 
 def env_reload_notice(change: DotenvReload) -> Notice:
-    """`.env` 다시 읽기 결과를 한 줄로 알립니다. 변수 이름만 적습니다."""
+    """`.env` 재로드 결과를 요약 알림으로 생성합니다. 보안상 변수 이름만 포함합니다."""
     if not change.found:
         where = change.path or "프로젝트 폴더"
-        return Notice(f".env 파일이 없습니다 ({where}). .env 에서 왔던 변수는 지웠습니다.", "warning")
+        return Notice(f".env 파일이 없습니다 ({where}). 기존 .env에서 불러왔던 변수를 제거했습니다.", "warning")
     if not change.any_change:
-        return Notice(".env 를 다시 읽었습니다 — 바뀐 변수 없음", "info")
+        return Notice(".env를 다시 불러왔습니다 — 변경된 변수 없음", "info")
     parts = []
     if change.added:
         parts.append("새 변수: " + ", ".join(change.added))
@@ -89,29 +89,26 @@ def env_reload_notice(change: DotenvReload) -> Notice:
         parts.append("바뀐 값: " + ", ".join(change.changed))
     if change.removed:
         parts.append("지운 변수: " + ", ".join(change.removed))
-    message = ".env 를 다시 읽었습니다 — " + " · ".join(parts)
+    message = ".env를 다시 불러왔습니다 — " + " · ".join(parts)
     if TOKEN_ENV in change.added + change.changed + change.removed:
-        # 접속 검사는 시작할 때 받은 토큰을 따로 들고 있어, 환경 변수만 바뀌어서는 닿지 않습니다.
-        message += f" · 원격 접속 토큰({TOKEN_ENV})은 이것으로 바뀌지 않습니다 — 접속 관리 창의 '① .env 의 토큰 적용'을 쓰세요"
+        # 접근 제어 미들웨어는 기동 시점의 토큰을 별도로 보유하므로 환경 변수 재로드만으로는 갱신되지 않습니다.
+        message += f" · 원격 접속 토큰({TOKEN_ENV})은 이 버튼으로 변경되지 않습니다 — 접속 관리 창의 '① .env의 토큰 적용'을 사용하세요"
     return Notice(message, "positive", multi_line=True)
 
 
 def agent_admin_lock_reason(running_reason: str, personas_locked: bool) -> str:
     """현재 에이전트 구성을 변경할 수 없는 사유를 반환합니다. 변경 가능한 경우 빈 문자열을 반환합니다.
 
-    이 하나가 conf.json 을 고치는 조작 전부를 막습니다 — 추가·삭제·비활성화,
-    디베이트 진영 배정, 발언 순서(드래그), 도구 할당. 그래서 문구도 그 전부를
-    말해야 합니다. '추가·삭제' 만 말하면 순서를 바꾸려다 막힌 사용자가 엉뚱한
-    안내를 읽습니다.
+    이 함수가 conf.json을 수정하는 모든 에이전트 관리 조작 — 추가·삭제·비활성화,
+    디베이트 진영 배정, 발언 순서(드래그), 도구·스킬·모달리티·모델 설정 — 을 공통으로 제어합니다.
+    따라서 안내 문구도 차단되는 조작 범위를 포괄해 안내합니다.
 
-    두 가지를 봅니다.
+    잠금 조건은 두 가지입니다.
 
-    하나는 **진행 중인 토론**(`running_reason`). 에이전트 풀은 프로세스 전체가 하나를 공유하므로,
-    어느 대화든 돌고 있으면 그 토론의 발언자 목록이 도중에 바뀝니다. MCP 서버와
-    같은 이유라 같은 잠금을 그대로 씁니다.
-
-    다른 하나는 **이 대화가 이미 시작되었는지**. 첫 발언과 함께 구성이 고정되어
-    여기서 바꿔도 이 대화에는 반영되지 않으므로, 열어 두면 헷갈리기만 합니다.
+    1. **진행 중인 토론 존재**(`running_reason`): 에이전트 풀은 프로세스 전체가 단일 인스턴스를 공유하므로,
+       어느 세션에서든 토론이 진행 중일 때 풀을 갱신하면 실행 중인 턴의 발언자 목록이 도중에 변경됩니다.
+    2. **현재 세션의 토론 시작 여부**(`personas_locked`): 첫 발언과 함께 세션의 에이전트 구성이 스냅샷으로
+       고정되므로, 전역 설정을 수정해도 현재 세션에는 반영되지 않습니다.
     """
     if running_reason:
         return running_reason
@@ -153,7 +150,7 @@ class RosterService:
             return {}
 
     def raw_agent_entry(self, agent_key: str) -> Dict[str, Any]:
-        """conf.json 의 `agents.<key>` 원본(환경변수 치환 전, 주석 키 제외)을 조회합니다."""
+        """conf.json의 `agents.<key>` 원본(환경 변수 치환 전, 주석 키 제외)을 조회합니다."""
         try:
             return read_raw_agent_entry(agent_key, self.conf_path())
         except Exception as e:  # noqa: BLE001
@@ -161,7 +158,7 @@ class RosterService:
             return {}
 
     def raw_agents(self) -> Dict[str, Any]:
-        """conf.json 의 `agents` 원본 전체(환경변수 치환 전). 모델 선택기가 이미 적힌 연결을 찾는 데 씁니다."""
+        """conf.json의 `agents` 원본 전체(환경 변수 치환 전)를 조회합니다. 모델 선택기가 기존 연결 후보를 수집할 때 사용합니다."""
         try:
             agents = read_conf_file(self.conf_path()).get("agents")
         except Exception as e:  # noqa: BLE001
@@ -195,43 +192,41 @@ class RosterService:
 
     @staticmethod
     def runtime(workspace: Any) -> Optional[MCPManager]:
-        """이 대화의 작업 공간에 해당하는 MCP 런타임. 아직 안 떴으면 None.
+        """현재 대화의 작업 공간에 바인딩된 MCP 런타임을 반환하며, 아직 기동되지 않았으면 None을 반환합니다.
 
-        **떠 있는 것만 찾습니다** (`pool.get`). 화면을 그리는 것만으로 서버가 뜨면
-        사이드바를 클릭할 때마다 프로세스 묶음이 하나씩 늘어납니다.
+        **이미 실행 중인 런타임만 조회합니다**(`pool.get`). 화면 렌더링만으로 서버 프로세스를 기동하면
+        세션을 전환할 때마다 불필요한 프로세스 묶음이 생성되기 때문입니다.
 
-        없을 때 기본 런타임으로 물러서지 **않습니다.** 그러면 다른 폴더를 쓰는
-        대화에 남의 작업 공간에서 뜬 서버의 상태가 "도구 14" 처럼 그려집니다 —
-        이 대화의 서버는 하나도 안 떠 있는데 말입니다. 없으면 없다고 그리는 것이
-        맞고, 그게 "첫 토론 때 기동됩니다" 라는 사실과도 맞습니다.
+        런타임이 없을 때 기본 런타임으로 대체하지 **않습니다.** 기본 런타임의 상태를 대신 표시하면
+        실제로는 아직 기동되지 않은 작업 공간의 서버가 연결된 것처럼 잘못 표시되기 때문입니다.
         """
         return get_runtime_pool().get(workspace)
 
     def mcp_view(self, workspace: Any) -> Tuple[Dict[str, Any], Dict[str, Any]]:
-        """(이 대화 런타임의 서버별 상태, conf.json 의 서버들). 읽지 못하면 둘 다 비어 있습니다."""
+        """`(현재 작업 공간 런타임의 서버별 연결 상태, conf.json의 서버 설정)`을 반환합니다. 조회 실패 시 빈 딕셔너리를 반환합니다."""
         try:
             runtime = self.runtime(workspace)
             status = runtime.connection_status() if runtime is not None else {}
             return status, get_config().mcp_servers
-        except Exception as e:  # noqa: BLE001 - 화면은 설정 오류로 죽지 않아야 합니다
+        except Exception as e:  # noqa: BLE001 - 화면은 설정 오류로 중단되지 않아야 합니다
             logger.warning(f"Could not read MCP status: {e}")
             return {}, {}
 
     def runtime_status(self, workspace: Any) -> Optional[Dict[str, Any]]:
-        """이 대화 런타임의 서버별 상태. 읽지 못하면 None (주기적인 비교에서 건너뜁니다)."""
+        """현재 작업 공간 런타임의 서버별 상태를 반환하며, 조회 실패 시 None을 반환합니다(주기적 갱신 비교에서 건너뜀)."""
         try:
             runtime = self.runtime(workspace)
             return runtime.connection_status() if runtime is not None else {}
-        except Exception as e:  # noqa: BLE001 - 화면 갱신이 설정 오류로 죽지 않게
+        except Exception as e:  # noqa: BLE001 - 화면 갱신이 설정 오류로 중단되지 않도록 함
             logger.debug(f"Could not read MCP status for the refresh check: {e}")
             return None
 
     @staticmethod
     def skills_view() -> Tuple[List[Skill], Optional[Path]]:
-        """(스킬 목록, 스킬 폴더). 읽지 못하면 ([], None)."""
+        """`(스킬 목록, 스킬 루트 경로)`를 반환하며, 조회 실패 시 `([], None)`을 반환합니다."""
         try:
             return scan_skills(), skills_root()
-        except Exception as e:  # noqa: BLE001 - 화면은 설정 오류로 죽지 않아야 합니다
+        except Exception as e:  # noqa: BLE001 - 화면은 설정 오류로 중단되지 않아야 합니다
             logger.warning(f"Could not read skills: {e}")
             return [], None
 
@@ -246,7 +241,7 @@ class RosterService:
 
     @staticmethod
     def mcp_fingerprint() -> Dict[str, Any]:
-        """지금 떠 있어야 할 MCP 서버 구성. 값이 달라지면 다시 띄워야 합니다."""
+        """현재 활성화된 MCP 서버 구성 지문을 반환합니다. 값이 변경되면 서버 프로세스를 재시작해야 합니다."""
         try:
             servers = get_config().enabled_mcp_servers
         except Exception:  # noqa: BLE001
@@ -262,11 +257,10 @@ class RosterService:
     def running_debate_lock_reason() -> str:
         """현재 진행 중인 토론으로 인해 MCP 구성을 변경할 수 없는 사유를 반환합니다. 변경 가능한 경우 빈 문자열을 반환합니다.
 
-        서버 프로세스는 이제 작업 공간마다 나뉘지만, **무엇을 어떻게 띄울지는
-        여전히 conf.json 하나가 정합니다.** 여기서 서버를 고치면 살아 있는 런타임
-        전부를 다시 띄우게 되고(`pool.reload_all`), 진행 중인 토론은 그 도중에
-        도구를 잃거나 다른 구성으로 응답하는 서버를 만납니다. 그래서 이 대화든
-        다른 대화든 하나라도 돌고 있으면 잠급니다.
+        서버 프로세스는 작업 공간마다 분리되지만, **실행 구성 자체는 여전히 `conf.json`
+        하나로 결정됩니다.** 서버 설정을 변경하면 실행 중인 런타임 전체를 재시작해야 하며
+        (`pool.reload_all`), 진행 중인 토론은 도중에 도구가 끊기거나 변경된 구성의 서버와
+        통신하게 됩니다. 따라서 어느 세션이든 토론이 하나라도 진행 중이면 구성을 잠급니다.
         """
         running = get_debate_runner().running_sessions()
         if not running:
@@ -371,7 +365,7 @@ class RosterService:
         """삭제된 내장 기본 차단(Deny) 규칙들을 복원합니다. 기존 사용자 규칙은 보존되며 복원된 규칙 목록을 반환합니다."""
         return add_tool_security_rules_to_conf_file("deny", list(DEFAULT_TOOL_DENY_RULES), self.conf_path())
 
-    # ------------------------------------------------------------ 돌고 있는 앱에 반영
+    # ------------------------------------------------------------ 실행 중인 애플리케이션에 반영
 
     @staticmethod
     def write_conf(write: Callable[[], None]) -> Optional[Notice]:
@@ -380,44 +374,41 @@ class RosterService:
             write()
         except Exception as e:  # noqa: BLE001 - 설정 오류는 화면에 그대로 알립니다
             logger.error(f"Could not update MCP servers in conf.json: {e}", exc_info=True)
-            return Notice(f"conf.json 을 고치지 못했습니다: {e}", "negative")
+            return Notice(f"conf.json을 수정하지 못했습니다: {e}", "negative")
         return None
 
     @staticmethod
     async def apply_to_running_app(done_message: str, restart_servers: bool = True) -> Notice:
         """수정된 conf.json 구성을 실행 중인 애플리케이션 런타임에 동기화합니다.
 
-        파일만 고치고 끝내면 화면과 실제로 떠 있는 서버·에이전트가 어긋납니다.
-        다음 기동 때까지 그 사실을 아무도 모르므로 여기서 바로 맞춥니다.
-
-        `restart_servers` 는 서버 프로세스를 다시 띄울지입니다. 도구 할당처럼
-        서버 구성이 그대로인 변경까지 전부 다시 띄우면 몇 초씩 걸리기만 하고
-        얻는 것이 없습니다.
+        파일만 수정하고 런타임에 반영하지 않으면 화면 표시와 실제 실행 중인 서버·에이전트 구성이 불일치하므로
+        즉시 동기화합니다. `restart_servers`는 MCP 서버 프로세스 재시작 여부로, 도구 권한 할당처럼 서버 기동
+        구성이 바뀌지 않는 변경에서는 불필요한 재시작 지연을 생략합니다.
         """
         try:
             if restart_servers:
-                # 살아 있는 런타임 전부. conf.json 은 폴더가 달라도 정본 하나입니다.
+                # 활성화된 모든 작업 공간 런타임을 갱신합니다(conf.json은 전체 작업 공간의 단일 정본).
                 await get_runtime_pool().reload_all()
-            # 설정을 다시 읽었으므로 에이전트 풀도 그 구성으로 맞춥니다.
+            # 설정이 갱신되었으므로 에이전트 풀도 새 구성으로 동기화합니다.
             reload_agent_pool()
         except Exception as e:  # noqa: BLE001
             logger.error(f"Applying the new configuration failed: {e}", exc_info=True)
-            return Notice(f"conf.json 은 저장했지만 실행 중인 앱에 반영하지 못했습니다: {e}", "negative")
+            return Notice(f"conf.json은 저장했지만 실행 중인 앱에 반영하지 못했습니다: {e}", "negative")
         return Notice(done_message, "positive")
 
     async def reload_env(self, current_pool: AgentPool) -> ReloadResult:
-        """`.env` 를 다시 읽은 뒤 conf.json 도 다시 읽어 `${VAR}` 을 새 값으로 풉니다.
+        """`.env`를 다시 불러온 뒤 conf.json도 함께 다시 읽어 `${VAR}` 참조를 새 값으로 치환합니다.
 
-        앱은 시작할 때 `.env` 를 한 번만 읽습니다. 실행 중에 키를 넣거나 바꾸면 환경 변수와
-        이미 풀어 둔 설정이 둘 다 옛 값이라, 둘을 함께 맞춥니다. 나머지(에이전트 풀, 바뀐 MCP
-        서버 재시작)는 `reload_conf` 와 같습니다. 알림에는 **변수 이름만** 적고 값은 적지 않습니다.
+        애플리케이션은 기동 시 `.env`를 한 번만 읽으므로, 실행 중에 API 키를 추가하거나 변경한 경우
+        환경 변수와 치환된 설정을 함께 갱신해야 합니다. 에이전트 풀 갱신과 변경된 MCP 서버 재시작은
+        `reload_conf`와 동일하게 수행하며, 보안상 알림에는 **변수 이름만** 표시하고 값은 노출하지 않습니다.
         """
         try:
             change = reload_dotenv()
-        except Exception as e:  # noqa: BLE001 - 깨진 .env 로 앱이 죽으면 안 됩니다
+        except Exception as e:  # noqa: BLE001 - 손상된 .env로 인해 앱이 중단되지 않아야 합니다
             logger.error(f"Could not reload .env: {type(e).__name__}", exc_info=True)
             return ReloadResult(None, (Notice(
-                f".env 를 읽지 못했습니다. 실행 중인 설정은 그대로입니다: {type(e).__name__}", "negative",
+                f".env를 읽지 못했습니다. 실행 중인 설정은 그대로입니다: {type(e).__name__}", "negative",
             ),))
         logger.info(
             ".env reloaded from %s: added=%s changed=%s removed=%s",
@@ -429,20 +420,18 @@ class RosterService:
     async def reload_conf(self, current_pool: AgentPool) -> ReloadResult:
         """conf.json을 다시 읽어 에이전트 풀 및 MCP 런타임을 최신 구성으로 갱신합니다.
 
-        앱을 다시 띄우지 않고 에이전트를 추가·수정하기 위한 것입니다. 설정
-        파일이 깨져 있으면 아무것도 바꾸지 않고 돌아옵니다 — `get_config()` 는
-        새 설정을 다 읽은 뒤에야 전역 값을 갈아 끼우므로, 실패하면 지금 돌고
-        있는 구성이 그대로 남습니다.
+        앱을 재시작하지 않고 외부에서 편집한 에이전트·서버 구성을 반영합니다. 설정 파일에 오류가 있으면
+        기존 구성을 그대로 유지합니다 — `get_config()`는 새 설정 파싱과 검증이 모두 성공한 뒤에만 전역 설정을 교체합니다.
         """
         before_agents = {agent.key for agent in current_pool.list_all()}
         before_mcp = self.mcp_fingerprint()
 
         try:
             get_config(reload=True, config_path=self.conf_path())
-        except Exception as e:  # noqa: BLE001 - 깨진 설정으로 앱이 죽으면 안 됩니다
+        except Exception as e:  # noqa: BLE001 - 손상된 설정으로 인해 앱이 중단되지 않아야 합니다
             logger.error(f"Could not reload conf.json: {e}", exc_info=True)
             return ReloadResult(None, (Notice(
-                f"conf.json 을 읽지 못했습니다. 실행 중인 설정은 그대로입니다: {e}", "negative", multi_line=True,
+                f"conf.json을 읽지 못했습니다. 실행 중인 설정은 그대로입니다: {e}", "negative", multi_line=True,
             ),))
 
         pool = reload_agent_pool()

@@ -1,4 +1,4 @@
-"""로스터 패널 — 카드별 창: 도구 할당, 동료 자문(peers) 상대, 스킬 할당, 입력 모달."""
+"""로스터 패널 — 카드별 대화상자: 도구 할당, 동료 자문(peers) 대상, 스킬 할당, 입력 모달리티, 모델 설정."""
 
 from __future__ import annotations
 
@@ -31,7 +31,7 @@ from app.workspace_files import format_size
 
 
 class AgentDialogs:
-    """카드별 창: 도구 할당, 동료 자문(peers) 상대, 스킬 할당, 입력 모달."""
+    """카드별 설정 대화상자: 도구 할당, 동료 자문(peers) 대상, 스킬 할당, 입력 모달리티, 모델 전환."""
 
     def __init__(self, state: RosterState, service: RosterService, changes: RosterChanges):
         self.state = state
@@ -39,16 +39,11 @@ class AgentDialogs:
         self.changes = changes
 
     def open_tools(self, agent_key: str) -> None:
-        """이 에이전트가 호출할 수 있는 MCP 서버(와 내장 도구 peers)를 고릅니다.
+        """이 에이전트가 호출할 수 있는 MCP 서버 및 내장 도구(`peers`)를 선택합니다.
 
-        peers 는 conf.json 의 mcp_servers 에 없어도 늘 목록에 있습니다 — 켜는 법이 여기서
-        체크하는 것(allowed_mcp_servers 에 "peers")뿐이기 때문입니다.
-
-        도구 할당은 conf.json 에 저장되어 **아직 시작하지 않은 대화**에 걸립니다.
-        이미 시작한 대화는 첫 발언 때 도구 권한까지 스냅샷으로 고정되었으므로 여기서
-        바꿔도 그 대화에는 닿지 않습니다. 그래서 다른 구성 변경과 같은 잠금을
-        씁니다 (`RosterState.admin_lock_reason`) — 닿지 않는 조작을 열어 두면 바꿨다고
-        착각하게 됩니다.
+        `peers`는 conf.json의 `mcp_servers`에 등록되어 있지 않아도 항상 목록에 표시됩니다(`allowed_mcp_servers`에
+        `"peers"`를 포함하여 활성화). 도구 할당은 conf.json에 저장되어 **아직 시작하지 않은 대화**에 적용되며,
+        이미 시작된 대화는 첫 발언 시 고정된 권한을 유지하므로 다른 구성 변경과 동일한 잠금 규칙을 따릅니다.
         """
         if self.changes.blocked_for_agent_admin():
             return
@@ -61,8 +56,7 @@ class AgentDialogs:
         status, configured = self.service.mcp_view(self.state.workspace_dir)
 
         allowed = list(agent.allowed_mcp_servers or [])
-        # conf.json 에서 이미 사라진 서버가 아직 적혀 있을 수 있습니다. 조용히
-        # 지우지 않고 보여주고, 사용자가 체크를 풀어 정리하게 합니다. peers 는 빼고요.
+        # conf.json에서 삭제된 서버가 기존 권한 목록에 남아 있을 수 있으므로 임의로 삭제하지 않고 화면에 표시해 정리할 수 있게 합니다.
         orphans = unknown_tool_servers(allowed, configured)
         boxes: Dict[str, ui.checkbox] = {}
 
@@ -71,13 +65,13 @@ class AgentDialogs:
         ):
             ui.label(f"{agent.name} · 도구 할당").classes("text-lg font-bold")
             ui.label(
-                "이 에이전트가 발언 중 호출할 수 있는 MCP 서버입니다. conf.json 에 저장되어 "
-                "아직 시작하지 않은 대화와 앞으로 만드는 대화에 적용됩니다. 이미 시작한 "
-                "대화는 그때 고정한 도구 권한을 그대로 씁니다."
+                "이 에이전트가 발언 중 호출할 수 있는 MCP 서버입니다. conf.json에 저장되어 "
+                "아직 시작하지 않은 세션과 향후 생성할 세션에 적용됩니다. 이미 시작된 "
+                "세션은 시작 시점에 고정한 도구 권한을 그대로 유지합니다."
             ).classes("text-[12px] text-amber-400 mb-2 leading-snug")
 
             if not configured and not orphans:
-                ui.label("conf.json 에 등록된 MCP 서버가 없습니다.").classes("text-[13px] text-slate-400")
+                ui.label("conf.json에 등록된 MCP 서버가 없습니다.").classes("text-[13px] text-slate-400")
 
             with ui.column().classes("w-full gap-1 max-h-[46vh] overflow-y-auto"):
                 for name, server_cfg in configured.items():
@@ -128,8 +122,8 @@ class AgentDialogs:
             st = agent.sequential_thinking
             if st.enabled and st.mode == "mcp":
                 ui.label(
-                    f"참고: 이 에이전트는 sequential_thinking 을 mcp 모드로 쓰므로 "
-                    f"'{st.mcp_server}' 서버가 여기 선택과 무관하게 자동으로 포함됩니다."
+                    f"참고: 이 에이전트는 sequential_thinking을 mcp 모드로 사용하므로 "
+                    f"'{st.mcp_server}' 서버가 선택 여부와 무관하게 자동으로 포함됩니다."
                 ).classes("text-[11px] text-slate-500 mt-2 leading-snug")
 
             async def do_save() -> None:
@@ -146,7 +140,7 @@ class AgentDialogs:
                     write,
                     f"'{agent.name}' 에이전트의 도구를 {len(servers)}개로 저장하였습니다."
                     if servers else f"'{agent.name}' 에이전트에 도구를 할당하지 않았습니다.",
-                    # 서버 구성은 그대로입니다. 다시 띄울 이유가 없습니다.
+                    # MCP 서버 구성 자체는 변경되지 않으므로 서버를 재시작하지 않습니다.
                     restart_servers=False,
                 )
 
@@ -159,11 +153,11 @@ class AgentDialogs:
     def open_peer_targets(
         self, agent: Agent, state: Dict[str, Any], on_done: Callable[[], None]
     ) -> None:
-        """peers 질의 대상 에이전트와 피자문 전문가의 도구 호출 상한을 설정합니다.
+        """`peers` 질의 대상 에이전트와 피자문 전문가의 도구 호출 상한을 설정합니다.
 
-        고른 값은 도구 할당 창의 `state` 에만 담고, 그 창의 '저장' 이 도구 할당과 함께 conf.json 에
-        씁니다. 저장된 값은 아직 시작하지 않은 대화에 걸리고, 대화가 시작되면 첫 발언 때의 다른
-        에이전트 설정과 함께 그 대화의 스냅샷(DB)에 고정됩니다.
+        선택한 값은 도구 할당 창의 `state`에만 반영하며, 도구 할당 창에서 '저장'을 누를 때
+        conf.json에 함께 기록됩니다. 저장된 값은 아직 시작하지 않은 세션에 적용되며, 세션 시작 시
+        다른 에이전트 설정과 함께 스냅샷(DB)에 고정됩니다.
         """
         candidates = peer_candidates(self.state.roster_agents(), agent.key)
         candidate_keys = {a.key for a in candidates}
@@ -176,21 +170,21 @@ class AgentDialogs:
         ):
             ui.label(f"{agent.name} · peers 자문 상대").classes("text-lg font-bold")
             ui.label(
-                "이 에이전트가 토론 중 peers 로 질문할 수 있는 상대를 고릅니다. conf.json 에 저장되어 아직 "
-                "시작하지 않은 대화와 앞으로 만드는 대화에 적용되고, 대화가 시작되면 그 대화에 고정됩니다."
+                "이 에이전트가 토론 중 peers로 질문할 수 있는 대상을 선택합니다. conf.json에 저장되어 아직 "
+                "시작하지 않은 세션과 향후 생성할 세션에 적용되며, 토론이 시작되면 해당 세션에 고정됩니다."
             ).classes("text-[12px] text-amber-400 mb-1 leading-snug")
 
             mode = ui.radio(
                 {
                     "all": "이번 턴에 참여한 다른 전문가 전원 (기본)",
-                    "pick": "아래에서 고른 전문가만 — 토론에 참여하지 않는 전문가도 고를 수 있습니다",
+                    "pick": "아래에서 선택한 전문가만 — 토론에 불참 중인 전문가도 선택할 수 있습니다",
                 },
                 value="all" if state["targets"] is None else "pick",
             ).props("dense dark color=indigo-4").classes("text-[13px]")
 
             with ui.column().classes("w-full gap-1 max-h-[40vh] overflow-y-auto pl-6 mt-1"):
                 if not candidates:
-                    ui.label("고를 수 있는 다른 전문가가 없습니다.").classes("text-[12px] text-slate-400")
+                    ui.label("선택할 수 있는 다른 전문가가 없습니다.").classes("text-[12px] text-slate-400")
                 for peer in candidates:
                     participating = self.state.participates(peer.key)
                     with ui.row().classes("w-full items-center gap-2 no-wrap"):
@@ -209,7 +203,7 @@ class AgentDialogs:
                         ).props("dense").classes("text-[11px] flex-shrink-0")
             if stale:
                 ui.label(
-                    f"이 대화의 에이전트가 아닌 상대({', '.join(stale)})는 확인하면 빠집니다."
+                    f"현재 로스터에 없는 대상({', '.join(stale)})은 확인 시 목록에서 제외됩니다."
                 ).classes("text-[11px] text-amber-300 mt-1")
 
             with ui.row().classes("w-full items-center gap-2 mt-3 no-wrap"):
@@ -218,8 +212,8 @@ class AgentDialogs:
                     max=TOOL_ITERATION_CEILING, step=1, format="%.0f",
                 ).props("outlined dense dark").classes("w-56 text-xs")
                 ui.label(
-                    "자문 한 번에 상대가 쓸 수 있는 도구 호출 수. 0 이면 도구 없이 답합니다 "
-                    "(상대 자신의 상한은 넘지 않습니다)."
+                    "자문 1회당 상대 에이전트가 사용할 수 있는 최대 도구 호출 수입니다. 0이면 도구 없이 답변합니다 "
+                    "(상대 에이전트 고유의 상한을 초과하지 않습니다)."
                 ).classes("text-[11px] text-slate-500 leading-snug")
 
             def confirm() -> None:
@@ -242,11 +236,11 @@ class AgentDialogs:
         dialog.open()
 
     def open_skills(self, agent_key: str) -> None:
-        """이 에이전트가 불러 쓸 수 있는 스킬을 고릅니다.
+        """이 에이전트가 불러 사용할 수 있는 스킬을 선택합니다.
 
-        도구 할당과 같습니다 — conf.json 에 저장되어 **아직 시작하지 않은 대화**에 걸리고,
-        이미 시작한 대화는 첫 발언 때 고정된 할당을 그대로 씁니다. 그래서 같은 잠금을 씁니다.
-        스킬의 내용과 켜기·끄기는 이와 달리 어느 대화에나 바로 걸립니다.
+        도구 할당과 동일하게 `conf.json`에 저장되어 **아직 시작하지 않은 대화**에 적용되며,
+        이미 시작된 대화는 첫 발언 시 고정된 할당 구성을 그대로 유지하므로 동일한 잠금 규칙을 따릅니다.
+        반면 스킬의 본문 내용과 활성화·비활성화 상태는 모든 대화에 즉시 반영됩니다.
         """
         if self.changes.blocked_for_agent_admin():
             return
@@ -259,8 +253,8 @@ class AgentDialogs:
         skills, root = self.service.skills_view()
 
         allowed = list(agent.allowed_skills or [])
-        # 폴더에서 이미 사라진 스킬이 아직 적혀 있을 수 있습니다. 조용히 지우지 않고
-        # 보여주고, 사용자가 체크를 풀어 정리하게 합니다.
+        # 폴더에서 삭제된 스킬이 설정에 남아 있을 수 있으므로 임의로 제거하지 않고
+        # 화면에 표시하여 사용자가 직접 선택 해제해 정리할 수 있게 합니다.
         known = {s.name for s in skills}
         orphans = [name for name in allowed if name not in known]
         boxes: Dict[str, ui.checkbox] = {}
@@ -308,7 +302,7 @@ class AgentDialogs:
                     lambda: self.service.set_agent_skills(agent_key, chosen),
                     f"'{agent.name}' 에이전트의 스킬을 {len(chosen)}개로 저장하였습니다."
                     if chosen else f"'{agent.name}' 에이전트에 스킬을 할당하지 않았습니다.",
-                    # 서버 구성은 그대로입니다. 다시 띄울 이유가 없습니다.
+                    # MCP 서버 구성 자체는 변경되지 않으므로 서버를 재시작하지 않습니다.
                     restart_servers=False,
                 )
 
@@ -319,11 +313,10 @@ class AgentDialogs:
         dialog.open()
 
     def open_modalities(self, agent_key: str) -> None:
-        """@언급한 파일 중 이 에이전트의 모델에게 내용을 직접 전달할 형식을 고릅니다.
+        """@멘션한 파일 중 이 에이전트의 모델에 내용을 직접 전달할 입력 형식을 선택합니다.
 
-        도구·스킬 할당과 같습니다 — conf.json 에 저장되어 **아직 시작하지 않은 대화**에 걸리고, 이미 시작한
-        대화는 첫 발언 때 고정된 값을 그대로 씁니다. 그래서 같은 잠금을 씁니다. 모두 비워 두면 글과 파일 경로만
-        받습니다.
+        도구·스킬 할당과 동일하게 conf.json에 저장되어 **아직 시작하지 않은 대화**에 적용되며, 이미 시작된
+        대화는 첫 발언 시 고정된 구성을 유지합니다. 모두 비워 두면 텍스트와 파일 경로만 전달받습니다.
         """
         if self.changes.blocked_for_agent_admin():
             return
@@ -341,9 +334,9 @@ class AgentDialogs:
         ):
             ui.label(f"{agent.name} · 입력 모달").classes("text-lg font-bold")
             ui.label(
-                "입력창에서 @언급한 파일 중 체크한 형식은 경로와 함께 내용을 BASE64 로 이 에이전트의 모델에게 직접 "
-                "전달합니다. 모두 비워 두면 기본 동작대로 글과 파일 경로만 받습니다. conf.json 에 저장되어 아직 "
-                "시작되지 않은 세션과 향후 생성할 세션에 적용되고, 이미 시작된 세션은 시작 시점의 구성을 유지합니다."
+                "입력창에서 @멘션한 파일 중 선택한 형식은 파일 경로와 함께 내용을 Base64로 인코딩하여 이 에이전트의 모델에 직접 "
+                "전달합니다. 모두 비워 두면 기본 동작대로 텍스트와 파일 경로만 전달합니다. conf.json에 저장되어 아직 "
+                "시작되지 않은 세션과 향후 생성할 세션에 적용되며, 이미 시작된 세션은 시작 시점의 구성을 유지합니다."
             ).classes("text-[12px] text-amber-400 mb-2 leading-snug")
 
             with ui.column().classes("w-full gap-1"):
@@ -357,9 +350,9 @@ class AgentDialogs:
                             )
 
             ui.label(
-                f"파일당 최대 {format_size(MAX_ATTACHMENT_BYTES)}이며, 언급한 턴의 발언에만 실립니다. 도구가 돌려준 "
-                f"이미지·파일도 같은 체크를 따릅니다. 모델이 받지 못하는 형식이면 요청이 거절되므로, 그때는 내용 없이 "
-                f"발언을 이어 가고 발언 앞에 그 사실을 적습니다."
+                f"파일당 최대 {format_size(MAX_ATTACHMENT_BYTES)}이며, 멘션한 턴의 발언에만 첨부됩니다. 도구가 반환한 "
+                f"이미지·파일도 동일한 설정을 따릅니다. 모델이 지원하지 않는 형식이면 요청이 거부될 수 있으며, 그 경우 첨부 내용 없이 "
+                f"발언을 이어 가고 발언 상단에 안내 문구를 표시합니다."
             ).classes("text-[11px] text-slate-500 mt-2 leading-snug")
 
             async def do_save() -> None:
@@ -370,7 +363,7 @@ class AgentDialogs:
                     lambda: self.service.set_agent_modalities(agent_key, chosen),
                     f"'{agent.name}' 에이전트가 {labels} 파일을 직접 받도록 저장하였습니다."
                     if chosen else f"'{agent.name}' 에이전트는 글과 파일 경로만 받도록 저장하였습니다.",
-                    # 서버 구성은 그대로입니다. 다시 띄울 이유가 없습니다.
+                    # MCP 서버 구성 자체는 변경되지 않으므로 서버를 재시작하지 않습니다.
                     restart_servers=False,
                 )
 
@@ -410,14 +403,14 @@ class AgentDialogs:
             "p-4 w-[620px] max-w-full bg-slate-900 text-white border border-slate-700"
         ):
             with ui.row().classes("w-full items-center justify-between gap-2"):
-                ui.label(f"{agent.name} · 모델 스위칭 & 설정").classes("text-lg font-bold")
+                ui.label(f"{agent.name} · 모델 전환 및 설정").classes("text-lg font-bold")
                 ui.badge(
                     f"현재: System 1 ({dcfg.backend.upper()})" if dcfg.enabled else "현재: System 2 (기본)",
                     color="cyan-8" if dcfg.enabled else "indigo-8",
                 ).props("dense").classes("text-xs")
             ui.label(
-                "conf.json 에 저장되어 아직 시작하지 않은 세션과 향후 생성할 세션에 적용됩니다. "
-                "API 키는 .env 에 두고, conf.json 에는 ${변수} 참조만 적습니다."
+                "conf.json에 저장되어 아직 시작하지 않은 세션과 향후 생성할 세션에 적용됩니다. "
+                "API 키는 .env에 설정하고 conf.json에는 ${변수} 참조만 저장합니다."
             ).classes("text-[12px] text-amber-400 mb-1 leading-snug")
 
             with ui.column().classes("w-full gap-2.5 max-h-[64vh] overflow-y-auto pr-1"):

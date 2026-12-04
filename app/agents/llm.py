@@ -1,13 +1,13 @@
-"""LLM 호출기: 에이전트 한 명의 발언을 LiteLLM 으로 받아 옵니다.
+"""LLM 호출기: 개별 에이전트의 발언을 LiteLLM으로 생성합니다.
 
-시스템 프롬프트를 짓고, 도구 루프를 돌리고(도구 호출 → 보안 판정 → 실행 → 관측), 한도에 닿으면 사람에게
-묻거나 마무리합니다. 엔드포인트에 닿지 못하면 `LLMUnavailableError` 를 올리고, 대신 답을 지어내지 않습니다.
+시스템 프롬프트를 구성하고 도구 루프(도구 호출 → 보안 판정 → 실행 → 관측)를 수행하며, 상한에 도달하면
+사용자에게 확인하거나 답변을 마무리합니다. 엔드포인트에 연결할 수 없으면 `LLMUnavailableError`를 발생시키며,
+임의의 대체 응답을 만들어 내지 않습니다.
 
-곁가지는 옆 모듈에 있습니다: 도구 루프(`llm_loop`), 요청 만들기(`llm_request`), 사고 과정(`reasoning`), 컨텍스트 창 맞춤(`llm_context`), 한도 안내
-(`llm_budget`), 도구 이름·쓰기 지침(`llm_tools`), 요청 지문(`llm_fingerprint`), 응답 되살리기
-(`llm_recovery`), 도구 호출 처리(`llm_tool_calls`), 예외와 콜백 형식(`llm_types`), 전역 모델 폴백
-(`llm_fallback`), 서버 전체 동시 요청 상한(`llm_gate`), 토큰·시간 계측(`llm_usage`), 도구 스키마 지연
-로딩(`tool_loading`).
+세부 책임은 인접 모듈로 분리되어 있습니다: 도구 루프(`llm_loop`), 요청 조립(`llm_request`), 추론 과정(`reasoning`),
+컨텍스트 창 조절(`llm_context`), 예산 한도 안내(`llm_budget`), 도구 이름·파일 작성 지침(`llm_tools`), 요청 지문(`llm_fingerprint`),
+응답 복구(`llm_recovery`), 도구 호출 처리(`llm_tool_calls`), 예외·콜백 타입(`llm_types`), 전역 모델 폴백(`llm_fallback`),
+서버 전체 동시 요청 제어(`llm_gate`), 토큰·시간 계측(`llm_usage`), 도구 스키마 지연 로딩(`tool_loading`).
 """
 
 import asyncio
@@ -60,11 +60,11 @@ litellm.suppress_debug_info = True
 
 @dataclass
 class _SpeechProgress:
-    """이번 `call_agent` 에서 모델이 무엇을 내놓았는지.
+    """현재 `call_agent` 호출에서 모델이 생성한 산출 진행 상태.
 
-    전역 기본 모델로 물러서는 것(`llm.fallback`)은 모델이 **아무것도 내놓기 전**에만 합니다. 그 판단에
-    쓰는 표시이고, 도구 루프 곳곳에 인자를 늘리지 않으려고 컨텍스트 변수로 둡니다 (`LLM_HOLDER` 와 같은
-    방식). 병렬 발언은 태스크마다 컨텍스트가 따로라 서로 섞이지 않습니다.
+    전역 기본 모델로의 폴백(`llm.fallback`)은 모델이 **아무 결과도 내놓기 전**에만 수행합니다. 그 판단에
+    사용하는 상태이며, 도구 루프 전반에 인자를 추가하지 않기 위해 컨텍스트 변수로 관리합니다(`LLM_HOLDER`와
+    동일한 방식). 병렬 발언은 태스크마다 컨텍스트가 분리되므로 서로 간섭하지 않습니다.
     """
 
     rounds: int = 0            # 완료된 LLM 호출 라운드 수 — 0이 아니면 모델이 만든 도구 호출이 이력에 있습니다
@@ -324,8 +324,8 @@ class LLMCaller(RequestBuilderMixin, AnswerRecoveryMixin, ToolCallMixin, ToolLoo
         preload_skills: Sequence[str] = (),
         attachments: Sequence[Dict[str, Any]] = (),
     ) -> Tuple[str, List[Dict[str, Any]]]:
-        """`agent` 의 연결 그대로 한 번 부릅니다 (`call_agent` 가 물러설지 말지를 정합니다)."""
-        # System 1 결정 LLM(Jev / Laya) 옵션이 켜진 전문가 에이전트는 도구 루프 없이
+        """`agent`의 고유 연결로 단일 발언을 실행합니다 (폴백 전환 여부는 상위 `call_agent`에서 결정합니다)."""
+        # System 1 결정 LLM(Jev / Laya 등) 옵션이 켜진 전문가 에이전트는 도구 루프 없이
         # `/v1/systemone` 단일 패스 평가로 구조화된 판정 발언을 생성합니다.
         # (오케스트레이터의 계획·합성·장부 산문 호출은 System 2 생성형 LLM을 유지합니다.)
         if agent.decision_llm.enabled and agent.key != ORCHESTRATOR_KEY:
@@ -337,12 +337,12 @@ class LLMCaller(RequestBuilderMixin, AnswerRecoveryMixin, ToolCallMixin, ToolLoo
 
         # Retrieve available tools for this agent
         #
-        # 시스템 프롬프트보다 먼저 구합니다. 파일 쓰기 지침이 이 에이전트가 실제로
-        # 가진 도구의 이름을 짚기 때문입니다 (`file_writing_guidance`).
+        # 시스템 프롬프트보다 먼저 조회합니다. 파일 쓰기 지침(`file_writing_guidance`)이 이 에이전트가
+        # 실제로 보유한 도구 이름을 참조하기 때문입니다.
         #
-        # 자르기보다도 먼저입니다. 무엇이 잘렸는지 알리는 문구가 "메모리 그래프에서
-        # 찾아보라" 로 바뀌려면, 이 에이전트가 그 도구를 실제로 갖고 있는지 알아야
-        # 합니다 (서버를 껐거나 연결에 실패했으면 없는 도구를 가리키게 됩니다).
+        # 컨텍스트 절삭보다도 먼저 수행합니다. 생략 안내 문구에 메모리 그래프 조회 도구를 안내하려면
+        # 에이전트가 해당 도구를 실제로 보유하고 있는지 먼저 확인해야 합니다(서버가 비활성화되었거나
+        # 연결에 실패한 경우 존재하지 않는 도구를 안내하지 않도록 함).
         mcp = mcp or self.mcp_manager
         tools = mcp.get_openai_tools_for_servers(self.resolve_tool_servers(agent))
         # 호스트 도구는 발언 턴마다 새로 조회합니다 (스킬 폴더 스캔 및 활성화 상태가 실시간 반영되며, 플러그인 도구는 보안 판정을 거칩니다).
@@ -355,8 +355,8 @@ class LLMCaller(RequestBuilderMixin, AnswerRecoveryMixin, ToolCallMixin, ToolLoo
         tools = shelf.offered()
 
         if resume_state is not None:
-            # 끊긴 발언을 이어 갑니다. 모델이 보던 메시지를 그대로 씁니다 — 프롬프트를 다시 만들면
-            # 그 사이 바뀐 장부·요약이 섞여, 모델이 보던 것과 다른 대화가 됩니다.
+            # 중단된 발언을 재개합니다. 모델이 직전에 보던 메시지 목록을 그대로 사용합니다 — 프롬프트를 새로 조립하면
+            # 그사이 변경된 장부나 요약이 섞여 기존 문맥과 달라지기 때문입니다.
             formatted_messages = [dict(m) for m in resume_state.get("messages") or []]
             turn_anchor = str(resume_state.get("turn_anchor") or "")
         else:
@@ -368,17 +368,17 @@ class LLMCaller(RequestBuilderMixin, AnswerRecoveryMixin, ToolCallMixin, ToolLoo
             formatted_messages.extend(with_attachments(
                 prompt, fit_attachments(list(attachments), context_budget(agent, tools=tools)),
             ))
-            # 발언을 시작할 때의 마지막 사용자 메시지(장부 + 이번 차례 지시). 도구 루프가 넘쳐
-            # 이것을 버리게 되면 다시 붙입니다 (`fit_tool_loop_context` 의 `keep`).
+            # 발언 시작 시점의 마지막 사용자 메시지(결정 장부 + 현재 턴 지시문)입니다. 도구 루프 도중 컨텍스트 초과로
+            # 잘려 나가더라도 다시 복원할 수 있도록 보관합니다(`fit_tool_loop_context`의 `keep`).
             turn_anchor = (
                 prompt[-1]["content"]
                 if prompt and prompt[-1].get("role") == "user" and isinstance(prompt[-1].get("content"), str)
                 else ""
             )
 
-            # 순서 주의: 먼저 한도에 맞춰 자르고, 그 다음 role 을 합칩니다. 생략 안내가
-            # user 로 들어가므로 합치기를 나중에 해야 교대가 보장됩니다. 목표(Goal) 메시지의 캐시 마커는
-            # 메시지 병합 전에 주입합니다. 병합된 이후에는 목표 메시지의 경계를 식별할 수 없기 때문입니다.
+            # 순서 주의: 먼저 컨텍스트 한도에 맞춰 절삭한 뒤 연속된 `role`을 병합합니다. 생략 안내가 `user` 역할로
+            # 삽입되므로 병합을 나중에 수행해야 역할 교대가 보장됩니다. 목표(Goal) 메시지의 캐시 마커는
+            # 병합 전에 주입해야 목표 메시지의 경계를 식별할 수 있습니다.
             formatted_messages, trimmed = fit_context_window(
                 agent, formatted_messages, memory_search_tool(tools), tools=tools,
             )
@@ -390,8 +390,8 @@ class LLMCaller(RequestBuilderMixin, AnswerRecoveryMixin, ToolCallMixin, ToolLoo
         if not agent.system2_is_live:
             raise LLMUnavailableError(
                 agent,
-                "api_base 도 api_key 도 설정되어 있지 않습니다. conf.json 의 llm 또는 "
-                f"agents.{agent.key} 에 엔드포인트를 지정하세요.",
+                "api_base도 api_key도 설정되어 있지 않습니다. conf.json의 llm 또는 "
+                f"agents.{agent.key}에 엔드포인트를 지정하세요.",
             )
 
         try:
@@ -446,8 +446,8 @@ class LLMCaller(RequestBuilderMixin, AnswerRecoveryMixin, ToolCallMixin, ToolLoo
             raise LLMUnavailableError(
                 agent,
                 f"결정 LLM({cfg.backend.upper()}) 연결 정보가 설정되어 있지 않습니다. "
-                f".env 의 {_decision_env_hint(cfg)} "
-                f"또는 conf.json 의 agents.{agent.key}.decision_llm 설정을 확인하세요.",
+                f".env의 {_decision_env_hint(cfg)} "
+                f"또는 conf.json의 agents.{agent.key}.decision_llm 설정을 확인하세요.",
             )
 
         progress = _SPEECH_PROGRESS.get()
@@ -570,23 +570,23 @@ class LLMCaller(RequestBuilderMixin, AnswerRecoveryMixin, ToolCallMixin, ToolLoo
                     if progress is not None:
                         progress.streamed = True
                     await self._emit_chunk(on_chunk, content_delta)
-            # 조립은 동기 함수라 루프 위에서 돌면 끝날 때까지 다른 발언 스트림·대화·화면이 모두 멈춥니다.
-            # 스레드로 보내도 GIL 때문에 빨라지지는 않지만 루프가 그동안 차례를 받습니다. 목록은 복사해 넘깁니다.
+            # 청크 조립은 동기 함수이므로 이벤트 루프에서 실행하면 완료될 때까지 다른 스트림·세션·화면 응답이 멈춥니다.
+            # 워커 스레드로 오프로드하면 GIL로 인해 단일 작업 속도가 빨라지지는 않지만 이벤트 루프의 응답성을 유지할 수 있습니다.
             complete_response = await asyncio.to_thread(
                 litellm.stream_chunk_builder, chunks, messages=list(without_attachments(messages)[0]),
             )
             llm_usage.note_response(complete_response)
             return complete_response.choices[0].message, self._finish_reason(complete_response)
         except Exception as exc:
-            # 이미 화면에 흘려보낸 조각이 있으면 비스트리밍으로 다시 부르지 않습니다.
-            # 같은 답변이 두 번 붙어 버리고, 무엇보다 이 실패는 삼킬 것이 아니라
-            # 발언자에게 그대로 전달되어야 합니다 (LLMUnavailableError).
+            # 이미 화면에 전송한 스트리밍 청크가 있으면 비스트리밍으로 재시도하지 않습니다.
+            # 동일한 답변이 중복 출력될 뿐 아니라, 이 오류는 숨기지 않고 호출자에게 그대로
+            # 전달되어야 합니다(`LLMUnavailableError`).
             if streamed_any:
                 logger.error(request_fingerprint(agent, messages, tools, tool_choice))
                 raise
             if self._will_fall_back(exc):
-                # 연결 자체가 안 됩니다. 같은 연결로 비스트리밍 재시도를 해도 같은 결과가 나며,
-                # 대체 연결로 넘어가는 것만 늦어집니다 (`call_agent`).
+                # 연결 자체가 실패한 상태이므로 동일한 연결로 비스트리밍 재시도를 수행해도 결과는 같고,
+                # 대체 연결로의 전환만 지연됩니다(`call_agent`).
                 raise
             logger.warning(
                 f"Streaming completion failed or not supported for {agent.name} ({exc}); "
@@ -595,9 +595,8 @@ class LLMCaller(RequestBuilderMixin, AnswerRecoveryMixin, ToolCallMixin, ToolLoo
             try:
                 response = await litellm.acompletion(**kwargs)
             except Exception:
-                # 스트리밍도 비스트리밍도 안 됩니다. 이건 엔드포인트가 요청 자체를
-                # 거절한 것이므로, 우리가 무엇을 보냈는지 남깁니다 — 상대가 이유를
-                # 알려 주지 않을 때 유일하게 남는 단서입니다.
+                # 스트리밍과 비스트리밍 호출이 모두 실패한 경우 엔드포인트가 요청 자체를 거부한 것이므로,
+                # 엔드포인트가 상세 사유를 반환하지 않을 때 원인 파악에 쓸 수 있도록 요청 지문을 기록합니다.
                 logger.error(request_fingerprint(agent, messages, tools, tool_choice))
                 raise
             llm_usage.note_response(response)

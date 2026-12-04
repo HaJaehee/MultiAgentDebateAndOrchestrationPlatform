@@ -300,7 +300,7 @@ def test_copying_writes_every_agent_at_once_and_the_conf_still_loads(conf, view)
 @pytest.mark.parametrize("blocks, message", [
     ({"new": _agent(), "critic": _agent()}, "이미"),
     ({"new": _agent(), "bad": _agent(temperature=9)}, "올바르지 않습니다"),
-    ({"new": _agent(), "bad key": _agent()}, "쓸 수 없습니다"),
+    ({"new": _agent(), "bad key": _agent()}, "사용할 수 없습니다"),
     ({"orchestrator": _agent()}, "오케스트레이터"),
 ])
 def test_one_bad_copy_writes_nothing(conf, blocks, message):

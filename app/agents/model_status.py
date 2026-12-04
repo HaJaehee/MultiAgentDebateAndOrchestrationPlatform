@@ -1,37 +1,38 @@
-"""모델 연결 상태 — 설정에 있는 모델마다 아주 짧은 요청을 보내 지금 응답하는지 봅니다.
+"""모델 연결 상태 점검 — 설정된 모델마다 초경량 요청을 보내 현재 응답 가능 여부를 확인합니다.
 
-`is_live` 는 "연결 정보가 적혀 있다" 까지만 말해 줍니다. 키가 틀렸는지, 모델 이름이 맞는지,
-주소에 닿는지는 불러 봐야 압니다. 그 실패는 토론 한가운데에서 "에이전트가 응답하지 못했다" 로
-처음 드러나는데, 그때는 어느 모델이 왜 안 되는지 사람이 알기 어렵습니다.
+`is_live`는 연결 정보가 기재되어 있는지만 판별합니다. API 키 유효성, 모델명 일치 여부, 엔드포인트
+도달 가능성은 실제 호출을 해 보아야 확인할 수 있습니다. 사전 점검이 없으면 토론 도중 "에이전트가 응답하지
+못했다"는 오류로 처음 드러나므로 어느 모델의 어떤 설정이 문제인지 파악하기 어렵습니다.
 
-## 무엇을 한 줄로 보는가
+## 연결 그룹화 기준
 
-전역 기본값(`llm`)과 켜져 있는 에이전트를 훑어, 모델·주소·키·버전·Provider·추가 머리말과 본문이
-모두 같은 것을 **연결 하나**로 묶습니다. 에이전트 다섯이 같은 모델을 쓰면 요청은 한 번이고, 한
-에이전트만 모델이 다르면 그 에이전트가 따로 한 줄이 됩니다. 값은 환경변수가 풀린 뒤의 것이라,
-`.env` 로 준 것과 `conf.json` 에 적은 것을 가리지 않습니다.
+전역 기본값(`llm`)과 활성화된 에이전트를 순회하여 모델·주소·키·버전·Provider·추가 헤더 및 본문이
+모두 동일한 대상을 **단일 연결**로 묶습니다. 다섯 에이전트가 같은 모델을 공유하면 1회만 요청하고,
+개별 모델을 쓰는 에이전트는 별도 행으로 분리합니다. 환경 변수 치환 이후의 값을 기준으로 비교하므로
+`.env`와 `conf.json` 설정 방식을 구분하지 않습니다.
 
-## 부하와 비용
+## 부하 및 비용 제어
 
-- 요청은 `ping` 한 마디에 출력 `PROBE_MAX_TOKENS` 토큰입니다. 도구·스트리밍·재시도는 없습니다.
-- 서버 전체의 동시 요청 상한(`app.llm_concurrency`)을 그대로 지킵니다. 자리가 곧 나지 않으면
-  끼어들지 않고 **확인 보류**로 둡니다 — 토론이 도는 중이면 그 모델은 일하고 있는 것입니다.
-  상한이 있으면 한 번에 하나씩만 확인합니다 (우리끼리 줄을 서서 보류로 보이지 않게).
-- 결과는 `CACHE_SECONDS` 동안 다시 씁니다. 여러 화면이 동시에 열어도 확인은 한 판만 돕니다.
-  다시 확인을 눌러도 `MIN_INTERVAL_SECONDS` 안에는 새로 보내지 않습니다 (체험 방문자도 누를 수 있습니다).
+- 요청은 `ping` 단문 입력에 최대 출력 `PROBE_MAX_TOKENS` 토큰으로 제한하며, 도구·스트리밍·재시도를 사용하지 않습니다.
+- 서버 전체 동시 요청 상한(`app.llm_concurrency`)을 준수합니다. 제한 시간 내에 슬롯이 비지 않으면
+  끼어들지 않고 **확인 보류**로 표시합니다(토론이 진행 중이면 해당 모델이 정상 작동 중임을 의미합니다).
+  동시성 상한이 설정된 경우 점검 요청끼리 슬롯을 경합하지 않도록 순차 실행합니다.
+- 점검 결과는 `CACHE_SECONDS` 동안 재사용하며, 여러 화면에서 동시에 열어도 점검은 한 번만 실행됩니다.
+  `다시 확인`을 눌러도 `MIN_INTERVAL_SECONDS` 이내에는 재요청하지 않습니다(체험 방문자도 호출 가능).
 
-## 폴백과 닿는 곳
+## 폴백과의 연동
 
-`llm.fallback` 이 켜져 있으면 실제 호출에서 실패한 개별 연결은 잠깐 전역 기본 모델이 대신 답합니다
-(`app/agents/llm_fallback.py`). 그런 줄에는 그 사실과 다시 불러 볼 때까지 남은 시간을 함께 보여 주고,
-여기서 그 연결이 응답하는 것을 확인하면 곧바로 원래 모델로 돌아가게 합니다. 연결의 이름표
-(`connection_id`)와 실패 갈래(`classify`)는 두 모듈이 함께 씁니다.
+`llm.fallback`이 활성화된 환경에서 실제 호출 중 실패한 개별 연결은 일시적으로 전역 기본 모델이 대신 응답합니다
+(`app/agents/llm_fallback.py`). 해당 연결 행에는 폴백 상태와 재시도까지 남은 시간을 함께 표시하며,
+상태 점검에서 응답이 정상 복구된 것으로 확인되면 즉시 원래 모델로 복귀시킵니다. 연결 식별자(`connection_id`)와
+실패 유형 분류(`classify`)는 두 모듈이 공유합니다.
 
-## 누가 무엇을 보는가
+## 권한별 정보 노출 범위
 
-상태와 모델 이름, 쓰는 에이전트는 누구에게나 같습니다. 주소와 오류 원문은 주인에게만 보여 줍니다
-(`describe_row(detail=...)`). 사내 게이트웨이 주소와 Provider 가 돌려준 문장은 방문자에게 줄 것이
-아닙니다. 키는 누구에게도 내보내지 않고, 오류 원문에 섞여 온 것도 가립니다.
+연결 상태, 모델 이름, 사용 에이전트 목록은 모든 사용자에게 동일하게 표시됩니다. 반면 엔드포인트 주소와
+오류 원문은 관리자(소유자)에게만 제공합니다(`describe_row(detail=...)`). 사내 게이트웨이 주소와 Provider 오류
+메시지가 체험 방문자에게 노출되지 않도록 하기 위함입니다. API 키는 누구에게도 전송하지 않으며, 오류 메시지에
+포함된 키 패턴도 마스킹합니다.
 """
 
 from __future__ import annotations
@@ -70,7 +71,7 @@ logger = logging.getLogger(__name__)
 
 PROBE_MAX_TOKENS = 16
 PROBE_TIMEOUT_SECONDS = 30.0
-# 동시 요청 상한에 걸려 있을 때 자리를 기다리는 시간. 넘으면 확인 보류입니다.
+# 동시 요청 상한 도달 시 슬롯 대기 시간(초). 초과하면 확인 보류로 처리합니다.
 GATE_WAIT_SECONDS = 3.0
 CACHE_SECONDS = 180.0
 MIN_INTERVAL_SECONDS = 10.0
@@ -80,14 +81,14 @@ DEFAULT_ENDPOINT = "Provider 기본 주소"
 
 
 
-# 오류 원문에 섞여 오는 키 모양. Provider 는 틀린 키의 앞뒤를 되돌려 보여 주곤 합니다.
+# 오류 원문에 노출될 수 있는 API 키 패턴. 일부 Provider는 잘못된 키의 일부를 오류 메시지에 포함해 반환합니다.
 _KEY_LIKE = re.compile(r"\b(?:sk|pk|rk|key|AIza|gsk|xai|hf)[-_][A-Za-z0-9_\-*.]{6,}|\bAIza[A-Za-z0-9_\-*]{6,}")
 _DETAIL_LIMIT = 300
 
 
 @dataclass(frozen=True)
 class ModelTarget:
-    """연결 하나. `id` 는 화면이 줄을 가리키는 이름이고, 키 값을 되짚을 수 없는 해시입니다."""
+    """점검 대상 연결 단위. `id`는 화면에서 행을 식별하는 단방향 해시이며 키 값을 역추적할 수 없습니다."""
 
     id: str
     model: str
@@ -113,30 +114,30 @@ class ModelStatus:
     target_id: str
     state: str
     latency_ms: Optional[int] = None
-    # 주인에게만 보여 주는 오류 원문 요약 (키는 가린 뒤).
+    # 관리자에게만 표시하는 오류 원문 요약 (민감 정보 마스킹 완료).
     detail: str = ""
     checked_at: float = 0.0
 
 
 @dataclass(frozen=True)
 class ModelRow:
-    """한 줄: 연결과 그 연결의 마지막 결과."""
+    """상태 테이블의 단일 행: 대상 연결과 최근 점검 결과."""
 
     target: ModelTarget
     state: str
     latency_ms: Optional[int] = None
     detail: str = ""
     age_seconds: Optional[float] = None
-    # 이 연결이 조금 전 실제 호출에서 실패해, 전역 기본 모델이 대신 답하고 있으면 다시 불러 볼 때까지
-    # 남은 시간(초) (`llm.fallback`, `app/agents/llm_fallback.py`). 아니면 None.
+    # 최근 실제 호출 실패로 전역 기본 모델이 대신 응답 중인 경우 재시도까지 남은 시간(초)
+    # (`llm.fallback`, `app/agents/llm_fallback.py`). 해당하지 않으면 None.
     skip_seconds: Optional[float] = None
 
 
-# ---------------------------------------------------------------- 설정에서 연결 뽑기
+# ---------------------------------------------------------------- 설정에서 연결 추출
 
 
 def collect_targets(config: Optional[RootConfig] = None) -> List[ModelTarget]:
-    """확인할 연결 목록. 전역 기본값이 맨 앞이고, 그 뒤는 설정에 적힌 에이전트 순서입니다."""
+    """점검 대상 연결 목록을 수집합니다. 전역 기본값이 맨 앞에 오고, 그 뒤는 설정에 정의된 에이전트 순서입니다."""
     config = config or get_config()
     global_s2 = global_entry(config.llm)
     if global_s2.decision_llm.enabled:
@@ -193,13 +194,13 @@ def collect_targets(config: Optional[RootConfig] = None) -> List[ModelTarget]:
     return targets
 
 
-# ---------------------------------------------------------------- 한 번 불러 보기
+# ---------------------------------------------------------------- 단일 연결 점검
 
 
 def probe_kwargs(target: ModelTarget, timeout_seconds: float = PROBE_TIMEOUT_SECONDS) -> Dict[str, Any]:
-    """확인 요청. 실제 호출(`LLMCaller.build_completion_kwargs`)과 같은 연결 정보를 쓰되 가장 가볍게 보냅니다.
+    """점검 요청 파라미터를 구성합니다. 실제 호출(`LLMCaller.build_completion_kwargs`)과 동일한 연결 정보를 사용하되 최소 비용으로 요청합니다.
 
-    온도와 사고 옵션은 넣지 않습니다. 모델마다 받는 값이 달라, 연결과 무관한 이유로 거절될 수 있습니다.
+    온도(temperature)와 추론 옵션은 제외합니다. 모델마다 허용 파라미터가 달라 연결 자체와 무관한 사유로 거부될 수 있기 때문입니다.
     """
     kwargs: Dict[str, Any] = {
         "model": target.model,
@@ -229,14 +230,14 @@ def probe_kwargs(target: ModelTarget, timeout_seconds: float = PROBE_TIMEOUT_SEC
 
 
 def safe_detail(exc: BaseException, target: ModelTarget) -> str:
-    """주인에게 보여 줄 오류 원문. 키는 가리고 한두 줄로 줄입니다."""
+    """관리자에게 표시할 오류 원문을 정제합니다. 키와 민감 헤더 값을 마스킹하고 길이를 제한합니다."""
     text = " ".join(str(exc).split()) or type(exc).__name__
     key = (target.api_key or "").strip()
     if key:
         text = text.replace(key, "[키 가림]")
     for _name, value in target.extra_headers:
         if len(value) >= 8:
-            text = text.replace(value, "[머리말 가림]")
+            text = text.replace(value, "[헤더 가림]")
     text = _KEY_LIKE.sub("[키 가림]", text)
     return text if len(text) <= _DETAIL_LIMIT else text[:_DETAIL_LIMIT].rstrip() + " …"
 
@@ -247,7 +248,7 @@ async def probe(
     gate_wait_seconds: float = GATE_WAIT_SECONDS,
     wall: Callable[[], float] = time.time,
 ) -> ModelStatus:
-    """연결 하나를 확인합니다. 예외를 올리지 않고 결과로 돌려줍니다."""
+    """단일 연결의 응답 여부를 점검합니다. 예외를 발생시키지 않고 `ModelStatus`로 반환합니다."""
     if not target.is_live:
         return ModelStatus(target.id, NOT_CONFIGURED, checked_at=wall())
 
@@ -269,7 +270,7 @@ async def probe(
                 llm_module.litellm.acompletion(**probe_kwargs(target, timeout_seconds)),
                 timeout_seconds + 2.0,
             )
-    except Exception as exc:  # noqa: BLE001 - 어떤 실패든 한 줄의 상태가 됩니다
+    except Exception as exc:  # noqa: BLE001 - 모든 실패를 행별 상태값으로 변환합니다
         state = classify(exc)
         logger.info("Model status probe failed for %s (%s): %s", target.model, state, type(exc).__name__)
         return ModelStatus(target.id, state, detail=safe_detail(exc, target), checked_at=wall())
@@ -280,11 +281,11 @@ async def probe(
     )
 
 
-# ---------------------------------------------------------------- 결과판
+# ---------------------------------------------------------------- 상태 보드
 
 
 class ModelStatusBoard:
-    """프로세스 전체가 함께 보는 결과판. 확인은 한 번에 한 판만 돕니다."""
+    """프로세스 전체가 공유하는 연결 상태 보드. 점검은 한 번에 하나만 실행됩니다."""
 
     def __init__(
         self, *,
@@ -304,11 +305,11 @@ class ModelStatusBoard:
         return self._task is not None and not self._task.done()
 
     def start(self, config: Optional[RootConfig] = None, *, force: bool = False) -> bool:
-        """확인을 시작합니다. 새로 시작했으면 True.
+        """상태 점검을 시작하며, 새 점검을 시작한 경우 True를 반환합니다.
 
-        이미 돌고 있으면 그 판에 올라타고, 방금 확인한 결과가 있으면 그것을 씁니다. `force` 는 "다시 확인"
-        이지만 `MIN_INTERVAL_SECONDS` 안에는 새로 보내지 않습니다. 설정이 바뀌어 처음 보는 연결이 생기면
-        시간과 상관없이 확인합니다.
+        이미 점검이 실행 중이면 진행 중인 작업을 공유하고, 유효 캐시 기간 내 결과가 있으면 재사용합니다.
+        `force=True`(`다시 확인`)이더라도 `MIN_INTERVAL_SECONDS` 이내에는 재요청하지 않습니다. 단, 설정 변경으로
+        이전에 점검한 적 없는 새 연결이 추가된 경우에는 경과 시간과 관계없이 즉시 점검합니다.
         """
         if self.running:
             return False
@@ -329,7 +330,7 @@ class ModelStatusBoard:
         async def one(target: ModelTarget) -> None:
             try:
                 result = await self._prober(target)
-            except Exception as exc:  # noqa: BLE001 - 한 줄의 실패가 나머지 줄의 확인을 막지 않게
+            except Exception as exc:  # noqa: BLE001 - 개별 연결 오류가 나머지 점검을 중단시키지 않도록 격리
                 logger.warning("Model status probe crashed for %s: %r", target.model, exc)
                 result = ModelStatus(target.id, ERROR, detail=safe_detail(exc, target))
             finally:
@@ -337,20 +338,19 @@ class ModelStatusBoard:
             self._results[target.id] = result
             self._result_times[target.id] = self._clock()
             if result.state == OK:
-                # 다시 된다는 것을 방금 확인했습니다. 기본 모델로 돌려 보내던 것을 그만둡니다.
-
+                # 정상 응답이 확인되었으므로 전역 기본 모델로의 폴백 우회 상태를 해제합니다.
                 if llm_fallback.get_fallback_breaker().close(target.id):
                     logger.info("Model %s answers again; fallback for it is over", target.model)
 
         try:
             if get_llm_gate().limit > 0:
-                # 상한이 있으면 우리끼리 자리를 다투지 않게 하나씩 확인합니다.
+                # 동시성 상한이 설정된 경우 점검 요청끼리 슬롯을 경합하지 않도록 순차 실행합니다.
                 for target in targets:
                     await one(target)
             else:
                 await asyncio.gather(*(one(target) for target in targets))
         finally:
-            # 설정에서 사라진 연결의 결과는 버립니다.
+            # 설정에서 제거된 연결의 이전 점검 결과는 정리합니다.
             keep = {t.id for t in targets}
             self._results = {k: v for k, v in self._results.items() if k in keep}
             self._result_times = {k: v for k, v in self._result_times.items() if k in keep}
@@ -358,7 +358,7 @@ class ModelStatusBoard:
             self._finished_at = self._clock()
 
     def rows(self, config: Optional[RootConfig] = None) -> List[ModelRow]:
-        """지금 설정의 연결마다 한 줄. 확인 중인 줄은 앞선 결과가 있어도 '확인 중' 입니다."""
+        """현재 설정의 각 연결에 대한 상태 행 목록을 반환합니다. 점검 중인 연결은 이전 결과가 있어도 '확인 중'으로 표시합니다."""
 
         now = self._clock()
         rows: List[ModelRow] = []
@@ -388,7 +388,7 @@ def get_model_status_board() -> ModelStatusBoard:
     return _board
 
 
-# ---------------------------------------------------------------- 화면에 내보낼 글
+# ---------------------------------------------------------------- 화면 표시용 직렬화
 
 
 def _latency_text(latency_ms: Optional[int]) -> str:
@@ -408,7 +408,7 @@ def _age_text(age_seconds: Optional[float]) -> str:
 
 
 def describe_row(row: ModelRow, *, detail: bool) -> Dict[str, Any]:
-    """한 줄을 화면이 그대로 쓸 글로 바꿉니다. `detail` 이 꺼져 있으면 주소와 오류 원문을 아예 담지 않습니다."""
+    """상태 행을 UI 렌더링용 딕셔너리로 변환합니다. `detail=False`이면 엔드포인트 주소와 오류 원문을 제외합니다."""
     label, tone, hint = STATE_INFO.get(row.state, STATE_INFO[ERROR])
     view: Dict[str, Any] = {
         "id": row.target.id,
@@ -424,7 +424,7 @@ def describe_row(row: ModelRow, *, detail: bool) -> Dict[str, Any]:
     if row.skip_seconds is not None:
         view["fallback"] = (
             f"실제 호출에서 연결에 실패해 기본 모델이 대신 답하고 있습니다. "
-            f"{max(1, int(round(row.skip_seconds)))}초 뒤 이 모델을 다시 불러 봅니다."
+            f"{max(1, int(round(row.skip_seconds)))}초 뒤 이 모델을 다시 확인합니다."
         )
     if detail:
         view["endpoint"] = row.target.endpoint

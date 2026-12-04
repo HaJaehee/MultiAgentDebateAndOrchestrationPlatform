@@ -68,10 +68,10 @@ def get_agent_pool() -> AgentPool:
 
 
 def reload_agent_pool() -> AgentPool:
-    """다시 읽어 들인 conf.json 으로 전역 풀을 갱신합니다.
+    """다시 불러온 conf.json 설정으로 전역 에이전트 풀을 갱신합니다.
 
-    새 객체를 만들지 않고 제자리에서 다시 채웁니다. 엔진과 화면이 이 풀을 각자
-    붙잡고 있어서, 갈아 끼우면 이미 들고 있던 쪽은 예전 구성을 계속 보게 됩니다.
+    새 객체를 생성하지 않고 기존 인스턴스를 제자리에서 갱신합니다. 엔진과 화면이 각자
+    이 풀 인스턴스를 참조하고 있으므로, 새 객체로 교체하면 기존 참조 측이 이전 구성을 계속 바라보게 됩니다.
     """
     pool = get_agent_pool()
     pool.agent_configs = get_config().agents

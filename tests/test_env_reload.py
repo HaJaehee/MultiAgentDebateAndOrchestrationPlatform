@@ -75,7 +75,7 @@ def test_the_notice_names_variables_and_never_values():
     assert notice.level == "positive"
     assert "새 변수: NEW_API_KEY" in notice.message and "바뀐 값: OPENAI_API_KEY" in notice.message
     assert "지운 변수: OLD_API_KEY" in notice.message
-    assert env_reload_notice(DotenvReload(path="x/.env", found=True)).message.endswith("바뀐 변수 없음")
+    assert env_reload_notice(DotenvReload(path="x/.env", found=True)).message.endswith("변경된 변수 없음")
     assert env_reload_notice(DotenvReload(path="x/.env", found=False)).level == "warning"
     token = env_reload_notice(DotenvReload(path="x/.env", found=True, changed=("MADO_ACCESS_TOKEN",)))
     assert "접속 관리 창" in token.message, "원격 접속 토큰은 다시 읽기로 바뀌지 않는다고 알립니다"
@@ -144,7 +144,7 @@ async def test_reload_env_resolves_conf_references_with_the_new_value(conf_with_
 
     assert result.pool is pool, "풀은 제자리에서 다시 채웁니다 (엔진과 화면이 같은 풀을 붙잡고 있음)"
     assert get_config().agents["critic"].api_key == NEW_SECRET
-    assert result.notices[0].message == ".env 를 다시 읽었습니다 — 새 변수: ENVTEST_CRITIC_API_KEY"
+    assert result.notices[0].message == ".env를 다시 불러왔습니다 — 새 변수: ENVTEST_CRITIC_API_KEY"
     assert result.notices[-1].message.startswith("conf.json을 다시 불러왔습니다")
     assert all(NEW_SECRET not in n.message for n in result.notices)
 

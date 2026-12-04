@@ -172,7 +172,7 @@ def test_comments_survive_adding_a_remote_server(conf: Path):
 
 
 @pytest.mark.parametrize("kwargs, message", [
-    ({"command": "npx", "url": "https://h/mcp"}, "함께 쓸 수 없습니다"),
+    ({"command": "npx", "url": "https://h/mcp"}, "함께 지정할 수 없습니다"),
     ({}, "하나는 있어야 합니다"),
     ({"url": "mcp.example.com"}, "http"),
     ({"url": "https://h/mcp", "headers": {"Bad Header": "x"}}, "헤더 이름"),

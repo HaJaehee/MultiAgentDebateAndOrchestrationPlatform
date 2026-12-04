@@ -69,7 +69,7 @@ class AgentCardsComponent:
                 .classes("text-[11px]")
             )
             self.select_all_btn.tooltip(
-                "이 대화에 참여할 전문가 에이전트를 모두 켭니다 (오케스트레이터는 항상 참여 · conf.json 은 그대로)"
+                "이 대화에 참여할 전문가 에이전트를 모두 선택합니다 (오케스트레이터는 항상 참여 · conf.json 설정은 유지)"
             )
             self.select_none_btn = (
                 ui.button("모두 선택 해제", icon="remove_done", on_click=lambda: self.on_select_all(False))
@@ -77,7 +77,7 @@ class AgentCardsComponent:
                 .classes("text-[11px]")
             )
             self.select_none_btn.tooltip(
-                "이 대화에 참여할 전문가 에이전트를 모두 끕니다 (오케스트레이터는 항상 참여 · conf.json 은 그대로)"
+                "이 대화에 참여할 전문가 에이전트를 모두 선택 해제합니다 (오케스트레이터는 항상 참여 · conf.json 설정은 유지)"
             )
 
         self.cards_row = ui.row().classes("w-full gap-2 flex-wrap")
@@ -116,7 +116,7 @@ class AgentCardsComponent:
                 button.set_enabled(not locked)
 
     def set_view_option(self, name: str, value: bool) -> None:
-        """요약 보기 / 비활성 숨기기. 화면만 바뀌므로 카드와 꺼 둔 줄만 다시 그립니다."""
+        """요약 보기 / 비활성 숨기기 옵션을 반영합니다. 화면 표시만 달라지므로 카드와 비활성 에이전트 행만 다시 그립니다."""
         setattr(self.state, name, bool(value))
         if self.cards_row is None or self.cards_row.is_deleted:
             return
@@ -139,30 +139,30 @@ class AgentCardsComponent:
         if self.state.hide_inactive and not is_active and not is_orchestrator:
             return False
 
-        # 이름 줄 양쪽으로 드래그 손잡이와 (체크박스 + ⋮) 가 붙으면서 가운데가
-        # 좁아졌습니다. 폭을 넓혀 이름·역할·뱃지가 제 자리를 갖게 합니다.
+        # 이름 행 양쪽으로 드래그 핸들과 (체크박스 + ⋮)가 배치되면서 가운데 영역이
+        # 좁아지므로, 카드 폭을 넓혀 이름·역할·배지가 온전히 표시되도록 합니다.
         if self.state.compact_cards:
             card_cls = "px-2 py-1 rounded-lg border max-w-[300px] overflow-hidden transition-all "
         else:
             card_cls = "p-2 rounded-lg border flex-grow max-w-[340px] min-w-[270px] transition-all "
         card_cls += "bg-slate-800/90 border-indigo-500/60" if is_active else "bg-slate-900/60 border-slate-800 opacity-50"
 
-        # 순서를 바꿀 수 있을 때만 집어 들 수 있게 합니다. 오케스트레이터는 라운드
-        # 밖에 서므로 순서에 넣지 않습니다.
+        # 순서를 변경할 수 있을 때만 드래그를 활성화합니다. 오케스트레이터는 라운드
+        # 외곽에서 동작하므로 발언 순서 정렬 대상에서 제외합니다.
         reorderable = not is_orchestrator and not self.state.admin_lock_reason()
         if reorderable:
             card_cls += " cursor-grab"
 
         card = ui.card().classes(card_cls)
-        # 색을 직접 정한 에이전트는 테두리도 그 색으로 칠합니다. 정하지 않았으면
-        # 예전 그대로 (켜짐=인디고 / 꺼짐=회색) 둡니다 — 로스터에서 활성 여부를
-        # 읽는 것이 먼저이고, 색은 그 위에 얹는 표시입니다.
+        # 색상을 직접 지정한 에이전트는 테두리에도 해당 색상을 적용합니다. 지정하지 않았으면
+        # 기본 색상(활성=인디고 / 비활성=회색)을 유지합니다 — 로스터에서는 활성 상태를
+        # 식별하는 것이 우선이며, 사용자 지정 색상은 그 위에 보조로 표시합니다.
         if is_active and (agent.card_color or "").strip():
             card.style(f"border-color: {agent.badge_color}")
         if reorderable:
             card.props('draggable="true"')
-            # 서버로 가는 것은 드래그 한 번에 세 번뿐입니다 (시작·놓기·끝).
-            # 커서를 따라다니는 dragover/dragleave 는 브라우저 안에서만 돕니다.
+            # 서버로 전달되는 이벤트는 드래그 1회당 세 번뿐입니다(시작·드롭·종료).
+            # 커서를 따라 발생하는 dragover/dragleave는 브라우저 내에서만 처리됩니다.
             card.on("dragstart", lambda _, k=agent.key: self.on_drag_start(k),
                     js_handler=JS_DRAG_START)
             card.on("dragend", lambda _: self.on_drag_end(), js_handler=JS_DRAG_END)
@@ -184,7 +184,7 @@ class AgentCardsComponent:
                     ui.label(display_name).classes("text-[13px] font-bold truncate min-w-0")
                 ui.tooltip(
                     f"{display_name} — {display_role}\r\nmodel: {agent.model}"
-                    + ("\r\n끌어서 발언 순서를 바꿉니다" if reorderable else "")
+                    + ("\r\n드래그하여 발언 순서를 변경합니다" if reorderable else "")
                 ).classes("whitespace-pre-line text-[11px]")
             return True
 
@@ -214,8 +214,8 @@ class AgentCardsComponent:
                                 ui.badge("수정됨", color="indigo-7").props("dense").classes(
                                     "flex-shrink-0 text-[13px]"
                                 )
-                            # conf.json 에서는 사라졌지만 이 대화의 스냅샷에는 남아
-                            # 있는 에이전트. 계속 발언하므로 카드에도 나와야 합니다.
+                            # conf.json에서는 삭제되었으나 이 세션의 스냅샷에는 남아 있는
+                            # 에이전트입니다. 계속 발언에 참여하므로 카드에도 표시합니다.
                             if agent.debate_stance != "neutral":
                                 ui.badge(
                                     STANCE_LABELS[agent.debate_stance],
@@ -250,9 +250,8 @@ class AgentCardsComponent:
                             cb.tooltip("본 세션은 이미 토론이 시작되어 에이전트 구성이 고정되었습니다.")
                         else:
                             cb.tooltip("본 세션의 토론 참여 여부를 설정합니다 (conf.json 설정은 유지됩니다).")
-                        # 진영·끄기·삭제는 conf.json 을 고치는 조작이라, 이 대화에만
-                        # 걸리는 위의 참여 체크박스와 나란히 두면 반드시 헷갈립니다.
-                        # 한 겹 안에 둡니다.
+                        # 진영·비활성화·삭제는 conf.json을 수정하는 작업이므로, 현재 세션에만
+                        # 적용되는 참여 체크박스와 나란히 두면 혼동하기 쉬워 더보기 메뉴에 배치합니다.
                         admin_btn = ui.button(icon="more_vert").props(
                             "flat dense round size=10px color=slate-5"
                         )
@@ -262,7 +261,7 @@ class AgentCardsComponent:
                             admin_btn.tooltip(admin_reason)
                         else:
                             admin_btn.tooltip(
-                                "디베이트 진영 배정 · 비활성화 · 삭제 (conf.json 에 저장)"
+                                "디베이트 진영 배정 · 모델 설정 · 비활성화 · 삭제 (conf.json에 저장)"
                             )
                             with admin_btn, ui.menu().props("dark").classes("bg-slate-800"):
                                 ui.label("디베이트 진영").classes(
@@ -308,7 +307,7 @@ class AgentCardsComponent:
                         model_button.tooltip(model_reason)
                     else:
                         model_button.tooltip(
-                            "System 2 생성형 LLM ↔ System 1 결정 LLM(Jev/Laya) 스위칭 및 모델 설정 (conf.json 저장)"
+                            "System 2 생성형 LLM ↔ System 1 결정 LLM(Jev/Laya) 전환 및 모델 설정 (conf.json에 저장)"
                         )
                 else:
                     ui.icon("smart_toy", size="11px").classes("text-slate-500")
@@ -323,21 +322,21 @@ class AgentCardsComponent:
                 if agent.sequential_thinking.enabled and (not agent.decision_llm.enabled or is_orchestrator):
                     ui.badge(f"ST·{agent.sequential_thinking.mode}", color="teal-9").props("dense").classes("text-[12px]")
                 if not agent.is_live:
-                    # 엔드포인트가 없으면 발언 차례에 "연결 끊김" 으로 기록됩니다.
+                    # 엔드포인트가 없으면 발언 차례에 "연결 끊김"으로 기록됩니다.
                     ui.badge("미설정", color="red-9").props("dense").classes("text-[13px]")
 
-            # 이 에이전트가 쓸 수 있는 MCP 서버. 어느 도구를 주느냐가 발언의 질을
-            # 좌우하는데, 지금까지는 conf.json 을 직접 고치는 수밖에 없었습니다.
+            # 이 에이전트가 호출할 수 있는 MCP 서버 목록입니다. 도구 구성이 발언 품질을
+            # 좌우하므로 conf.json을 직접 편집하지 않고도 카드에서 바로 설정할 수 있게 합니다.
             allowed = agent.allowed_mcp_servers or []
             with ui.row().classes("w-full items-center gap-1 mt-1 no-wrap"):
-                # 아이콘 아래에 "도구 N" — stack 은 아이콘과 글자를 세로로 쌓습니다.
+                # 아이콘 아래에 "도구 N" — stack은 아이콘과 텍스트를 세로로 배치합니다.
                 tools_button = ui.button(
                     f"도구 {len(allowed)}",
                     icon="handyman",
                     on_click=lambda _, k=agent.key: self.open_tools(k),
                 ).props("flat dense no-caps stack size=sm color=teal-4").classes(
                     "flex-shrink-0"
-                ).style("font-size: 11px")  # size=sm 이 글자 크기를 인라인(10px)으로 박아 클래스로는 못 바꿉니다
+                ).style("font-size: 11px")  # size=sm이 글자 크기를 인라인(10px)으로 지정하므로 스타일로 덮어씁니다
                 ui.label(", ".join(allowed) or "없음").classes(
                     "text-[12px] text-slate-500 truncate"
                 )
@@ -360,7 +359,7 @@ class AgentCardsComponent:
                     on_click=lambda _, k=agent.key: self.open_skills(k),
                 ).props("flat dense no-caps stack size=sm color=sky-4").classes(
                     "flex-shrink-0"
-                ).style("font-size: 11px")  # size=sm 이 글자 크기를 인라인(10px)으로 박아 클래스로는 못 바꿉니다
+                ).style("font-size: 11px")  # size=sm이 글자 크기를 인라인(10px)으로 지정하므로 스타일로 덮어씁니다
                 ui.label(", ".join(skills) or "없음").classes(
                     "text-[12px] text-slate-500 truncate"
                 )
@@ -370,8 +369,8 @@ class AgentCardsComponent:
                 else:
                     skills_button.tooltip("해당 에이전트가 불러 사용할 수 있는 스킬을 선택합니다.")
 
-            # 입력창에서 @언급한 파일 중 이 에이전트가 내용을 직접 받을 형식입니다. 할당은 도구·스킬과 같은
-            # 규칙(구성 잠금)을 따릅니다. 비어 있으면 글과 파일 경로만 받습니다.
+            # 입력창에서 @멘션한 파일 중 이 에이전트가 내용을 직접 전달받을 형식입니다. 할당은 도구·스킬과 동일한
+            # 규칙(구성 잠금)을 따르며, 비어 있으면 텍스트와 파일 경로만 전달받습니다.
             modalities = agent.allowed_modalities or []
             with ui.row().classes("w-full items-center gap-1 no-wrap"):
                 modalities_button = ui.button(
@@ -380,7 +379,7 @@ class AgentCardsComponent:
                     on_click=lambda _, k=agent.key: self.open_modalities(k),
                 ).props("flat dense no-caps stack size=sm color=purple-3").classes(
                     "flex-shrink-0"
-                ).style("font-size: 11px")  # size=sm 이 글자 크기를 인라인(10px)으로 박아 클래스로는 못 바꿉니다
+                ).style("font-size: 11px")  # size=sm이 글자 크기를 인라인(10px)으로 지정하므로 스타일로 덮어씁니다
                 ui.label(", ".join(MODALITY_LABELS.get(m, m) for m in modalities) or "없음").classes(
                     "text-[12px] text-slate-500 truncate"
                 )
@@ -389,7 +388,7 @@ class AgentCardsComponent:
                     modalities_button.tooltip(tools_reason)
                 else:
                     modalities_button.tooltip(
-                        "@언급한 파일 중 이 에이전트의 모델에게 내용을 BASE64 로 직접 전달할 형식을 선택합니다."
+                        "@멘션한 파일 중 이 에이전트의 모델에 내용을 Base64로 직접 전달할 형식을 선택합니다."
                     )
 
             ui.tooltip(
@@ -409,7 +408,7 @@ class AgentCardsComponent:
     def on_toggle(self, key: str, value: bool, card: Optional[ui.card] = None) -> None:
         self.state.selected_agents[key] = value
         if self.state.hide_inactive and not value:
-            # 참여에서 빼는 순간 숨김 대상이 됩니다. 줄을 다시 그려 "N개 숨김" 도 맞춥니다.
+            # 참여에서 제외하는 즉시 숨김 대상이 되므로 행을 다시 그려 "N개 숨김" 표시도 갱신합니다.
             self.fill(self.state.roster_agents())
         elif card is not None and not card.is_deleted:
             if value:
@@ -448,20 +447,19 @@ class AgentCardsComponent:
         self.state.dragging_key = None
 
     async def on_drop_on(self, target_key: str, after: bool = False) -> None:
-        """집어 든 카드를 이 카드의 앞(`after=False`) 또는 뒤에 놓습니다.
+        """드래그한 카드를 대상 카드의 앞(`after=False`) 또는 뒤에 배치합니다.
 
-        `after` 는 커서가 대상 카드의 어느 쪽 절반에 있었는지입니다. 이것이 없으면
-        항상 대상 '앞' 에 넣게 되는데, 그러면 두 가지가 불가능해집니다.
+        `after`는 커서가 대상 카드의 어느 쪽 절반에 위치했는지를 나타냅니다. 이 값이 없으면
+        항상 대상 카드 '앞'에만 삽입하게 되어 다음 두 동작이 불가능해집니다.
 
-        * **오른쪽 이웃으로 한 칸 이동.** 빼고 나면 그 이웃이 원래 자리로 당겨져,
-          그 앞에 다시 넣으면 제자리입니다. 아무 일도 일어나지 않습니다.
-        * **맨 뒤로 보내기.** 마지막 카드 앞이 가장 뒤이므로 마지막 자리에 닿을
-          방법이 없습니다.
+        * **오른쪽 이웃으로 한 칸 이동.** 기존 위치에서 제거하면 오른쪽 이웃이 원래 자리로 당겨지므로,
+          그 앞에 다시 삽입하면 제자리가 되어 순서가 바뀌지 않습니다.
+        * **맨 뒤로 이동.** 마지막 카드 앞이 가장 뒤쪽 삽입 위치가 되므로 마지막 자리로 보낼 수 없습니다.
 
-        둘 다 "드래그가 안 먹는다" 로 보였습니다.
+        두 경우 모두 사용자에게는 "드래그가 동작하지 않는다"는 문제로 보였습니다.
 
-        conf.json 의 `debate_priority` 를 다시 매깁니다. 화면에 보이는 순서가 곧
-        발언 순서이므로, 눈에 보이는 것과 실제로 도는 것이 같아야 합니다.
+        저장 시 `conf.json`의 `debate_priority`를 다시 부여하여, 화면에 표시되는 순서와
+        실제 발언 순서가 일치하도록 합니다.
         """
         source_key = self.state.dragging_key
         self.state.dragging_key = None

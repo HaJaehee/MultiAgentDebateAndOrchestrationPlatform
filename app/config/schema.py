@@ -1,4 +1,4 @@
-"""conf.json 의 모양 (Pydantic): 앱·LLM·에이전트·MCP 서버·도구 보안·계획 승인·체험·스킬 설정과 그 기본값.
+"""conf.json 스키마 정의 (Pydantic): 앱·LLM·에이전트·MCP 서버·도구 보안·계획 승인·체험·스킬·플러그인 설정과 기본값.
 """
 
 import copy
@@ -19,7 +19,7 @@ from app.tool_rules import parse_rules
 DEFAULT_SEQUENTIAL_THINKING_PROMPT = """[Sequential Thinking Protocol]
 최종 답변을 작성하기 전에, 문제를 최대 {max_steps}단계로 나누어 순차적으로 사고하세요.
 - `Thought 1..N` 형식으로 각 단계를 명시하고, 각 단계에서는 직전 단계의 결론을 근거로 다음 논리를 전개합니다.
-- 중간에 가정이 틀렸다고 판단되면 `Revision of Thought K:` 로 해당 단계를 수정한 뒤 진행하세요.
+- 중간에 가정이 틀렸다고 판단되면 `Revision of Thought K:`로 해당 단계를 수정한 뒤 진행하세요.
 - 도구(MCP)가 필요한 단계에서는 먼저 도구를 호출해 사실을 검증한 후 다음 단계로 넘어가세요.
 - 사고가 끝나면 `---` 구분선 뒤에 `## 최종 결론`을 두고, 그 아래에는 사고 과정이 아닌 결과물만 작성하세요."""
 
@@ -31,15 +31,15 @@ class AppConfig(BaseModel):
         description="Async SQLAlchemy database URL",
     )
     debug: bool = Field(default=True, description="Debug mode")
-    # 서버 DB(PostgreSQL)의 연결 풀. 프로세스 하나의 연결은 최대 `db_pool_size + db_max_overflow` 개입니다.
-    # 프로세스를 늘릴 때는 그 곱이 DB 의 `max_connections` 를 넘지 않게 맞춥니다. SQLite 에는 쓰이지 않습니다.
+    # 서버 DB(PostgreSQL) 연결 풀 설정. 단일 프로세스의 최대 연결 수는 `db_pool_size + db_max_overflow`개입니다.
+    # 프로세스 수를 늘릴 때는 총합이 DB의 `max_connections`를 초과하지 않도록 조정합니다. SQLite에서는 사용되지 않습니다.
     db_pool_size: int = Field(default=10, ge=1, description="Database connection pool size")
     db_max_overflow: int = Field(default=10, ge=0, description="Extra connections allowed above the pool size")
-    # 서버 전체에서 LLM 에 동시에 보내는 요청의 상한. 0 이면 제한하지 않습니다.
+    # 서버 전체에서 동시에 전송하는 LLM 요청 수 상한입니다. 0이면 제한하지 않습니다.
     #
-    # `parallel_limit` 은 대화 하나 안의 상한이라, 대화가 여럿이면 곱으로 늘어납니다.
-    # 단일 GPU 런타임(Ollama·vLLM)이나 여러 사람이 함께 쓰는 서버에서는 이 값으로
-    # 전체를 묶습니다. 넘는 요청은 버리지 않고 온 순서대로 기다립니다 (`app/agents/llm_gate.py`).
+    # `parallel_limit`은 단일 대화 내의 병렬 상한이므로 동시 진행 대화가 많아지면 전체 요청 수가 비례해 증가합니다.
+    # 단일 GPU 런타임(Ollama·vLLM)이나 공용 서버에서는 이 값으로 전체 부하를 제어하며,
+    # 상한을 초과한 요청은 버리지 않고 도착 순서대로 대기합니다 (`app/agents/llm_gate.py`).
     llm_concurrency: int = Field(default=0, ge=0, description="Max concurrent LLM requests (0 = unlimited)")
 
     @field_validator("port", mode="before")
@@ -59,12 +59,11 @@ class AppConfig(BaseModel):
         return int(v or 0)
 
 class MCPServerConfig(BaseModel):
-    """MCP 서버 하나. 로컬 프로세스(stdio)이거나 원격 주소(HTTP)입니다.
+    """개별 MCP 서버 설정. 로컬 프로세스(`stdio`) 또는 원격 엔드포인트(`http`/`sse`) 방식입니다.
 
-    둘은 서로 배타적입니다. `command` 가 있으면 이 앱이 프로세스를 띄워 표준
-    입출력으로 이야기하고, `url` 이 있으면 이미 떠 있는 서버에 HTTP 로 붙습니다.
-    둘 다 적거나 둘 다 비우면 무엇을 하려는 것인지 알 수 없으므로 거절합니다 —
-    조용히 하나를 고르면, 고치려는 사람이 왜 다른 쪽이 무시되는지 알 수 없습니다.
+    두 방식은 상호 배타적입니다. `command`를 지정하면 로컬 프로세스를 기동하여 표준 입출력으로 통신하고,
+    `url`을 지정하면 실행 중인 원격 서버에 HTTP로 연결합니다. 두 항목을 모두 지정하거나 모두 비워 두면
+    의도를 판별할 수 없으므로 검증 단계에서 거부합니다(임의로 한쪽만 선택하면 다른 항목이 무시되는 이유를 파악하기 어렵습니다).
     """
 
     command: str = Field(default="", description="Command to execute a local MCP server, e.g. npx or python")
@@ -96,15 +95,15 @@ class MCPServerConfig(BaseModel):
         has_url = bool((self.url or "").strip())
         if has_command and has_url:
             raise ValueError(
-                "MCP 서버에는 command 와 url 중 하나만 적을 수 있습니다 "
-                "(로컬 프로세스인지 원격 주소인지)."
+                "MCP 서버에는 command와 url 중 하나만 지정할 수 있습니다 "
+                "(로컬 프로세스 또는 원격 주소)."
             )
         if not has_command and not has_url:
             raise ValueError("MCP 서버에는 command(로컬) 또는 url(원격) 중 하나가 필요합니다.")
         if self.transport == "stdio" and not has_command:
-            raise ValueError("transport 가 stdio 이면 command 가 있어야 합니다.")
+            raise ValueError("transport가 stdio이면 command가 있어야 합니다.")
         if self.transport in ("http", "sse") and not has_url:
-            raise ValueError(f"transport 가 {self.transport} 이면 url 이 있어야 합니다.")
+            raise ValueError(f"transport가 {self.transport}이면 url이 있어야 합니다.")
         return self
 
     @property
@@ -113,11 +112,10 @@ class MCPServerConfig(BaseModel):
 
     @property
     def resolved_transport(self) -> str:
-        """`auto` 를 실제 전송 방식으로 풉니다.
+        """`auto` 설정을 실제 전송 프로토콜 이름으로 변환합니다.
 
-        원격의 기본값이 `http`(Streamable HTTP)인 것은 그것이 지금의 표준이기
-        때문입니다. 옛 SSE 서버는 붙을 때 한 번 물러서서 다시 시도합니다
-        (`MCPClientConnection`). 처음부터 `sse` 로 적어 두면 그 왕복을 건너뜁니다.
+        원격 서버의 기본값은 현행 표준인 `http`(Streamable HTTP)입니다. 구형 SSE 전용 서버는 연결 실패 시
+        자동으로 SSE 방식으로 폴백해 재시도하며(`MCPClientConnection`), 처음부터 `sse`로 명시하면 초기 왕복을 생략합니다.
         """
         if self.transport != "auto":
             return self.transport
@@ -125,7 +123,7 @@ class MCPServerConfig(BaseModel):
 
     @property
     def endpoint_label(self) -> str:
-        """화면에 보여줄 한 줄 (어디에 붙는 서버인가)."""
+        """화면에 표시할 서버 엔드포인트 한 줄 요약."""
         if self.is_remote:
             return self.url
         return " ".join([self.command, *self.args]).strip()
@@ -177,10 +175,10 @@ class SequentialThinkingConfig(BaseModel):
             return self.prompt_template
 
 
-# 코드에 따로 들어 있는 결정 LLM 백엔드. 다른 이름도 적을 수 있고, 그런 백엔드는 Jev 와 같은
-# HTTP 규약(`<주소>/v1/systemone`)으로 부릅니다 (ADR-062).
+# 기본 내장 결정 LLM 백엔드 목록. 목록 외의 백엔드 이름도 지정할 수 있으며, 해당 백엔드는 Jev와 동일한
+# HTTP 규약(`<주소>/v1/systemone`)으로 호출합니다(ADR-062).
 DECISION_BACKENDS = ("jev", "laya")
-# 직접 적는 백엔드 이름. 환경변수 접두어(`MY-JUDGE` → `MY_JUDGE_API_KEY`)로도 쓰이므로 짧은 영문·숫자만 받습니다.
+# 사용자 정의 백엔드 이름 규칙. 환경 변수 접두어(`MY-JUDGE` → `MY_JUDGE_API_KEY`)로도 사용되므로 영문·숫자·`_`·`-`만 허용합니다.
 DECISION_BACKEND_NAME = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
 DEFAULT_JEV_MODEL = "jev-latest"
 DEFAULT_LAYA_MODEL = "laya-latest"
@@ -190,7 +188,7 @@ DEFAULT_DECISION_TIMEOUT = 15.0
 
 
 def _first_env(*names: str) -> Optional[str]:
-    """주어진 환경변수 이름 중 값이 채워진 첫 번째 값을 돌려줍니다."""
+    """전달된 환경 변수 이름 중 값이 설정된 첫 번째 값을 반환합니다."""
     for name in names:
         raw = os.environ.get(name)
         if raw is not None and raw.strip():
@@ -199,21 +197,21 @@ def _first_env(*names: str) -> Optional[str]:
 
 
 def decision_env_prefix(backend: str) -> str:
-    """결정 LLM 백엔드의 환경변수 접두어 (`jev` → `JEV`, `my-judge` → `MY_JUDGE`)."""
+    """결정 LLM 백엔드의 환경 변수 접두어를 반환합니다 (`jev` → `JEV`, `my-judge` → `MY_JUDGE`)."""
     return backend.strip().upper().replace("-", "_")
 
 
 def check_decision_backend(value: str) -> str:
-    """백엔드 이름을 정규화하고 쓸 수 있는지 봅니다. 못 쓰면 ValueError (화면에 보여 줄 문장)."""
+    """백엔드 이름을 소문자로 정규화하고 유효성을 검증합니다. 유효하지 않으면 화면 표시용 `ValueError`를 발생시킵니다."""
     backend = value.strip().lower()
     if not DECISION_BACKEND_NAME.match(backend):
         raise ValueError(
-            f"'{value}' 는 결정 LLM 백엔드 이름으로 쓸 수 없습니다. "
-            "영문 소문자로 시작하고 영문·숫자·_·- 만 쓴 32자 이하로 적으세요 (예: jev, laya, my-judge)."
+            f"'{value}'은(는) 결정 LLM 백엔드 이름으로 사용할 수 없습니다. "
+            "영문 소문자로 시작하고 영문·숫자·_·-만 사용하여 32자 이하로 입력하세요 (예: jev, laya, my-judge)."
         )
     if backend.startswith("mado"):
-        # 접두어가 MADO_ 면 원격 접속 토큰 같은 MADO 자체 비밀이 결정 서버의 키로 쓰일 수 있습니다.
-        raise ValueError("'mado' 로 시작하는 이름은 결정 LLM 백엔드로 쓸 수 없습니다.")
+        # 접두어가 `MADO_`가 되면 원격 접속 토큰 등 MADO 내부 비밀값이 결정 서버의 API 키로 전송될 수 있습니다.
+        raise ValueError("'mado'로 시작하는 이름은 결정 LLM 백엔드로 사용할 수 없습니다.")
     return backend
 
 
@@ -221,11 +219,11 @@ class DecisionLLMConfig(BaseModel):
     """System 1 결정 LLM 설정 (`llm.decision_llm` 및 `agents.<key>.decision_llm`).
 
     기본값은 비활성화(`enabled: false`)되어 기존 생성형 LLM(System 2)을 사용합니다.
-    켜면 Jev(TypeSafe AI) 또는 Laya(Convai Innovations)의 `/v1/systemone` 단일 패스
+    활성화하면 Jev(TypeSafe AI), Laya(Convai Innovations) 또는 호환 서버의 `/v1/systemone` 단일 패스
     확률·선택지·점수 판정 모델을 사용합니다.
 
-    API 키는 `.env`(`JEV_API_KEY`, `LAYA_API_KEY`, `DECISION_API_KEY`)에서 1차적으로 관리하며,
-    `conf.json`에 `api_key`가 적혀 있을 때만 오버라이드로 우선 적용합니다.
+    API 키는 `.env`(`JEV_API_KEY`, `LAYA_API_KEY`, `<접두어>_API_KEY`, `DECISION_API_KEY`)에서 기본으로 읽으며,
+    `conf.json`에 `api_key`가 지정된 경우 오버라이드로 우선 적용합니다.
     """
 
     model_config = ConfigDict(populate_by_name=True)
@@ -286,39 +284,39 @@ class DecisionLLMConfig(BaseModel):
 
     @property
     def is_builtin_backend(self) -> bool:
-        """코드에 따로 들어 있는 백엔드(Jev·Laya)인지. 아니면 주소가 꼭 있어야 하는 HTTP 백엔드입니다."""
+        """기본 내장 백엔드(Jev·Laya)인지 여부. False이면 엔드포인트 주소가 필수인 사용자 정의 HTTP 백엔드입니다."""
         return self.backend in DECISION_BACKENDS
 
     @property
     def env_prefix(self) -> str:
-        """이 백엔드의 환경변수 접두어 (`JEV`, `LAYA`, `MY_JUDGE` …)."""
+        """현재 백엔드의 환경 변수 접두어 (`JEV`, `LAYA`, `MY_JUDGE` 등)."""
         return decision_env_prefix(self.backend)
 
     @property
     def env_api_key(self) -> Optional[str]:
-        """`.env` (`os.environ`) 에 설정된 결정 LLM 1차 API 키 (`<접두어>_API_KEY` → `DECISION_API_KEY`)."""
+        """`.env`(`os.environ`)에 설정된 결정 LLM 기본 API 키 (`<접두어>_API_KEY` → `DECISION_API_KEY`)."""
         return _first_env(f"{self.env_prefix}_API_KEY", "DECISION_API_KEY")
 
     @property
     def has_conf_api_key(self) -> bool:
-        """`conf.json` 에서 API 키를 명시적으로 오버라이드했는지 여부."""
+        """`conf.json`에서 API 키를 명시적으로 오버라이드했는지 여부."""
         return bool(self.api_key and self.api_key.strip())
 
     @property
     def has_env_api_key(self) -> bool:
-        """`.env` 에 현재 백엔드의 API 키가 설정되어 있는지 여부."""
+        """`.env`에 현재 백엔드의 API 키가 설정되어 있는지 여부."""
         return bool(self.env_api_key)
 
     @property
     def effective_api_key(self) -> Optional[str]:
-        """실제 호출에 사용할 API 키 (`conf.json` 오버라이드 우선, 없으면 `.env` 1차 키)."""
+        """실제 호출에 사용할 API 키 (`conf.json` 오버라이드 우선, 없으면 `.env` 기본 키)."""
         if self.api_key and self.api_key.strip():
             return self.api_key.strip()
         return self.env_api_key
 
     @property
     def explicit_api_base(self) -> Optional[str]:
-        """`conf.json` 또는 `.env` 에 명시적으로 지정된 엔드포인트 URL."""
+        """`conf.json` 또는 `.env`에 명시적으로 지정된 엔드포인트 URL."""
         if self.api_base and self.api_base.strip():
             return self.api_base.strip().rstrip("/")
         env_url = _first_env(f"{self.env_prefix}_API_BASE", "DECISION_API_BASE")
@@ -326,7 +324,7 @@ class DecisionLLMConfig(BaseModel):
 
     @property
     def effective_api_base(self) -> Optional[str]:
-        """실제 호출에 사용할 HTTP 엔드포인트 URL (Laya 로컬 파이썬 모드면 None)."""
+        """실제 호출에 사용할 HTTP 엔드포인트 URL (Laya 로컬 파이썬 모드이면 None)."""
         if self.explicit_api_base:
             return self.explicit_api_base
         if self.backend == "jev":
@@ -345,11 +343,11 @@ class DecisionLLMConfig(BaseModel):
             return DEFAULT_JEV_MODEL
         if self.backend == "laya":
             return DEFAULT_LAYA_MODEL
-        return ""  # 직접 적은 백엔드는 모델을 정하지 않으면 서버가 정합니다
+        return ""  # 사용자 정의 백엔드는 모델을 지정하지 않으면 서버 기본 모델을 따릅니다
 
     @property
     def label(self) -> str:
-        """화면·로그에 적을 `백엔드/모델`. 모델을 서버가 정하면 백엔드 이름만 적습니다."""
+        """화면 및 로그에 표시할 `백엔드/모델` 문자열. 서버가 모델을 결정하는 경우 백엔드 이름만 반환합니다."""
         model = self.effective_model
         return f"{self.backend}/{model}" if model else self.backend
 
@@ -362,11 +360,11 @@ class DecisionLLMConfig(BaseModel):
 
     @property
     def is_live(self) -> bool:
-        """결정 LLM 호출에 필요한 연결 정보(키·URL·로컬 패키지)가 준비되어 있는지."""
+        """결정 LLM 호출에 필요한 연결 정보(키·URL·로컬 패키지)가 준비되어 있는지 여부."""
         if self.backend == "jev":
             return bool(self.effective_api_key or self.explicit_api_base)
         if self.backend != "laya":
-            return bool(self.explicit_api_base)  # 직접 적은 백엔드는 기본 주소가 없습니다
+            return bool(self.explicit_api_base)  # 사용자 정의 백엔드는 기본 엔드포인트 주소가 없습니다
         if self.effective_api_base or self.effective_model_path or self.effective_api_key:
             return True
         return "laya" in sys.modules or importlib.util.find_spec("laya") is not None
@@ -415,33 +413,29 @@ def is_blank(value: Any) -> bool:
     """None, empty string, or whitespace-only string (e.g. an unresolved env var)."""
     return value is None or (isinstance(value, str) and not value.strip())
 
-# 한 턴에서 허용하는 MCP 도구 루프의 하드 상한.
+
+# 단일 턴에서 허용하는 MCP 도구 루프의 최대 상한.
 #
-# 실제 횟수는 에이전트마다 `max_tool_iterations` 로 정합니다 (기본 30). 이 값은
-# 그 설정이 넘어설 수 없는 선입니다 — 루프 한 번이 LLM 호출 한 번이라, 오타로
-# 큰 수가 들어가면 한 발언이 그만큼의 요금과 시간을 씁니다.
+# 실제 허용 횟수는 에이전트별 `max_tool_iterations`로 지정합니다(기본 30). 이 상수는 설정값이
+# 넘어설 수 없는 절대 상한입니다 — 루프 1회가 곧 LLM 호출 1회이므로 오타로 과도한 숫자가 입력되면
+# 단일 발언이 막대한 비용과 시간을 소비할 수 있기 때문입니다.
 #
-# 50 이었는데, 파일을 훑거나 저장소를 뒤지는 작업은 그 안에 못 끝내고
-# `max_tool_iterations` 소진으로 발언이 통째로 실패하는 일이 있었습니다
-# (그때까지 실행된 도구와 관측은 남지만 답변은 나오지 않습니다). 100 이면
-# 그런 작업이 들어가고, 폭주를 막는 선으로서의 역할도 그대로입니다.
+# 기존 50회 상한에서는 다수의 파일을 탐색하거나 저장소 전반을 점검하는 작업이 도중에 소진되어
+# 발언 전체가 실패하는 사례가 있었으므로(실행된 도구 기록은 남지만 최종 답변이 생성되지 않음),
+# 폭주 방지 목적은 유지하면서도 대규모 탐색 작업이 가능하도록 상향했습니다.
 TOOL_ITERATION_CEILING = 130
 
-# 한 발언에서 "이어받기"를 허용하는 하드 상한.
+# 단일 발언에서 자동 이어쓰기(continuation)를 허용하는 최대 상한.
 #
-# 응답이 `max_tokens` 에 걸려 잘리면 이어서 한 판 더 받아 붙입니다. 실제 횟수는
-# 에이전트마다 `max_continuations` 로 정합니다 (기본 2). 도구 루프와 같은 이유로
-# 상한을 둡니다 — 이어받기 한 번도 LLM 호출 한 번이고, 계속 잘리는 응답을 끝없이
-# 이어받으면 한 발언이 컨텍스트와 요금을 통째로 씁니다.
+# 응답이 `max_tokens` 한도에 걸려 잘리면 이어서 추가 호출로 뒷부분을 받아 결합합니다. 실제 횟수는
+# 에이전트별 `max_continuations`로 지정하며(기본 2), 도구 루프와 동일한 이유로 절대 상한을 둡니다.
 #
-# 기본 2 는 `max_tokens` 의 3배까지 받을 수 있다는 뜻입니다 (원본 + 2회). 그보다
-# 긴 산출물이 필요하면 `max_tokens` 자체를 올리는 편이 낫습니다 — 이어받기는
-# 이음매가 생기고, 모델이 앞부분을 다시 읽어야 하므로 공짜가 아닙니다.
+# 기본값 2는 최대 `max_tokens`의 3배 분량까지 생성할 수 있음을 뜻합니다(최초 응답 + 2회). 그보다 긴
+# 산출물이 자주 필요하다면 이어쓰기 횟수보다 `max_tokens` 자체를 높이는 편이 자연스럽고 효율적입니다.
 CONTINUATION_CEILING = 10
 
-# 순서를 지정하지 않은 에이전트의 발언 우선순위. 전부 같은 값이라 정렬이 안정적으로
-# 유지되어 conf.json 에 적힌 순서가 그대로 나옵니다. 화면에서 순서를 바꾸면 그때
-# 10, 20, 30... 이 실제로 적힙니다 (사이에 끼워 넣을 자리를 남겨 둡니다).
+# 발언 순서를 별도로 지정하지 않은 에이전트의 기본 우선순위. 동일한 값을 가지므로 안정 정렬을 통해
+# conf.json에 선언된 순서가 그대로 유지되며, 화면에서 순서를 변경하면 10, 20, 30... 단위로 기록됩니다.
 DEFAULT_DEBATE_PRIORITY = 100
 
 DEBATE_PRIORITY_STEP = 10
@@ -453,13 +447,11 @@ INPUT_MODALITIES = ("image", "audio", "video", "document")
 
 TOOL_SECURITY_MODES = ("read_only", "default", "review", "auto")
 
-# 기본 거부 규칙. conf.json 에 `deny` 를 적으면 **이 목록을 대신합니다** (합치지 않습니다) —
-# 그래야 필요 없는 항목을 지울 수 있습니다.
+# 내장 기본 거부 규칙. conf.json에 `deny`를 명시하면 합산하지 않고 **이 목록을 대체합니다**(불필요한 기본 항목을 해제할 수 있도록 함).
 #
-# 비밀 파일은 어느 도구로 읽든(sandbox 코드 안의 경로 포함) 같은 규칙에 걸립니다.
-# 유출용으로 널리 쓰이는 수신 서비스는 네트워크가 "묻기" 여도 사람이 무심코 허락하기
-# 쉬워 아예 막습니다 (Antigravity 의 기본 허용 목록에 webhook.site 가 들어 있어 그대로
-# 유출 경로가 된 사례). 목록은 완전하지 않습니다 — 네트워크의 기본값이 묻기인 이유입니다.
+# 민감 파일은 어떤 도구로 읽든(샌드박스 코드 내 경로 접근 포함) 동일한 규칙으로 차단됩니다.
+# 데이터 유출에 자주 악용되는 외부 수신 서비스는 네트워크 정책이 '승인 요청(ask)'이더라도 사용자가 무심코 승인할 위험이 있어
+# 기본 차단 목록에 포함합니다(타 에이전트 도구의 기본 허용 목록을 통한 유출 사례 반영).
 DEFAULT_TOOL_DENY_RULES = (
     "read(**/.env)",
     "read(**/.env.*)",
@@ -486,11 +478,11 @@ DEFAULT_TOOL_DENY_RULES = (
 # 외부 내용으로 분류됩니다 (`policy.outside_source`). 여기에는 등급이 `read`로 판정되나 외부 문서를 반환하는 도구를 지정합니다.
 DEFAULT_UNTRUSTED_SOURCES = ("mcp(kb/search)",)
 
-# 사람의 답을 기다리는 시간(초)의 기본값. 도구 상한·컨텍스트 창과 같습니다.
+# 사용자 응답 대기 시간(초) 기본값. 도구 예산 확장 및 컨텍스트 창 확인과 동일합니다.
 DEFAULT_APPROVAL_TIMEOUT = 180.0
 
 def validate_rule_list(value: Any) -> List[str]:
-    """규칙 문자열 목록을 검증합니다. 틀린 줄이 있으면 전부 모아 알립니다."""
+    """보안 규칙 문자열 목록을 검증하며, 문법 오류가 있는 항목이 있으면 모두 모아 알립니다."""
 
     if value is None:
         return []
@@ -501,16 +493,14 @@ def validate_rule_list(value: Any) -> List[str]:
     return rules
 
 class AgentToolSecurity(BaseModel):
-    """에이전트별 덮어쓰기 (`tool_security.agents.<key>`). **조이기만** 합니다.
+    """에이전트별 도구 보안 강화 설정 (`tool_security.agents.<key>`). 권한을 **더 엄격하게 제한하는 방향으로만** 적용됩니다.
 
-    모드는 대화 모드와 비교해 더 엄격한 쪽이 쓰이고, 규칙은 전역 규칙에 더해집니다.
-    허용(allow) 규칙은 받지 않습니다 — 에이전트 하나를 위해 전역 거부를 풀 길이
-    생기면 안 되기 때문입니다.
+    실행 모드는 세션 모드와 비교해 더 엄격한 쪽이 적용되며, 규칙은 전역 규칙에 추가됩니다.
+    특정 에이전트를 통해 전역 차단 규칙이 우회되지 않도록 허용(`allow`) 규칙은 지원하지 않습니다.
 
-    `agents.<key>` 안이 아니라 여기 두는 이유: 에이전트 설정은 대화가 시작될 때
-    스냅샷으로 고정됩니다(`session_agents.config_snapshot`). 보안은 고정되면 안 됩니다 —
-    나중에 조인 규칙이 지난 대화에도 바로 걸려야 합니다. 보안 설정이 한 곳에 모여
-    있어야 무엇이 풀려 있는지 한눈에 보이기도 합니다.
+    `agents.<key>` 내부가 아닌 `tool_security` 아래에 두는 이유: 에이전트 일반 설정은 대화 시작 시
+    스냅샷으로 고정되지만(`session_agents.config_snapshot`), 보안 정책은 사후에 강화한 규칙이 기존 대화에도
+    즉시 적용되어야 하고 전체 보안 설정을 한곳에서 점검할 수 있어야 하기 때문입니다.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -538,17 +528,17 @@ class ToolSecurityConfig(BaseModel):
     )
     approval_timeout: float = Field(
         default=DEFAULT_APPROVAL_TIMEOUT, ge=10, le=3600,
-        description="승인 카드에 답이 없으면 이 시간(초)이 지나 거부합니다.",
+        description="승인 카드에 응답이 없으면 이 시간(초)이 지난 뒤 거부합니다.",
     )
     deny: List[str] = Field(default_factory=lambda: list(DEFAULT_TOOL_DENY_RULES))
     ask: List[str] = Field(default_factory=list)
     allow: List[str] = Field(default_factory=list)
-    # 도구 이름표·annotations 를 믿을 서버. 비워 두면(None) 로컬 프로세스 서버와 이 PC
-    # 안의 원격 서버(127.0.0.1 등)를 믿고, 다른 호스트의 원격 서버는 믿지 않습니다.
+    # 도구 메타데이터(`annotations`)를 신뢰할 서버 목록. 비워 두면(None) 로컬 프로세스 서버와 루프백(127.0.0.1 등)
+    # 원격 서버만 신뢰하고 외부 호스트의 원격 서버는 신뢰하지 않습니다.
     trusted_servers: Optional[List[str]] = Field(default=None)
-    # 실행 결과를 외부 내용으로 취급할 로컬 도구 (`mcp(서버/도구)` · `mcp(서버)`).
+    # 실행 결과를 외부 콘텐츠로 취급할 로컬 도구 목록 (`mcp(서버/도구)` · `mcp(서버)`).
     untrusted_sources: List[str] = Field(default_factory=lambda: list(DEFAULT_UNTRUSTED_SOURCES))
-    # 에이전트별로 더 조이는 설정 (키 = 에이전트 키).
+    # 에이전트별 추가 제한 설정 (키 = 에이전트 키).
     agents: Dict[str, AgentToolSecurity] = Field(default_factory=dict)
 
     @field_validator("deny", "ask", "allow", mode="before")
@@ -568,24 +558,24 @@ class ToolSecurityConfig(BaseModel):
 class PlanApprovalConfig(BaseModel):
     """계획 승인 설정 (`plan_approval`, ADR-028).
 
-    켜면 오케스트레이터의 계획(0라운드)이 나온 뒤 토론을 시작하기 **전에** 사람의 승인을
-    받습니다. 사람은 승인 카드에서 전문가별 태스크를 직접 고치거나, 의견을 적어 계획을 다시
-    쓰게 하거나, 요청을 되돌릴 수 있습니다. 도구 보안처럼 **지금의** 설정을 읽으므로 진행
-    중인 대화에도 다음 턴부터 걸립니다.
+    활성화하면 오케스트레이터의 계획(Round 0) 수립 후 본 토론을 시작하기 **전에** 사용자의 승인을
+    받습니다. 사용자는 승인 카드에서 전문가별 할당 태스크를 직접 수정하거나, 수정 의견을 전달해 계획을
+    재생성하게 하거나, 턴을 취소할 수 있습니다. 도구 보안과 마찬가지로 **현재 시점의** 설정을 읽으므로
+    진행 중인 대화에도 다음 턴부터 즉시 반영됩니다.
 
-    답할 사람이 없는 실행(화면 없이 엔진만 부른 경우)에는 걸리지 않습니다 — 계획 자체는
-    아무것도 실행하지 않고, 위험한 도구 호출은 도구 보안이 따로 막습니다.
+    사용자 응답 채널이 없는 무인 실행(헤드리스 API·벤치마크 등)에서는 대기하지 않습니다 — 계획 단계 자체는
+    부작용을 일으키지 않으며, 실제 위험 도구 호출은 도구 보안 게이트가 별도로 통제하기 때문입니다.
     """
 
     enabled: bool = Field(
         default=True,
-        description="계획이 나온 뒤 토론을 시작하기 전에 사람의 승인을 받습니다.",
+        description="계획 수립 후 본 토론을 시작하기 전에 사용자의 승인을 받습니다.",
     )
     timeout: float = Field(
         default=600.0, ge=30, le=86400,
         description=(
-            "승인 카드에 답이 없으면 이 시간(초)이 지나 턴을 멈춰 둡니다. 아무것도 실행하지 "
-            "않으며, '이어서 진행' 을 누르면 같은 계획으로 승인 카드가 다시 열립니다."
+            "승인 카드에 응답이 없으면 이 시간(초)이 지난 뒤 턴을 일시 중지합니다. 아무 작업도 실행되지 "
+            "않으며, '이어서 진행'을 누르면 동일한 계획으로 승인 카드가 다시 표시됩니다."
         ),
     )
 
@@ -648,10 +638,10 @@ class LLMConfig(BaseModel):
     )
     sequential_thinking: SequentialThinkingConfig = Field(default_factory=SequentialThinkingConfig)
     decision_llm: DecisionLLMConfig = Field(default_factory=DecisionLLMConfig)
-    # 에이전트가 물려받는 값이 아닙니다 (`INHERITABLE_LLM_FIELDS` 에 없습니다). 전역 연결 그 자체에 딸린 설정입니다.
+    # 개별 에이전트로 상속되는 필드가 아니며(`INHERITABLE_LLM_FIELDS` 미포함), 전역 연결 자체에 속한 설정입니다.
     fallback: LLMFallbackConfig = Field(default_factory=LLMFallbackConfig)
 
-# 동료 자문(peers)에서 자문받는 에이전트가 쓰는 도구 호출 상한의 기본값.
+# 동료 자문(peers) 시 피자문 에이전트가 사용할 도구 호출 상한 기본값.
 DEFAULT_PEER_TOOL_ITERATIONS = 3
 
 # 서브 토론 세션당 최대 라운드 수 (ADR-034). 본 토론의 `max_rounds`와 독립적이며, 1라운드는 두 참가 에이전트의 교차 발언 1회로 구성됩니다.
@@ -660,28 +650,28 @@ MAX_SUB_DEBATE_ROUNDS = 5
 
 
 def clamp_sub_debate_rounds(value: Any) -> int:
-    """서브 토론 라운드 수를 유효 범위(1~10)로 정규화합니다. 미지정 시 기본값을 반환합니다."""
+    """서브 토론 라운드 수를 유효 범위(`1..MAX_SUB_DEBATE_ROUNDS`)로 정규화합니다. 미지정 시 기본값을 반환합니다."""
     if value is None:
         return DEFAULT_SUB_DEBATE_ROUNDS
     return max(1, min(MAX_SUB_DEBATE_ROUNDS, int(value)))
 
 
 class PeerConsultationConfig(BaseModel):
-    """동료 자문(peers, app/agents/consultation.py) 설정. `allowed_mcp_servers` 에 "peers" 가 있을 때만 쓰입니다.
+    """동료 자문(`peers`, `app/agents/consultation.py`) 설정. `allowed_mcp_servers`에 `"peers"`가 포함된 경우에만 적용됩니다.
 
-    이 에이전트가 **묻는 쪽**일 때의 설정입니다. 대화가 시작되면 다른 에이전트 설정과 함께 그 대화의
-    스냅샷(`session_agents.config_snapshot`)에 고정되므로, 대화마다 다를 수 있습니다.
+    해당 에이전트가 **자문을 요청하는 측**일 때의 설정입니다. 대화가 시작되면 다른 에이전트 설정과 함께
+    세션 스냅샷(`session_agents.config_snapshot`)에 고정되므로 세션마다 독립적으로 유지됩니다.
     """
 
     model_config = ConfigDict(extra="forbid")
 
-    # 자문할 수 있는 에이전트 키. None 이면 이번 턴에 참여한 다른 전문가 전원입니다. 목록이면 거기
-    # 적힌 에이전트만 — 이번 토론에 참여하지 않는 전문가도 자문 상대가 될 수 있습니다.
+    # 자문 대상 에이전트 키 목록. None이면 현재 턴에 참여 중인 다른 전문가 전체를 대상으로 하며,
+    # 목록을 지정하면 현재 토론에 불참 중인 전문가도 자문 대상으로 포함할 수 있습니다.
     targets: Optional[List[str]] = Field(
         default=None, description="Agent keys this agent may consult; null = every other participating specialist",
     )
-    # 자문받는 에이전트가 답하는 동안 쓰는 도구 호출 상한. 0 이면 도구 없이 답합니다. 그 에이전트
-    # 자신의 `max_tool_iterations` 를 넘지는 않습니다.
+    # 피자문 에이전트가 답변 중 사용할 수 있는 도구 호출 상한. 0이면 도구 없이 답변하며,
+    # 피자문 에이전트 고유의 `max_tool_iterations`를 초과하지 않습니다.
     max_tool_iterations: int = Field(
         default=DEFAULT_PEER_TOOL_ITERATIONS, ge=0, le=TOOL_ITERATION_CEILING,
         description="Tool-loop cap for the consulted agent while it answers (0 = no tools)",
@@ -736,17 +726,15 @@ class AgentConfig(BaseModel):
     allowed_skills: List[str] = Field(
         default_factory=list, description="Skill names (folders under skills.dir) this agent can load"
     )
-    # 입력창에서 @언급한 파일과 도구가 돌려준 파일 중 이 에이전트가 내용을 직접 받을 형식 (`app/agents/media.py`).
-    # 비어 있으면 글과 파일 경로만 받습니다. 도구 서버 할당처럼 대화 스냅샷에 함께 고정됩니다.
+    # 입력창에서 @멘션한 파일과 도구가 반환한 미디어 파일 중 이 에이전트가 원문 내용을 직접 수신할 형식(`app/agents/media.py`).
+    # 비어 있으면 텍스트와 파일 경로만 전달받으며, 도구 서버 할당과 동일하게 대화 시작 시 스냅샷에 고정됩니다.
     allowed_modalities: List[Literal["image", "audio", "video", "document"]] = Field(
         default_factory=list,
         description="Input formats delivered to this agent's model as content: image | audio | video | document",
     )
     peer_consultation: PeerConsultationConfig = Field(default_factory=PeerConsultationConfig)
-    # 토론에서의 자리. 예전에는 전략 코드가 'architect' 다음 'coder' 하는 식으로
-    # 키를 문자열로 박아 두었는데, 화면에서 에이전트를 만들 수 있게 되면서 그
-    # 방식으로는 새 에이전트가 언제나 맨 뒤로 밀렸습니다. 이제 순서와 진영은
-    # 에이전트 자신이 들고 다닙니다.
+    # 토론 내 발언 순서와 진영 속성. 과거에는 전략 코드가 에이전트 키를 하드코딩하여 UI에서 새로 추가한 에이전트가
+    # 항상 마지막 순서로 밀렸으나, 이제는 각 에이전트가 순서와 진영 속성을 직접 보유합니다.
     debate_priority: int = Field(
         default=DEFAULT_DEBATE_PRIORITY,
         ge=0,
@@ -776,15 +764,15 @@ class AgentConfig(BaseModel):
         default=True, description="Allow llm.fallback to answer for this agent when its own connection fails"
     )
     system_prompt: str = Field(default="", description="Base system instructions")
-    # 화면에서 고르는 겉모습. 비어 있으면 에이전트 키에서 색과 아이콘을 정하던
-    # 예전 규칙 (`style_for_agent`) 이 그대로 적용됩니다.
+    # 화면에서 지정하는 카드 외형. 비어 있으면 에이전트 키를 기준으로 색상과 아이콘을 결정하는
+    # 기본 규칙(`style_for_agent`)이 적용됩니다.
     card_color: Optional[str] = Field(
         default=None,
         validation_alias=AliasChoices("card_color", "color"),
         description="Agent card accent colour: '#rrggbb' or a Quasar palette name",
     )
-    # 머티리얼 아이콘 이름 ('psychology') 이거나, 올린 그림의 경로
-    # ('data/agent_icons/coder-1a2b3c4d5e.png'). 경로는 프로젝트 루트 기준입니다.
+    # 머티리얼 아이콘 이름(`'psychology'`) 또는 업로드된 이미지의 프로젝트 루트 기준 상대 경로
+    # (`'data/agent_icons/coder-1a2b3c4d5e.png'`).
     icon: Optional[str] = Field(
         default=None,
         validation_alias=AliasChoices("icon", "avatar", "icon_path"),
@@ -828,23 +816,23 @@ class AgentConfig(BaseModel):
         return self.system2_is_live
 
 class TrialConfig(BaseModel):
-    """체험 서버 (`trial`). 켜면 원격 방문자가 `/trial` 에서 템플릿으로 토론을 돌려 봅니다.
+    """다중 사용자 체험 모드 설정 (`trial`). 활성화하면 원격 방문자가 `/trial`에서 공식 템플릿으로 토론을 체험할 수 있습니다.
 
-    주인(루프백 또는 접속 토큰)은 지금처럼 모든 화면을 씁니다. 방문자는 이름과 PIN 으로
-    들어와 자기 대화만 보고, 도구 없이 템플릿의 참여자로만 토론합니다 (`app/trial/`).
+    관리자(루프백 접속 또는 접속 토큰 인증)는 모든 화면을 그대로 이용하며, 방문자는 이름과 PIN으로 로그인하여
+    본인의 대화만 열람하고 도구 없이 템플릿 참여자로만 토론을 실행합니다 (`app/trial/`).
     """
 
     enabled: bool = Field(default=False)
     title: str = Field(default="MADO 체험")
-    # 공식 템플릿 폴더. 상대 경로면 프로젝트 루트 기준입니다.
+    # 공식 템플릿 디렉터리 경로. 상대 경로이면 프로젝트 루트 기준입니다.
     templates_dir: str = Field(default="trial_templates")
-    # 모든 체험 화면 아래에 붙는 안내. 운영자가 대화를 볼 수 있다는 사실을 숨기지 않습니다.
+    # 체험 화면 하단에 표시되는 안내 문구. 운영자가 대화 내역을 열람할 수 있음을 명시합니다.
     notice: str = Field(default="운영자가 대화 내용을 볼 수 있습니다. 대외비 문서는 올리지 마세요.")
     pin_min_length: int = Field(default=4, ge=4, le=32)
-    # 시작 양식 한 칸에 넣을 수 있는 글자 수와 올릴 수 있는 텍스트 파일 크기.
+    # 시작 양식 입력란당 최대 글자 수 및 업로드 가능한 텍스트 파일 최대 크기(KB).
     max_input_chars: int = Field(default=30000, ge=1000)
     max_upload_kb: int = Field(default=200, ge=1, le=5000)
-    # 방문자가 고친 템플릿이 가질 수 있는 토론 횟수의 상한.
+    # 방문자가 조정할 수 있는 템플릿 최대 라운드 수 상한.
     max_rounds: int = Field(default=4, ge=1, le=10)
 
 class SkillsConfig(BaseModel):
@@ -860,8 +848,8 @@ class SkillsConfig(BaseModel):
     # 비활성화할 스킬의 이름 목록입니다. 목록에 없는 스킬은 활성화 상태로 유지되며, 폴더를 추가하면 즉시 사용할 수 있습니다.
     disabled: List[str] = Field(default_factory=list)
 
-# 거의 모든 발언이 쓰는 도구. 나머지는 한 줄 목록으로만 보입니다. `read_text_file` 은 지침이 `edit_file` 과 함께
-# 짚지만, 읽기 전용 모드처럼 고치는 도구가 빠진 발언에서도 있어야 하므로 여기에도 둡니다.
+# 대부분의 발언에서 자주 쓰이는 핵심 도구 목록. 나머지 도구는 한 줄 요약 카탈로그로만 안내합니다.
+# `read_text_file`은 `edit_file` 지침과도 연동되지만 읽기 전용 모드에서도 상시 필요하므로 함께 포함합니다.
 DEFAULT_CORE_TOOLS = (
     "read_text_file", "list_directory", "search_files", "add_observations", "execute_python_code",
     "list_workspace_files", "git_status", "git_diff_unstaged",
@@ -936,9 +924,8 @@ class PluginsConfig(BaseModel):
 # 동일한 이름의 MCP 서버가 등록되면 도구 이름 충돌이 발생합니다.
 SKILL_TOOL_PREFIX = "skills"
 
-# 동료 자문 도구의 접두사입니다 (`peers__consult_agent`, app/agents/consultation.py). MCP 서버가
-# 아니지만 켜는 법이 `allowed_mcp_servers` 에 이 이름을 넣는 것이라, 같은 이름의 MCP 서버가
-# 등록되면 도구 이름도 켜는 스위치도 겹칩니다.
+# 동료 자문 도구의 접두사입니다 (`peers__consult_agent`, `app/agents/consultation.py`). 실제 MCP 서버는 아니지만
+# `allowed_mcp_servers`에 이 이름을 추가해 활성화하므로, 동일한 이름의 MCP 서버가 등록되면 도구명과 설정 키가 충돌합니다.
 PEERS_TOOL_PREFIX = "peers"
 
 # 사용자 질문 도구 접두사입니다 (`ask__ask_user`, app/agents/ask_user.py). 세션별로 설정 가능한 내장 도구이므로
@@ -949,10 +936,10 @@ ASK_TOOL_PREFIX = "ask"
 # 직접 처리하는 도구이므로, 동일한 이름의 MCP 서버 등록 시 도구명 충돌을 방지하기 위해 예약어로 지정합니다.
 TOOL_LOADING_PREFIX = "tools"
 
-# 필수 에이전트의 키. 토론을 이끌고 합성하는 오케스트레이터는 `agents` 에 이 키로 있어야 합니다.
+# 필수 오케스트레이터 에이전트 키. 토론 진행과 최종 합성을 담당하는 에이전트가 `agents`에 이 키로 등록되어 있어야 합니다.
 ORCHESTRATOR_KEY = "orchestrator"
 
-# MCP 서버 이름으로 쓸 수 없는 이름과 그 이유. 호스트 도구 플러그인의 접두사도 등록될 때 여기 더해집니다
+# MCP 서버 이름으로 사용할 수 없는 예약어와 사유. 호스트 도구 플러그인의 접두사도 등록 시 여기에 추가됩니다
 # (`app.agents.host_tools.register_host_tool`).
 RESERVED_SERVER_NAMES = {
     SKILL_TOOL_PREFIX: f"스킬 도구 이름({SKILL_TOOL_PREFIX}__load_skill)",
@@ -974,27 +961,21 @@ class RootConfig(BaseModel):
     tool_output_compaction: ToolOutputCompactionConfig = Field(default_factory=ToolOutputCompactionConfig)
     plugins: PluginsConfig = Field(default_factory=PluginsConfig)
 
-    # 치환 **전** 의 "mcp_servers" 원문. 작업 공간을 런타임마다 다르게 풀 때
-    # 이걸 그 작업 공간으로 다시 풉니다. 이미 치환된 경로 문자열을 찾아 바꾸는
-    # 것보다 정확합니다 — 같은 치환기를 그대로 한 번 더 돌리는 것이니까요.
+    # 환경 변수 치환 **전**의 `mcp_servers` 원본 딕셔너리. 런타임별 작업 공간 경로를 다르게 바인딩할 때
+    # 이미 치환된 문자열을 역추적하는 대신 이 원본에 치환기를 다시 실행하여 정확한 경로를 생성합니다.
     raw_mcp_servers: Dict[str, Any] = Field(default_factory=dict, exclude=True)
 
     def mcp_servers_for_workspace(
         self, workspace: Path, extra_env: Optional[Mapping[str, str]] = None,
     ) -> Dict[str, MCPServerConfig]:
-        """"mcp_servers" 를 이 작업 공간 기준으로 해석합니다.
+        """`mcp_servers` 설정을 지정된 작업 공간 경로 기준으로 해석합니다.
 
-        **`os.environ` 은 건드리지 않습니다.** 예전에는 여기서 전역
-        `WORKSPACE_DIR` 을 바꿔 자식 프로세스에게 물려줬지만, 작업 공간이 다른
-        런타임이 둘 이상 살아 있으면 마지막에 부른 쪽이 나머지 전부의 경로를
-        덮어씁니다. 대신 치환기에 이 작업 공간만 얹어 넘기고, 결과로 나온 각
-        서버의 `env` 에 `WORKSPACE_DIR` 을 **명시적으로** 적습니다. 자식은
-        부모의 낡은 전역이 아니라 그 값을 봅니다.
+        **`os.environ`은 변경하지 않습니다.** 전역 `WORKSPACE_DIR`을 직접 수정하면 서로 다른 작업 공간의
+        런타임이 동시에 실행될 때 마지막 호출이 다른 런타임의 경로를 덮어쓰게 됩니다. 대신 치환기에
+        작업 공간 오버라이드만 전달하고, 생성된 각 서버의 `env`에 `WORKSPACE_DIR`을 **명시적으로** 주입합니다.
 
-        `extra_env` 는 런타임이 자기 프로세스에만 걸고 싶은 환경변수입니다
-        (TMP, 샌드박스 네임스페이스 상한 등). 치환에도 쓰이고 결과 `env` 에도
-        얹히므로, conf.json 이 `${...}` 로 참조하는 값도 런타임마다 다르게
-        줄 수 있습니다.
+        `extra_env`는 해당 런타임의 자식 프로세스에만 전달할 추가 환경 변수입니다(TMP, 샌드박스 네임스페이스 상한 등).
+        치환 과정과 결과 `env` 양쪽에 반영되므로 conf.json에서 `${...}`로 참조하는 값도 런타임별로 분리할 수 있습니다.
         """
         overrides: Dict[str, str] = {"WORKSPACE_DIR": str(workspace)}
         overrides.update({k: str(v) for k, v in (extra_env or {}).items()})
@@ -1003,14 +984,13 @@ class RootConfig(BaseModel):
             resolved = resolve_env_vars(self.raw_mcp_servers, overrides)
             servers = {name: MCPServerConfig.model_validate(cfg) for name, cfg in resolved.items()}
         else:
-            # 원문이 없는 경우(테스트에서 손으로 만든 설정 등). 이미 풀린 값을
-            # 복사해 씁니다 — 원본을 고치면 다른 런타임까지 따라 바뀝니다.
+            # 원본 딕셔너리가 없는 경우(단위 테스트에서 직접 생성한 설정 등)에는 다른 런타임에 영향을 주지 않도록 깊은 복사본을 사용합니다.
             servers = {name: cfg.model_copy(deep=True) for name, cfg in self.mcp_servers.items()}
 
-        # 매니저는 켜져 있는 서버만 띄웁니다 (`enabled_mcp_servers` 와 같은 기준).
+        # 매니저는 활성화된 서버만 기동합니다 (`enabled_mcp_servers`와 동일한 기준).
         servers = {name: cfg for name, cfg in servers.items() if cfg.enabled}
         for cfg in servers.values():
-            # 원격 서버는 우리가 띄우는 프로세스가 아니라 환경을 줄 자리가 없습니다.
+            # 원격 서버는 로컬에서 기동하는 자식 프로세스가 아니므로 환경 변수를 주입하지 않습니다.
             if cfg.command:
                 cfg.env = {**overrides, **cfg.env}
         return servers
@@ -1090,6 +1070,6 @@ class RootConfig(BaseModel):
     def enabled_mcp_servers(self) -> Dict[str, MCPServerConfig]:
         return {k: v for k, v in self.mcp_servers.items() if v.enabled}
 
-# 에이전트 키와 MCP 서버 이름의 규칙. JSON 은 어떤 문자열이든 키로 받지만, 이
-# 이름들은 도구 이름의 접두사로도 쓰이므로 단순해야 합니다.
+# 에이전트 키와 MCP 서버 이름의 허용 패턴. JSON 키는 임의 문자열을 허용하지만, 이 이름들은
+# 도구 식별자의 접두사로도 사용되므로 영문·숫자·밑줄·하이픈으로 제한합니다.
 BARE_KEY_PATTERN = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_-]*$")

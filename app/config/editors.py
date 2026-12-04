@@ -1,7 +1,7 @@
-"""화면에서 고친 값을 conf.json 에 되쓰기: 에이전트 추가·삭제·켜기·순서·진영·도구·스킬, MCP 서버, 도구 보안 규칙.
+"""화면에서 변경한 구성을 conf.json에 반영하는 편집기: 에이전트 추가·삭제·활성화·순서·진영·도구·스킬, MCP 서버, 도구 보안 규칙.
 
-검증을 디스크에 쓰기 **전에** 하므로, 틀린 입력이 반쯤 쓰인 파일을 남기지 않습니다. 주석 키(`//`)와
-`${VAR}` 는 그대로 보존합니다.
+디스크에 기록하기 **전에** 입력값과 스키마를 검증하므로 잘못된 입력으로 인해 불완전한 파일이 남지 않습니다.
+주석 키(`//`)와 환경 변수 참조(`${VAR}`)는 원형 그대로 보존합니다.
 """
 
 import copy
@@ -43,8 +43,8 @@ from app.config.schema import (
 )
 
 
-# `ui.number` 는 무엇을 넣든 float 를 돌려줍니다. 이 항목들은 정수로 적어야
-# `"max_tokens": 4096.0` 같은 값이 파일에 남지 않습니다.
+# `ui.number`는 입력값과 관계없이 `float`를 반환하므로, 아래 필드들은 정수로 변환하여
+# `"max_tokens": 4096.0` 같은 부동소수점 표기가 파일에 남지 않게 합니다.
 INT_VALUE_FIELDS = frozenset(
     {
         "max_tokens",
@@ -63,13 +63,13 @@ def _require_key(value: str, label: str) -> str:
     name = (value or "").strip()
     if not BARE_KEY_PATTERN.fullmatch(name):
         raise ValueError(
-            f"{label} '{value}' 을 쓸 수 없습니다. "
-            f"영문/숫자/밑줄/하이픈만 쓰고 숫자나 하이픈으로 시작하지 마세요."
+            f"{label} '{value}'은(는) 사용할 수 없습니다. "
+            f"영문/숫자/밑줄/하이픈만 사용하고 숫자나 하이픈으로 시작하지 마세요."
         )
     return name
 
 def _section(data: Dict[str, Any], name: str) -> Dict[str, Any]:
-    """최상위 섹션을 꺼냅니다. 없으면 빈 것으로 만들어 끼웁니다."""
+    """최상위 설정 섹션을 조회하며, 없으면 빈 딕셔너리를 생성해 반환합니다."""
     node = data.get(name)
     if not isinstance(node, dict):
         node = {}
@@ -77,26 +77,25 @@ def _section(data: Dict[str, Any], name: str) -> Dict[str, Any]:
     return node
 
 def _entry(data: Dict[str, Any], section: str, key: str, path: Path) -> Dict[str, Any]:
-    """`section.key` 의 설정 블록. 없으면 KeyError."""
+    """`section.key` 설정 블록을 반환하며, 존재하지 않으면 `KeyError`를 발생시킵니다."""
     node = data.get(section)
     entry = node.get(key) if isinstance(node, dict) else None
     if not isinstance(entry, dict):
-        raise KeyError(f"{path.name} 에 {section}.{key} 가 없습니다.")
+        raise KeyError(f"{path.name}에 {section}.{key} 항목이 없습니다.")
     return entry
 
 def _text_value(value: Any) -> Any:
-    """여러 줄 글은 문자열 배열로 적습니다.
+    """여러 줄 텍스트는 문자열 배열로 직렬화합니다.
 
-    JSON 문자열 안의 줄바꿈 이스케이프는 사람이 읽기 어렵습니다. 배열로 적어 두면
-    한 줄이 한 항목이 되어 편집기에서 그대로 읽히고, 읽는 쪽(`join_text_lines`)이
-    다시 이어 붙입니다.
+    JSON 문자열 내의 개행 이스케이프(`\\n`)는 가독성이 떨어지므로 줄 단위 배열로 저장하여
+    편집기에서 읽기 쉽게 하고, 로드 시 `join_text_lines`로 다시 결합합니다.
     """
     text = str(value if value is not None else "").strip()
     return text.split("\n") if "\n" in text else text
 
 def _scalar_value(field: str, value: Any) -> Any:
-    """설정 파일에 적을 값으로 정규화합니다."""
-    # bool 은 int 의 하위형이라 반드시 먼저 봅니다.
+    """설정 파일에 기록할 값으로 정규화합니다."""
+    # `bool`은 `int`의 하위 타입이므로 먼저 검사합니다.
     if isinstance(value, bool):
         return value
     if isinstance(value, (int, float)):
@@ -107,7 +106,7 @@ def _scalar_value(field: str, value: Any) -> Any:
         return [str(v) for v in value]
     if isinstance(value, dict):
         return {str(k): str(v) for k, v in value.items()}
-    raise ValueError(f"설정 파일에 적을 수 없는 값입니다: {value!r}")
+    raise ValueError(f"설정 파일에 기록할 수 없는 값입니다: {value!r}")
 
 def update_agent_persona_in_conf_file(
     agent_key: str,
@@ -116,10 +115,9 @@ def update_agent_persona_in_conf_file(
     system_prompt: str,
     config_path: str | Path = DEFAULT_CONFIG_PATH,
 ) -> None:
-    """`agents.<agent_key>` 의 name / role / system_prompt 를 갱신합니다.
+    """`agents.<agent_key>`의 `name` / `role` / `system_prompt`를 갱신합니다.
 
-    파일에 없는 에이전트면 새로 만듭니다 (이 대화에만 있던 에이전트를 전역 설정에
-    저장하는 경로).
+    파일에 없는 에이전트이면 새 블록을 생성합니다(세션 전용 에이전트를 전역 설정에 저장하는 경로).
     """
     path = Path(config_path)
     if not path.exists():
@@ -146,13 +144,10 @@ def update_agent_appearance_in_conf_file(
     icon: Optional[str],
     config_path: str | Path = DEFAULT_CONFIG_PATH,
 ) -> None:
-    """`agents.<agent_key>` 의 card_color / icon 을 갱신합니다.
+    """`agents.<agent_key>`의 `card_color` / `icon`을 갱신합니다.
 
-    빈 값은 항목을 지웁니다 — "기본값으로 되돌린다" 는 뜻이고, 그러면 다시
-    에이전트 키에서 색과 아이콘이 정해집니다 (`style_for_agent`).
-
-    파일에 없는 에이전트면 새로 만들지 않습니다. 겉모습만으로 에이전트를
-    만들어 두면 이름도 역할도 없는 껍데기가 `agents` 에 남습니다.
+    빈 값을 전달하면 해당 필드를 삭제하여 에이전트 키 기반의 기본 외형(`style_for_agent`)으로 되돌립니다.
+    파일에 존재하지 않는 에이전트는 새로 생성하지 않습니다(이름과 역할이 없는 빈 항목이 남지 않도록 함).
     """
     path = Path(config_path)
     if not path.exists():
@@ -163,7 +158,7 @@ def update_agent_appearance_in_conf_file(
 
     agent = agents.get(agent_key)
     if not isinstance(agent, dict):
-        raise KeyError(f"{path.name} 에 agents.{agent_key} 가 없습니다.")
+        raise KeyError(f"{path.name}에 agents.{agent_key} 항목이 없습니다.")
 
     for field, value in (("card_color", card_color), ("icon", icon)):
         text = (value or "").strip()
@@ -171,8 +166,7 @@ def update_agent_appearance_in_conf_file(
             agent[field] = text
         else:
             agent.pop(field, None)
-            # 옛 표기(`color` / `avatar`)로 적혀 있던 값도 함께 걷어냅니다.
-            # 남겨 두면 지웠는데도 그 값이 계속 읽힙니다.
+            # 이전 별칭 키(`color` / `avatar`)로 저장된 값도 함께 제거하여 기본값 복귀가 정상 적용되게 합니다.
             agent.pop({"card_color": "color", "icon": "avatar"}[field], None)
 
     write_conf_file(path, data)
@@ -183,7 +177,7 @@ def set_mcp_server_enabled_in_conf_file(
     enabled: bool,
     config_path: str | Path = DEFAULT_CONFIG_PATH,
 ) -> None:
-    """`mcp_servers.<name>.enabled` 를 바꿉니다."""
+    """`mcp_servers.<name>.enabled` 값을 변경합니다."""
     name = _require_key(server_name, "MCP 서버 이름")
     path = Path(config_path)
 
@@ -206,15 +200,14 @@ def add_mcp_server_to_conf_file(
     headers: Optional[Dict[str, str]] = None,
     transport: str = "auto",
 ) -> None:
-    """`mcp_servers` 에 새 서버를 추가합니다 (로컬 프로세스 또는 원격 주소).
+    """`mcp_servers`에 새 서버(로컬 프로세스 또는 원격 주소)를 추가합니다.
 
-    `command` 와 `url` 중 하나만 받습니다. 검증은 모델과 같은 규칙입니다 —
-    화면에서 들어오든 파일을 직접 고치든 같은 말을 들어야 합니다.
+    `command`와 `url` 중 하나만 허용하며, 스키마 검증과 동일한 규칙을 적용합니다.
     """
     name = _require_key(server_name, "MCP 서버 이름")
     if name in RESERVED_SERVER_NAMES:
         raise ValueError(
-            f"'{name}'는 {RESERVED_SERVER_NAMES[name]}으로 예약되어 있으므로 "
+            f"'{name}'은(는) {RESERVED_SERVER_NAMES[name]}으로 예약되어 있으므로 "
             f"MCP 서버 이름으로 사용할 수 없습니다."
         )
     path = Path(config_path)
@@ -222,26 +215,26 @@ def add_mcp_server_to_conf_file(
     command = (command or "").strip()
     url = (url or "").strip()
     if command and url:
-        raise ValueError("실행 명령(command)과 주소(url)는 함께 쓸 수 없습니다.")
+        raise ValueError("실행 명령(command)과 주소(url)는 함께 지정할 수 없습니다.")
     if not command and not url:
         raise ValueError("실행 명령(command) 또는 주소(url) 중 하나는 있어야 합니다.")
     if url and not url.lower().startswith(("http://", "https://")):
-        raise ValueError("원격 서버 주소는 http:// 또는 https:// 로 시작해야 합니다.")
+        raise ValueError("원격 서버 주소는 http:// 또는 https://로 시작해야 합니다.")
 
     args = [a for a in (args or []) if a.strip() != ""]
     env = env or {}
     for key in env:
         if not BARE_KEY_PATTERN.fullmatch(key):
-            raise ValueError(f"환경변수 이름 '{key}' 을 쓸 수 없습니다.")
+            raise ValueError(f"환경변수 이름 '{key}'은(는) 사용할 수 없습니다.")
     headers = headers or {}
     for key in headers:
         if not key.strip() or any(c in key for c in " \t\r\n:"):
-            raise ValueError(f"HTTP 헤더 이름 '{key}' 을 쓸 수 없습니다.")
+            raise ValueError(f"HTTP 헤더 이름 '{key}'은(는) 사용할 수 없습니다.")
 
     data = read_conf_file(path)
     servers = _section(data, "mcp_servers")
     if name in servers:
-        raise ValueError(f"'{name}' 서버가 이미 {path.name} 에 있습니다.")
+        raise ValueError(f"'{name}' 서버가 이미 {path.name}에 있습니다.")
 
     block: Dict[str, Any] = {}
     if url:
@@ -265,10 +258,10 @@ def remove_mcp_server_from_conf_file(
     server_name: str,
     config_path: str | Path = DEFAULT_CONFIG_PATH,
 ) -> None:
-    """`mcp_servers.<name>` 을 지웁니다.
+    """`mcp_servers.<name>` 항목을 삭제합니다.
 
-    그 위에 붙은 `//` 설명은 남깁니다. 사람이 쓴 글을 지우는 것은 되돌릴 수
-    없고, 같은 서버를 다시 추가할 때 그대로 쓸 수 있는 정보이기 때문입니다.
+    상단의 `//` 주석 키는 유지합니다. 사용자가 작성한 설명을 보존해야 동일한 서버를 다시 추가할 때
+    참고할 수 있기 때문입니다.
     """
     name = _require_key(server_name, "MCP 서버 이름")
     path = Path(config_path)
@@ -285,15 +278,13 @@ def add_tool_security_rules_to_conf_file(
     rules: List[str],
     config_path: str | Path = DEFAULT_CONFIG_PATH,
 ) -> List[str]:
-    """`tool_security.<effect>` 에 규칙을 더합니다. 실제로 더해진 규칙을 돌려줍니다.
+    """`tool_security.<effect>`에 규칙을 추가하고 실제로 추가된 규칙 목록을 반환합니다.
 
-    승인 카드의 "항상 허용"·"항상 거부" 가 부릅니다. 이미 있는 규칙은 다시 적지 않습니다.
-    `tool_security` 가 아직 없는 설정이면 그 칸만 만들고, 나머지는 적지 않아 코드의
-    기본값이 그대로 걸립니다.
+    승인 카드의 '항상 허용'·'항상 거부'에서 호출하며, 이미 등록된 규칙은 중복 기록하지 않습니다.
+    `tool_security` 섹션이 없는 경우 해당 항목만 생성하여 나머지 설정은 기본값을 유지합니다.
 
-    `deny` 만은 다릅니다. 파일에 `deny` 를 적으면 기본 거부 목록(비밀 파일, 유출용 수신
-    서비스)을 **대신**하므로, 규칙 한 줄만 적으면 기본 보호가 통째로 사라집니다. 그래서
-    `deny` 가 아직 없으면 기본 목록을 먼저 옮겨 적고 그 뒤에 더합니다.
+    단, `deny`는 파일에 명시하는 순간 내장 기본 차단 목록(민감 파일·유출용 수신 서비스)을 **대체**하므로,
+    `deny`가 아직 파일에 없을 때는 내장 기본 목록을 먼저 복사한 뒤 새 규칙을 추가합니다.
     """
     wanted = validate_rule_list(rules)
     if not wanted:
@@ -318,14 +309,14 @@ def _tool_rule_list(data: Dict[str, Any], effect: str, path: Path) -> List[str]:
     규칙 수정 시 기본 보안 보호 조치가 유실되지 않도록 보장합니다.
     """
     if effect not in ("deny", "ask", "allow"):
-        raise ValueError(f"'{effect}' 는 규칙 종류가 아닙니다 (deny · ask · allow).")
+        raise ValueError(f"'{effect}'은(는) 유효한 규칙 종류가 아닙니다 (deny · ask · allow).")
     section = data.get("tool_security")
     section = section if isinstance(section, dict) else {}
     if effect not in section:
         return list(DEFAULT_TOOL_DENY_RULES) if effect == "deny" else []
     current = section[effect]
     if current is not None and not isinstance(current, (list, str)):
-        raise ValueError(f"{path.name} 의 tool_security.{effect} 가 목록이 아닙니다.")
+        raise ValueError(f"{path.name}의 tool_security.{effect} 항목이 목록 형태가 아닙니다.")
     return validate_rule_list(current)
 
 def remove_tool_security_rule_from_conf_file(
@@ -384,12 +375,11 @@ def set_agent_allowed_mcp_servers_in_conf_file(
     servers: List[str],
     config_path: str | Path = DEFAULT_CONFIG_PATH,
 ) -> None:
-    """`agents.<key>.allowed_mcp_servers` 를 통째로 갈아 끼웁니다.
+    """`agents.<key>.allowed_mcp_servers` 목록을 교체합니다.
 
-    어떤 에이전트가 어떤 도구를 쓰는지는 배포 설정이라 이 파일이 정본입니다.
-    다만 **아직 시작하지 않은 대화**에만 걸립니다. 대화는 첫 발언과 함께 도구
-    권한까지 `session_agents.config_snapshot` 으로 고정되므로, 이미 시작한 대화는
-    여기서 무엇을 바꾸든 그때의 권한을 그대로 씁니다.
+    도구 권한은 전역 배포 설정이므로 이 파일이 단일 정본이며, **아직 시작하지 않은 대화**에만 적용됩니다.
+    이미 시작된 대화는 첫 발언 시점에 도구 권한까지 `session_agents.config_snapshot`으로 고정되므로
+    시작 시점의 권한을 그대로 유지합니다.
     """
     key = _require_key(agent_key, "에이전트 키")
     names = [_require_key(s, "MCP 서버 이름") for s in servers]
@@ -408,11 +398,11 @@ def set_agent_peer_consultation_in_conf_file(
     max_tool_iterations: int,
     config_path: str | Path = DEFAULT_CONFIG_PATH,
 ) -> None:
-    """`agents.<key>.peer_consultation` 을 갈아 끼웁니다 (동료 자문 상대와 도구 상한).
+    """`agents.<key>.peer_consultation` 설정(동료 자문 대상 및 도구 상한)을 갱신합니다.
 
-    `targets` 가 None 이면 이번 턴에 참여한 다른 전문가 전원입니다 — 그때는 항목을 적지 않습니다.
-    둘 다 기본값이면 블록을 통째로 지워 파일을 처음 모양으로 둡니다. 도구 할당과 같이 **아직 시작하지
-    않은 대화**에 걸리고, 시작한 대화는 첫 발언 때 고정한 값을 그대로 씁니다.
+    `targets`가 None이면 현재 턴에 참여한 다른 전문가 전원이 대상이 되며 해당 필드를 생략합니다.
+    두 값 모두 기본값이면 블록 자체를 제거하여 설정 파일을 간결하게 유지합니다. 도구 할당과 동일하게
+    **아직 시작하지 않은 대화**에 적용되며, 시작된 대화는 첫 발언 시 고정된 값을 유지합니다.
     """
     key = _require_key(agent_key, "에이전트 키")
     if targets is not None:
@@ -517,8 +507,8 @@ def set_agent_allowed_modalities_in_conf_file(
     unknown = [m for m in modalities if m not in INPUT_MODALITIES]
     if unknown:
         raise ValueError(
-            f"쓸 수 없는 입력 형식입니다: {', '.join(map(str, unknown))}. "
-            f"{' | '.join(INPUT_MODALITIES)} 중에서 고르세요."
+            f"지원하지 않는 입력 형식입니다: {', '.join(map(str, unknown))}. "
+            f"{' | '.join(INPUT_MODALITIES)} 중에서 선택하세요."
         )
     names = [m for m in INPUT_MODALITIES if m in modalities]
     path = Path(config_path)
@@ -576,8 +566,7 @@ def set_tool_loading_enabled_in_conf_file(
     reload_config_if_active(path)
 
 
-# 화면에서 채울 수 있고 llm 에서 상속되는 항목. 여기 적힌 순서가 파일에 적히는
-# 순서입니다.
+# 화면에서 지정할 수 있고 전역 `llm`에서 상속되는 필드 목록. 선언 순서대로 파일에 기록됩니다.
 AGENT_OVERRIDE_FIELDS = (
     "model",
     "api_base",
@@ -610,16 +599,14 @@ DECISION_LLM_FIELDS = (
 
 SYSTEM2_SWITCHABLE_FIELDS = ("model", "provider", "api_base", "api_version", "api_key")
 
-# 겉모습은 llm 에서 상속되지 않습니다 (에이전트마다 달라야 의미가 있습니다).
-# 그래서 `AGENT_OVERRIDE_FIELDS` 와 섞지 않고 따로 둡니다.
+# 카드 외형은 전역 `llm`에서 상속되지 않으므로 `AGENT_OVERRIDE_FIELDS`와 분리해 관리합니다.
 AGENT_APPEARANCE_FIELDS = ("card_color", "icon")
 
 def agent_defaults_from_llm(llm: Optional[LLMConfig] = None) -> Dict[str, Any]:
-    """새 에이전트 폼에 미리 채울 값.
+    """새 에이전트 추가 폼에 미리 채울 기본값을 계산합니다.
 
-    llm 에 값이 있으면 그것을, 없으면 `AgentConfig` 의 기본값을 씁니다. 곧
-    "아무것도 적지 않은 에이전트가 실제로 갖게 될 값" 입니다. 이 값과 같은 입력은
-    `prune_agent_overrides()` 가 걷어내어 파일에 적지 않습니다.
+    전역 `llm`에 값이 있으면 해당 값을, 없으면 `AgentConfig`의 기본값을 사용합니다(별도 오버라이드가 없는
+    에이전트가 실제로 갖게 될 유효 기본값). 이와 동일한 입력값은 `prune_agent_overrides()`에서 제외하여 파일에 기록하지 않습니다.
     """
     source = llm if llm is not None else get_config().llm
     defaults: Dict[str, Any] = {}
@@ -631,7 +618,7 @@ def agent_defaults_from_llm(llm: Optional[LLMConfig] = None) -> Dict[str, Any]:
     return defaults
 
 def _same_value(a: Any, b: Any) -> bool:
-    """화면 입력값과 기본값이 같은 값인지. 폼은 숫자도 문자열로 돌려줍니다."""
+    """화면 입력값과 기본값이 동일한지 비교합니다(폼 입력은 숫자도 문자열로 전달될 수 있음)."""
     if isinstance(a, bool) or isinstance(b, bool):
         return bool(a) is bool(b)
     if isinstance(a, (int, float)) and isinstance(b, (int, float)):
@@ -641,9 +628,9 @@ def _same_value(a: Any, b: Any) -> bool:
 def prune_agent_overrides(
     values: Dict[str, Any], defaults: Optional[Dict[str, Any]] = None
 ) -> Dict[str, Any]:
-    """기본값과 같거나 비어 있는 항목을 걷어냅니다.
+    """유효 기본값과 동일하거나 비어 있는 항목을 제외합니다.
 
-    남은 것만 `agents.<key>` 에 적히고, 걷어낸 항목은 llm 에서 상속됩니다.
+    남은 항목만 `agents.<key>`에 기록되며, 제외된 항목은 전역 `llm`에서 상속됩니다.
     """
     defaults = defaults if defaults is not None else agent_defaults_from_llm()
     pruned: Dict[str, Any] = {}
@@ -652,7 +639,7 @@ def prune_agent_overrides(
             continue
         value = values[field]
         if is_blank(value):
-            continue  # 빈 칸은 "지정하지 않음" 입니다
+            continue  # 빈 칸은 지정하지 않음(상속)을 뜻합니다
         default = defaults.get(field)
         if not is_blank(default) and _same_value(value, default):
             continue
@@ -660,12 +647,12 @@ def prune_agent_overrides(
     return pruned
 
 def _normalize_decision_llm_dict(raw: Optional[Dict[str, Any]]) -> Dict[str, Any]:
-    """`decision_llm` 입력 사전을 검증하고 정규화합니다 (빈 문자열은 제외)."""
+    """`decision_llm` 입력 딕셔너리를 검증하고 정규화합니다(빈 문자열 항목 제외)."""
     if not raw:
         return {}
     unknown = [k for k in raw if k not in DECISION_LLM_FIELDS]
     if unknown:
-        raise ValueError(f"모르는 결정 LLM 항목입니다: {', '.join(sorted(unknown))}")
+        raise ValueError(f"알 수 없는 결정 LLM 항목입니다: {', '.join(sorted(unknown))}")
     cleaned: Dict[str, Any] = {}
     for field in DECISION_LLM_FIELDS:
         if field not in raw:
@@ -681,13 +668,13 @@ def _normalize_decision_llm_dict(raw: Optional[Dict[str, Any]]) -> Dict[str, Any
             if not is_blank(value):
                 threshold = float(value)
                 if not 0.0 <= threshold <= 1.0:
-                    raise ValueError("결정 LLM threshold 는 0.0~1.0 사이여야 합니다.")
+                    raise ValueError("결정 LLM threshold는 0.0~1.0 사이여야 합니다.")
                 cleaned["threshold"] = threshold
         elif field == "timeout":
             if not is_blank(value):
                 timeout = float(value)
                 if timeout <= 0:
-                    raise ValueError("결정 LLM timeout 은 0보다 커야 합니다.")
+                    raise ValueError("결정 LLM timeout은 0보다 커야 합니다.")
                 cleaned["timeout"] = int(timeout) if timeout.is_integer() else timeout
         else:
             if not is_blank(value):
@@ -727,7 +714,7 @@ def add_agent_to_conf_file(
     data = read_conf_file(path)
     agents = _section(data, "agents")
     if key in agents:
-        raise ValueError(f"'{key}' 에이전트가 이미 {path.name} 에 있습니다.")
+        raise ValueError(f"'{key}' 에이전트가 이미 {path.name}에 있습니다.")
     agents[key] = block
 
     write_conf_file(path, data)
@@ -849,8 +836,8 @@ def _new_agent_block(
 
     if debate_stance not in DEBATE_STANCES:
         raise ValueError(
-            f"'{debate_stance}' 는 쓸 수 없는 진영입니다. "
-            f"{' | '.join(DEBATE_STANCES)} 중에서 고르세요."
+            f"'{debate_stance}'은(는) 사용할 수 없는 진영입니다. "
+            f"{' | '.join(DEBATE_STANCES)} 중에서 선택하세요."
         )
 
     block: Dict[str, Any] = {"name": name, "role": role}
@@ -889,14 +876,14 @@ def set_agent_enabled_in_conf_file(
     enabled: bool,
     config_path: str | Path = DEFAULT_CONFIG_PATH,
 ) -> None:
-    """`agents.<key>.enabled` 를 바꿉니다.
+    """`agents.<key>.enabled` 값을 변경합니다.
 
-    끈 에이전트는 풀에 등록되지 않아 어떤 대화에도 참여하지 않습니다. 삭제와 다른
-    점은 설정과 프롬프트가 파일에 그대로 남아 언제든 되살릴 수 있다는 것입니다.
+    비활성화한 에이전트는 풀에 등록되지 않아 어떤 대화에도 참여하지 않습니다. 영구 삭제와 달리
+    설정과 시스템 프롬프트가 파일에 그대로 보존되어 언제든 다시 활성화할 수 있습니다.
     """
     if agent_key == ORCHESTRATOR_KEY and not enabled:
         raise ValueError(
-            "오케스트레이터는 끌 수 없습니다. 토론 진행과 최종 합성을 맡습니다."
+            "오케스트레이터는 비활성화할 수 없습니다. 토론 진행과 최종 합성을 담당합니다."
         )
     key = _require_key(agent_key, "에이전트 키")
     path = Path(config_path)
@@ -912,14 +899,13 @@ def remove_agent_from_conf_file(
     agent_key: str,
     config_path: str | Path = DEFAULT_CONFIG_PATH,
 ) -> None:
-    """`agents.<key>` 를 통째로 지웁니다 (하위 sequential_thinking 블록 포함).
+    """`agents.<key>` 블록 전체를 삭제합니다(하위 `sequential_thinking` 등 포함).
 
-    그 위에 붙은 `//` 설명은 남깁니다. 사람이 쓴 글을 지우는 것은 되돌릴 수 없기
-    때문입니다 (MCP 서버 삭제와 같은 규칙).
+    상단의 `//` 주석 키는 보존합니다(MCP 서버 삭제와 동일한 규칙).
     """
     if agent_key == ORCHESTRATOR_KEY:
         raise ValueError(
-            "오케스트레이터는 삭제할 수 없습니다. 토론 진행과 최종 합성을 맡습니다."
+            "오케스트레이터는 삭제할 수 없습니다. 토론 진행과 최종 합성을 담당합니다."
         )
     key = _require_key(agent_key, "에이전트 키")
     path = Path(config_path)
@@ -935,13 +921,10 @@ def set_agent_debate_order_in_conf_file(
     order: List[str],
     config_path: str | Path = DEFAULT_CONFIG_PATH,
 ) -> None:
-    """화면에서 정한 발언 순서를 각 `agents.<key>.debate_priority` 에 적습니다.
+    """화면에서 지정한 발언 순서를 각 `agents.<key>.debate_priority`에 기록합니다.
 
-    `order` 에 담긴 차례대로 10, 20, 30... 을 매깁니다. 사이에 자리를 남기는 것은
-    나중에 한 명을 둘 사이에 끼워 넣을 때 나머지를 다시 쓰지 않기 위해서입니다.
-
-    `order` 에 없는 에이전트는 건드리지 않습니다. 로스터가 늘 전원을 넘기지만,
-    이 함수만 놓고 보면 "모르는 에이전트의 값을 지우지 않는다" 가 맞습니다.
+    `order` 순서대로 10, 20, 30... 단위로 번호를 부여하여 향후 두 에이전트 사이에 새 에이전트를
+    삽입할 때 전체 항목을 다시 기록하지 않도록 여백을 둡니다. `order`에 포함되지 않은 에이전트는 변경하지 않습니다.
     """
     keys = [_require_key(key, "에이전트 키") for key in order]
     path = Path(config_path)
@@ -951,7 +934,7 @@ def set_agent_debate_order_in_conf_file(
     agents = agents if isinstance(agents, dict) else {}
     missing = [key for key in keys if not isinstance(agents.get(key), dict)]
     if missing:
-        raise KeyError(f"{path.name} 에 없는 에이전트입니다: {', '.join(missing)}")
+        raise KeyError(f"{path.name}에 없는 에이전트입니다: {', '.join(missing)}")
 
     for position, key in enumerate(keys):
         agents[key]["debate_priority"] = (position + 1) * DEBATE_PRIORITY_STEP
@@ -964,10 +947,10 @@ def set_agent_debate_stance_in_conf_file(
     stance: str,
     config_path: str | Path = DEFAULT_CONFIG_PATH,
 ) -> None:
-    """`agents.<key>.debate_stance` 를 바꿉니다 (디베이트 전략의 진영)."""
+    """`agents.<key>.debate_stance` 값을 변경합니다(디베이트 전략의 진영 설정)."""
     if stance not in DEBATE_STANCES:
         raise ValueError(
-            f"'{stance}' 는 쓸 수 없는 진영입니다. {' | '.join(DEBATE_STANCES)} 중에서 고르세요."
+            f"'{stance}'은(는) 사용할 수 없는 진영입니다. {' | '.join(DEBATE_STANCES)} 중에서 선택하세요."
         )
     key = _require_key(agent_key, "에이전트 키")
     path = Path(config_path)
@@ -984,9 +967,9 @@ def read_raw_agent_entry(
     agent_key: str,
     config_path: str | Path = DEFAULT_CONFIG_PATH,
 ) -> Dict[str, Any]:
-    """`conf.json` 원문에서 `agents.<key>` 블록을 환경변수 치환 없이 읽습니다 (`//` 주석 키 제외).
+    """`conf.json` 원문에서 `agents.<key>` 블록을 환경 변수 치환 없이 읽습니다(`//` 주석 키 제외).
 
-    화면이 `.env` 로 풀린 평문 비밀키를 되쓰지 않고, `conf.json` 에 적힌 원문(`${VAR}` 또는
+    UI가 `.env`에서 치환된 평문 비밀키를 다시 파일에 기록하지 않고, `conf.json`에 적힌 원문(`${VAR}` 참조 또는
     오버라이드 유무)만 판단할 수 있게 합니다.
     """
     key = _require_key(agent_key, "에이전트 키")
@@ -1022,12 +1005,12 @@ def set_agent_model_settings_in_conf_file(
     clear_system2_fields: Optional[List[str]] = None,
     config_path: str | Path = DEFAULT_CONFIG_PATH,
 ) -> None:
-    """`agents.<key>` 의 System 2 모델/연결 오버라이드와 System 1 `decision_llm` 설정을 갱신합니다.
+    """`agents.<key>`의 System 2 모델/연결 오버라이드와 System 1 `decision_llm` 설정을 갱신합니다.
 
-    - 건드리지 않은 `${VAR}` 참조나 `//` 주석 키는 원형 그대로 보존합니다.
-    - API 키는 사용자가 새 오버라이드 값을 명시적으로 입력했을 때만 기록하며, `.env` 의 풀린 키가
-      평문으로 박히는 일을 원천 방지합니다 (`clear_decision_api_key` 또는 `clear_system2_fields` 로
-      기존 `conf.json` 오버라이드만 제거하여 `.env` 상속으로 되돌릴 수 있습니다).
+    - 변경하지 않은 `${VAR}` 참조와 `//` 주석 키는 원형 그대로 보존합니다.
+    - API 키는 사용자가 새 오버라이드 값을 명시적으로 지정했을 때만 기록하며, `.env`에서 치환된 키가
+      평문으로 저장되는 일을 원천 방지합니다(`clear_decision_api_key` 또는 `clear_system2_fields`로
+      기존 `conf.json` 오버라이드만 제거하여 `.env` 상속 상태로 되돌릴 수 있습니다).
     """
     key = _require_key(agent_key, "에이전트 키")
     path = Path(config_path)
@@ -1035,12 +1018,12 @@ def set_agent_model_settings_in_conf_file(
     overrides = dict(system2_overrides or {})
     unknown_s2 = [k for k in overrides if k not in SYSTEM2_SWITCHABLE_FIELDS]
     if unknown_s2:
-        raise ValueError(f"모르는 LLM 설정 항목입니다: {', '.join(sorted(unknown_s2))}")
+        raise ValueError(f"알 수 없는 LLM 설정 항목입니다: {', '.join(sorted(unknown_s2))}")
 
     clears_s2 = list(clear_system2_fields or [])
     unknown_clear = [k for k in clears_s2 if k not in SYSTEM2_SWITCHABLE_FIELDS]
     if unknown_clear:
-        raise ValueError(f"모르는 LLM 초기화 항목입니다: {', '.join(sorted(unknown_clear))}")
+        raise ValueError(f"알 수 없는 LLM 초기화 항목입니다: {', '.join(sorted(unknown_clear))}")
 
     raw_dl_input = dict(decision_llm) if decision_llm is not None else None
     normalized_dl = _normalize_decision_llm_dict(raw_dl_input)

@@ -227,7 +227,7 @@ async def test_direct_model_input_and_switching_to_laya(ui_page):
         picker.backend_select.value = "laya"
         await _settle()
         assert picker.path_input.visible
-        assert picker.model_select.options[dp.DEFAULT_MODEL] == "기본값 (지금: laya-latest)"
+        assert picker.model_select.options[dp.DEFAULT_MODEL] == "기본값 (현재: laya-latest)"
         assert picker.result().backend == "laya"
 
 
@@ -302,7 +302,7 @@ async def test_backend_direct_input_is_on_top_and_saves_the_typed_name(ui_page, 
         assert picker.backend == "my-judge"
         assert "MY_JUDGE_API_KEY" in picker.key_select.options[dp.KEY_DEFAULT], "기본 키는 이 백엔드의 변수입니다"
         assert "judge-2" in picker.model_select.options and picker.model_select.options[dp.DEFAULT_MODEL] \
-            == "기본값 (지금: 서버가 정함)"
+            == "기본값 (현재: 서버 지정)"
         assert "/v1/systemone" in picker.hint_label.text and "MY_JUDGE_API_BASE" in picker.hint_label.text
         picker.model_select.value = "judge-2"
         choice = picker.result()

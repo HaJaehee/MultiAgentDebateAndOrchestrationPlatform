@@ -1,4 +1,4 @@
-"""로스터 패널 — 에이전트 관리(conf.json): 추가·삭제·끄기·켜기, 설정 다시 읽기, 잠긴 대화의 설정 갱신."""
+"""로스터 패널 — 에이전트 관리(conf.json): 추가·삭제·비활성화·활성화, 설정 다시 읽기, 잠긴 세션의 설정 갱신."""
 
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ logger = logging.getLogger(__name__)
 
 
 class AgentAdminComponent:
-    """에이전트 구성을 고치는 쪽의 버튼·안내·꺼 둔 에이전트 줄과 추가·삭제 창."""
+    """에이전트 구성을 관리하는 상단 버튼·안내 문구·비활성 에이전트 행 및 추가·삭제 대화상자."""
 
     def __init__(
         self,
@@ -41,21 +41,20 @@ class AgentAdminComponent:
         self.service = service
         self.changes = changes
         self.alive = alive
-        # 잠긴 대화의 구성 스냅샷을 지금 conf.json 로 다시 고정하는 콜백. DB 를 만지므로
-        # 화면을 소유한 쪽(`ExpertPage`)이 구현합니다.
+        # 잠긴 대화의 구성 스냅샷을 현재 conf.json 값으로 다시 동기화하는 콜백. DB 조작이 포함되므로
+        # 상위 페이지(`ExpertPage`)에서 구현해 전달합니다.
         self.on_resync_agents = on_resync_agents
         self.on_reloaded = on_reloaded
-        # 에이전트 구성 변경(추가·삭제·진영·발언 순서·도구)은 "이 대화가 아직
-        # 시작되지 않았고, 아무 대화도 토론
-        # 중이 아닐 때" 만 열립니다 (`RosterState.admin_lock_reason`).
+        # 에이전트 구성 변경(추가·삭제·진영·발언 순서·도구)은 현재 대화가 아직 시작되지 않았고
+        # 실행 중인 토론이 없을 때만 허용됩니다 (`RosterState.admin_lock_reason`).
         self.add_agent_btn: Optional[ui.button] = None
         self.add_agent_tooltip: Optional[ui.tooltip] = None
         self.hint: Optional[ui.label] = None
         self.resync_btn: Optional[ui.button] = None
         self.reload_conf_btn: Optional[ui.button] = None
         self.reload_env_btn: Optional[ui.button] = None
-        # conf.json 에 있지만 꺼 둔 에이전트. 풀에는 등록되지 않아 카드로는 보이지
-        # 않으므로, 여기서 따로 보여주지 않으면 다시 켤 방법이 없습니다.
+        # conf.json에서 비활성화(`enabled: false`)한 에이전트 행. 풀에 등록되지 않아 일반 카드로는
+        # 표시되지 않으므로 화면에서 다시 활성화할 수 있도록 별도 행에 렌더링합니다.
         self.disabled_row: Optional[ui.row] = None
 
     def build_buttons(self) -> None:
@@ -65,11 +64,11 @@ class AgentAdminComponent:
             .props("flat dense no-caps color=indigo-4")
             .classes("text-[11px]")
         )
-        # 페르소나 버튼과 같은 이유로 툴팁은 여기서 한 번만 만듭니다.
+        # 페르소나 버튼과 동일하게 툴팁 엘리먼트는 초기화 시 한 번만 생성합니다.
         with self.add_agent_btn:
             self.add_agent_tooltip = ui.tooltip("")
-        # 잠긴 대화에만 나옵니다. 스냅샷이 정본이 되면서, 게이트웨이
-        # 주소나 API 키를 바꾼 뒤 옛 대화를 이어갈 방법이 필요합니다.
+        # 이미 시작되어 구성이 잠긴 세션에서만 표시됩니다. 게이트웨이 주소나 API 키가 변경된 뒤
+        # 기존 대화를 이어 가야 할 때 스냅샷을 최신 conf.json으로 동기화합니다.
         self.resync_btn = (
             ui.button("설정 갱신", icon="sync_alt",
                       on_click=self.on_resync)
@@ -77,8 +76,8 @@ class AgentAdminComponent:
             .classes("text-[11px]")
         )
         self.resync_btn.tooltip(
-            "이 대화가 고정해 둔 모델·엔드포인트·API 키·도구를 지금 conf.json "
-            "값으로 다시 맞춥니다 (페르소나는 그대로)"
+            "이 대화가 고정해 둔 모델·엔드포인트·API 키·도구를 현재 conf.json "
+            "값으로 동기화합니다 (페르소나는 유지)"
         )
         self.resync_btn.set_visibility(False)
         self.reload_conf_btn = (
@@ -88,7 +87,7 @@ class AgentAdminComponent:
             .classes("text-[11px]")
         )
         self.reload_conf_btn.tooltip(
-            "앱을 다시 띄우지 않고 conf.json 을 다시 읽어 에이전트 목록과 "
+            "앱을 재시작하지 않고 conf.json을 다시 불러와 에이전트 목록과 "
             "모델·도구 설정을 갱신합니다"
         )
         self.reload_env_btn = (
@@ -98,8 +97,8 @@ class AgentAdminComponent:
             .classes("text-[11px]")
         )
         self.reload_env_btn.tooltip(
-            "앱을 다시 띄우지 않고 .env 를 다시 읽은 뒤 conf.json 도 다시 읽습니다. "
-            ".env 에 넣거나 바꾼 API 키가 에이전트와 모델 선택 창에 반영됩니다"
+            "앱을 재시작하지 않고 .env와 conf.json을 차례로 다시 불러옵니다. "
+            ".env에 추가하거나 변경한 API 키가 에이전트와 모델 선택 창에 즉시 반영됩니다"
         )
 
     def build_hint(self) -> None:
@@ -113,17 +112,16 @@ class AgentAdminComponent:
         self.refresh_controls()
 
     def apply_lock(self) -> None:
-        """잠금이 바뀌었습니다."""
+        """잠금 상태 변경 시 버튼 활성화 여부를 갱신합니다."""
         if self.reload_conf_btn and not self.reload_conf_btn.is_deleted:
-            # 설정을 다시 읽으면 에이전트 풀이 통째로 바뀌고, MCP 서버까지 다시
-            # 띄울 수 있습니다. 진행 중인 토론 밑에서 할 일이 아닙니다.
+            # 설정 재로드는 에이전트 풀을 갱신하고 필요 시 MCP 서버를 재시작하므로 토론 실행 중에는 비활성화합니다.
             self.reload_conf_btn.disable() if self.state.mcp_locked else self.reload_conf_btn.enable()
         if self.reload_env_btn and not self.reload_env_btn.is_deleted:
-            # .env 다시 읽기도 설정을 다시 읽으므로 같은 잠금을 따릅니다.
+            # `.env 다시 읽기`도 이어서 설정을 재로드하므로 동일한 잠금 규칙을 따릅니다.
             self.reload_env_btn.disable() if self.state.mcp_locked else self.reload_env_btn.enable()
 
     def refresh_controls(self) -> None:
-        """추가 버튼과 안내 문구를 잠금 상태에 맞춥니다."""
+        """추가·갱신 버튼과 안내 문구를 현재 잠금 상태에 맞춰 갱신합니다."""
         if not self.alive():
             return
         reason = self.state.admin_lock_reason()
@@ -136,8 +134,7 @@ class AgentAdminComponent:
                 or "conf.json에 새 에이전트를 추가합니다 (.env 및 llm의 기본값이 미리 적용됩니다)."
             )
 
-        # 설정 갱신은 잠긴 대화에서만 뜻이 있습니다. 아직 시작하지 않은 대화는
-        # 애초에 살아 있는 conf.json 을 보고 있으므로 갱신할 것이 없습니다.
+        # 설정 갱신 버튼은 이미 시작되어 구성이 잠긴 대화에서만 의미가 있습니다(시작 전 대화는 항상 최신 conf.json을 참조함).
         if self.resync_btn is not None and not self.resync_btn.is_deleted:
             self.resync_btn.set_visibility(bool(self.state.personas_locked))
             if self.state.mcp_locked:
@@ -153,19 +150,18 @@ class AgentAdminComponent:
                 )
             else:
                 self.hint.set_text(
-                    "⚠️ 에이전트 추가·삭제와 진영·발언 순서·도구·스킬 할당 변경은 conf.json 에 저장되어 "
-                    "앞으로 만드는 모든 대화에 적용됩니다. 이미 토론이 시작된 대화는 그때 "
-                    "고정된 구성을 그대로 씁니다."
+                    "⚠️ 에이전트 추가·삭제와 진영·발언 순서·도구·스킬 할당 변경은 conf.json에 저장되어 "
+                    "향후 생성하는 모든 대화에 적용됩니다. 이미 토론이 시작된 대화는 시작 시점에 "
+                    "고정된 구성을 그대로 유지합니다."
                 )
                 self.hint.classes(
                     replace="text-[12px] text-slate-500 w-full leading-snug -mt-1"
                 )
 
     def refresh_disabled(self) -> None:
-        """conf.json 에서 꺼 둔 에이전트를 칩으로 보여줍니다.
+        """conf.json에서 비활성화한 에이전트를 칩 목록으로 표시합니다.
 
-        꺼진 에이전트는 풀에 등록되지 않아 카드로 나타나지 않습니다. 여기 없으면
-        화면에서 다시 켤 방법이 사라져 conf.json 을 직접 열어야 합니다.
+        비활성 에이전트는 풀에 등록되지 않아 일반 카드로 표시되지 않으므로, UI에서 다시 활성화할 수 있도록 별도 표시합니다.
         """
         if self.disabled_row is None or self.disabled_row.is_deleted:
             return
@@ -179,7 +175,7 @@ class AgentAdminComponent:
 
         reason = self.state.admin_lock_reason()
         with self.disabled_row:
-            ui.label("꺼둔 에이전트:").classes("text-[12px] font-semibold text-slate-500")
+            ui.label("비활성 에이전트:").classes("text-[12px] font-semibold text-slate-500")
             for key, agent_cfg in disabled.items():
                 with ui.element("div").classes(
                     "flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-md "
@@ -206,11 +202,10 @@ class AgentAdminComponent:
                         delete_btn.tooltip("conf.json에서 해당 에이전트를 삭제합니다.")
 
     async def on_resync(self) -> None:
-        """잠긴 대화가 고정해 둔 구성을 지금 conf.json 값으로 다시 맞춥니다.
+        """잠긴 대화의 고정된 스냅샷 구성을 현재 conf.json 값으로 동기화합니다.
 
-        스냅샷이 정본이 된 대가입니다. 게이트웨이 주소가 바뀌거나 API 키가 만료되면
-        옛 대화가 죽은 엔드포인트를 계속 두드리게 되는데, 그때 이 버튼이 유일한
-        탈출구입니다. 페르소나는 건드리지 않으므로 기록의 화자는 그대로입니다.
+        게이트웨이 주소 변경이나 API 키 갱신 이후 기존 대화를 이어 가야 할 때 사용하며,
+        페르소나는 변경하지 않으므로 대화 이력의 화자 정체성은 그대로 유지됩니다.
         """
         if not self.state.personas_locked or self.on_resync_agents is None:
             return
@@ -220,7 +215,7 @@ class AgentAdminComponent:
             self.resync_btn.disable()
         try:
             await self.on_resync_agents()
-        except Exception as e:  # noqa: BLE001 - 화면이 죽으면 안 됩니다
+        except Exception as e:  # noqa: BLE001 - 화면이 중단되지 않아야 합니다
             logger.error(f"Could not re-sync the frozen agent configuration: {e}", exc_info=True)
             ui.notify(f"설정을 갱신하지 못했습니다: {e}", type="negative", position="bottom-right")
         finally:
@@ -228,7 +223,7 @@ class AgentAdminComponent:
                 self.resync_btn.enable()
 
     async def disable_agent(self, agent_key: str) -> None:
-        """conf.json 에서 이 에이전트를 끕니다 (설정과 프롬프트는 남습니다)."""
+        """conf.json에서 해당 에이전트를 비활성화합니다(설정과 프롬프트는 보존됨)."""
         if self.changes.blocked_for_agent_admin():
             return
         await self.changes.apply_agent_change(
@@ -262,8 +257,8 @@ class AgentAdminComponent:
                 f"conf.json에서 agents.{agent_key} 설정을 삭제합니다. 모델 및 프롬프트 설정이 "
                 f"함께 삭제되며 복구할 수 없습니다."
             ).classes("text-xs text-slate-300 leading-snug")
-            # 예전에는 여기서 "이어서 진행하면 더 이상 발언하지 않습니다" 를 경고해야
-            # 했습니다. 이제는 대화가 첫 발언 때 구성을 통째로 고정하므로 그렇지 않습니다.
+            # 과거에는 여기서 "이어서 진행하면 더 이상 발언하지 않습니다"라는 경고를 표시해야
+            # 했으나, 이제는 세션 첫 발언 시 구성을 스냅샷으로 고정하므로 영향을 받지 않습니다.
             ui.label(
                 "이미 토론이 시작된 세션은 영향을 받지 않습니다. 해당 세션들은 시작 시점의 "
                 "에이전트 구성(모델·엔드포인트·키·도구·프롬프트)이 저장되어 "
@@ -293,12 +288,10 @@ class AgentAdminComponent:
         dialog.open()
 
     def open_add_dialog(self) -> None:
-        """새 에이전트를 만듭니다.
+        """새 에이전트 추가 대화상자를 엽니다.
 
-        LLM 항목은 llm (즉 .env) 의 유효 기본값으로 미리 채워집니다. 그대로 둔
-        항목은 conf.json 에 적지 않아 계속 llm 을 상속하므로, .env 를 바꾸면 이
-        에이전트도 함께 따라갑니다. 화면에 보이는 값은 이미 환경변수가 풀린 값이라
-        그대로 되쓰면 API 키가 파일에 평문으로 박히기도 합니다.
+        LLM 세부 항목은 전역 `llm`(및 `.env`)의 유효 기본값으로 미리 채워지며, 수정하지 않은 항목은
+        conf.json에 기록하지 않아 전역 `llm` 설정을 계속 상속합니다.
         """
         if self.changes.blocked_for_agent_admin():
             return
@@ -306,7 +299,7 @@ class AgentAdminComponent:
         try:
             cfg = self.service.config()
         except Exception as e:  # noqa: BLE001
-            ui.notify(f"conf.json 을 읽지 못했습니다: {e}", type="negative", position="bottom-right")
+            ui.notify(f"conf.json을 읽지 못했습니다: {e}", type="negative", position="bottom-right")
             return
 
         defaults = agent_defaults_from_llm(cfg.llm)
@@ -368,8 +361,8 @@ class AgentAdminComponent:
                         value="neutral", label="디베이트 진영",
                     ).props("outlined dense dark options-dense").classes("w-36 text-xs")
                     stance_in.tooltip(
-                        "디베이트 전략에서 제안하는 쪽인지 검증하는 쪽인지. "
-                        "다른 전략에서는 쓰이지 않습니다"
+                        "디베이트 전략에서 제안(proponent) 또는 비판(critic) 등 담당할 진영입니다. "
+                        "다른 전략에서는 사용되지 않습니다"
                     )
                 ui.label(
                     "발언 순서는 목록 맨 뒤에 추가됩니다. 추가 후 카드를 드래그하여 순서를 변경하십시오."
@@ -378,8 +371,7 @@ class AgentAdminComponent:
                 ui.label("카드 색 & 아이콘").classes(
                     "text-[11px] font-semibold text-slate-400 mt-1"
                 )
-                # 키를 함수로 넘깁니다. 그림을 올리는 시점의 키가 파일 이름이 되는데,
-                # 이 다이얼로그에서는 그 키를 지금 입력하는 중입니다.
+                # 아이콘 이미지 업로드 시 현재 입력 중인 에이전트 키를 파일명에 반영할 수 있도록 콜백으로 전달합니다.
                 appearance = AgentAppearanceEditor(
                     lambda: (key_in.value or "").strip()
                 )
@@ -403,10 +395,10 @@ class AgentAdminComponent:
                     "w-full bg-slate-800/40 rounded-lg border border-slate-800"
                 ):
                     ui.label(
-                        "아래 값은 .env 와 conf.json 의 llm 에서 가져온 현재 기본값입니다. "
-                        "그대로 두면 파일에 적지 않고 llm 을 상속하므로 .env 를 바꾸면 이 "
-                        "에이전트도 함께 따라갑니다. 바꾼 항목만 기록됩니다. "
-                        "API 키는 값이 아니라 .env 의 ${변수} 참조로 적습니다."
+                        "아래 값은 .env와 conf.json의 llm에서 가져온 현재 기본값입니다. "
+                        "그대로 두면 파일에 기록하지 않고 llm 설정을 상속하므로 .env를 변경하면 이 "
+                        "에이전트에도 함께 반영됩니다. 수정한 항목만 기록되며, "
+                        "API 키는 실제 값이 아니라 .env의 ${변수} 참조로 저장됩니다."
                     ).classes("text-[12px] text-slate-500 leading-snug px-2 pb-1")
                     with ui.column().classes("w-full gap-2 p-2 pt-0"):
                         picker = ModelPicker(llm=cfg.llm, raw_agents=self.service.raw_agents())
@@ -455,8 +447,8 @@ class AgentAdminComponent:
                 ):
                     with ui.column().classes("w-full gap-2 p-2"):
                         ui.label(
-                            "켜면 이 에이전트는 발언 차례에 System 1 결정 모델(Jev / Laya) 단일 패스 평가를 사용합니다. "
-                            "API 키는 .env 에 두고, conf.json 에는 ${변수} 참조만 적습니다."
+                            "활성화하면 이 에이전트는 발언 차례에 System 1 결정 모델(Jev / Laya 등) 단일 패스 평가를 사용합니다. "
+                            "API 키는 .env에 설정하고 conf.json에는 ${변수} 참조만 저장합니다."
                         ).classes("text-[11px] text-slate-400 leading-snug")
                         dl_enabled = ui.checkbox(
                             "System 1 결정 LLM 사용 (기본값은 System 2 생성형 LLM)",
@@ -476,7 +468,7 @@ class AgentAdminComponent:
                     "text-[11px] font-semibold text-slate-400 mt-1"
                 )
                 if not servers:
-                    ui.label("conf.json 에 등록된 MCP 서버가 없습니다.").classes(
+                    ui.label("conf.json에 등록된 MCP 서버가 없습니다.").classes(
                         "text-xs text-slate-500"
                     )
                 with ui.row().classes("w-full gap-x-4 gap-y-1 flex-wrap"):
@@ -522,9 +514,9 @@ class AgentAdminComponent:
                 )
 
             def apply_draft(draft: AgentDraft) -> None:
-                # 빈 값으로는 덮어쓰지 않습니다. 체크는 도우미가 고를 수 있었던 항목만 맞추므로, 꺼진 서버나
-                # 오류 스킬처럼 목록 밖에서 직접 체크한 것은 남습니다. 올린 그림 아이콘은 sanitize_draft 가
-                # 지우므로 비어 오면 지금 값을 둡니다.
+                # 빈 값으로는 덮어쓰지 않습니다. 체크 항목은 도우미에 노출된 목록만 반영하므로, 비활성 서버나
+                # 오류 스킬처럼 목록 밖에서 직접 선택한 항목은 유지됩니다. 업로드한 이미지 아이콘은 sanitize_draft가
+                # 비우므로 값이 비어 있으면 현재 값을 그대로 유지합니다.
                 screen = chat["screen"]
                 if not (key_in.value or "").strip():
                     key_in.set_value(agent_key_for(draft, existing_keys))
@@ -560,7 +552,7 @@ class AgentAdminComponent:
                               type="warning", position="bottom-right")
                     return
 
-                # 화면 값을 모아 기본값과 같은 것은 걷어냅니다. 남은 것만 파일에 적힙니다.
+                # 입력값을 모아 기본값과 동일한 항목은 제외하고, 변경된 항목만 파일에 기록합니다.
                 raw: Dict[str, Any] = {"drop_params": bool(drop_in.value)}
                 for field, element in text_fields.items():
                     raw[field] = (element.value or "").strip()
@@ -576,11 +568,11 @@ class AgentAdminComponent:
                 except ValueError as e:
                     ui.notify(str(e), type="warning", position="bottom-right")
                     return
-                # 새 에이전트에는 지울 값이 없습니다. 고른 연결과 모델 가운데 적을 것만 더합니다.
+                # 새 에이전트에는 제거할 기존 설정이 없으므로, 선택한 연결과 모델 중 비어 있지 않은 항목만 추가합니다.
                 overrides.update({f: v for f, v in (picked or {}).items() if v})
 
-                # 단계적 사고도 같은 규칙입니다. 전부 기본값과 같으면 하위 블록을
-                # 아예 만들지 않아 [llm.sequential_thinking] 을 그대로 상속합니다.
+                # 단계적 사고도 동일한 규칙을 따릅니다. 모든 값이 기본값과 같으면 하위 블록을
+                # 생성하지 않고 `[llm.sequential_thinking]` 설정을 그대로 상속합니다.
                 steps = int(st_steps.value or st_default.max_steps)
                 thinking: Dict[str, Any] = {}
                 if bool(st_enabled.value) != bool(st_default.enabled):
@@ -592,8 +584,8 @@ class AgentAdminComponent:
                 if bool(st_show.value) != bool(st_default.show_steps):
                     thinking["show_steps"] = bool(st_show.value)
                 if thinking and bool(st_enabled.value):
-                    # 하위 블록을 만들 거라면 어떤 설정으로 도는지 파일만 보고도
-                    # 알 수 있게 핵심 세 항목을 함께 적어 둡니다.
+                    # 하위 블록을 생성할 때는 설정 파일만으로도 동작 구성을 파악할 수 있도록
+                    # 핵심 세 항목을 함께 기록합니다.
                     thinking.setdefault("enabled", True)
                     thinking.setdefault("mode", st_mode.value)
                     thinking.setdefault("max_steps", steps)
@@ -654,12 +646,12 @@ class AgentAdminComponent:
         dialog.open()
 
     async def on_reload_conf(self) -> None:
-        """conf.json 을 다시 읽어 에이전트 풀(과 필요하면 MCP 서버)을 갱신합니다 (`RosterService.reload_conf`)."""
-        await self._reload("conf.json 을 다시 읽는 중입니다...", self.service.reload_conf)
+        """conf.json을 다시 읽어 에이전트 풀(및 필요 시 MCP 서버)을 갱신합니다(`RosterService.reload_conf`)."""
+        await self._reload("conf.json을 다시 불러오는 중입니다...", self.service.reload_conf)
 
     async def on_reload_env(self) -> None:
-        """.env 를 다시 읽고 conf.json 도 다시 읽습니다 (`RosterService.reload_env`)."""
-        await self._reload(".env 를 다시 읽는 중입니다...", self.service.reload_env)
+        """.env와 conf.json을 차례로 다시 읽어 설정을 갱신합니다(`RosterService.reload_env`)."""
+        await self._reload(".env를 다시 불러오는 중입니다...", self.service.reload_env)
 
     async def _reload(self, message: str, reload: Callable[[Any], Awaitable[ReloadResult]]) -> None:
         if self.changes.blocked_by_running_debate():

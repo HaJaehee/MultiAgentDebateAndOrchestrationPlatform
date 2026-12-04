@@ -1,33 +1,33 @@
-"""모델 고르기 — `.env` 에서 쓸 수 있는 연결을 찾고, 연결마다 고를 수 있는 모델 목록을 만듭니다.
+"""모델 카탈로그 — `.env`와 설정에서 사용 가능한 연결을 탐색하고, 연결별 선택 가능한 모델 목록을 조회합니다.
 
-모델 칸에는 `gemini/gemini-3.8-flash` 같은 LiteLLM 표기를 손으로 적어야 했고, 키는 `.env` 의 변수
-이름을 기억해 두었다가 적어야 했습니다. 여기서는 그 두 가지를 화면이 대신 찾아 줍니다.
+기존에는 모델 입력란에 `gemini/gemini-3.8-flash` 같은 LiteLLM 식별자를 직접 입력하고 `.env`의 환경 변수
+이름도 외워서 지정해야 했으나, 이 모듈이 연결 후보와 모델 목록을 자동으로 구성해 화면에 제공합니다.
 
-## 연결
+## 연결 종류
 
-- **전역 기본 연결** — `llm` 에 적힌 연결입니다. 고르면 에이전트에는 아무것도 적지 않아 계속 상속합니다.
-- **Provider 키** — `.env`(환경)에 `GEMINI_API_KEY` 같은 키가 있으면 그 Provider 를 후보로 올립니다.
-  고르면 `api_key` 에 **값이 아니라 `${GEMINI_API_KEY}` 참조**를 적습니다.
-- **OpenAI 호환 서버** — 에이전트에 이미 적힌 `api_base` 와 환경의 `*_API_BASE` 입니다 (vLLM, Ollama,
-  사내 게이트웨이). 원래 적힌 문자열(`${CODER_API_BASE}` 등)을 그대로 옮겨 적습니다.
+- **전역 기본 연결** — `llm` 블록에 정의된 연결입니다. 선택 시 에이전트 블록에 별도 값을 기록하지 않아 전역 설정을 상속합니다.
+- **Provider 키** — `.env`(환경 변수)에 `GEMINI_API_KEY` 등이 설정되어 있으면 해당 Provider를 후보로 표시하며,
+  선택 시 `api_key`에 **실제 키 값이 아니라 `${GEMINI_API_KEY}` 참조**를 기록합니다.
+- **OpenAI 호환 서버** — 기존 에이전트에 설정된 `api_base`와 환경 변수의 `*_API_BASE`입니다(vLLM, Ollama,
+  사내 게이트웨이 등). 원본 표기(`${CODER_API_BASE}` 등)를 그대로 보존합니다.
 
-키 값은 이 모듈 밖으로 나가지 않습니다. `ModelConnection.api_key` 는 목록 조회에만 쓰고, 화면에는 변수
-이름만 보여 줍니다. 평문으로 적힌 키는 참조가 아니므로 다른 에이전트로 옮기지 않습니다.
+API 키 평문은 이 모듈 외부로 노출되지 않습니다. `ModelConnection.api_key`는 서버 측 모델 목록 조회에만 쓰이며
+화면에는 변수 이름만 표시합니다. 평문으로 기록된 기존 키는 참조 형태가 아니므로 다른 에이전트로 복사하지 않습니다.
 
 ## 모델 목록
 
-1. 서버의 실시간 목록 (`/models`) — 키가 유효한지도 이것으로 압니다. 토큰을 쓰지 않습니다.
-2. LiteLLM 내장 목록 (`mode == "chat"` 만) — Provider 에 닿지 않을 때. 최신이 아닐 수 있습니다
-   (2026-12 기준 `gemini/gemini-3.8-flash` 가 없었습니다). 주소가 있는 연결(자체 서버)에는 쓰지 않습니다.
-3. 직접 입력 — 화면이 늘 따로 둡니다. 폐쇄망에는 새 모델이 예고 없이 들어옵니다.
+1. 서버 실시간 목록 (`/models`) — API 키 유효성도 함께 확인되며 토큰을 소비하지 않습니다.
+2. LiteLLM 내장 목록 (`mode == "chat"` 한정) — Provider 서버에 연결할 수 없을 때 대체용으로 사용합니다. 최신 모델이
+   누락되어 있을 수 있으며(2026-12 기준 `gemini/gemini-3.8-flash` 미포함), 별도 주소가 있는 자체 서버 연결에는 사용하지 않습니다.
+3. 직접 입력 — UI에서 항상 별도 선택지로 제공합니다. 폐쇄망 등에서는 목록에 없는 신규 모델이 수시로 추가될 수 있기 때문입니다.
 
-결과는 `CACHE_SECONDS` 동안 다시 씁니다. 실패는 예외가 아니라 `ModelListing.state` 로 돌려줍니다.
+조회 결과는 `CACHE_SECONDS` 동안 캐시하며, 조회 실패 시 예외를 발생시키지 않고 `ModelListing.state`로 상태를 반환합니다.
 
 ## System 1 결정 LLM (Jev · Laya)
 
-LiteLLM 연결이 아니라 `/v1/systemone` 전용 API 이므로 따로 묻습니다. `list_decision_models` 는 같은 서버의
-`/v1/models` (Jev: `{"models": [{"name": ...}]}`, OpenAI 호환: `{"data": [{"id": ...}]}`) 를 읽습니다.
-내장 목록은 없습니다. 키 후보는 `decision_key_vars` 가 `.env` 의 변수 이름으로만 돌려줍니다.
+LiteLLM 연결이 아닌 `/v1/systemone` 전용 API를 사용하므로 별도로 조회합니다. `list_decision_models`는 동일 서버의
+`/v1/models`(Jev: `{"models": [{"name": ...}]}`, OpenAI 호환: `{"data": [{"id": ...}]}`)를 읽으며, 내장 폴백 목록은
+없습니다. 키 후보는 `decision_key_vars`가 `.env`의 변수 이름으로만 반환합니다.
 """
 
 from __future__ import annotations
@@ -74,8 +74,8 @@ LOCAL = "local"
 LISTING_INFO: Dict[str, Tuple[str, str]] = {
     LIVE: ("서버 실시간 목록", "good"),
     CATALOG: ("내장 목록", "idle"),
-    AUTH: ("키 거절", "bad"),
-    UNREACHABLE: ("서버에 닿지 못함", "warn"),
+    AUTH: ("인증 실패", "bad"),
+    UNREACHABLE: ("서버 연결 실패", "warn"),
     FAILED: ("목록 조회 실패", "warn"),
     NO_KEY: ("키 없음", "idle"),
     LOCAL: ("로컬 laya 패키지 · 목록 없음", "idle"),
@@ -83,25 +83,25 @@ LISTING_INFO: Dict[str, Tuple[str, str]] = {
 
 _ENV_REF = re.compile(r"^\$\{([A-Za-z0-9_]+)(?::-.*)?\}$")
 _API_BASE_VAR = re.compile(r"^([A-Z0-9_]+)_API_BASE$")
-# System 2 연결 후보에서 빼는 주소 변수: 전역 연결(따로 보임)과 System 1 결정 LLM 전용 서버(대화 API 가 아님).
+# System 2 연결 후보에서 제외할 주소 변수: 전역 연결(별도 표시)과 System 1 결정 LLM 전용 서버(채팅 API 아님).
 _NOT_CHAT_BASE_VARS = frozenset({"LLM_API_BASE", "JEV_API_BASE", "LAYA_API_BASE", "DECISION_API_BASE"})
 
 
 @dataclass(frozen=True)
 class ProviderSpec:
-    """`.env` 키 하나로 알아볼 수 있는 Provider. `style` 은 모델 목록을 묻는 방식입니다."""
+    """`.env` 키 변수로 식별할 수 있는 주요 Provider 명세. `style`은 모델 목록 API 호출 방식입니다."""
 
     provider: str
     label: str
     key_vars: Tuple[str, ...]
     list_base: Optional[str]
     style: str = "openai"  # openai · anthropic · gemini · none
-    # LiteLLM 내장 목록의 `litellm_provider` 가 접두사와 다를 때 (Cohere 대화 모델은 `cohere_chat`).
+    # LiteLLM 내장 목록의 `litellm_provider`가 접두사와 다를 때 지정합니다 (예: Cohere 대화 모델은 `cohere_chat`).
     catalog: Optional[str] = None
 
 
-# 널리 쓰이는 Provider. `.env` 에 키가 없어도 연결 후보에 늘 나옵니다 (키 없음 표시 · 내장 모델 목록).
-# 키 변수 이름과 주소는 LiteLLM 이 쓰는 것과 같아야 합니다. 첫 변수가 저장할 때 적을 참조입니다.
+# 주요 상용 Provider 목록. `.env`에 키가 없어도 연결 후보에 항상 표시됩니다 (키 없음 표시 · 내장 모델 목록 제공).
+# 키 변수 이름과 기본 주소는 LiteLLM 규격과 일치해야 하며, 첫 번째 변수가 저장 시 기록할 `${변수}` 참조가 됩니다.
 PROVIDERS: Tuple[ProviderSpec, ...] = (
     ProviderSpec("openai", "OpenAI (ChatGPT · GPT)", ("OPENAI_API_KEY",), "https://api.openai.com/v1"),
     ProviderSpec("anthropic", "Anthropic (Claude)", ("ANTHROPIC_API_KEY",), "https://api.anthropic.com/v1",
@@ -129,10 +129,10 @@ _BY_PROVIDER: Dict[str, ProviderSpec] = {spec.provider: spec for spec in PROVIDE
 
 @dataclass(frozen=True)
 class ModelConnection:
-    """고를 수 있는 연결 하나.
+    """선택 가능한 단일 모델 연결 정보.
 
-    `*_ref` 는 conf.json 에 그대로 적을 원래 문자열이고, `api_base`·`api_key` 는 환경변수가 풀린 값입니다
-    (목록 조회와 연결 확인에만 씁니다).
+    `*_ref`는 conf.json에 그대로 기록할 원본 문자열이며, `api_base`·`api_key`는 환경 변수가 치환된 실제 값입니다
+    (서버 측 모델 목록 조회와 연결 확인에만 사용됩니다).
     """
 
     id: str
@@ -145,7 +145,7 @@ class ModelConnection:
     api_base: Optional[str] = None
     api_key: Optional[str] = field(default=None, repr=False)
     provider: Optional[str] = None
-    # 전역 연결일 때 상속되는 모델 (풀린 값).
+    # 전역 연결 선택 시 상속되는 기본 모델명 (치환된 값).
     inherited_model: str = ""
     note: str = ""
 
@@ -154,7 +154,7 @@ class ModelConnection:
         return not is_blank(self.api_key)
 
     def fields(self, model: str) -> Dict[str, str]:
-        """이 연결과 모델을 고를 때 에이전트에 적을 값. 빈 문자열은 "적지 않음(상속)" 입니다."""
+        """이 연결과 모델을 선택했을 때 에이전트 설정에 기록할 필드 사전을 반환합니다. 빈 문자열은 필드 제거(상속)를 뜻합니다."""
         return {
             "model": (model or "").strip(),
             "api_base": self.base_ref,
@@ -165,7 +165,7 @@ class ModelConnection:
 
 @dataclass(frozen=True)
 class ModelListing:
-    """연결 하나의 모델 목록과 그 출처."""
+    """단일 연결의 모델 목록 조회 결과 및 출처."""
 
     state: str
     models: Tuple[str, ...]
@@ -189,7 +189,7 @@ class ModelListing:
 
 
 def env_ref_name(raw: Any) -> Optional[str]:
-    """`${VAR}` · `${VAR:-기본값}` 한 덩어리면 바깥 변수 이름을, 아니면 None."""
+    """단일 `${VAR}` 또는 `${VAR:-기본값}` 참조이면 외부 변수 이름을 반환하고, 아니면 None을 반환합니다."""
     if not isinstance(raw, str):
         return None
     match = _ENV_REF.match(raw.strip())
@@ -207,7 +207,7 @@ def _resolved(raw: Any, environ: Mapping[str, str]) -> str:
 
 
 def model_prefix(model: Optional[str], provider: Optional[str] = None) -> str:
-    """LiteLLM 모델 이름 앞에 붙일 Provider. 명시한 provider → 모델의 접두사 → openai 순입니다."""
+    """LiteLLM 모델명 앞에 붙일 Provider 접두사를 결정합니다(명시된 `provider` → 모델명의 접두사 → `openai` 순)."""
     if not is_blank(provider):
         return str(provider).strip()
     text = (model or "").strip()
@@ -226,7 +226,7 @@ def _connection_id(*parts: str) -> str:
 
 
 def _decision_base_vars(llm: LLMConfig, raw_agents: Mapping[str, Any]) -> set:
-    """설정에 적힌 System 1 백엔드들의 주소 변수 (`MY_JUDGE_API_BASE` 등). 대화 API 가 아니므로 연결 후보에서 뺍니다."""
+    """설정에 사용된 System 1 백엔드들의 주소 환경 변수(`MY_JUDGE_API_BASE` 등)를 수집하여 System 2 연결 후보에서 제외합니다."""
     backends = {llm.decision_llm.backend}
     for raw in raw_agents.values():
         dl = raw.get("decision_llm") if isinstance(raw, Mapping) else None
@@ -241,10 +241,10 @@ def find_connections(
     raw_agents: Mapping[str, Any],
     environ: Optional[Mapping[str, str]] = None,
 ) -> List[ModelConnection]:
-    """고를 수 있는 연결: 전역 기본 연결, `.env` 에 키가 있는 Provider, 이미 적힌 OpenAI 호환 서버,
-    키가 아직 없는 널리 쓰이는 Provider 순입니다.
+    """선택 가능한 모델 연결 목록을 구성합니다.
 
-    `raw_agents` 는 conf.json 의 `agents` 원본(환경변수가 풀리기 전)입니다.
+    순서: 전역 기본 연결 → `.env`에 키가 설정된 Provider → 기존 설정의 OpenAI 호환 서버 → 아직 키가 없는 주요 Provider.
+    `raw_agents`는 conf.json의 `agents` 원본(환경 변수 치환 전)입니다.
     """
     env: Mapping[str, str] = os.environ if environ is None else environ
     found: List[ModelConnection] = []
@@ -265,15 +265,15 @@ def find_connections(
         api_base=g_base, api_key=llm.api_key, provider=g_provider, inherited_model=g_model,
     ))
 
-    # 전역에 주소나 provider 가 있으면 에이전트는 비워 둔 값을 그대로 물려받습니다 (막을 방법이 없습니다).
+    # 전역 설정에 api_base나 provider가 지정되어 있으면 개별 에이전트에서 비워 둔 필드는 전역 값을 그대로 상속합니다.
     inherit_note = ""
     if g_base:
         inherit_note = (
-            f"전역 llm 에 주소({host_label(g_base)})가 있어, 이 에이전트도 그 주소로 요청합니다. "
-            "Provider 에 직접 붙이려면 전역 api_base 를 비우거나 그 게이트웨이의 모델을 고르세요."
+            f"전역 llm에 주소({host_label(g_base)})가 설정되어 있어 이 에이전트도 해당 주소로 요청합니다. "
+            "Provider에 직접 연결하려면 전역 api_base를 비우거나 해당 게이트웨이의 모델을 선택하세요."
         )
 
-    # 2. .env 에 키가 있는 Provider. 키가 없는 Provider 는 맨 뒤(4)에 둡니다.
+    # 2. .env에 키가 있는 Provider (키가 없는 Provider는 4번 순서로 맨 뒤에 배치합니다)
     keyless: List[ModelConnection] = []
     for spec in PROVIDERS:
         var = next((v for v in spec.key_vars if not is_blank(env.get(v))), None)
@@ -286,8 +286,8 @@ def find_connections(
             continue
         var = spec.key_vars[0]
         missing = (
-            f".env 에 {var} 가 없습니다. 저장하면 ${{{var}}} 참조로 적히지만, .env 에 키를 넣고 "
-            "[.env 다시 읽기] 를 누르기 전에는 이 에이전트가 답하지 못합니다. 모델은 내장 목록에서 고릅니다."
+            f".env에 {var}가 없습니다. 저장하면 ${{{var}}} 참조로 기록되지만, .env에 키를 추가하고 "
+            "[.env 다시 읽기]를 누르기 전에는 이 에이전트가 응답하지 못합니다. 모델은 내장 목록에서 선택합니다."
         )
         keyless.append(ModelConnection(
             id=f"provider:{spec.provider}", kind=PROVIDER, label=f"{spec.label} · ○ 키 없음 ({var})",
@@ -295,7 +295,7 @@ def find_connections(
             note=" ".join(n for n in (missing, inherit_note) if n),
         ))
 
-    # 3. OpenAI 호환 서버: 에이전트에 적힌 주소, 환경의 *_API_BASE
+    # 3. OpenAI 호환 서버: 에이전트에 지정된 주소 및 환경 변수의 *_API_BASE
     seen_bases = {g_base} if g_base else set()
     candidates: List[Tuple[str, str, str]] = []  # (base_ref, key_ref, provider_ref)
     for entry in raw_agents.values():
@@ -333,7 +333,7 @@ def find_connections(
             provider=provider,
         ))
 
-    # 4. 키가 아직 없는 널리 쓰이는 Provider
+    # 4. 아직 키가 설정되지 않은 주요 Provider
     found.extend(keyless)
     return found
 
@@ -342,7 +342,7 @@ def custom_connection(
     base_ref: str, key_var: str = "", provider_ref: str = "",
     environ: Optional[Mapping[str, str]] = None,
 ) -> ModelConnection:
-    """화면에서 직접 적은 연결. 키는 값이 아니라 변수 이름(`GEMINI_API_KEY`)이나 참조(`${...}`)로 받습니다."""
+    """화면에서 직접 입력한 백엔드 연결을 생성합니다. API 키는 실제 값이 아니라 변수 이름(`GEMINI_API_KEY`) 또는 `${...}` 참조로 받습니다."""
     env: Mapping[str, str] = os.environ if environ is None else environ
     base_ref = (base_ref or "").strip()
     key_var = (key_var or "").strip()
@@ -360,14 +360,14 @@ def custom_connection(
 
 @dataclass(frozen=True)
 class CurrentChoice:
-    """에이전트에 지금 적힌 값을 연결과 모델로 읽은 것.
+    """에이전트에 현재 설정된 값을 연결 및 모델 선택 상태로 해석한 결과.
 
-    `plain_key` 는 conf.json 에 키가 참조가 아니라 값으로 적혀 있다는 뜻입니다. 그 값은 화면에 싣지 않고,
-    사람이 키 변수를 새로 적지 않으면 그대로 둡니다.
+    `plain_key`는 conf.json에 키가 `${변수}` 참조가 아닌 평문으로 기록되어 있음을 뜻합니다. 평문 키는 화면에
+    노출하지 않으며, 사용자가 새 키 변수 이름을 지정하지 않는 한 기존 값을 유지합니다.
     """
 
     connection_id: str
-    model: str  # 원래 적힌 모델 문자열 ("" 이면 전역 모델 상속)
+    model: str  # 원본 모델 문자열 (""이면 전역 모델 상속)
     custom_base: str = ""
     custom_key_var: str = ""
     custom_provider: str = ""
@@ -378,12 +378,12 @@ def _same_as_global(
     base: str, key: str, provider: str, model: str,
     connections: Sequence[ModelConnection], env: Mapping[str, str],
 ) -> bool:
-    """적힌 값이 풀고 나면 전역 기본 연결과 똑같은지 (주소·키 값·Provider·모델).
+    """환경 변수 치환 후의 실제 연결 정보(주소·키 값·Provider·모델)가 전역 기본 연결과 동일한지 판별합니다.
 
-    conf.example 의 critic 처럼 `${GEMINI_API_KEY}` 를 적었지만 그 값이 전역 `LLM_API_KEY` 와 같고 모델도
-    `${CRITIC_MODEL:-${LLM_MODEL}}` 로 전역을 따르면, 실제로 부르는 곳은 전역 연결과 같습니다. 그런 항목을
-    `Google Gemini · GEMINI_API_KEY` 로 열면 따로 고른 것처럼 보이므로 전역 기본 연결로 엽니다.
-    키 값은 서버 안에서만 비교하고 화면에 싣지 않습니다.
+    `conf.example.json`의 `critic`처럼 `${GEMINI_API_KEY}`가 지정되어 있으나 실제 키 값이 전역 `LLM_API_KEY`와 같고
+    모델도 `${CRITIC_MODEL:-${LLM_MODEL}}`로 전역 설정을 따르는 경우, 실제 호출 대상은 전역 기본 연결과 동일합니다.
+    이를 별도 Provider 연결로 표시하면 개별 오버라이드처럼 보이므로 전역 기본 연결로 매핑합니다.
+    키 값 비교는 서버 내부에서만 수행하며 화면으로 전송하지 않습니다.
     """
     glob = next((c for c in connections if c.kind == INHERIT), None)
     if glob is None:
@@ -403,11 +403,11 @@ def current_choice(
     connections: Sequence[ModelConnection],
     environ: Optional[Mapping[str, str]] = None,
 ) -> CurrentChoice:
-    """conf.json 의 `agents.<key>` 원본을 어느 연결의 어느 모델로 볼지 정합니다.
+    """conf.json의 `agents.<key>` 원본 블록을 대응하는 연결 ID와 모델 선택 상태로 해석합니다.
 
-    설정을 읽을 때처럼, 비어 있게 풀리는 값(`${ARCHITECT_API_BASE}` 에 값이 없을 때)은 적히지 않은
-    것으로 봅니다 — 실제로 그 칸은 전역에서 상속됩니다. 어느 연결에도 들어맞지 않으면 "연결 직접
-    입력" 으로 열어, 적힌 값이 그대로 보이게 합니다.
+    설정 로더와 동일하게, 빈 문자열로 치환되는 값(`${ARCHITECT_API_BASE}`가 미설정인 경우 등)은 지정되지 않은
+    것(전역 상속)으로 간주합니다. 목록의 어느 연결과도 일치하지 않으면 `백엔드 직접 입력`으로 열어 기존 설정값이
+    그대로 표시되게 합니다.
     """
     env: Mapping[str, str] = os.environ if environ is None else environ
 
@@ -425,13 +425,13 @@ def current_choice(
     provider = raw("provider", "custom_llm_provider")
 
     if not base and not key and not provider:
-        # `${ANTHROPIC_API_KEY}` 처럼 키가 아직 .env 에 없는 Provider 를 골라 둔 경우: 전역 연결로 보이면
-        # 고른 것과 다르게 보입니다. 주소 없이 키 참조만 적혔으면 그 Provider 로 엽니다.
+        # `${ANTHROPIC_API_KEY}`처럼 아직 .env에 키가 없는 Provider를 선택해 저장한 경우, 주소 없이 키 참조만
+        # 기록되어 있으면 전역 연결이 아니라 해당 Provider가 선택된 상태로 다시 엽니다.
         pending = env_ref_name(raw_entry.get("api_key"))
         has_base = any(isinstance(raw_entry.get(k), str) and raw_entry.get(k).strip()
                        for k in ("api_base", "api_url", "base_url"))
-        # 모델이 `${CODER_MODEL:-…}` 같은 참조면 conf.example 식 기본 항목입니다. 실행할 때 빈 키는 전역 키를
-        # 물려받으므로 전역 연결로 보는 것이 맞습니다.
+        # 모델이 `${CODER_MODEL:-…}` 같은 환경 변수 참조이면 conf.example.json 형태의 기본 항목입니다.
+        # 런타임에 빈 키 참조는 전역 키를 상속하므로 전역 연결로 표시합니다.
         if pending and not has_base and model and "${" not in model:
             for conn in connections:
                 if conn.kind == PROVIDER and env_ref_name(conn.key_ref) == pending:
@@ -466,7 +466,7 @@ def _litellm() -> Any:
 def _cost_map() -> Mapping[str, Mapping[str, Any]]:
     try:
         return _litellm().model_cost or {}
-    except Exception:  # noqa: BLE001 - 내장 목록이 없어도 고를 수는 있습니다 (직접 입력)
+    except Exception:  # noqa: BLE001 - 내장 목록을 읽지 못해도 직접 입력으로 선택할 수 있습니다
         return {}
 
 
@@ -478,7 +478,7 @@ def with_prefix(prefix: str, model_id: str) -> str:
 
 
 def catalog_models(provider: str) -> Tuple[str, ...]:
-    """LiteLLM 내장 목록에서 이 Provider 의 대화 모델 (`mode == "chat"`)."""
+    """LiteLLM 내장 목록에서 해당 Provider의 대화용 모델(`mode == "chat"`) 목록을 반환합니다."""
     spec = _BY_PROVIDER.get(provider)
     listed_as = (spec.catalog if spec is not None and spec.catalog else provider)
     names = set()
@@ -491,7 +491,7 @@ def catalog_models(provider: str) -> Tuple[str, ...]:
     return tuple(sorted(names))
 
 
-# 내장 목록에 없는 모델 가운데 이름만 보고도 대화 모델이 아닌 것 (서버 목록에는 섞여 옵니다).
+# 내장 목록에 없는 모델 중 이름 패턴만으로 비대화형 모델임이 분명한 항목(서버 실시간 목록에는 함께 포함됨).
 _NOT_CHAT_WORDS = re.compile(
     r"(^|[-_/.])(tts|embed|embedding|embeddings|whisper|dall-e|imagen|veo|lyria|moderation|transcribe|"
     r"image-generation|rerank)([-_/.]|$)",
@@ -500,7 +500,7 @@ _NOT_CHAT_WORDS = re.compile(
 
 
 def _is_chat(full_name: str, bare: str) -> bool:
-    """대화 모델이 아닌 것(임베딩·이미지·음성)만 뺍니다. 내장 목록이 모르는 모델은 이름으로 판단합니다."""
+    """비대화형 모델(임베딩·이미지·음성 등)을 제외합니다. 내장 목록에 없는 모델은 이름 패턴으로 판별합니다."""
     costs = _cost_map()
     info = costs.get(full_name) or costs.get(bare)
     if isinstance(info, Mapping) and info.get("mode"):
@@ -527,7 +527,7 @@ def _ids_from_reply(style: str, payload: Any) -> List[str]:
 
 
 def _request_for(conn: ModelConnection) -> Optional[Tuple[str, str, Dict[str, str], Dict[str, str]]]:
-    """(style, url, headers, params). 목록을 물을 곳이 없으면 None."""
+    """`(style, url, headers, params)` 튜플을 반환합니다. 모델 목록을 조회할 엔드포인트가 없으면 None을 반환합니다."""
     key = (conn.api_key or "").strip()
     if conn.api_base:
         headers = {"Authorization": f"Bearer {key}"} if key else {}
@@ -539,7 +539,7 @@ def _request_for(conn: ModelConnection) -> Optional[Tuple[str, str, Dict[str, st
         return "anthropic", f"{spec.list_base}/models", {"x-api-key": key, "anthropic-version": "2023-06-01"}, {
             "limit": "1000"}
     if spec.style == "gemini":
-        # 키를 주소(쿼리)에 싣지 않습니다. 기록과 프록시 로그에 남습니다.
+        # 로그 및 프록시 기록에 키가 남지 않도록 URL 쿼리 파라미터 대신 헤더로 전달합니다.
         return "gemini", f"{spec.list_base}/models", {"x-goog-api-key": key}, {"pageSize": "1000"}
     return "openai", f"{spec.list_base}/models", {"Authorization": f"Bearer {key}"}, {}
 
@@ -563,15 +563,15 @@ async def list_models(
     timeout_seconds: float = LIST_TIMEOUT_SECONDS,
     wall: Any = time.time,
 ) -> ModelListing:
-    """연결 하나의 모델 목록. 예외를 올리지 않고, 실패하면 내장 목록과 그 이유를 돌려줍니다."""
+    """단일 연결의 모델 목록을 조회합니다. 예외를 발생시키지 않으며, 실패 시 내장 목록과 실패 사유를 반환합니다."""
     cache_key = _listing_key(conn)
     cached = _cache.get(cache_key)
     if cached is not None and not force and wall() - cached.fetched_at < CACHE_SECONDS:
         return cached
 
     prefix = conn.model_prefix
-    # 주소가 있는 연결(vLLM·Ollama·게이트웨이)에는 그 서버의 모델만 있습니다. 내장 목록(OpenAI 의 모델 등)으로
-    # 대신하면 없는 모델을 고르게 되므로, 목록을 못 받으면 비워 두고 직접 입력하게 합니다.
+    # 별도 주소가 있는 연결(vLLM·Ollama·사내 게이트웨이)에는 해당 서버의 모델만 존재합니다. 상용 Provider의 내장 목록으로
+    # 대체하면 서버에 없는 모델이 표시되므로, 조회 실패 시 빈 목록으로 두고 직접 입력하도록 안내합니다.
     fallback = () if conn.api_base else catalog_models(prefix)
     request = _request_for(conn)
     if request is None:
@@ -600,7 +600,7 @@ async def _fetch(
     except (httpx.TimeoutException, httpx.ConnectError, httpx.NetworkError, asyncio.TimeoutError) as exc:
         logger.info("Model list unreachable (%s): %s", host_label(url), type(exc).__name__)
         return ModelListing(UNREACHABLE, fallback, detail=type(exc).__name__, fetched_at=wall())
-    except Exception as exc:  # noqa: BLE001 - 목록을 못 받아도 고를 수는 있습니다
+    except Exception as exc:  # noqa: BLE001 - 목록 조회에 실패해도 직접 입력으로 선택할 수 있습니다
         logger.info("Model list failed (%s): %s", host_label(url), type(exc).__name__)
         return ModelListing(FAILED, fallback, detail=type(exc).__name__, fetched_at=wall())
 
@@ -611,7 +611,7 @@ async def _fetch(
     try:
         names = list(pick(reply.json()))
     except ValueError:
-        return ModelListing(FAILED, fallback, detail="JSON 아님", fetched_at=wall())
+        return ModelListing(FAILED, fallback, detail="유효하지 않은 JSON", fetched_at=wall())
     if not names:
         return ModelListing(FAILED, fallback, detail="빈 목록", fetched_at=wall())
     return ModelListing(LIVE, tuple(names), fetched_at=wall())
@@ -619,19 +619,19 @@ async def _fetch(
 
 # ---------------------------------------------------------------- System 1 결정 LLM
 
-# 결정 LLM 키로 먼저 보여 줄 변수 (백엔드마다 설정이 비었을 때 읽는 순서와 같습니다).
+# 결정 LLM 키로 우선 표시할 환경 변수(백엔드별 설정이 비어 있을 때 조회하는 순서와 동일합니다).
 def decision_default_key_vars(backend: str) -> Tuple[str, str]:
-    """이 백엔드가 기본으로 찾는 키 변수 (`<접두어>_API_KEY` → `DECISION_API_KEY`)."""
+    """해당 백엔드가 기본으로 참조하는 API 키 환경 변수(`'<접두어>_API_KEY'`, `'DECISION_API_KEY'`)를 반환합니다."""
     return (f"{decision_env_prefix(backend)}_API_KEY", "DECISION_API_KEY")
 
 _KEY_VAR = re.compile(r"^[A-Z][A-Z0-9_]*_API_KEY$")
 
 
 def decision_key_vars(environ: Mapping[str, str], backend: str) -> List[str]:
-    """키로 고를 만한 환경변수 이름 (값이 있는 `*_API_KEY` 만). 이 백엔드의 기본 변수가 앞에 옵니다.
+    """API 키 후보로 표시할 환경 변수 이름(값이 설정된 `*_API_KEY`만)을 반환합니다. 해당 백엔드의 기본 변수가 앞에 배치됩니다.
 
-    값은 돌려주지 않습니다. `MADO_ACCESS_TOKEN` 같은 MADO 자체의 비밀은 후보에 올리지 않습니다. 고르면
-    결정 서버로 보내지기 때문입니다.
+    실제 키 값은 반환하지 않습니다. `MADO_ACCESS_TOKEN` 등 `MADO_` 접두어 변수는 선택 시 결정 서버로 전송될 수 있으므로
+    후보에서 제외합니다.
     """
     preferred = [v for v in decision_default_key_vars(backend) if not is_blank(environ.get(v))]
     others = sorted(
@@ -642,7 +642,7 @@ def decision_key_vars(environ: Mapping[str, str], backend: str) -> List[str]:
 
 
 def decision_models_url(cfg: DecisionLLMConfig) -> Optional[str]:
-    """결정 서버의 모델 목록 주소. HTTP 주소가 없으면(로컬 laya 패키지) None."""
+    """결정 서버의 모델 목록 엔드포인트 URL을 반환합니다. HTTP 주소가 없는 로컬 `laya` 패키지 모드이면 None을 반환합니다."""
     base = cfg.effective_api_base
     if not base:
         return None
@@ -675,7 +675,7 @@ async def list_decision_models(
     timeout_seconds: float = LIST_TIMEOUT_SECONDS,
     wall: Any = time.time,
 ) -> ModelListing:
-    """결정 LLM 서버의 모델 목록. 예외를 올리지 않습니다. 내장 목록이 없으므로 실패하면 빈 목록입니다."""
+    """결정 LLM 서버의 모델 목록을 조회합니다. 예외를 발생시키지 않으며, 내장 목록이 없으므로 실패 시 빈 목록을 반환합니다."""
     url = decision_models_url(cfg)
     if url is None:
         return ModelListing(LOCAL, (), fetched_at=wall())
@@ -685,7 +685,7 @@ async def list_decision_models(
     cached = _cache.get(cache_key)
     if cached is not None and not force and wall() - cached.fetched_at < CACHE_SECONDS:
         return cached
-    # 호스팅 Jev 는 키 없이 물으면 403 입니다. 자체 서버(Laya HTTP 등)는 키 없이도 물어봅니다.
+    # 호스팅 Jev 서비스는 API 키 없이 호출하면 403을 반환하므로 요청하지 않습니다. 자체 호스팅 서버(Laya HTTP 등)는 키 없이도 조회합니다.
     if not key and cfg.backend == "jev" and cfg.effective_api_base == DEFAULT_JEV_API_BASE:
         listing = ModelListing(NO_KEY, (), fetched_at=wall())
     else:

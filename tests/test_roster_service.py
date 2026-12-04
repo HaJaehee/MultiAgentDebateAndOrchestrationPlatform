@@ -161,7 +161,7 @@ def test_a_failed_write_comes_back_as_a_notice_not_an_exception():
         raise ValueError("JSON 문법 오류")
 
     notice = RosterService.write_conf(broken)
-    assert notice == Notice("conf.json 을 고치지 못했습니다: JSON 문법 오류", "negative")
+    assert notice == Notice("conf.json을 수정하지 못했습니다: JSON 문법 오류", "negative")
     assert RosterService.write_conf(lambda: None) is None
 
 
@@ -182,7 +182,7 @@ async def test_applying_restarts_servers_only_when_asked(conf, runtimes):
 async def test_a_failed_apply_says_the_file_was_still_saved(conf, runtimes):
     runtimes.fail = True
     notice = await RosterService.apply_to_running_app("저장했습니다.")
-    assert notice.level == "negative" and "conf.json 은 저장했지만" in notice.message
+    assert notice.level == "negative" and "conf.json은 저장했지만" in notice.message
 
 
 @pytest.mark.asyncio
