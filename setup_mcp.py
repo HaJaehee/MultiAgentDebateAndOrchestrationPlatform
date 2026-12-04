@@ -42,6 +42,15 @@ NODE_MCP_PACKAGES = {
 }
 
 
+# 설치 폴더(package.json 이 있는 곳)를 작업 디렉터리로 삼아 인자 없이 설치합니다.
+#
+# `--prefix <폴더>` 를 쓰지 않습니다. npm 은 명령줄 prefix 를 전역 prefix 로도 쓰고, 윈도우에서는
+# 전역 설치 위치가 `<prefix>/node_modules` 라 둘이 같아집니다. 그러면 인자 없는 `npm install` 을
+# `npm install -g .` 처럼 다뤄 **현재 작업 디렉터리**의 package.json 을 찾다가 ENOENT 로 실패합니다
+# (새 PC 에서 번들을 만들 때 실제로 이렇게 node_modules 가 빈 번들이 나왔습니다).
+NPM_INSTALL_ARGS = ["install", "--omit=dev", "--no-audit", "--no-fund"]
+
+
 def node_packages_label() -> str:
     return ", ".join(f"{name.rsplit('/', 1)[-1]}@{spec}" for name, spec in NODE_MCP_PACKAGES.items())
 
@@ -140,7 +149,7 @@ def setup_node_servers() -> bool:
 
     write_node_manifest(target)
     print(f"      설치 중: {node_packages_label()}")
-    ok = _run([npm, "install", "--omit=dev", "--no-audit", "--no-fund", "--prefix", str(target)])
+    ok = _run([npm, *NPM_INSTALL_ARGS], cwd=str(target))
     if ok:
         bin_dir = target / "node_modules" / ".bin"
         if bin_dir.exists():

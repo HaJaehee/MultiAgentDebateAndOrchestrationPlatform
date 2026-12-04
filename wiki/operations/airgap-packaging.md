@@ -64,6 +64,19 @@ to 1.0.0. The list lives in `setup_mcp.py` (`NODE_MCP_PACKAGES`), which ships wi
 and `<`/`>` are redirections. An existing `mcp_node` (or staging folder) is reused only when its
 `package.json` already carries the same ranges, so one installed with 2.0.0 is reinstalled.
 
+`npm install` runs with the prefix folder as its working directory, not with `--prefix`: npm also
+uses a command-line prefix as the global prefix, and on Windows the global install location is
+`<prefix>/node_modules`, so the two coincide and an argument-less install turns into `npm install -g .`
+— it then reads `package.json` from the *current* directory and fails with `ENOENT`.
+
+The build machine does not need Node.js installed. When `npm` is not on `PATH`, `package_offline.py`
+extracts the npm that ships inside the downloaded official Node zip into `dist/_npm_tool/` (outside
+the bundle) and runs it with the bundle's `node.exe`. After installing, it checks that the entry
+points `conf.json` launches (`server-filesystem` / `server-sequential-thinking` `dist/index.js`) and
+the packages the memory fork imports (`@modelcontextprotocol/sdk`, `zod`) are present; if not, the
+build ends with a warning and exit code 1 instead of shipping a bundle whose Node servers fail with
+`Cannot find module`.
+
 ### 2.4. Sandbox Kernel Library Packaging
 The Python code execution sandbox (`AirgappedPySandbox`) runs user and agent scripts within an IPython kernel. In an air-gapped environment without internet access, attempting to import common data science packages inside the sandbox would fail.
 `package_offline.py` inspects `mcp_sandbox/requirements-kernel.txt` and downloads wheels for:

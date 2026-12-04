@@ -44,7 +44,7 @@ import zipfile
 from pathlib import Path
 from typing import Optional
 
-from setup_mcp import node_packages_label, node_servers_installed, write_node_manifest
+from setup_mcp import NPM_INSTALL_ARGS, node_packages_label, node_servers_installed, write_node_manifest
 
 # 콘솔/파이프의 인코딩이 UTF-8 이 아니면(윈도우 기본 cp949) 아래 로그에 쓰인
 # em-dash 나 이모지가 UnicodeEncodeError 로 스크립트를 끝냅니다. 산출물을 다
@@ -66,6 +66,21 @@ ZIP_FILE = DIST_DIR / "MultiAgentDebateOrchestration_offline.zip"
 # npm / npx 는 런타임에 전혀 필요하지 않습니다.
 DEFAULT_NODE_VERSION = "22.22.2"
 NODE_DIST_URL = "https://nodejs.org/dist/v{ver}/node-v{ver}-win-x64.zip"
+
+# Node 공식 zip 에 함께 든 npm 을 풀어 두는 곳. 패키징 PC 에 Node.js 가 설치되어 있지
+# 않으면(새 PC) PATH 에 npm 이 없어 Node MCP 서버를 설치하지 못했고, 경고 한 줄만 남긴 채
+# node_modules 가 빈 번들이 만들어졌습니다. 그럴 때 이 npm 을 번들 node.exe 로 돌립니다.
+# 번들에는 넣지 않습니다 — 실행 시점에는 npm 이 필요 없습니다.
+NPM_TOOL_DIR = DIST_DIR / "_npm_tool"
+
+# Node MCP 서버 설치가 끝났다고 볼 파일들. conf.json 이 직접 실행하는 진입점과,
+# 포크한 memory 서버(memory-scoped.mjs)가 node_modules 에서 찾는 패키지입니다.
+NODE_REQUIRED_FILES = [
+    "node_modules/@modelcontextprotocol/server-filesystem/dist/index.js",
+    "node_modules/@modelcontextprotocol/server-sequential-thinking/dist/index.js",
+    "node_modules/@modelcontextprotocol/sdk/package.json",
+    "node_modules/zod/package.json",
+]
 
 # 공식 레퍼런스 MCP 서버 (TypeScript 구현). 네이티브 애드온이 없어 어느 OS 에서
 # 설치해도 그대로 재배치됩니다. 목록과 버전 범위(2.0 계열 제외)는 `setup_mcp.py` 에 있습니다 —
@@ -338,6 +353,14 @@ def stage_sandbox(sandbox_src: str | None) -> Path | None:
                 return None
         source = checkout
 
+    # 앞선 빌드가 벤더링해 둔 번들 안의 사본이 원본으로 뽑히면 그대로 둡니다. 예전에는 대상을
+    # 지운 뒤 같은 폴더에서 복사하려다 FileNotFoundError 로 죽어, 두 번째 빌드마다 샌드박스가
+    # 사라진 채 패키징이 중단되었습니다.
+    if source.resolve() == target.resolve():
+        (target / "workspace").mkdir(exist_ok=True)
+        print(f"      번들에 이미 벤더링된 샌드박스 서버를 그대로 씁니다: {target}")
+        return target
+
     if target.exists():
         shutil.rmtree(target)
     shutil.copytree(source, target, ignore=SANDBOX_EXCLUDE)
@@ -458,6 +481,32 @@ def stage_python_runtime() -> None:
 # ---------------------------------------------------------------------------
 # 5. Node 런타임 (node.exe 단일 파일)
 # ---------------------------------------------------------------------------
+def node_archive_path(node_version: str) -> Path:
+    return DIST_DIR / f"node-v{node_version}-win-x64.zip"
+
+
+def ensure_node_archive(node_version: str) -> Path | None:
+    """Node 공식 zip 을 dist/ 에 받아 두고 경로를 돌려줍니다. 받지 못하면 None.
+
+    임시 이름으로 받은 뒤 옮깁니다. 받다가 끊긴 zip 이 정식 이름으로 남으면 다음
+    실행이 그것을 온전한 파일로 알고 열다가 실패합니다.
+    """
+    archive = node_archive_path(node_version)
+    if archive.exists():
+        return archive
+    url = NODE_DIST_URL.format(ver=node_version)
+    partial = archive.with_name(archive.name + ".part")
+    print(f"      내려받는 중: {url}")
+    try:
+        urllib.request.urlretrieve(url, partial)
+    except Exception as exc:  # noqa: BLE001 - 네트워크/프록시 오류 전부 안내로 전환
+        print(f"      [경고] Node 런타임 다운로드 실패: {exc}")
+        partial.unlink(missing_ok=True)
+        return None
+    partial.replace(archive)
+    return archive
+
+
 def stage_node_runtime(node_version: str) -> bool:
     staging_node = STAGING_DIR / "node_runtime"
     staging_node.mkdir(parents=True, exist_ok=True)
@@ -467,22 +516,16 @@ def stage_node_runtime(node_version: str) -> bool:
         print("      기존 번들 확인 완료.")
         return True
 
-    url = NODE_DIST_URL.format(ver=node_version)
-    archive = DIST_DIR / f"node-v{node_version}-win-x64.zip"
-
-    if not archive.exists():
-        print(f"      내려받는 중: {url}")
-        try:
-            urllib.request.urlretrieve(url, archive)
-        except Exception as exc:  # noqa: BLE001 - 네트워크/프록시 오류 전부 안내로 전환
-            print(f"      [경고] Node 런타임 다운로드 실패: {exc}")
-            local = shutil.which("node")
-            if local and sys.platform == "win32":
-                shutil.copy2(local, node_exe)
-                print(f"      대신 로컬 node 를 복사했습니다: {local}")
-                return True
-            print(f"             {url} 를 수동으로 받아 {archive} 에 두고 다시 실행하세요.")
-            return False
+    archive = ensure_node_archive(node_version)
+    if archive is None:
+        local = shutil.which("node")
+        if local and sys.platform == "win32":
+            shutil.copy2(local, node_exe)
+            print(f"      대신 로컬 node 를 복사했습니다: {local}")
+            return True
+        print(f"             {NODE_DIST_URL.format(ver=node_version)} 를 수동으로 받아 "
+              f"{node_archive_path(node_version)} 에 두고 다시 실행하세요.")
+        return False
 
     # 압축 전체를 풀지 않고 node.exe 만 꺼냅니다 (npm/npx 는 런타임에 불필요).
     with zipfile.ZipFile(archive) as zf:
@@ -590,29 +633,85 @@ def verify_runtime() -> list[str]:
 # ---------------------------------------------------------------------------
 # 6. 공식 Node MCP 서버
 # ---------------------------------------------------------------------------
-def stage_node_mcp_servers() -> bool:
+def missing_node_files(prefix: Path) -> list[str]:
+    """`NODE_REQUIRED_FILES` 중 `prefix` 에 없는 것."""
+    return [rel for rel in NODE_REQUIRED_FILES if not (prefix / rel).is_file()]
+
+
+def bundled_npm(node_version: str) -> list[str] | None:
+    """Node 공식 zip 의 npm 을 풀어 `[node.exe, npm-cli.js]` 명령을 돌려줍니다.
+
+    PATH 에 npm 이 없는 패키징 PC 용입니다. 번들의 node.exe 로 npm 을 돌리므로
+    Node.js 를 따로 설치하지 않아도 됩니다. 준비하지 못하면 None.
+    """
+    node_exe = STAGING_DIR / "node_runtime" / "node.exe"
+    if not node_exe.is_file():
+        return None
+
+    target = NPM_TOOL_DIR / f"v{node_version}" / "npm"
+    npm_cli = target / "bin" / "npm-cli.js"
+    if not npm_cli.is_file():
+        archive = ensure_node_archive(node_version)
+        if archive is None:
+            return None
+        prefix = f"node-v{node_version}-win-x64/node_modules/npm/"
+        if target.exists():
+            shutil.rmtree(target)
+        root = target.resolve()
+        with zipfile.ZipFile(archive) as zf:
+            members = [n for n in zf.namelist() if n.startswith(prefix) and n != prefix]
+            if not members:
+                print("      [경고] Node 아카이브에서 npm 을 찾지 못했습니다.")
+                return None
+            for name in members:
+                dest = (target / name[len(prefix):]).resolve()
+                if root not in dest.parents:
+                    continue  # 아카이브 밖으로 나가는 경로는 풀지 않습니다.
+                if name.endswith("/"):
+                    dest.mkdir(parents=True, exist_ok=True)
+                    continue
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                with zf.open(name) as src, open(dest, "wb") as dst:
+                    shutil.copyfileobj(src, dst)
+        if not npm_cli.is_file():
+            print("      [경고] Node 아카이브에서 npm-cli.js 를 찾지 못했습니다.")
+            return None
+    return [str(node_exe), str(npm_cli)]
+
+
+def stage_node_mcp_servers(node_version: str = DEFAULT_NODE_VERSION) -> bool:
     staging_mcp = STAGING_DIR / "mcp_node"
     staging_mcp.mkdir(parents=True, exist_ok=True)
 
-    # 동일한 패키지 목록 및 버전 범위로 설치된 경우에만 재사용합니다. 버전 고정 전 스테이징된 버전(2.0.0 등)은 새로 설치합니다.
-    if node_servers_installed(staging_mcp):
+    # 동일한 패키지 목록 및 버전 범위로 설치되었고 실행에 필요한 파일이 모두 있을 때만 재사용합니다.
+    # 버전 고정 전 스테이징된 버전(2.0.0 등)이나 중간에 끊긴 설치는 새로 설치합니다.
+    if node_servers_installed(staging_mcp) and not missing_node_files(staging_mcp):
         print("      기존 설치 확인 완료.")
         return True
 
+    env = None
     npm = shutil.which("npm") or shutil.which("npm.cmd")
-    if npm is None:
-        print("      [경고] npm 을 찾을 수 없어 Node MCP 서버를 건너뜁니다.")
-        print("             filesystem / memory MCP 없이 번들이 만들어집니다.")
-        return False
+    if npm is not None:
+        npm_cmd = [npm]
+    else:
+        npm_cmd = bundled_npm(node_version)
+        if npm_cmd is None:
+            print("      [경고] PATH 에 npm 이 없고 Node 배포본의 npm 도 준비하지 못했습니다.")
+            print("             filesystem / memory / sequential-thinking MCP 없이 번들이 만들어집니다.")
+            return False
+        print("      PATH 에 npm 이 없어 Node 배포본에 든 npm 을 번들 node.exe 로 실행합니다.")
+        # npm 이 하위 프로세스로 `node` 를 부를 때도 번들 node.exe 를 찾도록 합니다.
+        env = dict(os.environ)
+        env["PATH"] = str(STAGING_DIR / "node_runtime") + os.pathsep + env.get("PATH", "")
 
     write_node_manifest(staging_mcp)
     print(f"      설치 중: {node_packages_label()}")
     try:
         subprocess.run(
-            [npm, "install", "--omit=dev", "--no-audit", "--no-fund", "--prefix", str(staging_mcp)],
-            check=True,
+            [*npm_cmd, *NPM_INSTALL_ARGS],
+            check=True, env=env, cwd=str(staging_mcp),
         )
-    except subprocess.CalledProcessError as exc:
+    except (subprocess.CalledProcessError, OSError) as exc:
         print(f"      [경고] npm install 실패: {exc}")
         return False
 
@@ -621,6 +720,13 @@ def stage_node_mcp_servers() -> bool:
     bin_dir = staging_mcp / "node_modules" / ".bin"
     if bin_dir.exists():
         shutil.rmtree(bin_dir, ignore_errors=True)
+
+    missing = missing_node_files(staging_mcp)
+    if missing:
+        print("      [경고] npm install 은 끝났지만 실행에 필요한 파일이 없습니다:")
+        for rel in missing:
+            print(f"        - mcp_node/{rel}")
+        return False
 
     count = sum(1 for _ in (staging_mcp / "node_modules").iterdir())
     print(f"      node_modules 준비 완료 ({count}개 패키지).")
@@ -1015,6 +1121,7 @@ def main() -> None:
     missing = verify_runtime()
 
     has_node = False
+    node_failed = False
     if args.skip_node:
         log(7, "Node 런타임 — --skip-node 지정으로 건너뜁니다.")
         log(8, "Node MCP 서버 — --skip-node 지정으로 건너뜁니다.")
@@ -1022,7 +1129,8 @@ def main() -> None:
         log(7, "Node 런타임(node.exe) 준비 중...")
         node_ok = stage_node_runtime(args.node_version)
         log(8, "공식 Node MCP 서버 설치 중 (filesystem / memory / sequential-thinking)...")
-        has_node = stage_node_mcp_servers() and node_ok
+        has_node = stage_node_mcp_servers(args.node_version) and node_ok
+        node_failed = not has_node
 
     log(9, "폐쇄망 전용 실행 스크립트 및 문서 작성 중 (UTF-8 BOM)...")
     write_launchers(has_node=has_node, has_sandbox=sandbox_source is not None)
@@ -1064,6 +1172,20 @@ def main() -> None:
         print(r"   python_runtime\python.exe -m pip install --no-index "
               r"--find-links=.\wheels -r requirements.txt")
         print("!" * 60)
+
+    if node_failed:
+        # 예전에는 경고 한 줄 뒤에 "[완료]" 가 찍혀 성공한 것처럼 보였고, 대상 PC 에서
+        # 앱을 띄워서야 filesystem / memory 서버가 MODULE_NOT_FOUND 로 죽는 것을 알았습니다.
+        print()
+        print("!" * 60)
+        print(" [경고] Node MCP 서버(filesystem / memory / sequential-thinking)가 번들에 없습니다.")
+        print("        이 번들로 실행하면 해당 MCP 서버가 'Cannot find module' 로 연결에 실패합니다.")
+        print(" 조치: 위 [7/10] · [8/10] 로그를 확인하고 인터넷이 되는 상태에서 다시 패키징하세요.")
+        print("       Node 서버 없이 배포하려면 --skip-node 로 다시 패키징하고,")
+        print("       conf.json 에서 해당 서버를 \"enabled\": false 로 끄세요.")
+        print("!" * 60)
+
+    if missing or node_failed:
         sys.exit(1)
 
 
