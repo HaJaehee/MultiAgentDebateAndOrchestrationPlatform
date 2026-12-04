@@ -2,8 +2,8 @@
 
 `v2.3` · `LGPL-3.0-or-later` · `Python 3.11+`
 
-> **MCP 도구를 활용하는 반응형 멀티 에이전트 협업 & 토론 웹 애플리케이션**  
-> Dynamic Agent Profiling via `conf.json`, MCP Tool Integration, Multi-Model LLM Abstraction (LiteLLM), StateGraph Orchestration, and NiceGUI + FastAPI Reactive Web Interface.
+> **지능형 오케스트레이터가 System 1 결정 에이전트와 함께 발언자와 흐름을 정하고, 스킬·MCP 도구·멀티모달 입력을 다루는 전문가 에이전트들이 도구 지연 로딩·컨텍스트 압축 같은 토큰 절감 기술 위에서 협업·토론해 산출물을 만드는 멀티 에이전트 웹 플랫폼**  
+> An intelligent orchestrator steers speakers and flow with a System 1 decision agent, while specialist agents with skills, MCP tools, and multimodal input debate and collaborate on token-saving foundations such as lazy tool loading and context compaction to produce the final artifacts.
 
 ---
 
