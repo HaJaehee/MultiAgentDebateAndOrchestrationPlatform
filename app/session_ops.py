@@ -465,6 +465,7 @@ async def continue_session(
         converge_early=source.converge_early,
         token_budget=source.token_budget,
         ask_user=source.ask_user,
+        project_instructions=source.project_instructions,
         sub_debates=source.sub_debates,
         sub_debate_rounds=source.sub_debate_rounds,
         active_agents=list(source.active_agents or []),

@@ -346,6 +346,8 @@ already; a file a person made on Windows shows up as an all-lines change in `git
 
 Both rules sit before `[Session Custom Instructions]`, which stay last: if a person tells the agent
 something different for this session, theirs is the more specific instruction and should win.
+The workspace `AGENTS.md` block (speeches only, approved versions only) sits between the tool guidance and
+the session instructions — [Project Instructions](project-instructions.md).
 
 ### 2.4. Continuing a truncated answer (v0.6.1)
 

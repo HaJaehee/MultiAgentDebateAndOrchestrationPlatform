@@ -191,6 +191,14 @@ class RosterService:
         return await blocked_tool_calls(get_session_factory(), session_id=session_id, decision=decision, limit=limit)
 
     @staticmethod
+    async def project_instructions_status(workspace: Any, session_on: bool) -> Dict[str, Any]:
+        """작업 공간 AGENTS.md 의 승인 상태 (ADR-064). 로스터의 작업 공간 줄이 보여 줍니다."""
+        from app.orchestration import project_instructions
+
+        async with get_session_factory()() as db:
+            return await project_instructions.status_for(db, workspace, session_on)
+
+    @staticmethod
     def runtime(workspace: Any) -> Optional[MCPManager]:
         """현재 대화의 작업 공간에 바인딩된 MCP 런타임을 반환하며, 아직 기동되지 않았으면 None을 반환합니다.
 

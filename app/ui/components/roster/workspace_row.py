@@ -1,7 +1,8 @@
-"""로스터 패널 — 작업 공간 줄 (이 대화 전용): 폴더 바꾸기, 안내, 파일 다운로드."""
+"""로스터 패널 — 작업 공간 줄 (이 대화 전용): 폴더 바꾸기, 안내, 파일 다운로드, AGENTS.md 사용 여부."""
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import Callable, Coroutine, Optional
 
@@ -37,6 +38,10 @@ class WorkspaceRowComponent:
         self.hint: Optional[ui.label] = None
         self.apply_btn: Optional[ui.button] = None
         self.download_btn: Optional[ui.button] = None
+        self.agents_switch: Optional[ui.switch] = None
+        self.agents_label: Optional[ui.label] = None
+        # 상태 글을 읽는 태스크. 참조를 쥐고 있어야 도중에 수거되지 않습니다.
+        self._status_task: Optional[asyncio.Task] = None
 
     def build(self) -> None:
         # 작업 공간 (이 대화 전용). filesystem·git·memory·sandbox MCP 가
@@ -66,6 +71,16 @@ class WorkspaceRowComponent:
             self.download_btn.tooltip(
                 "이 대화에 적용된 작업 공간의 파일을 받습니다. 여러 개는 zip 으로 묶습니다"
             )
+            # 작업 공간 AGENTS.md (ADR-064). 기본 작업 공간을 함께 쓰는 대화는 모두 같은 파일의 영향을 받으므로,
+            # 이 대화가 무엇을 쓰는지 여기서 보이게 합니다.
+            self.agents_switch = ui.switch(
+                "AGENTS.md", value=self.state.project_instructions, on_change=self.on_agents_change,
+            ).props("dense dark color=amber-4").classes("text-xs text-slate-300 flex-shrink-0")
+            self.agents_switch.tooltip(
+                "작업 공간 루트의 AGENTS.md 를 모든 발언자의 시스템 프롬프트에 넣습니다. 사람이 승인한 판만 넣으며, "
+                "파일이 처음 보이거나 바뀌면 턴을 시작할 때 차이를 보여 주고 묻습니다. 끄면 이 대화에서는 넣지 않습니다"
+            )
+            self.agents_label = ui.label("").classes("text-[11px] text-slate-500 truncate min-w-0")
         self.hint = ui.label("").classes(
             "text-[12px] text-slate-500 truncate w-full"
         )
@@ -74,7 +89,33 @@ class WorkspaceRowComponent:
     def sync_from_state(self) -> None:
         if self.input:
             self.input.value = self.state.workspace_dir
+        if self.agents_switch:
+            self.agents_switch.value = self.state.project_instructions
         self.refresh_hint()
+
+    def on_agents_change(self, e) -> None:
+        if bool(e.value) == self.state.project_instructions:
+            return
+        self.state.project_instructions = bool(e.value)
+        self.changes.config_changed_later()
+        self.refresh_hint()
+
+    async def refresh_agents_status(self) -> None:
+        """AGENTS.md 의 승인 상태를 읽어 옆 글을 고칩니다. 파일과 DB 를 읽으므로 화면을 막지 않게 따로 돕니다."""
+        label = self.agents_label
+        if label is None or label.is_deleted:
+            return
+        try:
+            status = await self.service.project_instructions_status(
+                resolve_workspace_dir(self.state.workspace_dir or None), self.state.project_instructions,
+            )
+        except Exception as exc:  # noqa: BLE001 - 상태 글 때문에 화면을 멈추지 않습니다
+            logger.warning(f"Could not read the AGENTS.md status: {exc}")
+            return
+        if not label.is_deleted:
+            label.set_text(status.get("text") or "")
+            pending = status.get("state") == "pending"
+            label.classes(replace="text-[11px] truncate min-w-0 " + ("text-amber-300" if pending else "text-slate-500"))
 
     def refresh_hint(self) -> None:
         """입력값이 실제로 어느 폴더가 되는지 보여줍니다 (상대 경로·빈 값 포함)."""
@@ -95,6 +136,18 @@ class WorkspaceRowComponent:
                 btn.enable()
             else:
                 btn.disable()
+        if self.agents_label is not None and not self.agents_label.is_deleted:
+            self._schedule_agents_status()
+
+    def _schedule_agents_status(self) -> None:
+        """상태 글을 따로 읽게 합니다. 이벤트 루프 밖(화면을 그리기 전의 시험 등)이면 건너뜁니다."""
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return
+        if self._status_task is not None and not self._status_task.done():
+            self._status_task.cancel()
+        self._status_task = loop.create_task(self.refresh_agents_status(), name="agents-md-status")
 
     async def on_download(self) -> None:
         await self.on_open_download()

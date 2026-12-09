@@ -287,6 +287,11 @@ expert page creates conversations with it on) and `forked_from` (v1.5). `message
 carries the speech's `usage` and, for a speech resumed from a draft, `resumed_at`
 ([ADR-048](../../lectures/05-adr/ADR-048-token-and-time-mini-charts.md)).
 
+Sessions also have `project_instructions` (default on; easy and trial conversations are created with it off),
+and the table `project_instruction_approvals` keeps, per workspace path, the approved `AGENTS.md` hash, text and
+`approved_at` ([Project Instructions](../agents/project-instructions.md)). `turns.config.project_instructions`
+holds the version a turn used.
+
 ### 2.6.1. `ledger_revisions` Table ([LedgerRevisionModel](file:///d:/MultiAgentDebateOrchestration/app/database/models.py))
 One row each time the decision ledger changes, written right away during the turn (the ledger column itself is
 only written when a turn ends). It carries the open issues with their fixed numbers, so issue numbers can be matched

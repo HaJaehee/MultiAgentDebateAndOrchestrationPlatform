@@ -30,6 +30,7 @@ from app.config.schema import (
     DEFAULT_DECISION_TIMEOUT,
     INPUT_MODALITIES,
     DEFAULT_PEER_TOOL_ITERATIONS,
+    DEFAULT_TOOL_ASK_RULES,
     DEFAULT_TOOL_DENY_RULES,
     ORCHESTRATOR_KEY,
     RESERVED_SERVER_NAMES,
@@ -305,7 +306,7 @@ def add_tool_security_rules_to_conf_file(
 def _tool_rule_list(data: Dict[str, Any], effect: str, path: Path) -> List[str]:
     """설정 파일에서 `tool_security.<effect>` 규칙 목록을 원형 그대로 조회합니다.
 
-    `deny` 설정이 파일에 명시되지 않은 경우 내장 기본 차단 규칙 목록을 반환합니다.
+    `deny`·`ask` 설정이 파일에 명시되지 않은 경우 내장 기본 규칙 목록을 반환합니다.
     규칙 수정 시 기본 보안 보호 조치가 유실되지 않도록 보장합니다.
     """
     if effect not in ("deny", "ask", "allow"):
@@ -313,7 +314,8 @@ def _tool_rule_list(data: Dict[str, Any], effect: str, path: Path) -> List[str]:
     section = data.get("tool_security")
     section = section if isinstance(section, dict) else {}
     if effect not in section:
-        return list(DEFAULT_TOOL_DENY_RULES) if effect == "deny" else []
+        defaults = {"deny": DEFAULT_TOOL_DENY_RULES, "ask": DEFAULT_TOOL_ASK_RULES}
+        return list(defaults.get(effect, ()))
     current = section[effect]
     if current is not None and not isinstance(current, (list, str)):
         raise ValueError(f"{path.name}의 tool_security.{effect} 항목이 목록 형태가 아닙니다.")

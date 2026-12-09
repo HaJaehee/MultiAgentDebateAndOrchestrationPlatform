@@ -98,6 +98,34 @@ def _no_plan_approval(request, monkeypatch):
     )
 
 
+@pytest.fixture(autouse=True)
+def _no_project_instructions(request, monkeypatch):
+    """작업 공간 AGENTS.md(ADR-064)를 끈 채로 돕니다.
+
+    토론을 도는 테스트는 대부분 실제 `workspace` 를 작업 공간으로 씁니다. 거기에 AGENTS.md 가 생기면 사람이 있는
+    턴은 승인 카드 앞에서 5분을 기다립니다. 이 기능을 확인하는 테스트는 `project_instructions_on` 픽스처를 받아 켭니다.
+    """
+    if "project_instructions_on" in request.fixturenames:
+        return
+    from app.config import ProjectInstructionsConfig
+    from app.orchestration import project_instructions
+
+    monkeypatch.setattr(
+        project_instructions, "settings", lambda: ProjectInstructionsConfig(enabled=False)
+    )
+
+
+@pytest.fixture
+def project_instructions_on(monkeypatch):
+    """작업 공간 AGENTS.md 를 켠 테스트가 받는 설정. 값을 고치면 다음 턴부터 걸립니다."""
+    from app.config import ProjectInstructionsConfig
+    from app.orchestration import project_instructions
+
+    settings = ProjectInstructionsConfig(enabled=True, max_chars=8000)
+    monkeypatch.setattr(project_instructions, "settings", lambda: settings)
+    return settings
+
+
 @pytest.fixture
 def plan_approval(monkeypatch):
     """계획 승인을 켠 테스트가 받는 설정. 값을 고치면 그 테스트의 다음 계획부터 걸립니다."""

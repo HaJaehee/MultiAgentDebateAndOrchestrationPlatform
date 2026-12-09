@@ -59,6 +59,8 @@ _ADDED_COLUMNS = {
         # 서브 토론 허용 여부와 한 번의 최대 라운드 수 (ADR-034).
         "sub_debates": "BOOLEAN NOT NULL DEFAULT 0",
         "sub_debate_rounds": f"INTEGER NOT NULL DEFAULT {DEFAULT_SUB_DEBATE_ROUNDS}",
+        # 작업 공간 AGENTS.md 를 쓸지 (ADR-064).
+        "project_instructions": "BOOLEAN NOT NULL DEFAULT 1",
         # 세션 분기(fork) 생성 시 원본 세션 및 턴 출처 정보 (v1.5).
         "forked_from": "JSON",
         # 대화 기억 (v0.8.3). 비어 있으면 장부·요약이 아직 없는 대화입니다.

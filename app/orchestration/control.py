@@ -101,6 +101,9 @@ class TurnControl:
             request.resolve(0, "wrap_up")
         for approval in self.pending_approvals:
             approval.answer("deny", reason="유저가 토론 정지를 요청했습니다.")
+        # 질문 카드(에이전트 질문, AGENTS.md 승인)는 답 없음으로 닫습니다. 정지한 사람에게 계속 묻지 않습니다.
+        for question in self.pending_questions:
+            question.resolve(0, "wrap_up")
         # 계획 승인도 닫습니다. 정지는 "지금까지의 것으로 마무리하라" 이므로, 승인을 기다리던
         # 턴은 토론 없이 곧장 합성으로 갑니다 (계획 전에 정지를 누른 턴과 같습니다).
         plan = self.pending_plan_approval

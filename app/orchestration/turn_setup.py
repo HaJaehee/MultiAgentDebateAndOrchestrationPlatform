@@ -12,7 +12,7 @@ from app.agents.personas import frozen_agents, prepare_agents_for_turn
 from app.config import DEFAULT_SUB_DEBATE_ROUNDS, SKILL_NAME_PATTERN, clamp_sub_debate_rounds
 from app.database.models import SessionModel
 from app.events import EventCallback
-from app.orchestration import plan_gate, turns
+from app.orchestration import plan_gate, project_instructions, turns
 from app.orchestration.context import EngineContext
 from app.orchestration.control import TurnControl
 from app.orchestration.graph import GraphSpec, GraphTurnError
@@ -54,6 +54,9 @@ class TurnSetup:
     sub_debates: bool = False
     sub_debate_rounds: int = DEFAULT_SUB_DEBATE_ROUNDS
     base_graph_id: str = ""
+    # 이번 턴에 넣을 AGENTS.md 판 (ADR-064). 새 턴은 엔진이 턴을 열기 전에 정하고
+    # (`project_instructions.resolve_for_turn`), 끊긴 턴은 고정해 둔 것을 씁니다. None 이면 넣지 않습니다.
+    project_instructions: Optional[Dict[str, Any]] = None
 
     def config(self, workspace: Path) -> Dict[str, Any]:
         """턴 기록에 고정해 둘 구성 (`TurnModel.config`). 끊긴 턴은 이 구성으로 마칩니다."""
@@ -72,6 +75,7 @@ class TurnSetup:
             "sub_debates": self.sub_debates,
             "sub_debate_rounds": self.sub_debate_rounds,
             "graph_id": self.base_graph_id,
+            "project_instructions": self.project_instructions,
         }
 
 
@@ -114,6 +118,7 @@ def new_state(session_id: str, user_prompt: str, workspace: Path, setup: "TurnSe
         max_rounds=setup.max_rounds,
         current_round=0,
         custom_instructions=setup.custom_instructions,
+        project_instructions=project_instructions.render_block(setup.project_instructions),
         active_agent_keys=setup.active_keys,
         status="planning",
         memory_budget=setup.memory_budget,
@@ -211,6 +216,7 @@ class TurnPreparer:
             sub_debates = bool(session_model.sub_debates)
             sub_debate_rounds = clamp_sub_debate_rounds(session_model.sub_debate_rounds)
             base_graph_id = (session_model.graph_id or "").strip()
+            frozen_instructions = None
         else:
             strategy_name = resolve_strategy_name(config.get("strategy"))
             max_rounds = int(config.get("max_rounds") or session_model.max_rounds or 3)
@@ -225,6 +231,7 @@ class TurnPreparer:
             sub_debates = bool(config.get("sub_debates", False))
             sub_debate_rounds = clamp_sub_debate_rounds(config.get("sub_debate_rounds"))
             base_graph_id = str(config.get("graph_id") or "")
+            frozen_instructions = config.get("project_instructions")
 
         # 도구 보안: 이 대화의 모드와 "이 대화에서 허용·거부" 목록으로 문지기를 세웁니다.
         self.ctx.tool_gates[session_id] = ToolGate(
@@ -292,4 +299,5 @@ class TurnPreparer:
             sub_debates=sub_debates,
             sub_debate_rounds=sub_debate_rounds,
             base_graph_id=base_graph_id,
+            project_instructions=frozen_instructions if isinstance(frozen_instructions, dict) else None,
         )

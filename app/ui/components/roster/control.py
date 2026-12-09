@@ -418,6 +418,7 @@ class AgentRosterControl:
         tool_denials: Optional[List[str]] = None,
         sub_debates: bool = False,
         sub_debate_rounds: int = DEFAULT_SUB_DEBATE_ROUNDS,
+        project_instructions: bool = True,
     ) -> None:
         # 고치던 장부는 지금 대화의 것입니다. 다른 대화나 새로 읽은 기록 위에 남기지 않습니다.
         self.ledger.discard_draft()
@@ -425,6 +426,7 @@ class AgentRosterControl:
             self.service.agent_pool(), active_keys, strategy, max_rounds, instructions, parallel_limit,
             converge_early, token_budget, ask_user, session_id, workspace_dir, personas_locked, personas,
             known_keys, session_agents, tool_mode, sub_debates, sub_debate_rounds,
+            project_instructions=project_instructions,
         )
         self.tool_rules.set_rules(tool_grants, tool_denials)
 

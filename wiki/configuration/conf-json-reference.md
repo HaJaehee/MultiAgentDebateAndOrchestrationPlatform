@@ -220,7 +220,7 @@ protections and the approval card — is in [Tool Security](../mcp/tool-security
 | `mode` | `str` | `"default"` | Default mode for conversations: `read_only`, `default`, `review`, `auto`. Each conversation can pick its own in the roster panel. |
 | `approval_timeout` | `float` | `180` | Seconds an approval card waits; no answer denies (10–3600). |
 | `deny` | `list[str]` | built-in list | Rules that always deny. Writing this key **replaces** the built-in list (secret files, capture services). The card's "항상 거부" appends here and copies the built-in list in first when the key is missing. |
-| `ask` | `list[str]` | `[]` | Rules that always ask, even when an allow rule matches. |
+| `ask` | `list[str]` | `["write(**/AGENTS.md)"]` | Rules that always ask, even when an allow rule matches. Writing this key **replaces** the built-in list, like `deny` ([Project Instructions §4](../agents/project-instructions.md#4-agents-writing-the-file)). |
 | `allow` | `list[str]` | `[]` | Rules that run without asking. The card's "항상 허용" appends here (server PC only). |
 | `trusted_servers` | `list[str] \| null` | `null` | Servers whose tool names and annotations are believed. `null` = local servers and remote servers on this PC. |
 | `untrusted_sources` | `list[str]` | `["mcp(kb/search)"]` | Local tools whose results count as outside content, `mcp(...)` rules only. Network tools, remote servers and tools of unknown risk count without being listed. Writing this key replaces the default, so keep `mcp(kb/search)` or name your own `kb` key. See [Tool Security §6-b](../mcp/tool-security.md#6-b-outside-content-and-tainted-speeches). |
@@ -299,6 +299,16 @@ so they are read once at startup and a change needs a restart. Full design:
 
 File tools cannot reach these folders, wherever they point. A folder inside the default workspace is refused. Installed
 packages can also add plugins through the `mado.strategies` and `mado.host_tools` entry point groups.
+
+### 2.11. `project_instructions` Object
+
+The workspace `AGENTS.md` in every speech's system prompt, approved versions only (ADR-064). Read live.
+Full design: [Project Instructions](../agents/project-instructions.md).
+
+| Key | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `enabled` | `bool` | `true` | Put the root `AGENTS.md` in. A new or changed file is shown to the person at the start of a turn; unattended turns use the last approved version. |
+| `max_chars` | `int` | `8000` | Cap on the text (500–100,000). Past it the text is cut at the last heading inside the cap. |
 
 ---
 

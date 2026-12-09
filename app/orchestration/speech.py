@@ -833,6 +833,7 @@ class SpeechRunner:
                         speech.agent,
                         retry_messages,
                         custom_instructions,
+                        project_instructions=speech.state.project_instructions,
                         on_tool_call=speech.on_tool_call,
                         on_chunk=None,
                         session_id=speech.state.session_id,
@@ -879,6 +880,7 @@ class SpeechRunner:
             with llm_fallback.listening(speech.on_fallback):
                 content, tool_logs = await self.ctx.llm_caller.call_agent(
                     agent, prompt_messages, custom_instructions,
+                    project_instructions=state.project_instructions,
                     on_tool_call=speech.on_tool_call, on_chunk=speech.stream.on_chunk,
                     session_id=state.session_id,
                     budget_arbiter=self.make_budget_arbiter(control, on_event),

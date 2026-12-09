@@ -4,7 +4,7 @@
 
 ## 상태 (Status)
 
-제안됨 · 2026-12-10 · 관련: [ADR-024](ADR-024-resume-interrupted-turns.md) · [ADR-026](ADR-026-skills-as-host-tools.md) · [ADR-028](ADR-028-plan-approval-gate.md) · [ADR-039](ADR-039-lazy-tool-schemas.md) · [ADR-045](ADR-045-claude-prompt-cache-markers.md) · [ADR-047](ADR-047-taint-speeches-that-read-outside-content.md)
+채택됨 · 2026-12-10 · 관련: [ADR-024](ADR-024-resume-interrupted-turns.md) · [ADR-026](ADR-026-skills-as-host-tools.md) · [ADR-028](ADR-028-plan-approval-gate.md) · [ADR-039](ADR-039-lazy-tool-schemas.md) · [ADR-045](ADR-045-claude-prompt-cache-markers.md) · [ADR-047](ADR-047-taint-speeches-that-read-outside-content.md)
 
 ## 맥락 (Context)
 
@@ -73,6 +73,15 @@
 - 파일이 바뀔 때마다 턴 시작에 카드 하나가 늘어납니다. 사람이 자주 고치는 저장소에서는 번거롭습니다.
 - 셸 전제의 지시는 머리 단락에 기대어 건너뜁니다. 모델이 따르지 않으면 할 수 없는 지시를 시도하거나, 할 수 없다는 말로 발언이 길어질 수 있습니다.
 - 경로를 알 수 없는 샌드박스 쓰기는 `ask` 규칙을 피할 수 있습니다. 그 결과는 다음 턴의 승인 카드에서 걸립니다.
+
+**구현에서 정한 것** (2026-12-10)
+
+- 승인 카드는 에이전트 질문 카드(`ask__ask_user`)를 그대로 씁니다. 전문가 화면·새로고침한 화면·원격 화면이 이미 그리므로 새 카드 종류를 두지 않았습니다. 카드에 그리지 못하는 화면(쉬운 모드·체험 서버)의 대화는 `sessions.project_instructions` 를 끈 채로 만들어, 아무도 볼 수 없는 카드 앞에서 턴이 기다리지 않게 했습니다.
+- 승인된 판이 없을 때의 두 번째 선택지는 `이전 판 유지` 대신 `이번 턴은 넣지 않기` 입니다. 버튼 밖의 글, 건너뛰기, 정지, 5분 시간 초과는 모두 이전 판(없으면 넣지 않음)으로 봅니다. 정지는 열려 있는 질문 카드를 모두 닫습니다.
+- 파일이 지워진 작업 공간에는 옛 승인 판도 넣지 않습니다.
+- 승인 기록은 작업 공간 경로마다 한 줄(`project_instruction_approvals`: 해시·본문·승인 시각)입니다. '이전 판 유지' 가 지금 파일이 아닌 승인된 본문을 써야 하므로 본문도 둡니다.
+- 하위 폴더 목록은 숨김 폴더와 의존성 폴더(`node_modules` 등)를 건너뛰고 20개까지 적습니다.
+- 로스터 표시는 작업 공간 줄의 `AGENTS.md` 스위치와 상태 글입니다.
 
 **다시 검토할 조건**
 

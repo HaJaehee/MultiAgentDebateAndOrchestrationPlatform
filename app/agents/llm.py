@@ -113,6 +113,7 @@ class LLMCaller(RequestBuilderMixin, AnswerRecoveryMixin, ToolCallMixin, ToolLoo
         resume_state: Optional[Dict[str, Any]] = None,
         preload_skills: Sequence[str] = (),
         attachments: Sequence[Dict[str, Any]] = (),
+        project_instructions: str = "",
     ) -> Tuple[str, List[Dict[str, Any]]]:
         """
         Executes a turn for the given agent.
@@ -146,6 +147,9 @@ class LLMCaller(RequestBuilderMixin, AnswerRecoveryMixin, ToolCallMixin, ToolLoo
         `context_arbiter`는 컨텍스트 창이 가득 차 이전 기록을 생략해야 할 때 사용하는 통로이며,
         `on_context_trim`은 실제로 생략이 발생했음을 화면에 알리는 콜백입니다.
 
+        `project_instructions`는 턴에 고정한 작업 공간 AGENTS.md 블록입니다 (ADR-064). 발언만 넘기고, 보조 호출은
+        넘기지 않습니다. 시스템 프롬프트에서 세션 지침 바로 앞에 놓입니다 (`build_system_prompt`).
+
         `ledger`는 이 대화의 결정 장부입니다. 마지막 사용자 메시지 앞에 배치됩니다
         (`place_ledger_last`) — 시스템 프롬프트에 넣으면 갱신될 때마다 프롬프트 캐시가 깨집니다.
 
@@ -171,7 +175,7 @@ class LLMCaller(RequestBuilderMixin, AnswerRecoveryMixin, ToolCallMixin, ToolLoo
                 budget_arbiter=budget_arbiter, context_arbiter=context_arbiter,
                 on_context_trim=trim_callback, mcp=mcp, ledger=ledger, tool_gate=tool_gate,
                 checkpoint=checkpoint, resume_state=resume_state, preload_skills=preload_skills,
-                attachments=attachments,
+                attachments=attachments, project_instructions=project_instructions,
             )
 
         route = llm_fallback.route_for(agent)
@@ -323,6 +327,7 @@ class LLMCaller(RequestBuilderMixin, AnswerRecoveryMixin, ToolCallMixin, ToolLoo
         resume_state: Optional[Dict[str, Any]] = None,
         preload_skills: Sequence[str] = (),
         attachments: Sequence[Dict[str, Any]] = (),
+        project_instructions: str = "",
     ) -> Tuple[str, List[Dict[str, Any]]]:
         """`agent`의 고유 연결로 단일 발언을 실행합니다 (폴백 전환 여부는 상위 `call_agent`에서 결정합니다)."""
         # System 1 결정 LLM(Jev / Laya 등) 옵션이 켜진 전문가 에이전트는 도구 루프 없이
@@ -332,7 +337,7 @@ class LLMCaller(RequestBuilderMixin, AnswerRecoveryMixin, ToolCallMixin, ToolLoo
             return await self._call_decision_specialist_once(
                 agent, messages, custom_instructions,
                 on_chunk=on_chunk, on_context_trim=on_context_trim,
-                ledger=ledger, resume_state=resume_state,
+                ledger=ledger, resume_state=resume_state, project_instructions=project_instructions,
             )
 
         # Retrieve available tools for this agent
@@ -362,7 +367,7 @@ class LLMCaller(RequestBuilderMixin, AnswerRecoveryMixin, ToolCallMixin, ToolLoo
         else:
             formatted_messages = [
                 {"role": "system",
-                 "content": self.build_system_prompt(agent, custom_instructions, tools)}
+                 "content": self.build_system_prompt(agent, custom_instructions, tools, project_instructions)}
             ]
             prompt = place_ledger_last(messages, ledger)
             formatted_messages.extend(with_attachments(
@@ -424,13 +429,16 @@ class LLMCaller(RequestBuilderMixin, AnswerRecoveryMixin, ToolCallMixin, ToolLoo
         on_context_trim: Optional[Callable[[int], Any]] = None,
         ledger: str = "",
         resume_state: Optional[Dict[str, Any]] = None,
+        project_instructions: str = "",
     ) -> Tuple[str, List[Dict[str, Any]]]:
         """System 1 결정 LLM(Jev/Laya)을 사용하는 전문가 에이전트의 한 턴 호출."""
         if resume_state is not None:
             formatted_messages = [dict(m) for m in resume_state.get("messages") or []]
         else:
             formatted_messages = [
-                {"role": "system", "content": self.build_system_prompt(agent, custom_instructions, [])}
+                {"role": "system", "content": self.build_system_prompt(
+                    agent, custom_instructions, [], project_instructions,
+                )}
             ]
             prompt = place_ledger_last(messages, ledger)
             formatted_messages.extend(prompt)

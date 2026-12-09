@@ -28,11 +28,16 @@ class RequestBuilderMixin:
         agent: Agent,
         custom_instructions: str = "",
         tools: Optional[List[Dict[str, Any]]] = None,
+        project_instructions: str = "",
     ) -> str:
-        """System prompt = persona + sequential thinking + file/skill rules + session instructions.
+        """System prompt = persona + sequential thinking + file/skill rules + AGENTS.md + session instructions.
 
         세션 지침을 가장 마지막에 배치하는 이유는 해당 지시가 가장 구체적이기 때문입니다. 파일 작성 및 스킬 관련
         지침을 그 앞쪽에 배치하여, 사용자가 세션 지침으로 다른 방식을 지정하면 해당 지시가 우선하도록 구성합니다.
+
+        작업 공간 AGENTS.md(`project_instructions`, ADR-064)는 도구 지침 다음, 세션 지침 바로 앞에 둡니다. 프로젝트
+        규칙이 도구 사용법을 덮을 수 있게 하되, 이 대화만의 지시인 세션 지침이 맨 뒤에서 우선하게 합니다.
+        턴 안에서는 판이 고정되어 있어 프롬프트 캐시를 깨지 않습니다.
 
         결정 장부는 여기 넣지 않습니다. 라운드마다 바뀌는 글이 시스템 프롬프트에 있으면
         그 뒤 전체가 프롬프트 캐시에서 빠집니다 (`place_ledger_last`).
@@ -60,6 +65,9 @@ class RequestBuilderMixin:
             parts.append(binary)
 
         parts.extend(host_tool_guidance(tools))
+
+        if project_instructions:
+            parts.append(project_instructions)
 
         if custom_instructions:
             parts.append(f"[Session Custom Instructions]:\n{custom_instructions}")

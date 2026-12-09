@@ -487,6 +487,12 @@ DEFAULT_TOOL_DENY_RULES = (
     "net(burpcollaborator.net)",
 )
 
+# 기본으로 묻는 규칙. 작업 공간의 AGENTS.md 는 승인되면 모든 에이전트의 시스템 프롬프트에 오르므로 (ADR-064),
+# 에이전트가 고치려 하면 사람에게 먼저 묻습니다. `deny` 처럼 conf.json 에 `ask` 를 적으면 이 목록을 대체합니다.
+DEFAULT_TOOL_ASK_RULES = (
+    "write(**/AGENTS.md)",
+)
+
 # 실행 결과를 외부 내용으로 취급할 로컬 도구 목록. 네트워크 도구·원격 서버·위험 등급 미상 도구는 별도 지정 없이도
 # 외부 내용으로 분류됩니다 (`policy.outside_source`). 여기에는 등급이 `read`로 판정되나 외부 문서를 반환하는 도구를 지정합니다.
 DEFAULT_UNTRUSTED_SOURCES = ("mcp(kb/search)",)
@@ -544,7 +550,7 @@ class ToolSecurityConfig(BaseModel):
         description="승인 카드에 응답이 없으면 이 시간(초)이 지난 뒤 거부합니다.",
     )
     deny: List[str] = Field(default_factory=lambda: list(DEFAULT_TOOL_DENY_RULES))
-    ask: List[str] = Field(default_factory=list)
+    ask: List[str] = Field(default_factory=lambda: list(DEFAULT_TOOL_ASK_RULES))
     allow: List[str] = Field(default_factory=list)
     # 도구 메타데이터(`annotations`)를 신뢰할 서버 목록. 비워 두면(None) 로컬 프로세스 서버와 루프백(127.0.0.1 등)
     # 원격 서버만 신뢰하고 외부 호스트의 원격 서버는 신뢰하지 않습니다.
@@ -591,6 +597,23 @@ class PlanApprovalConfig(BaseModel):
             "않으며, '이어서 진행'을 누르면 동일한 계획으로 승인 카드가 다시 표시됩니다."
         ),
     )
+
+class ProjectInstructionsConfig(BaseModel):
+    """작업 공간의 AGENTS.md 를 시스템 프롬프트에 넣는 설정 (`project_instructions`, ADR-064).
+
+    사람이 승인한 판만 넣고, 턴을 시작할 때 읽은 판을 턴 내내 고정합니다. 계획 승인처럼 **지금의**
+    설정을 읽으므로 진행 중인 대화에도 다음 턴부터 반영됩니다. 대화마다 로스터에서 끌 수 있습니다.
+    """
+
+    enabled: bool = Field(
+        default=True,
+        description="작업 공간 루트의 AGENTS.md 를 (사람이 승인한 판만) 발언의 시스템 프롬프트에 넣습니다.",
+    )
+    max_chars: int = Field(
+        default=8000, ge=500, le=100_000,
+        description="넣을 본문의 최대 글자 수. 넘으면 상한 안쪽의 마지막 제목에서 자릅니다.",
+    )
+
 
 class LLMFallbackConfig(BaseModel):
     """개별 모델 연결이 실패할 때 대체 연결로 폴백하는 설정입니다(`llm.fallback`, ADR-030).
@@ -968,6 +991,7 @@ class RootConfig(BaseModel):
     agents: Dict[str, AgentConfig] = Field(default_factory=dict)
     tool_security: ToolSecurityConfig = Field(default_factory=ToolSecurityConfig)
     plan_approval: PlanApprovalConfig = Field(default_factory=PlanApprovalConfig)
+    project_instructions: ProjectInstructionsConfig = Field(default_factory=ProjectInstructionsConfig)
     trial: TrialConfig = Field(default_factory=TrialConfig)
     skills: SkillsConfig = Field(default_factory=SkillsConfig)
     tool_loading: ToolLoadingConfig = Field(default_factory=ToolLoadingConfig)

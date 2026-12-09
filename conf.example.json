@@ -524,7 +524,8 @@
       "net(oast.fun)",
       "net(burpcollaborator.net)"
     ],
-    "ask": [],
+    "// ask": "AGENTS.md 는 승인되면 모든 에이전트의 상시 지침이 되므로 에이전트가 고치기 전에 묻습니다 (ADR-064).",
+    "ask": ["write(**/AGENTS.md)"],
     "allow": [],
     "untrusted_sources": ["mcp(kb/search)"],
     "// agents 예": "비평가 에이전트를 읽기 전용으로 제한 — { \"critic\": { \"mode\": \"read_only\" } }",
@@ -566,6 +567,18 @@
   "plan_approval": {
     "enabled": true,
     "timeout": 600
+  },
+  "// project_instructions": [
+    "프로젝트 지침 — 대화 작업 공간 루트의 AGENTS.md 를 발언(오케스트레이터·전문가)의 시스템 프롬프트에 넣습니다 (ADR-064).",
+    "사람이 승인한 판만 넣습니다. 파일이 처음 보이거나 바뀌면 턴을 시작할 때 차이를 보여 주는 카드가 뜨고,",
+    "'새 판 적용' · '이전 판 유지' · '이번 대화에서 끄기' 중에서 고릅니다. 무인 실행(API·MCP)은 마지막으로 승인된 판을 씁니다.",
+    "하위 폴더의 AGENTS.md 는 내용을 넣지 않고 경로만 알립니다. 대화마다 로스터의 작업 공간 줄에서 끌 수 있습니다.",
+    "",
+    "max_chars: 넣을 본문의 최대 글자 수(500 ~ 100000). 넘으면 상한 안쪽의 마지막 제목에서 자르고 나머지는 파일을 읽으라고 안내합니다."
+  ],
+  "project_instructions": {
+    "enabled": true,
+    "max_chars": 8000
   },
   "// skills": [
     "스킬(Skills) — 에이전트가 필요할 때 불러와 참조하는 작업 지침과 스크립트 묶음입니다. 스킬 하나는 폴더 하나에 대응합니다.",

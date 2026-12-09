@@ -87,6 +87,10 @@ class SessionModel(Base):
     sub_debates: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     # 서브 토론 한 번의 최대 라운드 수. `max_rounds`(본 토론)와 별개입니다. 한 라운드는 두 전문가가 한 번씩 말하는 것입니다.
     sub_debate_rounds: Mapped[int] = mapped_column(Integer, default=DEFAULT_SUB_DEBATE_ROUNDS, nullable=False)
+    # 작업 공간 루트의 AGENTS.md 를 (사람이 승인한 판만) 발언의 시스템 프롬프트에 넣을지 (ADR-064). 승인 카드에서
+    # '이번 대화에서 끄기' 를 고르거나 로스터에서 끄면 False 가 됩니다. 카드를 그리지 않는 간이 UI(체험·쉬운 모드)는
+    # 꺼 둔 채로 만듭니다 — 아무도 볼 수 없는 카드 때문에 턴이 기다리지 않게.
+    project_instructions: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     # 다른 대화의 특정 턴에서 분기(fork) 생성된 세션인 경우 해당 원본 정보 `{"session_id", "turn_id", "title"}` (v1.5). 없으면 NULL.
     forked_from: Mapped[Optional[Any]] = mapped_column(JSON, nullable=True)
     active_agents: Mapped[List[str]] = mapped_column(JSON, default=list)
@@ -472,3 +476,20 @@ class SessionAgentModel(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)
 
     session: Mapped["SessionModel"] = relationship("SessionModel", back_populates="agent_personas")
+
+
+class ProjectInstructionApprovalModel(Base):
+    """작업 공간마다 사람이 승인한 AGENTS.md 판 (ADR-064).
+
+    승인된 판만 시스템 프롬프트에 오릅니다. 파일이 바뀌어 사람이 '이전 판 유지' 를 고르면 지금 파일이 아니라
+    여기 적힌 본문을 씁니다. 그래서 해시만이 아니라 본문도 둡니다. 기본 작업 공간을 함께 쓰는 대화들은 같은
+    승인을 나눠 씁니다 — 파일이 하나이기 때문입니다.
+    """
+
+    __tablename__ = "project_instruction_approvals"
+
+    # 작업 공간의 절대 경로 (`project_instructions.workspace_key`: Windows 에서는 대소문자를 접은 값).
+    workspace: Mapped[str] = mapped_column(Text, primary_key=True)
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    content: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    approved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)

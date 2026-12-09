@@ -13,6 +13,7 @@ from nicegui import ui
 
 from app.agents.llm_usage import usage_line
 from app.events import TURN_END_EVENTS, Event, EventType, runtime_queue_label
+from app.orchestration import project_instructions
 from app.orchestration.graph_run import GraphRunTracker, node_labels
 from app.ui.components.sidebar import event_changes_session_list
 
@@ -568,6 +569,13 @@ class ExpertEventView:
     async def _on_user_question_resolved(self, event: Event) -> None:
         # 다른 화면에서 답변했거나 시간이 만료된 경우 해당 질문 카드를 닫습니다.
         self.page.chat_feed.remove_approval(event.get("id"))
+        if event.get("agent_key") == project_instructions.CARD_AGENT_KEY:
+            # AGENTS.md 승인 카드 (ADR-064). '이번 대화에서 끄기' 는 엔진이 대화에 이미 적었으므로 로스터도 맞춥니다 —
+            # 그대로 두면 다음 설정 저장이 켜진 값으로 되돌립니다. 승인 날짜가 바뀌었을 수 있어 상태 글도 다시 읽습니다.
+            roster = self.page.roster_control
+            if event.get("answer") == project_instructions.TURN_OFF:
+                roster.state.project_instructions = False
+            roster.workspace.sync_from_state()
 
     @_handles(EventType.WORKSPACE_CHECKPOINTED)
     async def _on_workspace_checkpointed(self, event: Event) -> None:

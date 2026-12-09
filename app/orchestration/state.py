@@ -104,6 +104,9 @@ class DebateState(BaseModel):
     max_rounds: int = 3
     current_round: int = 0
     custom_instructions: str = ""
+    # 이번 턴에 고정한 작업 공간 AGENTS.md 블록 (ADR-064, `project_instructions.render_block`). 발언의 시스템
+    # 프롬프트에만 오릅니다. 빈 문자열이면 넣지 않습니다.
+    project_instructions: str = ""
     active_agent_keys: List[str] = Field(default_factory=list)
     # 입력창에서 `@전문가 @스킬` 로 지정한 스킬 (전문가 키 → 스킬). 이 턴에만 걸리고, 그 전문가의
     # 발언마다 미리 불립니다 (`SpeechRunner.speak`). 개입 메모로 더해질 수 있습니다.

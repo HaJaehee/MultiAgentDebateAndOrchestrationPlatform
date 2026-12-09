@@ -96,6 +96,8 @@ class RosterState:
     token_budget: int = 0
     # 전문가가 발언 도중 사용자에게 질문할 수 있는지 (`ask__ask_user`, v1.5). 새 대화 세션은 기본 활성화합니다.
     ask_user: bool = True
+    # 작업 공간 AGENTS.md 를 (승인된 판만) 시스템 프롬프트에 넣을지 (ADR-064). 새 대화는 켠 채로 시작합니다.
+    project_instructions: bool = True
     # 미해결 쟁점을 전문가 두 명이 따로 다루는 서브 토론을 허용하는지 (ADR-034). 호출이 늘어나므로 켜야 돕니다.
     sub_debates: bool = False
     # 서브 토론 한 번의 최대 라운드 수. 본 토론의 `max_rounds` 와 별개입니다.
@@ -297,6 +299,7 @@ class RosterState:
         tool_mode: str,
         sub_debates: bool = False,
         sub_debate_rounds: int = DEFAULT_SUB_DEBATE_ROUNDS,
+        project_instructions: bool = True,
     ) -> None:
         self.agent_pool = agent_pool
         # 잠금 여부와 스냅샷이 선택 규칙과 카드 목록을 함께 정하므로 먼저 반영합니다.
@@ -312,6 +315,7 @@ class RosterState:
         self.converge_early = bool(converge_early)
         self.token_budget = max(0, int(token_budget or 0))
         self.ask_user = bool(ask_user)
+        self.project_instructions = bool(project_instructions)
         self.sub_debates = bool(sub_debates)
         self.sub_debate_rounds = clamp_sub_debate_rounds(sub_debate_rounds)
         self.tool_mode = tool_mode or ""

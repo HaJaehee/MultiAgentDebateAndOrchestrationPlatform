@@ -36,7 +36,7 @@ from app.database.models import (
 from app.database.session import get_session_factory
 from app.events import EventCallback, EventType
 from app.mcp.pool import get_runtime_pool
-from app.orchestration import kernel_replay, ledger_history, speech_retry, turns
+from app.orchestration import kernel_replay, ledger_history, project_instructions, speech_retry, turns
 from app.orchestration.context import EngineContext
 from app.orchestration.control import TurnControl
 from app.orchestration.conversation import ConversationMemory
@@ -360,6 +360,12 @@ class OrchestratorEngine:
             setup = await self.preparer.setup(
                 db, session_model, control=control, on_event=on_event,
                 skill_designations=skill_designations, attachments=attachments,
+            )
+
+            # 작업 공간 AGENTS.md (ADR-064). 처음 보거나 바뀐 파일이면 사람에게 묻고, 고른 판을 이 턴에 고정합니다.
+            # 사용자 발언을 기록하기 전이라 턴 구성에 함께 적힙니다.
+            setup.project_instructions = await project_instructions.resolve_for_turn(
+                db, session_model, workspace, control, on_event,
             )
 
             # 2. Initialize Debate State

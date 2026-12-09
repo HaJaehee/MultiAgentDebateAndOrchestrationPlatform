@@ -207,6 +207,8 @@ async def create_easy_session(
         workspace_dir=str(workspace),
         # 빈 문자열이면 conf.json의 `tool_security.mode`를 따릅니다 (소유자는 평소 승인 카드를 그대로 활용).
         tool_mode="read_only" if guest else "",
+        # 쉬운 모드 화면은 AGENTS.md 승인 카드를 그리지 않습니다 (ADR-064).
+        project_instructions=False,
         personas_locked=True,
     ))
     for key, snapshot in participants:

@@ -390,6 +390,8 @@ async def create_trial_session(
         custom_instructions=template.custom_instructions,
         # 참여자에게 도구가 없으니 쓸 일도 없지만, 혹시 붙더라도 읽기만 하게 둡니다.
         tool_mode="read_only",
+        # 체험 화면은 AGENTS.md 승인 카드를 그리지 않고, 작업 공간도 쓰지 않습니다 (ADR-064).
+        project_instructions=False,
         personas_locked=True,
     ))
     for participant in template.participants:
