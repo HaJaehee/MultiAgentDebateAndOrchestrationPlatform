@@ -57,7 +57,7 @@ The platform comes pre-configured with a suite of official and open-source MCP s
 ### 2.4. Python Code Execution Sandbox (`sandbox`)
 - **Repository**: [HaJaehee/AirgappedPySandbox](https://github.com/HaJaehee/AirgappedPySandbox)
 - **Execution**: Embedded stateful IPython execution daemon.
-- **Bundled version**: v0.10.0. Vendored into `mcp_sandbox/`; the app does not fork it.
+- **Bundled version**: v0.11.0. Vendored into `mcp_sandbox/`; the app does not fork it.
 - **OS resource limits** (v0.10.0, `SANDBOX_ISOLATION=limits`, off by default): each kernel gets a memory ceiling
   (`SANDBOX_KERNEL_MEMORY_LIMIT`, 25% of RAM by default), a lower CPU priority and, on Windows, a process count and
   a Job Object that ends the kernel's child processes when the kernel restarts or the sandbox server dies. A
@@ -65,8 +65,15 @@ The platform comes pre-configured with a suite of official and open-source MCP s
   answering. Over the ceiling a cell gets `MemoryError` and keeps its earlier variables; a kernel that dies
   mid-cell is reported at once with "The kernel had to be restarted", which turn recovery reads as lost
   variables ([Interrupted Turns §5.2](../orchestration/turn-recovery.md)). The ceiling is per kernel, so the total
-  is that times the kernels alive (`SANDBOX_MAX_NAMESPACES`). Files and network are **not** confined — see
-  [Tool Security §10](tool-security.md#10-not-in-this-release). Sandbox ADR-023 has the reasoning.
+  is that times the kernels alive (`SANDBOX_MAX_NAMESPACES`). Files and network are **not** confined by
+  `limits` — see [Tool Security §10](tool-security.md#10-not-in-this-release). Sandbox ADR-023 has the reasoning.
+- **Write confinement** (v0.11.0, `SANDBOX_ISOLATION=confine`, Windows, off by default): on top of the limits,
+  each kernel runs under a fully restricted copy of the user's token, so it and every program it starts write
+  and delete only inside the workspace and cannot read the user profile. The app passes
+  `SANDBOX_CONFINE_READONLY=.git;AGENTS.md` and, as `SANDBOX_CONFINE_NOREAD`, `.memory-graphs` plus the same
+  files tool security hard-blocks (`.env`, `conf.json`, the SQLite DB, plugin folders), because on a drive like
+  D: those are readable by every user (`client.host_server_env`; a server `env` entry wins). Network,
+  reads elsewhere outside the profile and system folders such as `C:\ProgramData` stay open. Sandbox ADR-024.
 - **Namespace binding**: Every tool takes a `namespace` argument, but the host overrides it with the scope it sends in `_meta` — one namespace per conversation *and speaker* (see [Per-conversation tool scope](#per-conversation-tool-scope-_meta)). The argument only decides the namespace for clients that send no metadata.
 - **Offline Kernel Requirements**: Core data science libraries (`requirements-kernel.txt`: `ipykernel`, `pandas`, `numpy`, `matplotlib`, `seaborn`, `scipy`, `sympy`) are pre-packaged into offline bundle wheels.
 - **Why It Matters**: Prevents hallucination by allowing the Coder to verify implementations and empowering the Critic to test hypotheses and security boundaries with real code executions.

@@ -327,7 +327,14 @@
       "- Linux: 커널에 RLIMIT_DATA와 nice 10을 적용합니다 (프로세스 수 상한은 미지원).",
       "SANDBOX_KERNEL_MEMORY_LIMIT는 커널 1개당 메모리 상한입니다 (MB 단위 또는 시스템 물리 메모리 비율 %, 비율로 지정해도",
       "numpy를 불러오는 데 필요한 최소 용량 아래로는 내려가지 않음). 전체 메모리 사용량은 활성 커널 수에 비례하므로",
-      "SANDBOX_MAX_NAMESPACES와 함께 고려해 설정하십시오. 파일 시스템과 네트워크 접근은 이 옵션으로 제한되지 않습니다."
+      "SANDBOX_MAX_NAMESPACES와 함께 고려해 설정하십시오. 파일 시스템과 네트워크 접근은 이 옵션으로 제한되지 않습니다.",
+      "",
+      "SANDBOX_ISOLATION을 \"confine\"으로 설정하면 (샌드박스 v0.11.0+, Windows 전용, 관리자 권한 불필요)",
+      "limits의 상한에 더해 커널과 그 자식 프로세스를 제한 토큰으로 띄워, 파일 쓰기·삭제를 작업 공간 안으로 가둡니다.",
+      "사용자 프로필의 파일은 읽지도 못하고, 작업 공간의 .git·AGENTS.md는 읽기만, .memory-graphs(다른 대화의 기억)와",
+      "MADO의 .env·conf.json·DB는 읽기도 쓰기도 못합니다 (앱이 자동으로 넘김, 서버 env에 같은 이름을 적으면 그쪽이 우선).",
+      "네트워크와 C:\\ProgramData 같은 공용 폴더 쓰기는 막지 못합니다. 실제로 갇혔는지는",
+      "mcp_sandbox/check_environment.py가 확인하고, 붙인 권한 항목은 --remove-confine-acl로 거둡니다."
     ],
     "sandbox": {
       "command": "${PYTHON_BIN:-python}",

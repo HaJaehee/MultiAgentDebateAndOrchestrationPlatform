@@ -636,6 +636,22 @@ def test_the_host_asks_for_images_and_a_server_entry_can_refuse():
     assert client_module.server_environment({}, explicit)["SANDBOX_INLINE_IMAGES"] == "0"
 
 
+def test_a_confined_sandbox_kernel_is_kept_off_mado_secrets_and_other_conversations():
+    from app.config.paths import PROJECT_ROOT
+    from app.mcp import client as client_module
+
+    env = client_module.host_server_env()
+    assert env["SANDBOX_INLINE_IMAGES"] == "1"
+    assert env["SANDBOX_CONFINE_READONLY"].split(";") == [".git", "AGENTS.md"]
+    no_access = env["SANDBOX_CONFINE_NOREAD"].split(";")
+    assert no_access[0] == ".memory-graphs"  # relative: the sandbox takes it from its workspace
+    assert str(PROJECT_ROOT / ".env") in no_access
+    assert len(no_access) == len(set(no_access))
+    # A server entry still has the last word.
+    explicit = {**env, "SANDBOX_CONFINE_NOREAD": ""}
+    assert client_module.server_environment({}, explicit)["SANDBOX_CONFINE_NOREAD"] == ""
+
+
 # ------------------------------------------------------------------ 턴
 
 

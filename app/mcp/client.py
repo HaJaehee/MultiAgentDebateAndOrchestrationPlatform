@@ -20,7 +20,7 @@ from mcp.client.streamable_http import streamablehttp_client
 from pydantic import BaseModel
 
 from app.config import strip_extended_path_prefix
-from app.mcp.policy import server_environment
+from app.mcp.policy import MEMORY_GRAPH_DIRNAME, server_environment
 
 logger = logging.getLogger(__name__)
 
@@ -104,6 +104,27 @@ MAX_TOOL_OUTPUT_CHARS = int(positive_float_env("MCP_TOOL_MAX_CHARS", 200_000))
 # 돌려줍니다 — 결과를 글로 뭉개는 다른 호스트에서는 BASE64 가 컨텍스트로 쏟아지기 때문입니다. 서버의 `env` 에
 # 같은 이름을 적으면 그쪽이 우선합니다.
 HOST_SERVER_ENV = {"SANDBOX_INLINE_IMAGES": "1"}
+
+# 샌드박스 쓰기 가두기(`SANDBOX_ISOLATION=confine`, 샌드박스 v0.11.0+)에서 커널이 읽기만 할 작업 공간 안 경로.
+# `.git/hooks` 는 다음 git 명령 때 실행되는 코드이고, AGENTS.md 는 사람이 승인하는 프로젝트 지침입니다(ADR-064).
+SANDBOX_CONFINE_READONLY = ".git;AGENTS.md"
+
+
+def host_server_env() -> Dict[str, str]:
+    """이 호스트가 띄우는 모든 서버에 주는 기본 환경. 서버의 `env` 에 같은 이름이 있으면 그쪽이 우선합니다.
+
+    confine 에서 커널은 사용자 프로필 밖이면서 Users 가 읽을 수 있는 곳(D: 드라이브 등)의 파일을 계속 읽습니다.
+    그래서 다른 대화의 기억(`.memory-graphs`)과 MADO 자신의 비밀 파일(`.env`·`conf.json`·DB, 도구 고정 보호와
+    같은 목록)은 읽기도 쓰기도 막도록 따로 넘깁니다. confine 이 아니면 샌드박스가 이 값을 쓰지 않습니다.
+    """
+    from app.mcp.manager import protected_files  # manager 가 이 모듈을 불러오므로 여기서 불러옵니다
+
+    no_access = [MEMORY_GRAPH_DIRNAME, *(str(path) for path in protected_files())]
+    return {
+        **HOST_SERVER_ENV,
+        "SANDBOX_CONFINE_READONLY": SANDBOX_CONFINE_READONLY,
+        "SANDBOX_CONFINE_NOREAD": ";".join(dict.fromkeys(no_access)),
+    }
 
 
 @dataclass(frozen=True)
@@ -410,7 +431,7 @@ class MCPClientConnection:
         return StdioServerParameters(
             command=self.command,
             args=self.args,
-            env=server_environment(os.environ, {**HOST_SERVER_ENV, **(self.env or {})}),
+            env=server_environment(os.environ, {**host_server_env(), **(self.env or {})}),
         )
 
     async def _serve(self) -> None:

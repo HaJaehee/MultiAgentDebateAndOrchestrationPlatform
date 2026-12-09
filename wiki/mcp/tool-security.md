@@ -140,8 +140,9 @@ execution*, which asks in `default`. `run_python_file` reads the file from the w
 if it cannot, the call is flagged. **This is a net for mistakes and ordinary injected code, not a
 security boundary** — Python can hide anything. Since sandbox v0.10.0 the OS can hold each kernel to
 resource limits (`SANDBOX_ISOLATION=limits`: memory, CPU priority, process count, cleanup of its
-children), so runaway code cannot take the host down; what the code may read, write or reach on the
-network is still decided only here (§10).
+children), so runaway code cannot take the host down. Since v0.11.0 `SANDBOX_ISOLATION=confine`
+(Windows) also keeps its writes and deletes inside the workspace and its reads out of the user profile,
+`.memory-graphs` and MADO's own files; the network and other reads are still decided only here (§10).
 
 ---
 

@@ -117,7 +117,10 @@ LITELLM_TOOLS_PROBE = (
 SANDBOX_EXCLUDE = shutil.ignore_patterns(
     # `.devvenv` 는 샌드박스 레포의 개발용 가상환경입니다. 경로가 개발 PC 를 가리켜
     # 번들에서는 쓰지도 못하면서, 심사받을 서드파티 코드만 수백 MB 늘립니다.
-    ".git", ".github", "__pycache__", "*.pyc", "dist", "build", "workspace", ".venv", ".devvenv"
+    # `.sandbox-confine` 은 쓰기 가두기(SANDBOX_ISOLATION=confine)의 설치별 합성 SID 와 ACE 기록입니다.
+    # 개발 PC 의 것을 실어 보내면 모든 설치가 같은 SID 를 나눠 쓰고, 기록은 남의 경로를 가리킵니다.
+    ".git", ".github", "__pycache__", "*.pyc", "dist", "build", "workspace", ".venv", ".devvenv",
+    ".sandbox-confine",
 )
 
 STEPS = 10
