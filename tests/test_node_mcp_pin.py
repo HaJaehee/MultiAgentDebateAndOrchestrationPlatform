@@ -14,6 +14,7 @@ memory 포크(mcp_servers/memory_scoped)는 sdk 1.x 를 node_modules 에서 찾�
 
 import json
 import re
+import zipfile
 
 import package_offline
 import setup_mcp
@@ -73,12 +74,118 @@ def test_ranges_never_ride_on_the_npm_command_line(tmp_path, monkeypatch):
     commands = []
     monkeypatch.setattr(setup_mcp, "ROOT_DIR", tmp_path)
     monkeypatch.setattr(setup_mcp.shutil, "which", lambda name: "npm" if name == "npm" else None)
-    monkeypatch.setattr(setup_mcp.subprocess, "run", lambda cmd, **kwargs: commands.append(cmd))
+    monkeypatch.setattr(setup_mcp.subprocess, "run", lambda cmd, **kwargs: commands.append((cmd, kwargs)))
 
     assert setup_mcp.setup_node_servers() is True
 
-    (command,) = commands
+    ((command, kwargs),) = commands
     assert command[:2] == ["npm", "install"]
     assert not any(arg.startswith("@modelcontextprotocol/") for arg in command)
+    # 윈도우에서 `--prefix` 는 전역 prefix 와 겹쳐 `npm install .` 이 되고, 작업 디렉터리의
+    # package.json 을 찾다가 실패합니다. 설치 폴더를 작업 디렉터리로 삼아야 합니다.
+    assert "--prefix" not in command
+    assert kwargs["cwd"] == str(tmp_path / "mcp_node")
     manifest = json.loads((tmp_path / "mcp_node" / "package.json").read_text(encoding="utf-8"))
     assert manifest["dependencies"] == setup_mcp.NODE_MCP_PACKAGES
+
+
+# --- 패키징 PC 에 npm 이 없을 때 (새 PC) ---------------------------------------
+#
+# 예전에는 PATH 에 npm 이 없으면 경고만 남기고 넘어가, node_modules 가 빈 번들이 "[완료]" 로
+# 만들어졌습니다. 대상 PC 에서 filesystem / memory 서버가 MODULE_NOT_FOUND 로 죽어서야 드러났습니다.
+
+
+def _fake_node_archive(path, version):
+    root = f"node-v{version}-win-x64/"
+    with zipfile.ZipFile(path, "w") as zf:
+        zf.writestr(root + "node.exe", b"MZ")
+        zf.writestr(root + "node_modules/npm/package.json", '{"name": "npm"}')
+        zf.writestr(root + "node_modules/npm/bin/npm-cli.js", "// npm")
+        zf.writestr(root + "node_modules/npm/lib/cli.js", "// cli")
+
+
+def _stage_bundle(tmp_path, monkeypatch, version="22.0.0"):
+    dist = tmp_path / "dist"
+    staging = dist / "bundle"
+    (staging / "node_runtime").mkdir(parents=True)
+    (staging / "node_runtime" / "node.exe").write_bytes(b"MZ")
+    _fake_node_archive(dist / f"node-v{version}-win-x64.zip", version)
+    monkeypatch.setattr(package_offline, "DIST_DIR", dist)
+    monkeypatch.setattr(package_offline, "STAGING_DIR", staging)
+    monkeypatch.setattr(package_offline, "NPM_TOOL_DIR", dist / "_npm_tool")
+    return staging
+
+
+def _fake_npm_install(prefix):
+    for rel in package_offline.NODE_REQUIRED_FILES:
+        (prefix / rel).parent.mkdir(parents=True, exist_ok=True)
+        (prefix / rel).write_text("", encoding="utf-8")
+
+
+def test_without_npm_on_path_the_npm_inside_the_node_archive_is_used(tmp_path, monkeypatch):
+    staging = _stage_bundle(tmp_path, monkeypatch)
+    calls = []
+
+    def run(cmd, **kwargs):
+        calls.append((cmd, kwargs))
+        _fake_npm_install(staging / "mcp_node")
+
+    monkeypatch.setattr(package_offline.shutil, "which", lambda name: None)
+    monkeypatch.setattr(package_offline.subprocess, "run", run)
+
+    assert package_offline.stage_node_mcp_servers("22.0.0") is True
+
+    ((cmd, kwargs),) = calls
+    node_exe = staging / "node_runtime" / "node.exe"
+    npm_cli = tmp_path / "dist" / "_npm_tool" / "v22.0.0" / "npm" / "bin" / "npm-cli.js"
+    assert cmd[:3] == [str(node_exe), str(npm_cli), "install"]
+    assert "--prefix" not in cmd
+    assert kwargs["cwd"] == str(staging / "mcp_node")
+    assert npm_cli.is_file()
+    # npm 이 부르는 `node` 도 번들 node.exe 여야 합니다.
+    assert kwargs["env"]["PATH"].startswith(str(staging / "node_runtime"))
+    # 런타임에는 npm 이 필요 없으므로 번들 안에는 풀지 않습니다.
+    assert not (staging / "node_runtime" / "node_modules").exists()
+
+
+def test_an_install_without_the_entrypoints_is_reported_as_failed(tmp_path, monkeypatch):
+    _stage_bundle(tmp_path, monkeypatch)
+    monkeypatch.setattr(package_offline.shutil, "which", lambda name: None)
+    monkeypatch.setattr(package_offline.subprocess, "run", lambda cmd, **kwargs: None)
+
+    assert package_offline.stage_node_mcp_servers("22.0.0") is False
+
+
+def test_a_second_build_keeps_the_sandbox_it_vendored_before(tmp_path, monkeypatch):
+    """번들 안의 mcp_sandbox 가 원본으로 뽑혀도 지우고 자기 자신에서 복사하려 하지 않습니다."""
+    root = tmp_path / "repo"
+    staging = root / "dist" / "MultiAgentDebateOrchestration_bundle"
+    vendored = staging / "mcp_sandbox"
+    vendored.mkdir(parents=True)
+    (vendored / "server.py").write_text("# sandbox", encoding="utf-8")
+    monkeypatch.setattr(package_offline, "ROOT_DIR", root)
+    monkeypatch.setattr(package_offline, "DIST_DIR", root / "dist")
+    monkeypatch.setattr(package_offline, "STAGING_DIR", staging)
+    monkeypatch.delenv("MCP_SANDBOX_SRC", raising=False)
+
+    assert package_offline.stage_sandbox(None) == vendored
+    assert (vendored / "server.py").read_text(encoding="utf-8") == "# sandbox"
+    assert (vendored / "workspace").is_dir()
+
+
+def test_a_manifest_with_missing_entrypoints_is_reinstalled(tmp_path, monkeypatch):
+    staging = _stage_bundle(tmp_path, monkeypatch)
+    prefix = staging / "mcp_node"
+    (prefix / "node_modules" / "@modelcontextprotocol").mkdir(parents=True)
+    setup_mcp.write_node_manifest(prefix)
+    calls = []
+
+    def run(cmd, **kwargs):
+        calls.append(cmd)
+        _fake_npm_install(prefix)
+
+    monkeypatch.setattr(package_offline.shutil, "which", lambda name: None)
+    monkeypatch.setattr(package_offline.subprocess, "run", run)
+
+    assert package_offline.stage_node_mcp_servers("22.0.0") is True
+    assert len(calls) == 1

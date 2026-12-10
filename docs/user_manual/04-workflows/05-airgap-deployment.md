@@ -34,6 +34,12 @@ Windows 에서 실행하는 것을 전제로 합니다 — 포터블 런타임�
 플랫폼 기준으로 수집되기 때문입니다. **패키징 시점에는 인터넷이 필요하고,
 산출물 실행 시점에는 필요하지 않습니다.**
 
+패키징 PC 에 Node.js 를 설치하지 않아도 됩니다. PATH 에 npm 이 없으면 내려받은 Node 공식
+zip 에 든 npm 을 `dist/_npm_tool/` 에 풀어 번들 node.exe 로 Node MCP 서버를 설치합니다 (번들에는
+담지 않습니다). 그래도 설치하지 못하거나 서버 진입점(`dist/index.js`)이 빠지면 패키징은 경고와
+함께 종료 코드 1 로 끝납니다 — 그 번들로 실행하면 filesystem / memory 서버가 `Cannot find module`
+로 연결에 실패합니다.
+
 ```text
 MultiAgentDebateOrchestration_bundle/
 ├── app/                    애플리케이션 소스
