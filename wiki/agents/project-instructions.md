@@ -62,8 +62,10 @@ which stay last and win:
 
 ## 4. Agents writing the file
 
-`tool_security.ask` defaults to `write(**/AGENTS.md)`: an agent's write to any `AGENTS.md` asks first, in every
-mode including `auto`. Writing `ask` in conf.json replaces the default list, as with `deny`. A sandbox write
+The fixed ask rule `write(**/AGENTS.md)` (`FIXED_TOOL_ASK_RULES`) makes an agent's write to any `AGENTS.md` ask
+first, in every mode including `auto`, and even when an allow rule matches. It is added in front of conf.json's
+`ask` list, so `"ask": []` cannot remove it. Under the sandbox's `confine` isolation the kernel also cannot
+write the root `AGENTS.md` (`SANDBOX_CONFINE_READONLY`). A sandbox write
 whose path the scanner cannot see can slip past the rule; the boundary is the hash approval, so such a change
 is caught by the next turn's card.
 

@@ -33,6 +33,7 @@ from typing import Any, Awaitable, Callable, Dict, Iterator, List, Optional, Seq
 
 from app.agents.host_tools import host_tool_meta
 from app.config import (
+    FIXED_TOOL_ASK_RULES,
     active_config_path,
     add_tool_security_rules_to_conf_file,
     get_config,
@@ -238,7 +239,9 @@ class ToolGate:
         return Policy(
             mode=mode,
             deny=parse_rules(list(security.deny) + (list(extra.deny) if extra else [])),
-            ask=parse_rules(list(security.ask) + (list(extra.ask) if extra else [])),
+            ask=parse_rules(
+                list(FIXED_TOOL_ASK_RULES) + list(security.ask) + (list(extra.ask) if extra else [])
+            ),
             allow=allow,
             grants=grants,
             denials=_safe_rules(self._denials),

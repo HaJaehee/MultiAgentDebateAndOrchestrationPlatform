@@ -170,9 +170,12 @@ children), so runaway code cannot take the host down. Since v0.11.0 `SANDBOX_ISO
 **Restrictions spread up, allowances spread down** (Antigravity's implicit rules): denying
 `read(.env)` also denies writing and deleting it; allowing `write(src/**)` also allows reading it.
 
-Built-in lists: `deny` has the secret files and capture services above; `ask` has `write(**/AGENTS.md)`, because
-an approved `AGENTS.md` is in every agent's system prompt ([Project Instructions](../agents/project-instructions.md)).
-Writing either key in conf.json replaces its built-in list.
+Built-in lists: `deny` has the secret files and capture services above; writing `deny` in conf.json replaces it.
+`ask` has one **fixed** rule, `write(**/AGENTS.md)`, that is always applied in front of whatever conf.json lists
+(`FIXED_TOOL_ASK_RULES`), because an approved `AGENTS.md` is in every agent's system prompt
+([Project Instructions](../agents/project-instructions.md)). It is fixed rather than a replaceable default because
+a conf.json made from an older example carries `"ask": []`, which would silently drop it (found on the real
+bundle, 2026-12-10). The roster's rule panel shows it with a `고정` badge and no edit or delete buttons.
 
 Order: deny beats ask beats allow. An allow never carves an exception out of a deny, and an ask rule
 still asks even when an allow rule matches — which is why a card raised by an ask rule offers no

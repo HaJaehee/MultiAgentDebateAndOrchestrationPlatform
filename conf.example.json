@@ -524,8 +524,8 @@
       "net(oast.fun)",
       "net(burpcollaborator.net)"
     ],
-    "// ask": "AGENTS.md 는 승인되면 모든 에이전트의 상시 지침이 되므로 에이전트가 고치기 전에 묻습니다 (ADR-064).",
-    "ask": ["write(**/AGENTS.md)"],
+    "// ask": "직접 더하는 묻기 규칙. write(**/AGENTS.md) 는 고정 규칙이라 여기 적지 않아도 늘 묻습니다 (ADR-064).",
+    "ask": [],
     "allow": [],
     "untrusted_sources": ["mcp(kb/search)"],
     "// agents 예": "비평가 에이전트를 읽기 전용으로 제한 — { \"critic\": { \"mode\": \"read_only\" } }",

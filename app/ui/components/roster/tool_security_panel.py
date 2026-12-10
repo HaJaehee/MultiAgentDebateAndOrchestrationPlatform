@@ -7,7 +7,7 @@ from typing import Any, Callable, Coroutine, Dict, Optional, Tuple
 
 from nicegui import ui
 
-from app.config import DEFAULT_TOOL_DENY_RULES
+from app.config import DEFAULT_TOOL_DENY_RULES, FIXED_TOOL_ASK_RULES
 from app.orchestration.roster_service import RosterService
 from app.orchestration.tool_audit import AUDIT_PAGE_SIZE, BlockedCall
 from app.timestamps import to_local
@@ -173,7 +173,8 @@ class ToolSecurityDialog:
     ) -> None:
         with ui.row().classes("w-full items-center gap-1"):
             ui.icon(icon, size="xs").classes(color)
-            ui.label(f"{title} {len(rules)}").classes(f"text-sm font-semibold {color}")
+            fixed = list(FIXED_TOOL_ASK_RULES) if effect == "ask" else []
+            ui.label(f"{title} {len(fixed) + len(rules)}").classes(f"text-sm font-semibold {color}")
             ui.label(hint).classes("text-[11px] text-slate-500")
             missing = [r for r in DEFAULT_TOOL_DENY_RULES if r not in rules] if effect == "deny" else []
             if local and missing:
@@ -184,7 +185,15 @@ class ToolSecurityDialog:
                     "지워진 기본 규칙(비밀 파일, 유출용 수신 서비스)만 되돌립니다. 직접 더한 규칙은 그대로입니다."
                 )
         with ui.column().classes("w-full gap-1 pl-5"):
-            if not rules:
+            for rule in fixed:
+                with ui.row().classes("w-full items-center gap-2 flex-nowrap"):
+                    ui.label(rule).classes(
+                        "font-mono text-xs text-slate-200 bg-slate-950/70 px-2 py-0.5 rounded min-w-0 flex-grow break-all"
+                    )
+                    ui.badge("고정", color="slate-7").props("dense").classes("text-[10px]").tooltip(
+                        "conf.json 과 상관없이 늘 걸립니다. AGENTS.md 는 승인되면 모든 에이전트의 상시 지침이 됩니다 (ADR-064)."
+                    )
+            if not rules and not fixed:
                 ui.label("없음").classes("text-xs text-slate-500")
             for rule in rules:
                 self._render_rule(effect, rule, local)

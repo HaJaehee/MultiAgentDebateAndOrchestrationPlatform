@@ -329,7 +329,9 @@ async def test_the_panel_lists_rules_with_their_defaults_marked(conf, audit_db, 
     with ui_page:
         await panel.open()
     texts = _texts(panel._rules_body)  # noqa: SLF001
-    assert f"거부 {len(DEFAULT_TOOL_DENY_RULES)}" in texts and "묻기 1" in texts and "허용 2" in texts
+    # 묻기는 conf.json 의 1개에 고정 규칙(write(**/AGENTS.md))이 더해집니다.
+    assert f"거부 {len(DEFAULT_TOOL_DENY_RULES)}" in texts and "묻기 2" in texts and "허용 2" in texts
+    assert "write(**/AGENTS.md)" in texts and "고정" in texts
     assert "read(**/.env)" in texts and "net(a.com)" in texts and "기본" in texts
     assert any("기본 목록까지" in t for t in texts), "deny 를 처음 고치면 무슨 일이 일어나는지 미리 밝힙니다"
 

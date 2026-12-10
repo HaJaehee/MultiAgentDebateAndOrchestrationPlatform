@@ -18,7 +18,7 @@ from sqlalchemy import select
 
 from app.agents.base import Agent
 from app.agents.llm import LLMCaller
-from app.config import ToolSecurityConfig
+from app.config import FIXED_TOOL_ASK_RULES, ToolSecurityConfig
 from app.database.models import ProjectInstructionApprovalModel, SessionModel, TurnModel
 from app.database.session import get_session_factory, init_db
 from app.orchestration import project_instructions as pi
@@ -315,11 +315,27 @@ async def test_status_line_follows_the_approval(tmp_path, project_instructions_o
 
 
 @pytest.mark.parametrize("path", ["AGENTS.md", "src/AGENTS.md"])
-def test_the_default_ask_rule_catches_writes_to_agents_md(tmp_path, path):
-    ask = ToolSecurityConfig().ask
+def test_the_fixed_ask_rule_catches_writes_to_agents_md(tmp_path, path):
+    ask = list(FIXED_TOOL_ASK_RULES)
     assert ask == ["write(**/AGENTS.md)"]
     profile = profile_call(ToolMeta("filesystem", "write_file"), {"path": path}, tmp_path, read_file=lambda _p: None)
     verdict = evaluate(profile, Policy(mode="auto", deny=[], ask=parse_rules(ask), allow=[], grants=[]))
     assert verdict.effect == ASK, "auto 모드에서도 묻습니다"
     other = profile_call(ToolMeta("filesystem", "write_file"), {"path": "README.md"}, tmp_path, read_file=lambda _p: None)
     assert evaluate(other, Policy(mode="auto", deny=[], ask=parse_rules(ask), allow=[], grants=[])).effect != ASK
+
+
+def test_the_fixed_ask_rule_survives_an_empty_ask_list_and_an_allow_rule(tmp_path, monkeypatch):
+    """예전 예제로 만든 conf.json 의 `"ask": []` 와 넓은 허용 규칙이 있어도 AGENTS.md 쓰기는 묻습니다."""
+    from types import SimpleNamespace
+
+    from app.orchestration import tool_gate
+    from app.orchestration.tool_gate import ToolGate
+
+    security = ToolSecurityConfig(mode="auto", ask=[], allow=["write(**)"])
+    monkeypatch.setattr(tool_gate, "get_config", lambda: SimpleNamespace(tool_security=security))
+    policy = ToolGate(session_id="s", mode="auto").policy_for("coder")
+    write = profile_call(ToolMeta("filesystem", "write_file"), {"path": "AGENTS.md"}, tmp_path, read_file=lambda _p: None)
+    assert evaluate(write, policy).effect == ASK
+    other = profile_call(ToolMeta("filesystem", "write_file"), {"path": "README.md"}, tmp_path, read_file=lambda _p: None)
+    assert evaluate(other, policy).effect != ASK

@@ -487,9 +487,10 @@ DEFAULT_TOOL_DENY_RULES = (
     "net(burpcollaborator.net)",
 )
 
-# 기본으로 묻는 규칙. 작업 공간의 AGENTS.md 는 승인되면 모든 에이전트의 시스템 프롬프트에 오르므로 (ADR-064),
-# 에이전트가 고치려 하면 사람에게 먼저 묻습니다. `deny` 처럼 conf.json 에 `ask` 를 적으면 이 목록을 대체합니다.
-DEFAULT_TOOL_ASK_RULES = (
+# 늘 묻는 규칙. conf.json 의 `ask` 와 상관없이 그 앞에 붙습니다 (지울 수 없음). 작업 공간의 AGENTS.md 는 승인되면
+# 모든 에이전트의 시스템 프롬프트에 오르므로 (ADR-064), 에이전트가 고치려 하면 어느 모드에서든 사람에게 먼저 묻습니다.
+# `deny` 처럼 기본 목록으로 두면 예전 예제로 만든 conf.json 의 `"ask": []` 가 이 규칙을 지워 버립니다.
+FIXED_TOOL_ASK_RULES = (
     "write(**/AGENTS.md)",
 )
 
@@ -550,7 +551,8 @@ class ToolSecurityConfig(BaseModel):
         description="승인 카드에 응답이 없으면 이 시간(초)이 지난 뒤 거부합니다.",
     )
     deny: List[str] = Field(default_factory=lambda: list(DEFAULT_TOOL_DENY_RULES))
-    ask: List[str] = Field(default_factory=lambda: list(DEFAULT_TOOL_ASK_RULES))
+    # 직접 더하는 묻기 규칙. 고정 규칙(`FIXED_TOOL_ASK_RULES`)은 여기 적지 않아도 늘 걸립니다.
+    ask: List[str] = Field(default_factory=list)
     allow: List[str] = Field(default_factory=list)
     # 도구 메타데이터(`annotations`)를 신뢰할 서버 목록. 비워 두면(None) 로컬 프로세스 서버와 루프백(127.0.0.1 등)
     # 원격 서버만 신뢰하고 외부 호스트의 원격 서버는 신뢰하지 않습니다.
