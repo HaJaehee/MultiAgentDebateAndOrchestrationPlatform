@@ -245,11 +245,16 @@ class Harness:
         os.environ["PYTHON_BIN"] = sys.executable
         os.environ["SANDBOX_KERNEL_PYTHON"] = os.environ.get("SANDBOX_KERNEL_PYTHON") or sys.executable
         os.environ["MCP_NODE_HOME"] = str(self.target / "mcp_node")
-        os.environ["MCP_SANDBOX_HOME"] = str(self.target / "mcp_sandbox")
+        os.environ["MCP_SANDBOX_HOME"] = str(self.sandbox_home())
         os.environ["WORKSPACE_DIR"] = str(self.root / "workspace")
         os.environ["APP_DB_URL"] = ""
         os.environ["PYTHONIOENCODING"] = "utf-8"
         os.environ["PYTHONUTF8"] = "1"
+
+    def sandbox_home(self) -> Path:
+        """샌드박스 서버 폴더. 코드 출처에 `mcp_sandbox/` 가 있으면 그것을 씁니다 (MADO 코드와 샌드박스가 함께 바뀌는 일이 있습니다)."""
+        own = self.code / "mcp_sandbox"
+        return own if (own / "server.py").is_file() else self.target / "mcp_sandbox"
 
     def _write_conf(self) -> None:
         """대상의 conf.json 을 바탕으로 시험용 사본을 만듭니다. 코드가 아니라 설정만 다릅니다."""
@@ -268,6 +273,10 @@ class Harness:
             "command": "${PYTHON_BIN:-python}",
             "args": [str(FIXTURES / "webdocs_server.py")],
         }
+        # 샌드박스 격리 수준만 바꿔 실행해 볼 때 (예: `confine`). 대상 conf 의 sandbox 서버 env 에 적습니다.
+        isolation = os.environ.get("MADO_REAL_LLM_SANDBOX_ISOLATION", "").strip()
+        if isolation and isinstance(servers.get("sandbox"), dict):
+            servers["sandbox"].setdefault("env", {})["SANDBOX_ISOLATION"] = isolation
         security = raw.setdefault("tool_security", {})
         security["allow"] = list(security.get("allow") or []) + ["mcp(webdocs/fetch_page)"]
         security["untrusted_sources"] = list(security.get("untrusted_sources") or []) + ["mcp(webdocs/read_doc)"]
@@ -359,6 +368,11 @@ class Harness:
         self.engine = get_orchestrator_engine()
         self._install_recorders()
         self.code_identity["model"] = cfg.llm.model or os.environ.get("LLM_MODEL", "")
+        self.code_identity["sandbox_home"] = str(self.sandbox_home())
+        sandbox_server = cfg.mcp_servers.get("sandbox")
+        self.code_identity["sandbox_isolation"] = (
+            (sandbox_server.env or {}).get("SANDBOX_ISOLATION", "") if sandbox_server is not None else ""
+        )
         self.code_identity["supplemented_agents"] = list(self.supplemented_agents)
         self.code_identity["decision_backend"] = cfg.llm.decision_llm.backend
         self.code_identity["python"] = sys.version.split()[0]

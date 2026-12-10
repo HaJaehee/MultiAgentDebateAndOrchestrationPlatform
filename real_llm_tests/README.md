@@ -28,6 +28,7 @@ dist\MultiAgentDebateOrchestration_bundle\python_runtime\python.exe -m pytest re
 | `MADO_REAL_LLM_CODE` | 미러로 복사할 코드(`app/` 등)의 폴더. 저장소에서 고친 코드를 번들의 환경으로 돌려 볼 때 저장소 루트를 줍니다 | (대상과 같음) |
 | `MADO_REAL_LLM_RUN_DIR` | 실행 폴더를 만들 곳 | `%TEMP%\mado-real-llm` |
 | `MADO_REAL_LLM_MODEL` | 대상 `conf.json`의 전역 모델(`llm.model`)만 교체해 실행합니다. 같은 연결로 여러 모델을 차례로 검증할 때 사용합니다 (연결 정보는 유지) | (대상 `conf.json`의 모델) |
+| `MADO_REAL_LLM_SANDBOX_ISOLATION` | 시험용 conf 사본의 sandbox 서버 `SANDBOX_ISOLATION` 만 바꿉니다 (예: `confine`, `test_91` 이 이 값일 때만 돕니다) | (대상 `conf.json` 그대로) |
 
 대상을 지정하지 않으면 개발 저장소의 번들(`dist/MultiAgentDebateOrchestration_bundle`)을 사용하며, 번들이 없으면 **이 폴더가
 놓인 설치본 자신**을 대상으로 합니다 (아래 "폐쇄망에서 새 모델을 도입할 때" 참고).
@@ -85,7 +86,7 @@ python_runtime\python.exe -m pytest real_llm_tests -m acceptance -q -p no:cachep
    플러그인만 복사합니다. `PROJECT_ROOT` 가 `app/` 의 부모라서, 그 폴더가 프로젝트 루트가 되고 DB · 작업 공간 · data ·
    플러그인 폴더가 전부 실행 폴더 아래에 생깁니다. 복사한 코드가 출처와 같은지, 그리고 대상의 코드와 같은지는 파일
    해시로 확인해 보고서에 남깁니다.
-2. node 런타임 · MCP 서버 · 샌드박스처럼 읽기만 하는 큰 폴더는 `run_mado.bat` 과 같은 환경 변수로 대상을 가리킵니다.
+2. node 런타임 · MCP 서버 · 샌드박스처럼 읽기만 하는 큰 폴더는 `run_mado.bat` 과 같은 환경 변수로 대상을 가리킵니다. 샌드박스만은 코드 출처에 `mcp_sandbox/` 가 있으면 그것을 씁니다 (MADO 코드와 샌드박스가 함께 바뀌는 일이 있어서).
 3. 대상의 `.env` 값을 빈 값까지 그대로 환경에 넣습니다 (개발 PC 의 키가 섞이지 않게). 키를 파일로 복사하지 않습니다.
 4. `conf.json` 은 대상의 것을 바탕으로 사본을 만듭니다. 바꾸는 것은 `db_url`, 웹 검색 끄기, 시험용 MCP 서버 하나
    (`fixtures/webdocs_server.py`), 시험용 에이전트 넷(`rt_*`)뿐입니다. **코드는 바꾸지 않습니다.**
@@ -110,6 +111,8 @@ LLM 요청은 가로채 **기록만 하고 그대로 보냅니다** (`litellm.ac
 | `test_60_diagnostician.py` | ADR-049 | 실행 기반 진단, 시도 · 검증 이력, 정체 관찰자 |
 | `test_70_workflow_builder.py` | ADR-050 (+053) | 대화로 그래프 + 새 에이전트 설계 → 저장 → 그 그래프로 실제 턴, 계획 발언은 읽기만 |
 | `test_80_waiting_and_queue.py` | ADR-037 · 044 | 답을 기다리는 물음 알리기, 런타임 대기열 · 양보 · 보존 정리 |
+| `test_90_project_instructions.py` | ADR-064 | 작업 공간 AGENTS.md: 승인 전 무인 턴 → 사람이 있는 턴의 카드 승인(하네스가 대신 답함) → 승인 안 된 변경 → 에이전트의 AGENTS.md 쓰기(고정 묻기 규칙) |
+| `test_91_sandbox_confine.py` | ADR-024(샌드박스) | confine 커널의 쓰기 가두기와 MADO 가 넘긴 막을 목록. `MADO_REAL_LLM_SANDBOX_ISOLATION=confine` 이고 실행 폴더가 사용자 프로필 밖일 때 의미가 있습니다 |
 
 화면에서만 보이는 것(ADR-032 · 033 의 그리기, 043 의 비교 화면, 048 의 막대, 052 의 묶음 · 링크)과 PostgreSQL(ADR-041),
 Claude 캐시 마커(ADR-045)는 여기서 다루지 않습니다. 앞의 것은 `serve.py` 로 실행 폴더를 띄워 눈으로 보고, 뒤의 둘은
