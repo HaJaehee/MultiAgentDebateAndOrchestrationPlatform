@@ -288,6 +288,11 @@ the persona editor — because two copies would drift on how a value is picked o
   not read as time running backwards. The Markdown export uses the same rules
   (`app/timestamps.py` `speech_timing` / `speech_time_text`) so the two never disagree.
 - **Folding Tool Accordions**: Each MCP tool call (input arguments and execution outputs) renders inside an expandable Quasar accordion, preserving timeline readability.
+  A tool card appears inside the speaking agent's card as soon as that tool finishes (`tool_executed`), not when the
+  speech ends; finishing the speech redraws the cards only if their count differs. A successful write tool's card
+  (ADR-066) is titled with the path and `+N −M` (`새 파일 +N`, `변경 없음`, or `비교 안 함`) instead of the tool name
+  (kept as the tooltip), and its body starts with a unified diff of that one call, built on the first expand, plus a
+  `변경 실황 창` button that opens §1.9 on that call.
 - **Status & Progress Banner**: Shows real-time speaker indicators (e.g. `[Senior Python Engineer] 발언 및 분석 중...`) and round counters during execution.
 - **Liveness indicators**: while a turn is running the feed says so in three places at once —
   the status bar pulses and brightens (`.feed-status-live`), a sweeping bar runs under it
@@ -1075,6 +1080,11 @@ both the code tabs and the turn changes dialog ([Workspace Checkpoints §2](../o
   one NiceGUI element per line, and off-screen chunks are skipped with `content-visibility`. Measured: 310,000
   characters compare in 0.2 seconds and draw in under 10 ms, producing 590 KB (unified) or 870 KB (side by side).
 - **Late answers**: only the latest request is drawn, so a slow file cannot replace the one clicked after it.
+- **Hunk separators** (ADR-066): instead of the raw `@@ -47,7 +47,7 @@` line, each hunk starts with how many lines
+  were skipped and where it is, `⋯ 35줄 생략 · 47행` (`47행` when nothing was skipped; the function name `git` puts
+  after `@@` is appended). The raw header stays as the tooltip. A whole new file shows `새 파일` and only its first
+  200 lines, ending with `⋯ 나머지 N줄은 표시하지 않았습니다`; `+N` still counts every line. There is no "show more
+  context": only three lines around each change are kept.
 - **Untrusted text**: everything from the model and the workspace goes through `_escape`, and `ui.html` keeps
   DOMPurify on.
 
@@ -1166,3 +1176,31 @@ so one agent's line of thought can be read on a second monitor next to the main 
 - **Not included**: trial and beginner pages; answers given through peer consultation (`peers`), which live in the
   asker's tool record.
 - Tested in `tests/test_focus_filter.py`; the window itself was checked with a scripted LLM in the built-in browser.
+
+### 1.9. Changes Window ([app/ui/changes/page.py](file:///d:/MultiAgentDebateOrchestration/app/ui/changes/page.py)) (v2.3, ADR-066)
+
+`/changes/<session id>?agents=coder&call=<message id>:<n>` follows the file writes of coding and document agents in a
+separate window, one entry per write tool call, so a person can watch where an agent is editing while it speaks.
+
+- **What is recorded**: when `write_file`, `write_workspace_file`, `append_workspace_file` or `edit_file` passes tool
+  security, the tool loop reads the target just before the call and, if the call succeeds, again right after
+  ([app/agents/write_diff.py](file:///d:/MultiAgentDebateOrchestration/app/agents/write_diff.py)). The same conditions as the
+  write preview apply: trusted server, loopback, not `dryRun`, path inside the workspace. The result goes to
+  `tool_calls.file_change`: path, counts and a unified diff with three lines of context, or why it was not compared
+  (binary, too large, unreadable, unchanged). File contents are not stored. Denied and failed calls are not compared,
+  and a failed read never stops the write.
+- **Opening it**: `변경 실황` in the roster title row (every agent), or `변경 실황 창` on a write tool card (that agent,
+  that call; if the call is from an earlier turn, `최근 턴만` turns off so it is in the list). Window name, popup
+  features (`width=1400,height=900`), the blocked-popup dialog and the built-in browser pane behave as in §1.8.
+- **Layout**: left, the list of writes (agent, round, path, `+N −M`, `실패`/`거부됨`), with a note that files changed by
+  sandbox code or commands are not listed (the turn changes dialog has them); right, the §1.4.1 viewer, side by side
+  by default, labelled `쓰기 전` / `쓴 뒤`.
+- **Following**: with `따라가기` on, each new write is selected and shown as it arrives. Clicking an older entry or
+  scrolling the diff turns it off. `최근 턴만` clears the list when a new turn starts; the agent multi-select narrows it.
+- **Live updates**: `RunBinding` and the 1-second reattach timer as in §1.8. `tool_executed` now carries the speech's
+  `message_id`, and the turn snapshot keeps the tool calls of a speech still streaming, so a window opened mid-speech
+  lists them too. On `run_finished` the list is rebuilt from the database.
+- **Read-only**: no approvals, stop or revert; reverting is the turn changes dialog's job.
+- **Not included**: streaming a write while the model is still producing it, whole-file view, more context.
+- Tested in `tests/test_write_diff.py`; the window and the live tool cards were checked with a scripted LLM writing
+  through the real filesystem MCP server in the built-in browser.

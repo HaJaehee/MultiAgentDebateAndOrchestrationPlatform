@@ -215,6 +215,7 @@ Logs every MCP tool invocation executed by an agent during a turn.
 | `rule` | `TEXT` | No | `''` | Matched rule, granted scope, `mode:<mode>`, or a marker (`once`, `repeat`, `unattended`, `unattended:taint`, `gate-error`, `taint`, `plan:read_only`). |
 | `approver` | `VARCHAR(20)` | No | `''` | `local` (server PC) or `remote` when a person answered the card. |
 | `turn_id` | `VARCHAR(36)` | Yes | - | The turn that ran the call. |
+| `file_change` | `JSON` | Yes | `NULL` | ADR-066: for a successful write tool, the path, `added`/`removed` counts and a unified diff with three lines of context (or a `note` saying why it was not compared). `NULL` for other calls. |
 | `created_at` | `DATETIME` | No | `utc_now` | UTC execution timestamp. |
 
 The four security columns are explained in [Tool Security §8](../mcp/tool-security.md).

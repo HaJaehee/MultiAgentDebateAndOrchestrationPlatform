@@ -120,7 +120,7 @@ string and goes out as JSON unchanged). Senders and receivers never spell an eve
 | `message_added` | `message` dictionary | Finalizes or appends color-coded message bubble to feed. |
 | `speech_revised` | `message_id`, `agent_name`, `ok`, `restored` | A single-speech run has a result: a new version, a failed attempt or a restored version. Toast ([Retrying One Speech](speech-revisions.md)). |
 | `speech_comments_delivered` | `ids`, `message_id`, `agent_name` | Inline comments went out with this speech; their lines on the cards change to `전달됨` ([Retrying One Speech §6](speech-revisions.md#6-inline-comments)). |
-| `tool_executed` | `agent_key`, `agent_name`, `tool_call` | Appends collapsible accordion item showing input & output. |
+| `tool_executed` | `agent_key`, `agent_name`, `message_id`, `tool_call` | Appends a collapsible accordion item showing input & output to the speech card while it streams; a write's `tool_call.file_change` carries its diff ([UI Components §1.9](../ui/components.md#19-changes-window-appuichangespagepy-v23-adr-066)). |
 | `mermaid_repair_started` | `agent_name`, `broken`, `total`, `attempt`, `max_attempts` | Progress banner: a diagram failed the syntax check and is being redrawn. |
 | `mermaid_repair_finished` | `agent_name`, `resolved`, `attempts`, `remaining` | Positive toast when fixed; warning toast naming how many diagrams still fail. |
 | `artifacts_synthesized` | `artifacts` list (this turn only) | Appended to the Artifact Viewer's tabs (`add_artifacts`); earlier turns' tabs stay. |
