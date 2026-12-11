@@ -213,7 +213,7 @@ class _Speech:
         if self.on_event:
             await self.on_event({
                 "type": EventType.TOOL_EXECUTED,
-                # 화면이 흘러나오는 카드에 도구를 바로 붙이고, 도중에 붙는 화면도 스냅샷에서 받도록 발언을 가리킵니다.
+                # 스트리밍 중인 발언에 도구 카드를 즉시 붙이고, 진행 도중에 연결된 화면도 스냅샷에서 해당 도구 호출을 확인할 수 있도록 발언 ID를 함께 전달합니다.
                 "message_id": self.id,
                 "agent_key": self.agent.key,
                 "agent_name": self.agent.name,

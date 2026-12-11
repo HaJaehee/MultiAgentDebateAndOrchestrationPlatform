@@ -125,7 +125,7 @@ class ExpertEventView:
 
     @_handles(EventType.TOOL_EXECUTED)
     async def _on_tool_executed(self, event: Event) -> None:
-        # 도구 하나가 끝나는 즉시 흘러나오는 카드에 붙입니다 (ADR-066). 쓰기 도구면 제목 줄에 경로와 바뀐 줄 수가 보입니다.
+        # 도구 실행이 끝나는 즉시 스트리밍 중인 발언 카드에 도구 카드를 추가합니다 (ADR-066). 쓰기 도구이면 카드 헤더에 경로와 변경 줄 수가 표시됩니다.
         tool_call = event.get("tool_call")
         if isinstance(tool_call, dict):
             self.page.chat_feed.add_tool_call(event.get("message_id", ""), tool_call)

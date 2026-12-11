@@ -354,8 +354,8 @@ class TurnRun:
 
     @_reduces(EventType.TOOL_EXECUTED)
     def _on_tool_executed(self, event: Event) -> None:
-        # 흘러나오는 발언의 도구 기록 (ADR-066). 도중에 붙는 화면도 끝난 도구 카드와 그 변경을 그립니다.
-        # 발언이 끝나면 확정본(`MESSAGE_ADDED`)이 통째로 바꿉니다.
+        # 스트리밍 중인 발언의 도구 호출 기록 (ADR-066). 진행 도중에 연결된 화면에서도 완료된 도구 카드와 변경 내역을 표시할 수 있게 합니다.
+        # 발언이 완료되면 확정 메시지(`MESSAGE_ADDED`)로 통째로 교체됩니다.
         idx = self._message_index.get(event.get("message_id", ""))
         call = event.get("tool_call")
         if idx is not None and isinstance(call, dict):

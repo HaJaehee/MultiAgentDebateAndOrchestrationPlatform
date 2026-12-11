@@ -1,10 +1,10 @@
-"""변경 실황 창의 목록: 대화 기록에서 쓰기 도구 호출을 골라 순서대로 세웁니다 (ADR-066).
+"""파일 변경 내역 창에 표시할 항목 필터 및 모델 (ADR-066).
 
-화면 없이 시험할 수 있게 창 코드와 나눕니다. 발언 모아 보기 창의 `FocusFilter` 와 같은 자리입니다.
+UI 없이도 테스트할 수 있도록 화면 코드와 분리합니다 (발언 모아 보기 창의 `FocusFilter`와 같은 역할).
 
-항목 하나는 쓰기 도구 호출 하나입니다. 성공한 호출은 도구 기록의 `file_change`(바뀐 곳 ±3줄)를 들고 오고,
-거부·실패한 호출도 "적용되지 않음" 으로 목록에 남습니다. 감독하는 사람에게는 무엇이 막혔는지도 필요합니다.
-항목의 키는 `<발언 id>:<발언 안의 도구 순번>` 으로, 피드의 도구 카드가 창을 열 때 같은 키를 씁니다.
+각 항목은 개별 쓰기 도구 호출 하나에 대응합니다. 성공한 호출은 도구 기록의 `file_change`(변경 구간 ±3줄)를
+담고, 거부되거나 실패한 호출도 어떤 쓰기 시도가 차단되거나 실패했는지 확인할 수 있도록 미적용 상태로 목록에 함께 남깁니다.
+항목 식별 키는 `<발언 ID>:<발언 내 도구 순번>` 형식이며, 메인 피드의 도구 카드에서 이 창을 열 때도 동일한 키를 사용합니다.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ from app.ui.focus.filter import latest_turn_id
 
 
 def write_tool(tool_name: str) -> Optional[str]:
-    """`server__write_file` 같은 이름에서 쓰기 도구의 맨이름. 쓰기 도구가 아니면 None."""
+    """`server__write_file` 형태에서 서버 접두사를 뗀 순수 도구 이름을 추출합니다. 추적 대상 쓰기 도구가 아니면 None을 반환합니다."""
     bare = (tool_name or "").split("__", 1)[-1]
     return bare if bare in WRITE_MODES else None
 
@@ -39,7 +39,7 @@ class ChangeEntry:
     tool_name: str
     status: str
     path: str
-    # 성공한 호출의 변경 (`app/agents/write_diff.py`). 적용되지 않았거나 이 기능 이전의 기록이면 None.
+    # 성공한 호출의 파일 변경 정보 (`app/agents/write_diff.py`). 미적용 호출이거나 저장된 변경 내역이 없으면(이전 기록·비교 비대상 호출 등) None.
     change: Optional[Dict[str, Any]]
 
     @property
@@ -48,7 +48,7 @@ class ChangeEntry:
 
 
 def entry_for(msg: Dict[str, Any], n: int, call: Dict[str, Any]) -> Optional[ChangeEntry]:
-    """발언 하나의 n 번째 도구 호출이 쓰기 도구면 항목으로. 아니면 None."""
+    """단일 발언의 `n`번째 도구 호출이 쓰기 도구이면 `ChangeEntry`로 변환하고, 아니면 None을 반환합니다."""
     bare = write_tool(str(call.get("tool_name") or ""))
     if bare is None:
         return None
@@ -72,18 +72,18 @@ def entry_for(msg: Dict[str, Any], n: int, call: Dict[str, Any]) -> Optional[Cha
 
 
 class ChangeFilter:
-    """창에 보일 쓰기를 고릅니다. `agent_keys` 가 비면 모든 에이전트입니다."""
+    """파일 변경 내역 창에 표시할 쓰기 호출을 선별하는 필터입니다. `agent_keys`가 비어 있으면 전체 에이전트를 대상으로 합니다."""
 
     def __init__(self, agent_keys: Iterable[str], *, latest_turn_only: bool = True) -> None:
         self.agent_keys: List[str] = list(dict.fromkeys(agent_keys))
-        # 실황을 보는 창이라 기본은 이번 턴만입니다. 끄면 대화 전체의 쓰기를 봅니다.
+        # 현재 작업 흐름을 따라가는 용도이므로 기본으로 최근 턴만 표시하며, 해제하면 대화 전체의 쓰기 내역을 보여 줍니다.
         self.latest_turn_only = latest_turn_only
 
     def shows_agent(self, agent_key: str) -> bool:
         return not self.agent_keys or agent_key in self.agent_keys
 
     def collect(self, messages: List[Dict[str, Any]]) -> List[ChangeEntry]:
-        """대화 기록에서 이 창의 쓰기 항목을 기록 순서대로."""
+        """대화 기록에서 조건에 맞는 쓰기 호출 항목을 시간 순서대로 추려 반환합니다."""
         last_turn = latest_turn_id(messages) if self.latest_turn_only else None
         entries: List[ChangeEntry] = []
         for msg in messages:
@@ -99,7 +99,7 @@ class ChangeFilter:
 
 
 def status_text(entry: ChangeEntry) -> str:
-    """적용되지 않은 호출의 상태 글. 적용된 호출은 빈 글."""
+    """미적용 호출의 상태 배지 문구를 반환합니다. 정상 적용된 호출이면 빈 문자열을 반환합니다."""
     if entry.applied:
         return ""
     return {"denied": "거부됨", "error": "실패"}.get(entry.status, entry.status)

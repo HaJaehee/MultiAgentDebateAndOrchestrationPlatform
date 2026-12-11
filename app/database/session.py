@@ -84,7 +84,7 @@ _ADDED_COLUMNS = {
         "approver": "VARCHAR(20) NOT NULL DEFAULT ''",
         # 턴 기록 (ADR-024). 발언이 끝나기 전에 기록된 호출도 어느 턴의 것인지 압니다.
         "turn_id": "VARCHAR(36)",
-        # 쓰기 도구가 바꾼 곳 (ADR-066). 이전 기록과 쓰기 도구가 아닌 호출은 NULL.
+        # 쓰기 도구의 파일 변경 내역 (ADR-066). 이전 기록이나 성공한 비교 대상 쓰기 호출이 아닌 경우 NULL.
         "file_change": "JSON",
     },
     "turns": {

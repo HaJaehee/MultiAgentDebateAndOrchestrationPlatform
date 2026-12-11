@@ -699,7 +699,7 @@ class ToolLoopMixin:
         """도구 하나: 보안 판정 → 실행 → 기록·알림 → 결과를 대화에 붙이고 남깁니다."""
         agent = loop.agent
         outside = ""
-        # 쓰기 도구가 바꾼 곳 (ADR-066). 실행 직전에 읽어 두고, 성공하면 그 자리에서 비교합니다.
+        # 쓰기 도구의 파일 변경 내역 (ADR-066). 실행 직전에 원본을 읽어 두었다가 성공하면 즉시 비교합니다.
         file_change: Optional[Dict[str, Any]] = None
         if not fn_name:
             # 도구 이름조차 못 읽었습니다. 모델에게 그대로 알리고
@@ -800,10 +800,10 @@ class ToolLoopMixin:
     async def _read_before_write(
         self, loop: ToolLoop, fn_name: str, fn_args: Dict[str, Any],
     ) -> Optional[Dict[str, Any]]:
-        """쓰기 도구가 고칠 파일의 지금 내용 (`write_diff.read_before`). 쓰기 도구가 아니거나 읽지 못하면 None.
+        """쓰기 도구 실행 직전의 대상 파일 내용을 읽어 둡니다 (`write_diff.read_before`). 비교 대상 호출이 아니거나 조회 중 예외가 발생하면 None을 반환합니다.
 
-        보안 판정을 통과한 뒤에 읽습니다. 승인을 기다리는 동안 파일이 바뀌었을 수 있고, 거부된 호출은 비교할 것이 없습니다.
-        읽기에 실패해도 도구 실행은 막지 않습니다. 화면에 diff 가 없을 뿐입니다.
+        보안 판정을 통과한 직후에 읽습니다. 승인을 기다리는 동안 파일이 바뀌었을 수 있고, 거부된 호출은 비교할 필요가 없기 때문입니다.
+        읽기에 실패하더라도 도구 실행은 그대로 진행되며, 해당 호출의 diff만 생략됩니다.
         """
         runtime = loop.mcp or self.mcp_manager
         tool_meta = getattr(runtime, "tool_meta", None)
@@ -813,13 +813,13 @@ class ToolLoopMixin:
             return None
         try:
             return await asyncio.to_thread(write_diff.read_before, meta, fn_args, workspace)
-        except Exception as exc:  # noqa: BLE001 - diff 는 보여 주기 위한 것이라 도구 실행을 막지 않습니다
+        except Exception as exc:  # noqa: BLE001 - diff는 화면 표시용이므로 실패해도 도구 실행을 막지 않습니다
             logger.warning(f"Could not read {fn_name}'s target before writing: {type(exc).__name__}: {exc}")
             return None
 
     @staticmethod
     async def _describe_write(before: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-        """성공한 쓰기 호출의 변경 (`write_diff.describe_change`). 비교 중 오류가 나면 None."""
+        """성공한 쓰기 도구 호출의 변경 내역을 생성합니다 (`write_diff.describe_change`). 비교 중 오류가 발생하면 None을 반환합니다."""
         try:
             return await asyncio.to_thread(write_diff.describe_change, before)
         except Exception as exc:  # noqa: BLE001

@@ -171,10 +171,10 @@ class AgentRosterControl:
                             "선택한 에이전트의 발언만 새 브라우저 창에 모아 봅니다 (진행 중이면 실시간으로 표시됩니다)"
                         )
                         ui.button(
-                            "변경 실황", icon="difference",
+                            "파일 변경 내역", icon="difference",
                             on_click=lambda: open_changes_window(self.state.session_id, []),
                         ).props("flat dense no-caps color=teal-4").classes("text-[11px]").tooltip(
-                            "에이전트가 쓰기 도구로 바꾼 곳을 호출마다 새 창에서 diff 로 봅니다 (진행 중이면 새 쓰기를 따라갑니다)"
+                            "에이전트가 쓰기 도구로 수정한 파일의 변경 내역을 호출별로 새 브라우저 창에서 확인합니다 (진행 중이면 실시간으로 따라갑니다)"
                         )
                         self.persona_button = (
                             ui.button("페르소나 편집", icon="badge", on_click=self._open_persona_editor)

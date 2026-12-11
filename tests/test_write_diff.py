@@ -1,9 +1,9 @@
-"""쓰기 도구 하나의 변경을 그 자리에서 diff 로 (ADR-066).
+"""쓰기 도구 호출별 실시간 변경 diff 기록 및 표시 테스트 (ADR-066).
 
-1. `write_diff`: 쓰기 전에 읽고 쓴 뒤 비교 — 바뀐 곳 ±3줄, 새 파일은 앞 200줄, 비교하지 못하는 경우의 까닭.
-2. `code_diff`·`diff_viewer`: 헝크 구분 줄(`⋯ N줄 생략 · L행`), 새 파일 상한, 도구 기록을 그리는 길.
-3. 도구 루프·실행기 스냅샷: 성공한 쓰기만 `file_change` 를 달고, 흘러나오는 발언의 스냅샷에 도구가 붙습니다.
-4. 변경 실황 창의 목록 (`ChangeFilter`).
+1. 쓰기 전후 비교 및 diff 렌더링 (`write_diff`·`code_diff`·`diff_viewer`): 변경 구간 ±3줄 문맥, 헝크 구분선(`⋯ N줄 생략 · L행`), 새 파일 앞부분 200줄 상한, 비교 생략·변경 없음 처리.
+2. 도구 루프·DB 기록·실행기 스냅샷: 성공한 쓰기 호출에만 `file_change`를 기록(미기록 시 SQL `NULL`)하고, 스트리밍 중인 발언 스냅샷에 도구 호출을 반영.
+3. 파일 변경 내역 창의 목록 필터 (`ChangeFilter`).
+4. 피드 카드 및 발언 모아 보기 창 연동: 스트리밍 중 도구 카드 즉시 추가, 확정 시 펼침 유지, `FocusFilter`의 `TOOL_EXECUTED` 통과.
 """
 
 from __future__ import annotations
@@ -60,7 +60,7 @@ def test_an_edit_keeps_only_the_changed_lines_and_three_around_them(tmp_path):
     diff = change_diff(change)
     (hunk,) = diff.hunks
     kept = [line.text for line in hunk.lines]
-    assert kept[0] == "line 17" and kept[-1] == "line 23", "앞뒤 3줄만 남습니다"
+    assert kept[0] == "line 17" and kept[-1] == "line 23", "변경 구간 전후 3줄만 유지됩니다"
     assert "line 1" not in kept and "line 40" not in kept
 
 
@@ -76,7 +76,7 @@ def test_two_far_edits_are_two_hunks_with_the_gap_between_them(tmp_path):
 
     html = render_diff(diff, UNIFIED)
     assert "⋯ 33줄 생략 · 47행" in html
-    assert 'title="@@ -47,7 +47,7 @@"' in html, "원래 헤더는 툴팁으로 남습니다"
+    assert 'title="@@ -47,7 +47,7 @@"' in html, "원본 헝크 헤더는 툴팁으로 유지됩니다"
 
 
 def test_a_change_at_the_top_of_the_file_has_no_gap():
@@ -89,7 +89,7 @@ def test_a_new_file_keeps_its_first_lines_and_counts_the_rest(tmp_path):
     change = _change(tmp_path, None, _numbered(total))
 
     assert change["new_file"] and change["added"] == total
-    assert change["diff"].count("\n+") == NEW_FILE_PREVIEW_LINES, "저장도 앞부분만 합니다"
+    assert change["diff"].count("\n+") == NEW_FILE_PREVIEW_LINES, "저장 시에도 미리 보기 줄 수만큼만 기록합니다"
     diff = change_diff(change)
     assert diff.added == total and diff.omitted == 50 and not diff.truncated
     assert len(diff.hunks[0].lines) == NEW_FILE_PREVIEW_LINES
@@ -154,7 +154,7 @@ def test_a_long_diff_is_stored_up_to_the_limit(tmp_path, monkeypatch):
     change = _change(tmp_path, _numbered(200), "".join(f"고침 {i}\n" for i in range(200)))
     assert len(change["diff"]) < 400 and (change["added"], change["removed"]) == (200, 200)
     diff = change_diff(change)
-    assert diff.truncated and diff.added == 200, "줄 수는 자르기 전의 값입니다"
+    assert diff.truncated and diff.added == 200, "추가 줄 수는 잘리기 전의 전체 값을 유지합니다"
 
 
 # =============================================================== 2. 도구 루프
@@ -164,7 +164,7 @@ WRITE = ("write_file", {"path": "a.py", "content": "print('둘')\n"})
 
 
 async def _run(monkeypatch, workspace, calls, gate=None) -> List[Dict[str, Any]]:
-    _install(monkeypatch, [{"content": "씁니다", "calls": calls}, {"content": "끝"}])
+    _install(monkeypatch, [{"content": "파일을 수정합니다", "calls": calls}, {"content": "완료"}])
     logs: List[Dict[str, Any]] = []
 
     async def on_tool_call(call_log):
@@ -189,7 +189,7 @@ async def test_a_successful_write_carries_its_change(monkeypatch, tmp_path):
 async def test_a_denied_write_has_no_change_and_is_not_read(monkeypatch, tmp_path):
     from types import SimpleNamespace
 
-    monkeypatch.setattr(write_diff, "read_before", lambda *a, **k: pytest.fail("거부된 호출의 파일을 읽었습니다"))
+    monkeypatch.setattr(write_diff, "read_before", lambda *a, **k: pytest.fail("거부된 호출에서는 대상 파일을 읽지 않아야 합니다"))
 
     class Gate:
         async def check(self, agent, name, args, mcp, tainted_by=()):
@@ -226,7 +226,7 @@ def test_the_change_is_recorded_with_the_tool_call():
 
 
 def test_a_call_without_a_change_stores_sql_null_not_json_null():
-    """다른 도구의 행은 JSON 'null' 문자열이 아니라 SQL NULL 이어야 `IS NULL` 로 거를 수 있습니다."""
+    """변경 기록이 없는 도구 행은 JSON `'null'`이 아니라 SQL `NULL`로 저장되어야 `IS NULL` 조건으로 조회할 수 있습니다."""
     from sqlalchemy import create_engine
     from sqlalchemy.orm import Session
 
@@ -254,7 +254,7 @@ def test_a_streaming_speech_in_the_snapshot_gets_its_tools():
     assert msg["tool_calls"] == [call]
 
 
-# =============================================================== 3. 변경 실황 창의 목록
+# =============================================================== 3. 파일 변경 내역 창의 목록
 
 
 def _msg(mid: str, key: str, turn: str, calls: List[Dict[str, Any]], round_number: int = 1) -> Dict[str, Any]:
@@ -279,7 +279,7 @@ def test_the_list_holds_write_calls_in_order_with_their_keys():
         _msg("m3", "coder", "t2", [WROTE, READ, WROTE], round_number=2),
     ]
     entries = ChangeFilter([]).collect(messages)
-    assert [e.key for e in entries] == ["m2:0", "m3:0", "m3:2"], "기본은 최근 턴만, 읽기는 빠집니다"
+    assert [e.key for e in entries] == ["m2:0", "m3:0", "m3:2"], "기본값은 최근 턴만 포함하며 읽기 도구는 제외합니다"
     denied = entries[0]
     assert not denied.applied and denied.path == "b.txt" and status_text(denied) == "거부됨"
     assert entries[1].round_number == 2 and entries[1].change == WROTE["file_change"]
@@ -333,10 +333,10 @@ def test_a_tool_card_appears_while_the_speech_is_still_streaming():
     assert len(cards) == 2 and info["tools_drawn"] == 2
     texts = _texts(info["tool_container"])
     assert "filesystem__read_file" in texts
-    assert "a.py" in texts and "+2 −1" in texts, "쓰기 카드 제목에 경로와 바뀐 줄 수가 보입니다"
+    assert "a.py" in texts and "+2 −1" in texts, "쓰기 도구 카드 헤더에 경로와 변경 줄 수가 표시됩니다"
 
     timeline.append_message(_speech(content="끝", tool_calls=[READ, WROTE]))
-    assert list(info["tool_container"]) == cards, "확정본과 수가 같으면 펼쳐 둔 카드를 다시 그리지 않습니다"
+    assert list(info["tool_container"]) == cards, "확정 메시지와 도구 수가 같으면 펼쳐 둔 카드를 다시 그리지 않습니다"
 
 
 def test_a_resumed_speech_is_redrawn_from_the_record_when_counts_differ():
@@ -353,12 +353,12 @@ def test_a_resumed_speech_is_redrawn_from_the_record_when_counts_differ():
 def test_the_window_button_shows_only_with_a_callback():
     plain = _timeline()
     plain.append_message(_speech(tool_calls=[WROTE]))
-    assert "변경 실황 창" not in _texts(plain._cards_by_id["m1"]["tool_container"])
+    assert "파일 변경 내역 창" not in _texts(plain._cards_by_id["m1"]["tool_container"])
 
     calls: List[Any] = []
     linked = _timeline(on_open_change=lambda *args: calls.append(args))
     linked.append_message(_speech(tool_calls=[READ, WROTE]))
-    assert "변경 실황 창" in _texts(linked._cards_by_id["m1"]["tool_container"])
+    assert "파일 변경 내역 창" in _texts(linked._cards_by_id["m1"]["tool_container"])
 
 
 def test_the_focus_window_takes_tool_calls_of_a_followed_speech():

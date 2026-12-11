@@ -44,7 +44,7 @@ SHARED_UI = (
     "app.ui.math_markdown",
     "app.ui.clipboard", "app.ui.theme", "app.ui.mermaid_export", "app.ui.mention_input",
     "app.ui.diagnostics_script", "app.ui.components.agent_builder_chat", "app.ui.feed_messages",
-    # 피드의 쓰기 도구 카드가 변경을 그립니다 (ADR-066).
+    # 피드의 쓰기 도구 카드에서 파일 변경 diff를 렌더링합니다 (ADR-066).
     "app.ui.components.diff_viewer",
 )
 ENGINE_SIDE = ("app.orchestration", "app.agents", "app.mcp", "app.database", "app.config")

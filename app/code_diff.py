@@ -28,8 +28,8 @@ MAX_COMPARE_CHARS = 400_000
 MAX_WORD_DIFF_CHARS = 2_000
 MAX_ALIGN_LINES = 200
 
-# 새 파일은 모든 줄이 추가라 앞뒤 3줄로 줄일 수 없습니다. 앞에서 이만큼만 보여 주고 나머지는 줄 수만 알립니다
-# (`FileDiff.omitted`). 턴 변경 창·산출물 비교·도구별 변경(ADR-066)에 똑같이 적용됩니다.
+# 새 파일은 모든 줄이 새로 추가된 줄이므로 전후 문맥 3줄 기준으로 축약할 수 없습니다. 처음 이 줄 수까지만 표시하고
+# 나머지는 생략된 줄 수만 집계합니다(`FileDiff.omitted`). 턴 변경 내역·산출물 비교·쓰기 도구별 변경(ADR-066)에 동일하게 적용됩니다.
 NEW_FILE_PREVIEW_LINES = 200
 
 # 삭제 라인과 수정 라인 간 페어링 탐색 윈도우 크기 및 최소 매칭 유사도 임계치.
@@ -61,7 +61,7 @@ class DiffHunk:
     header: str
     lines: List[DiffLine] = field(default_factory=list)
     rows: List[Row] = field(default_factory=list)
-    # 헤더 `@@ -old_start,old_count +new_start,new_count @@ section` 의 값. 헝크 사이에 생략된 줄 수를 셉니다.
+    # 헝크 헤더 `@@ -old_start,old_count +new_start,new_count @@ section`의 파싱 값. 헝크 사이에 생략된 줄 수를 계산할 때 사용합니다.
     old_start: int = 0
     old_count: int = 0
     new_start: int = 0
@@ -70,7 +70,7 @@ class DiffHunk:
 
     @property
     def new_file(self) -> bool:
-        """원본이 없는 헝크(`@@ -0,0 +1,N @@`), 곧 새 파일 전체입니다."""
+        """원본 줄이 없는 헝크(`@@ -0,0 +1,N @@`), 즉 새로 생성된 파일 전체에 해당하는지를 반환합니다."""
         return self.old_start == 0 and self.old_count == 0
 
 
@@ -82,19 +82,20 @@ class FileDiff:
     binary: bool = False
     truncated: bool = False  # 출력이 임계치를 초과하여 전반부만 절삭 수집됨
     too_large: bool = False  # 크기 임계치 초과로 비교 연산이 생략됨 (`MAX_COMPARE_CHARS`)
-    omitted: int = 0  # 새 파일에서 보여 주지 않은 뒷부분 줄 수 (`NEW_FILE_PREVIEW_LINES`). `added` 에는 포함됩니다.
+    omitted: int = 0  # 새 파일에서 미리 보기 상한(`NEW_FILE_PREVIEW_LINES`)을 넘어 생략된 줄 수 (`added` 집계에는 포함됨)
 
 
 def parse_unified(text: str) -> FileDiff:
     """Unified diff 형식의 텍스트를 파싱합니다. 파일 헤더(`diff --git` 등)는 건너뜁니다.
 
-    새 파일 헝크는 앞 `NEW_FILE_PREVIEW_LINES` 줄만 남깁니다. 헤더보다 짧게 끝난 새 파일 헝크(도구별 변경은 앞부분만
-    저장합니다)도 같은 뜻으로 읽어, 모자란 줄을 `omitted` 로 셉니다. 다른 헝크가 짧게 끝나면 잘린 출력입니다.
+    새 파일 헝크는 처음 `NEW_FILE_PREVIEW_LINES`줄만 유지합니다. 헤더에 적힌 줄 수보다 본문이 짧은 새 파일 헝크
+    (쓰기 도구별 변경 기록은 앞부분만 저장함)도 동일하게 처리하여 본문에서 생략된 나머지 줄 수를 `omitted`로 집계합니다.
+    그 밖의 일반 헝크가 헤더보다 일찍 끝나면 중간에 잘린 출력(`truncated=True`)으로 간주합니다.
     """
     diff = FileDiff()
     hunk: Optional[DiffHunk] = None
     old_no = new_no = old_left = new_left = 0
-    # 끝의 빈 줄은 헝크 본문이 아닙니다(본문 줄은 늘 ` `·`+`·`-` 로 시작합니다). 남겨 두면 덜 끝난 헝크가 잘린 출력으로 읽힙니다.
+    # 문자열 끝의 줄바꿈으로 생기는 빈 줄은 헝크 본문이 아닙니다(본문 줄은 항상 ` `·`+`·`-`로 시작함). 제거하지 않으면 아직 줄 수가 남은 헝크가 중간에 잘린 출력으로 오인됩니다.
     for raw in (text or "").rstrip("\n").split("\n"):
         if raw.startswith("\\"):  # `\ No newline at end of file`: 직전 라인의 속성
             if hunk is not None and hunk.lines:

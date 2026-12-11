@@ -25,12 +25,12 @@ def focus_url(session_id: str, agent_keys: list) -> str:
     """특정 대화에서 선택한 에이전트의 발언만 모아 보는 페이지 URL을 반환합니다."""
     return f"{FOCUS_PAGE}/{session_id}?agents=" + ",".join(agent_keys)
 
-# 변경 실황 창 경로 (`app/ui/changes/page.py`, ADR-066). 쓰기 도구가 바꾼 곳을 호출마다 diff 로 따라 보는 별도 브라우저 창입니다.
+# 파일 변경 내역 창 경로 (`app/ui/changes/page.py`, ADR-066). 쓰기 도구가 수정한 파일의 변경점을 호출별로 확인하는 별도 브라우저 창입니다.
 CHANGES_PAGE = "/changes"
 
 
 def changes_url(session_id: str, agent_keys: list, call: str = "") -> str:
-    """변경 실황 창 URL. `agent_keys` 가 비면 모든 에이전트, `call` 은 처음 보일 쓰기(`<발언 id>:<순번>`)입니다."""
+    """파일 변경 내역 창 URL을 반환합니다. `agent_keys`가 비어 있으면 전체 에이전트를 표시하며, `call`은 처음 선택할 호출 키(`<발언 ID>:<순번>`)입니다."""
     url = f"{CHANGES_PAGE}/{session_id}?agents=" + ",".join(agent_keys)
     return url + (f"&call={call}" if call else "")
 

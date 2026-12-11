@@ -422,8 +422,8 @@ class ToolCallRecordModel(Base):
     risk: Mapped[str] = mapped_column(String(20), default="", nullable=False)
     rule: Mapped[str] = mapped_column(Text, default="", nullable=False)
     approver: Mapped[str] = mapped_column(String(20), default="", nullable=False)
-    # 쓰기 도구가 파일에 남긴 변경 (`app/agents/write_diff.py`, ADR-066). 쓰기 도구가 아니거나 실패한 호출은 NULL.
-    #   {path, new_file, added, removed, diff(바뀐 곳 ±3줄의 unified diff) | note(비교하지 못한 까닭)}
+    # 쓰기 도구가 파일에 남긴 변경 내역 (`app/agents/write_diff.py`, ADR-066). 비교 대상 쓰기 호출이 아니거나 실패·거부된 호출(및 이전 기록)은 NULL.
+    #   {path, new_file, added, removed, diff(변경 구간 ±3줄의 unified diff) | note(비교 생략·변경 없음 사유)}
     file_change: Mapped[Optional[Any]] = mapped_column(JSON(none_as_null=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
 

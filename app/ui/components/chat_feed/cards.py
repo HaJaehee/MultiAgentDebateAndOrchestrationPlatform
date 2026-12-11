@@ -54,7 +54,7 @@ class CardTimeline:
         on_focus_agent: Optional[Callable[[str], Any]] = None,
         on_open_change: Optional[Callable[[str, str, int], Any]] = None,
     ):
-        # 쓰기 도구 카드에서 변경 실황 창을 여는 콜백 (발언자 키, 발언 id, 발언 안의 도구 순번, ADR-066).
+        # 쓰기 도구 카드에서 파일 변경 내역 창을 여는 콜백 (발언자 키, 발언 ID, 발언 내 도구 순번 전달, ADR-066).
         # 미지정 시 버튼이 표시되지 않습니다.
         self.on_open_change = on_open_change
         # 완료된 발언을 3줄로 접을지 여부. 발언 모아 보기 창은 한 에이전트의 발언을 연속으로 읽는 용도이므로 접지 않습니다.
@@ -323,9 +323,9 @@ class CardTimeline:
         self._stream_dirty = True
 
     def add_tool_call(self, msg_id: str, tool_call: Dict[str, Any]) -> None:
-        """흘러나오는 발언에 방금 끝난 도구 하나를 붙입니다 (ADR-066).
+        """스트리밍 중인 발언에 실행이 끝난 도구 카드를 즉시 추가합니다 (ADR-066).
 
-        예전에는 발언이 끝나야 도구 카드가 한꺼번에 그려져, 쓰는 동안에는 무엇을 고치는지 알 수 없었습니다.
+        발언이 모두 끝날 때까지 기다리지 않고 도구가 실행되는 즉시 결과를 표시하며, 쓰기 도구는 어떤 파일을 수정했는지 바로 보여 줍니다.
         """
         if not self.alive:
             return
@@ -424,8 +424,8 @@ class CardTimeline:
             retry_btn.set_visibility(self._can_retry(msg))
         info["commentable"] = commentable(msg)
 
-        # 도구 카드는 실행될 때마다 붙여 왔습니다(`add_tool_call`). 확정본과 수가 같으면 그대로 두어, 읽으려고 펼친
-        # 카드가 닫히지 않게 합니다. 다르면(끊긴 발언을 이어 써 앞의 도구가 기록에만 있는 경우 등) 확정본으로 다시 그립니다.
+        # 도구 카드는 실행이 끝날 때마다 미리 추가해 두었습니다(`add_tool_call`). 확정 메시지의 도구 수와 일치하면
+        # 사용자가 펼쳐 둔 카드가 닫히지 않도록 그대로 유지하고, 개수가 다를 때만(중단된 발언 재개 등) 확정 기록으로 다시 그립니다.
         tool_calls = msg.get("tool_calls", [])
         container = info.get("tool_container")
         if container is not None and len(tool_calls) != int(info.get("tools_drawn") or 0):
@@ -1276,12 +1276,12 @@ class CardTimeline:
     def _render_tool_accordion(
         self, tc: Dict[str, Any], owner: Optional[Tuple[str, str, int]] = None,
     ) -> None:
-        """도구 호출 하나의 접이식 카드. `owner` 는 (발언자 키, 발언 id, 발언 안의 순번)으로, 변경 실황 창을 열 때 씁니다."""
+        """단일 도구 호출의 접이식 카드를 렌더링합니다. `owner`는 `(발언자 키, 발언 ID, 발언 내 도구 순번)`이며 파일 변경 내역 창을 열 때 사용합니다."""
         tool_name = tc.get("tool_name", "unknown_tool")
         status = tc.get("status", "success")
         args = tc.get("arguments", {})
         output = tc.get("output", "")
-        # 쓰기 도구가 바꾼 곳 (ADR-066). 제목 줄에 경로와 바뀐 줄 수를 두어, 펼치지 않아도 어디를 고쳤는지 보입니다.
+        # 쓰기 도구의 파일 변경 정보 (ADR-066). 헤더에 파일 경로와 변경 줄 수를 표시해 카드를 펼치지 않고도 수정 내역을 파악할 수 있게 합니다.
         change = tc.get("file_change") if isinstance(tc.get("file_change"), dict) else None
 
         # 제목 줄은 결과 하나(배지), 본문 첫 줄은 판정 하나. 같은 사실을 여러 자리에서
@@ -1323,22 +1323,22 @@ class CardTimeline:
     def _render_change_section(
         self, expansion: ui.expansion, change: Dict[str, Any], owner: Optional[Tuple[str, str, int]],
     ) -> None:
-        """쓰기 도구 카드의 `변경` 칸. diff 는 카드를 처음 펼칠 때 그립니다.
+        """쓰기 도구 카드 내부의 `변경` 영역을 렌더링합니다. diff 본문은 카드를 처음 펼칠 때 생성합니다.
 
-        대화를 다시 불러오면 지난 쓰기 카드가 수십 개 그려지는데, 그때마다 diff HTML 을 만들면 화면이 늦어집니다.
-        피드는 좁아 통합 보기만 씁니다. 좌우 보기는 변경 실황 창에서 봅니다.
+        지난 대화를 불러올 때 쓰기 카드 수십 개의 diff HTML을 한꺼번에 생성하면 렌더링이 지연되기 때문입니다.
+        피드 폭이 좁으므로 여기서는 통합(Unified) 뷰만 표시하고, 좌우(Split) 비교는 파일 변경 내역 창에서 제공합니다.
         """
         with ui.row().classes("w-full items-center gap-2 no-wrap"):
             ui.label("변경").classes("font-semibold text-slate-400 flex-grow")
             if self.on_open_change is not None and owner is not None and owner[1]:
                 key, message_id, n = owner
                 ui.button(
-                    "변경 실황 창", icon="open_in_new",
+                    "파일 변경 내역 창", icon="open_in_new",
                     on_click=lambda: self.on_open_change(key, message_id, n),
                 ).props("flat dense no-caps size=11px color=teal-4").tooltip(
-                    "이 에이전트가 쓴 파일의 변경을 새 창에서 좌우로 봅니다 (진행 중이면 새 쓰기를 따라갑니다)"
+                    "이 호출의 파일 변경 내역을 새 창에서 좌우 비교로 확인합니다 (진행 중이면 새 쓰기도 목록에 실시간으로 추가됩니다)"
                 )
-        box = ui.html('<div class="mado-diff-empty">펼치면 변경을 불러옵니다.</div>').classes(
+        box = ui.html('<div class="mado-diff-empty">변경 내역을 불러오는 중…</div>').classes(
             "w-full max-h-96 overflow-auto bg-slate-950/80 border border-slate-800 rounded"
         )
         drawn = {"done": False}
