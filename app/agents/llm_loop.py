@@ -10,7 +10,7 @@ import logging
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Set, Tuple
 
-from app.agents import llm_usage, write_probe
+from app.agents import llm_usage, write_diff, write_probe
 from app.agents.base import Agent
 from app.agents.connection import REJECTED, classify
 from app.agents.consultation import current_consultation_scope
@@ -699,6 +699,8 @@ class ToolLoopMixin:
         """도구 하나: 보안 판정 → 실행 → 기록·알림 → 결과를 대화에 붙이고 남깁니다."""
         agent = loop.agent
         outside = ""
+        # 쓰기 도구가 바꾼 곳 (ADR-066). 실행 직전에 읽어 두고, 성공하면 그 자리에서 비교합니다.
+        file_change: Optional[Dict[str, Any]] = None
         if not fn_name:
             # 도구 이름조차 못 읽었습니다. 모델에게 그대로 알리고
             # 다음 판으로 넘깁니다 (고아 tool_call 을 남기면 다음
@@ -730,6 +732,7 @@ class ToolLoopMixin:
                 output, status = gate.output, gate.status or "denied"
             else:
                 await self._note_write_start(loop, fn_name, fn_args, call_id)
+                before_write = await self._read_before_write(loop, fn_name, fn_args)
                 if reread_of_compacted(loop.messages, fn_name, fn_args):
                     # 압축으로 줄여 둔 읽기를 모델이 다시 호출했습니다. 차단하지 않고 횟수만 집계합니다 — 압축이 수반하는 재읽기 비용입니다(ADR-040).
                     llm_usage.note_tool_context(rereads=1)
@@ -741,6 +744,8 @@ class ToolLoopMixin:
                 # 단, `denied`는 매니저의 고정 보호에 의해 차단되어 실행되지 않은 호출이므로 제외합니다.
                 outside = "" if status == "denied" else outside or getattr(output, "outside", "")
                 await self._note_write_end(loop, call_id, status)
+                if before_write is not None and status == "success":
+                    file_change = await self._describe_write(before_write)
                 output = await self._take_tool_media(loop, fn_name, output)
                 output = loop.note_direct_call(fn_name, output, status)
             security = gate.audit if gate is not None else {}
@@ -752,6 +757,8 @@ class ToolLoopMixin:
             "status": status,
             "security": security,
         }
+        if file_change is not None:
+            call_log["file_change"] = file_change
         if outside:
             call_log["outside"] = outside
             if outside not in loop.tainted_by:
@@ -789,6 +796,35 @@ class ToolLoopMixin:
         if plan is not None:
             loop.open_writes[call_id] = plan
             await self._save_loop_progress(loop)
+
+    async def _read_before_write(
+        self, loop: ToolLoop, fn_name: str, fn_args: Dict[str, Any],
+    ) -> Optional[Dict[str, Any]]:
+        """쓰기 도구가 고칠 파일의 지금 내용 (`write_diff.read_before`). 쓰기 도구가 아니거나 읽지 못하면 None.
+
+        보안 판정을 통과한 뒤에 읽습니다. 승인을 기다리는 동안 파일이 바뀌었을 수 있고, 거부된 호출은 비교할 것이 없습니다.
+        읽기에 실패해도 도구 실행은 막지 않습니다. 화면에 diff 가 없을 뿐입니다.
+        """
+        runtime = loop.mcp or self.mcp_manager
+        tool_meta = getattr(runtime, "tool_meta", None)
+        workspace = getattr(runtime, "workspace", None)
+        meta = tool_meta(fn_name) if tool_meta is not None and workspace is not None else None
+        if meta is None or meta.tool not in write_probe.WRITE_MODES:
+            return None
+        try:
+            return await asyncio.to_thread(write_diff.read_before, meta, fn_args, workspace)
+        except Exception as exc:  # noqa: BLE001 - diff 는 보여 주기 위한 것이라 도구 실행을 막지 않습니다
+            logger.warning(f"Could not read {fn_name}'s target before writing: {type(exc).__name__}: {exc}")
+            return None
+
+    @staticmethod
+    async def _describe_write(before: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        """성공한 쓰기 호출의 변경 (`write_diff.describe_change`). 비교 중 오류가 나면 None."""
+        try:
+            return await asyncio.to_thread(write_diff.describe_change, before)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning(f"Could not compare {before.get('path')} after writing: {type(exc).__name__}: {exc}")
+            return None
 
     @staticmethod
     async def _note_write_end(loop: ToolLoop, call_id: str, status: str) -> None:

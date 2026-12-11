@@ -3,7 +3,7 @@
 import json
 from typing import Any, Callable, Coroutine, Dict, Iterable, List, Optional, Set, Tuple
 
-from nicegui import ui
+from nicegui import run, ui
 
 from app.agents.base import style_for_agent
 from app.mcp.policy import OUTCOME_LABELS, describe_verdict, tool_outcome
@@ -13,6 +13,7 @@ from app.orchestration.speech_retry import retryable
 from app.orchestration.state import FALLBACK_BADGE, fallback_sentence
 from app.orchestration.turns import in_main_record, kind_of, sub_debate_label
 from app.ui.clipboard import copy_to_clipboard
+from app.ui.components.diff_viewer import UNIFIED, change_summary, render_change
 from app.ui.components.chat_feed.common import (
     CLAMP_LINES,
     FEED_MARKDOWN_EXTRAS,
@@ -51,7 +52,11 @@ class CardTimeline:
         link_citations: bool = False,
         collapse_finished: bool = True,
         on_focus_agent: Optional[Callable[[str], Any]] = None,
+        on_open_change: Optional[Callable[[str, str, int], Any]] = None,
     ):
+        # 쓰기 도구 카드에서 변경 실황 창을 여는 콜백 (발언자 키, 발언 id, 발언 안의 도구 순번, ADR-066).
+        # 미지정 시 버튼이 표시되지 않습니다.
+        self.on_open_change = on_open_change
         # 완료된 발언을 3줄로 접을지 여부. 발언 모아 보기 창은 한 에이전트의 발언을 연속으로 읽는 용도이므로 접지 않습니다.
         self.collapse_finished = collapse_finished
         # 해당 발언자의 발언만 모아 보는 창을 여는 콜백 (발언자 키 전달). 미지정 시 카드에 버튼이 표시되지 않습니다.
@@ -298,6 +303,7 @@ class CardTimeline:
         info["time_label"].set_visibility(bool(time_text))
         info["time_tip"].set_text(time_full)
         info["tool_container"].clear()
+        info["tools_drawn"] = 0
         for key in ("retry_btn", "version_box", "version_banner"):
             info[key].set_visibility(False)
         info.pop("versions", None)
@@ -315,6 +321,23 @@ class CardTimeline:
         info["content"] += delta
         info["dirty"] = True
         self._stream_dirty = True
+
+    def add_tool_call(self, msg_id: str, tool_call: Dict[str, Any]) -> None:
+        """흘러나오는 발언에 방금 끝난 도구 하나를 붙입니다 (ADR-066).
+
+        예전에는 발언이 끝나야 도구 카드가 한꺼번에 그려져, 쓰는 동안에는 무엇을 고치는지 알 수 없었습니다.
+        """
+        if not self.alive:
+            return
+        info = self._active_streams.get(msg_id)
+        container = info.get("tool_container") if info else None
+        if container is None or container.is_deleted:
+            return
+        n = int(info.get("tools_drawn") or 0)
+        with container:
+            self._render_tool_accordion(tool_call, owner=(info.get("sender_key") or "", msg_id, n))
+        info["tools_drawn"] = n + 1
+        self.scroll_to_bottom()
 
     def flush_streams(self) -> None:
         """바뀐 스트리밍 카드만 한 번씩 다시 그리고, 스크롤도 한 번만 합니다."""
@@ -401,11 +424,16 @@ class CardTimeline:
             retry_btn.set_visibility(self._can_retry(msg))
         info["commentable"] = commentable(msg)
 
+        # 도구 카드는 실행될 때마다 붙여 왔습니다(`add_tool_call`). 확정본과 수가 같으면 그대로 두어, 읽으려고 펼친
+        # 카드가 닫히지 않게 합니다. 다르면(끊긴 발언을 이어 써 앞의 도구가 기록에만 있는 경우 등) 확정본으로 다시 그립니다.
         tool_calls = msg.get("tool_calls", [])
-        if tool_calls and info.get("tool_container") is not None:
-            with info["tool_container"]:
-                for tc in tool_calls:
-                    self._render_tool_accordion(tc)
+        container = info.get("tool_container")
+        if container is not None and len(tool_calls) != int(info.get("tools_drawn") or 0):
+            container.clear()
+            with container:
+                for n, tc in enumerate(tool_calls):
+                    self._render_tool_accordion(tc, owner=(info.get("sender_key") or "", msg_id, n))
+            info["tools_drawn"] = len(tool_calls)
         self._count_in_group(msg_id, msg)
 
         # 발언이 끝났으므로 접습니다. 여기가 이 기능이 실제로 걸리는 자리입니다 —
@@ -699,8 +727,8 @@ class CardTimeline:
             tool_container = ui.column().classes("w-full mt-2 gap-1")
             if tool_calls:
                 with tool_container:
-                    for tc in tool_calls:
-                        self._render_tool_accordion(tc)
+                    for n, tc in enumerate(tool_calls):
+                        self._render_tool_accordion(tc, owner=(sender_key, msg.get("id") or "", n))
 
             # 해당 턴의 토큰·소요 시간 분석 패널 컨테이너 (결론 카드에만 표시되며, `set_turn_actions`에서 렌더링). 접힌 카드에서도 요약 정보가 표시됩니다.
             usage_box = ui.column().classes("w-full mt-2 gap-0")
@@ -737,6 +765,7 @@ class CardTimeline:
             "expand_btn": expand_btn,
             "expand_tip": expand_tip,
             "tool_container": tool_container,
+            "tools_drawn": len(tool_calls),
             "usage_box": usage_box,
             "footer": footer,
             "failed_badge": failed_badge,
@@ -1244,11 +1273,16 @@ class CardTimeline:
         copy_to_clipboard(text)
         ui.notify("클립보드에 복사하였습니다.", type="positive", position="bottom-right")
 
-    def _render_tool_accordion(self, tc: Dict[str, Any]) -> None:
+    def _render_tool_accordion(
+        self, tc: Dict[str, Any], owner: Optional[Tuple[str, str, int]] = None,
+    ) -> None:
+        """도구 호출 하나의 접이식 카드. `owner` 는 (발언자 키, 발언 id, 발언 안의 순번)으로, 변경 실황 창을 열 때 씁니다."""
         tool_name = tc.get("tool_name", "unknown_tool")
         status = tc.get("status", "success")
         args = tc.get("arguments", {})
         output = tc.get("output", "")
+        # 쓰기 도구가 바꾼 곳 (ADR-066). 제목 줄에 경로와 바뀐 줄 수를 두어, 펼치지 않아도 어디를 고쳤는지 보입니다.
+        change = tc.get("file_change") if isinstance(tc.get("file_change"), dict) else None
 
         # 제목 줄은 결과 하나(배지), 본문 첫 줄은 판정 하나. 같은 사실을 여러 자리에서
         # 다른 말로 되풀이하지 않습니다 (`policy.describe_verdict` 주석 참고).
@@ -1260,9 +1294,19 @@ class CardTimeline:
             with expansion.add_slot("header"):
                 with ui.row().classes("items-center gap-2 flex-nowrap flex-grow min-w-0"):
                     ui.icon(icon, size="xs").classes(f"{icon_color} flex-shrink-0")
-                    ui.label(tool_name).classes("font-mono text-slate-200 truncate min-w-0 flex-grow")
+                    if change is not None:
+                        ui.label(str(change.get("path") or tool_name)).classes(
+                            "font-mono text-slate-200 truncate min-w-0 flex-grow"
+                        ).tooltip(tool_name)
+                        ui.label(change_summary(change)).classes(
+                            "font-mono text-[11px] text-slate-400 whitespace-nowrap flex-shrink-0"
+                        )
+                    else:
+                        ui.label(tool_name).classes("font-mono text-slate-200 truncate min-w-0 flex-grow")
                     ui.badge(OUTCOME_LABELS[outcome], color=badge_color).props("dense")
             with ui.column().classes("p-2 gap-2 bg-slate-950/60 rounded"):
+                if change is not None:
+                    self._render_change_section(expansion, change, owner)
                 if verdict:
                     with ui.row().classes("items-baseline gap-2 w-full flex-nowrap"):
                         ui.label("판정").classes("font-semibold text-slate-400 flex-shrink-0")
@@ -1275,3 +1319,36 @@ class CardTimeline:
                 ui.label("출력").classes("font-semibold text-slate-400 mt-1")
                 with ui.scroll_area().classes("w-full max-h-32 bg-black/40 p-2 rounded text-slate-300 font-mono text-[11px]"):
                     ui.label(output).classes("mcp-tool-output")
+
+    def _render_change_section(
+        self, expansion: ui.expansion, change: Dict[str, Any], owner: Optional[Tuple[str, str, int]],
+    ) -> None:
+        """쓰기 도구 카드의 `변경` 칸. diff 는 카드를 처음 펼칠 때 그립니다.
+
+        대화를 다시 불러오면 지난 쓰기 카드가 수십 개 그려지는데, 그때마다 diff HTML 을 만들면 화면이 늦어집니다.
+        피드는 좁아 통합 보기만 씁니다. 좌우 보기는 변경 실황 창에서 봅니다.
+        """
+        with ui.row().classes("w-full items-center gap-2 no-wrap"):
+            ui.label("변경").classes("font-semibold text-slate-400 flex-grow")
+            if self.on_open_change is not None and owner is not None and owner[1]:
+                key, message_id, n = owner
+                ui.button(
+                    "변경 실황 창", icon="open_in_new",
+                    on_click=lambda: self.on_open_change(key, message_id, n),
+                ).props("flat dense no-caps size=11px color=teal-4").tooltip(
+                    "이 에이전트가 쓴 파일의 변경을 새 창에서 좌우로 봅니다 (진행 중이면 새 쓰기를 따라갑니다)"
+                )
+        box = ui.html('<div class="mado-diff-empty">펼치면 변경을 불러옵니다.</div>').classes(
+            "w-full max-h-96 overflow-auto bg-slate-950/80 border border-slate-800 rounded"
+        )
+        drawn = {"done": False}
+
+        async def draw(opened: bool) -> None:
+            if not opened or drawn["done"]:
+                return
+            drawn["done"] = True
+            html = await run.io_bound(render_change, change, UNIFIED)
+            if html is not None and not box.is_deleted:
+                box.set_content(html)
+
+        expansion.on_value_change(lambda e: draw(bool(e.value)))

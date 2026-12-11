@@ -267,6 +267,7 @@ async def revisions_with_tools(db, rows: Iterable[MessageModel]) -> Dict[str, Li
                         "decision": tc.decision or "", "risk": tc.risk or "",
                         "rule": tc.rule or "", "approver": tc.approver or "",
                     },
+                    "file_change": tc.file_change,
                 }
                 for tc in (calls.get(rid) for rid in entry.get("tool_record_ids") or []) if tc is not None
             ]

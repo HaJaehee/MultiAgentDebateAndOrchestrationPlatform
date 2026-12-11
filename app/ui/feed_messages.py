@@ -73,6 +73,7 @@ def _card_message(
                     "rule": tc.rule or "",
                     "approver": tc.approver or "",
                 },
+                "file_change": tc.file_change,
             }
             for tc in m.tool_calls
         ] if hasattr(m, "tool_calls") and m.tool_calls else [],

@@ -301,6 +301,8 @@ class FocusPage:
                 self.timeline.append_stream_chunk(event.get("message_id", ""), event.get("delta", ""))
             elif etype == EventType.LLM_FALLBACK:
                 self.timeline.mark_fallback(event.get("message_id", ""), event.get("llm_meta"))
+            elif etype == EventType.TOOL_EXECUTED and isinstance(event.get("tool_call"), dict):
+                self.timeline.add_tool_call(event.get("message_id", ""), event["tool_call"])
             elif etype == EventType.MESSAGE_ADDED:
                 self.timeline.append_message(event.get("message") or {})
 

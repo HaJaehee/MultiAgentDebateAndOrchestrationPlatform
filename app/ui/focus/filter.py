@@ -14,7 +14,7 @@ from app.events import Event, EventType
 USER_KEY = "user"
 
 # 선택한 에이전트의 발언에 속한 후속 이벤트. 발언자가 아니라 발언 ID로 선별해야 합니다.
-_BY_MESSAGE_ID = (EventType.MESSAGE_STREAM_CHUNK, EventType.LLM_FALLBACK)
+_BY_MESSAGE_ID = (EventType.MESSAGE_STREAM_CHUNK, EventType.LLM_FALLBACK, EventType.TOOL_EXECUTED)
 
 
 def parse_agent_keys(raw: str) -> List[str]:

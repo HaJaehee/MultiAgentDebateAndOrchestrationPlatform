@@ -1,6 +1,7 @@
 """코드 변경점(Diff) 뷰어 컴포넌트: Unified(통합) 및 Split(좌우) 뷰, 라인 및 단어 단위 하이라이트 (ADR-043).
 
-턴 변경 내역 다이얼로그와 산출물 뷰어 코드 탭에서 공통으로 사용됩니다. Diff 연산은 `app/code_diff.py`, CSS 스타일은 `theme.py`의 `.mado-diff` 클래스를 참조합니다.
+턴 변경 내역 다이얼로그, 산출물 뷰어 코드 탭, 피드의 쓰기 도구 카드와 변경 실황 창(ADR-066)에서 공통으로 사용됩니다.
+피드 카드가 쓰므로 화면 공용 계층입니다(전문가 화면 모듈을 참조하지 않습니다). Diff 연산은 `app/code_diff.py`, CSS 스타일은 `theme.py`의 `.mado-diff` 클래스를 참조합니다.
 
 * 대용량 Diff 렌더링 최적화를 위해 개별 UI 컴포넌트 대신 단일 HTML 문자열로 생성합니다.
   모든 텍스트는 `_escape`를 거치며, 모델 생성물 및 작업 공간 파일의 신뢰할 수 없는 입력을 안전하게 이스케이프합니다.
@@ -11,11 +12,11 @@
 from __future__ import annotations
 
 import html
-from typing import Awaitable, Callable, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Awaitable, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from nicegui import run, ui
 
-from app.code_diff import ADD, DEL, DiffHunk, DiffLine, FileDiff
+from app.code_diff import ADD, DEL, NEW_FILE_PREVIEW_LINES, DiffHunk, DiffLine, FileDiff, parse_unified
 
 UNIFIED, SPLIT = "unified", "split"
 
@@ -78,6 +79,25 @@ def _chunks(rows: Sequence[str]) -> str:
     )
 
 
+def hunk_label(hunk: DiffHunk, prev_end: int) -> Tuple[str, int]:
+    """헝크 앞 구분 줄의 글과, 이 헝크가 끝난 다음 원본 줄 번호.
+
+    `@@ -40,7 +40,9 @@` 대신 사람이 읽는 말로 씁니다: 앞 헝크(또는 파일 처음)와의 사이에 생략된 줄 수와, 이 헝크가
+    시작하는 수정본의 줄. `prev_end` 는 앞 헝크가 끝난 다음 원본 줄 번호이고 첫 헝크는 1 입니다. 파일 끝 뒤에 남은
+    줄은 diff 가 알려 주지 않으므로 세지 않습니다.
+    """
+    if hunk.new_file:
+        return "새 파일", 1
+    # 원본 줄이 없는 헝크(문맥 없이 끼워 넣기)의 시작 번호는 "그 앞 줄" 입니다.
+    start = hunk.old_start if hunk.old_count else hunk.old_start + 1
+    gap = start - prev_end
+    line = hunk.new_start if hunk.new_count else max(hunk.new_start, 1)
+    label = f"⋯ {gap:,}줄 생략 · {line:,}행" if gap > 0 else f"{line:,}행"
+    if hunk.section:
+        label += f" · {hunk.section}"
+    return label, start + hunk.old_count
+
+
 def render_diff(diff: FileDiff, mode: str, old_label: str = "", new_label: str = "") -> str:
     """FileDiff 모델을 HTML 문자열로 렌더링합니다. `mode`는 `UNIFIED` 또는 `SPLIT`입니다."""
     render_rows = _split_rows if mode == SPLIT else _unified_rows
@@ -88,10 +108,71 @@ def render_diff(diff: FileDiff, mode: str, old_label: str = "", new_label: str =
             parts.append(f'<div class="mado-diff-head s"><div>{old}</div><div>{new}</div></div>')
         else:
             parts.append(f'<div class="mado-diff-head"><div>{old} → {new}</div></div>')
+    prev_end = 1
     for hunk in diff.hunks:
-        parts.append(f'<div class="mado-diff-hunk">{_escape(hunk.header)}</div>')
+        label, prev_end = hunk_label(hunk, prev_end)
+        # 원래 헤더는 마우스를 올리면 보입니다 (git 출력과 맞춰 볼 때).
+        parts.append(
+            f'<div class="mado-diff-hunk" title="{html.escape(hunk.header)}">{_escape(label)}</div>'
+        )
         parts.append(_chunks(render_rows(hunk)))
+    if diff.omitted:
+        parts.append(
+            f'<div class="mado-diff-hunk">⋯ 나머지 {diff.omitted:,}줄은 표시하지 않았습니다 '
+            f"(새 파일은 앞 {NEW_FILE_PREVIEW_LINES}줄만 보여 줍니다)</div>"
+        )
     return f'<div class="mado-diff">{"".join(parts)}</div>'
+
+
+# ---------------------------------------------------------------- 쓰기 도구 하나의 변경 (ADR-066)
+
+# `app/agents/write_diff.py` 의 `note` 값 → 안내 문구. 화면 계층은 에이전트 계층을 참조하지 않으므로 값을 글자로 씁니다.
+_CHANGE_NOTES = {
+    "binary": "바이너리 파일이라 내용을 비교할 수 없습니다.",
+    "too_large": "파일이 커서 비교하지 않았습니다. 턴 변경 창이나 파일에서 확인해 주십시오.",
+    "unreadable": "쓰기 전후의 파일을 읽지 못해 비교하지 못했습니다.",
+    "unchanged": "이 호출로 바뀐 줄이 없습니다 (같은 내용을 다시 썼거나 끝 줄바꿈만 바뀌었습니다).",
+}
+
+
+def change_message(change: Mapping[str, Any]) -> Optional[str]:
+    """도구 기록의 변경(`file_change`)을 diff 로 그릴 수 없을 때의 안내. 그릴 수 있으면 None."""
+    note = change.get("note")
+    if note:
+        return _CHANGE_NOTES.get(str(note), "이 호출의 변경을 비교하지 못했습니다.")
+    if change.get("new_file") and not change.get("diff"):
+        return "빈 파일을 만들었습니다."
+    return None
+
+
+def change_summary(change: Mapping[str, Any]) -> str:
+    """도구 카드 제목과 변경 목록에 쓰는 한 줄: `+12 −3`, `새 파일 +40`, 또는 비교하지 못한 까닭."""
+    note = change.get("note")
+    if note == "unchanged":
+        return "변경 없음"
+    if note:
+        return "비교 안 함"
+    counts = f"+{int(change.get('added') or 0):,} −{int(change.get('removed') or 0):,}"
+    return f"새 파일 +{int(change.get('added') or 0):,}" if change.get("new_file") else counts
+
+
+def change_diff(change: Mapping[str, Any]) -> FileDiff:
+    """도구 기록의 변경을 그릴 FileDiff 로 바꿉니다. 줄 수는 기록의 값을 씁니다(저장한 diff 는 잘렸을 수 있습니다)."""
+    diff = parse_unified(str(change.get("diff") or ""))
+    diff.added = int(change.get("added") or diff.added)
+    diff.removed = int(change.get("removed") or diff.removed)
+    return diff
+
+
+def render_change(change: Mapping[str, Any], mode: str) -> str:
+    """도구 하나의 변경을 HTML 로 (`run.io_bound` 로 부릅니다). 그릴 수 없으면 안내 문구."""
+    message = change_message(change)
+    if message is None:
+        diff = change_diff(change)
+        message = empty_message(diff)
+        if message is None:
+            return render_diff(diff, mode)
+    return f'<div class="mado-diff-empty">{_escape(message)}</div>'
 
 
 def empty_message(diff: FileDiff) -> Optional[str]:
@@ -168,8 +249,8 @@ class DiffViewer:
         self.labels = (old_label, new_label)
         self._rendered = {}
         if self.alive:
-            note = " · 앞부분만 표시" if diff.truncated else ""
-            self.stats.set_text(f"+{diff.added} −{diff.removed}{note}")
+            note = " · 앞부분만 표시" if diff.truncated or diff.omitted else ""
+            self.stats.set_text(f"+{diff.added:,} −{diff.removed:,}{note}")
             await self._paint()
 
     def clear(self) -> None:

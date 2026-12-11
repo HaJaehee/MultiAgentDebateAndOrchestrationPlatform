@@ -72,6 +72,7 @@ class ChatFeed:
         group_rounds: bool = False,
         link_citations: bool = False,
         on_focus_agent: Optional[Callable[[str], Any]] = None,
+        on_open_change: Optional[Callable[[str, str, int], Any]] = None,
     ):
         self.on_send_message = on_send_message
         # 토론 실행 도중 전달된 개입 입력 및 정지 요청 핸들러. 미지정 시
@@ -116,6 +117,7 @@ class ChatFeed:
             group_rounds=group_rounds,
             link_citations=link_citations,
             on_focus_agent=on_focus_agent,
+            on_open_change=on_open_change,
         )
         self.speech_actions = SpeechActions(
             alive=lambda: self.alive,
@@ -508,6 +510,9 @@ class ChatFeed:
 
     def mark_fallback(self, msg_id: str, llm_meta: Any) -> None:
         self.timeline.mark_fallback(msg_id, llm_meta)
+
+    def add_tool_call(self, msg_id: str, tool_call: Dict[str, Any]) -> None:
+        self.timeline.add_tool_call(msg_id, tool_call)
 
     def reveal_message(self, message_id: str) -> bool:
         return self.timeline.reveal_message(message_id)

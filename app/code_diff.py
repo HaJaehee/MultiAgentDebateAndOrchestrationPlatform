@@ -28,6 +28,10 @@ MAX_COMPARE_CHARS = 400_000
 MAX_WORD_DIFF_CHARS = 2_000
 MAX_ALIGN_LINES = 200
 
+# 새 파일은 모든 줄이 추가라 앞뒤 3줄로 줄일 수 없습니다. 앞에서 이만큼만 보여 주고 나머지는 줄 수만 알립니다
+# (`FileDiff.omitted`). 턴 변경 창·산출물 비교·도구별 변경(ADR-066)에 똑같이 적용됩니다.
+NEW_FILE_PREVIEW_LINES = 200
+
 # 삭제 라인과 수정 라인 간 페어링 탐색 윈도우 크기 및 최소 매칭 유사도 임계치.
 ALIGN_WINDOW = 8
 SIMILAR_RATIO = 0.5
@@ -57,6 +61,17 @@ class DiffHunk:
     header: str
     lines: List[DiffLine] = field(default_factory=list)
     rows: List[Row] = field(default_factory=list)
+    # 헤더 `@@ -old_start,old_count +new_start,new_count @@ section` 의 값. 헝크 사이에 생략된 줄 수를 셉니다.
+    old_start: int = 0
+    old_count: int = 0
+    new_start: int = 0
+    new_count: int = 0
+    section: str = ""
+
+    @property
+    def new_file(self) -> bool:
+        """원본이 없는 헝크(`@@ -0,0 +1,N @@`), 곧 새 파일 전체입니다."""
+        return self.old_start == 0 and self.old_count == 0
 
 
 @dataclass
@@ -67,14 +82,20 @@ class FileDiff:
     binary: bool = False
     truncated: bool = False  # 출력이 임계치를 초과하여 전반부만 절삭 수집됨
     too_large: bool = False  # 크기 임계치 초과로 비교 연산이 생략됨 (`MAX_COMPARE_CHARS`)
+    omitted: int = 0  # 새 파일에서 보여 주지 않은 뒷부분 줄 수 (`NEW_FILE_PREVIEW_LINES`). `added` 에는 포함됩니다.
 
 
 def parse_unified(text: str) -> FileDiff:
-    """Unified diff 형식의 텍스트를 파싱합니다. 파일 헤더(`diff --git` 등)는 건너뜁니다."""
+    """Unified diff 형식의 텍스트를 파싱합니다. 파일 헤더(`diff --git` 등)는 건너뜁니다.
+
+    새 파일 헝크는 앞 `NEW_FILE_PREVIEW_LINES` 줄만 남깁니다. 헤더보다 짧게 끝난 새 파일 헝크(도구별 변경은 앞부분만
+    저장합니다)도 같은 뜻으로 읽어, 모자란 줄을 `omitted` 로 셉니다. 다른 헝크가 짧게 끝나면 잘린 출력입니다.
+    """
     diff = FileDiff()
     hunk: Optional[DiffHunk] = None
     old_no = new_no = old_left = new_left = 0
-    for raw in (text or "").split("\n"):
+    # 끝의 빈 줄은 헝크 본문이 아닙니다(본문 줄은 늘 ` `·`+`·`-` 로 시작합니다). 남겨 두면 덜 끝난 헝크가 잘린 출력으로 읽힙니다.
+    for raw in (text or "").rstrip("\n").split("\n"):
         if raw.startswith("\\"):  # `\ No newline at end of file`: 직전 라인의 속성
             if hunk is not None and hunk.lines:
                 hunk.lines[-1].no_newline = True
@@ -97,16 +118,28 @@ def parse_unified(text: str) -> FileDiff:
             continue
         match = _HUNK.match(raw)
         if match:
-            hunk = DiffHunk(header=raw)
-            diff.hunks.append(hunk)
             old_no, new_no = int(match[1]), int(match[3])
             old_left = int(match[2]) if match[2] is not None else 1
             new_left = int(match[4]) if match[4] is not None else 1
+            hunk = DiffHunk(
+                header=raw, old_start=old_no, old_count=old_left, new_start=new_no, new_count=new_left,
+                section=raw[match.end():].strip(),
+            )
+            diff.hunks.append(hunk)
         elif raw.startswith(("Binary files ", "GIT binary patch")):
             diff.binary = True
         elif raw.startswith(TRUNCATION_MARK):
             diff.truncated = True
+    if hunk is not None and (old_left > 0 or new_left > 0):
+        if hunk.new_file:
+            diff.added += new_left
+            diff.omitted += new_left
+        else:
+            diff.truncated = True
     for each in diff.hunks:
+        if each.new_file and len(each.lines) > NEW_FILE_PREVIEW_LINES:
+            diff.omitted += len(each.lines) - NEW_FILE_PREVIEW_LINES
+            del each.lines[NEW_FILE_PREVIEW_LINES:]
         _pair_lines(each)
     return diff
 

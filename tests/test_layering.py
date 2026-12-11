@@ -33,8 +33,8 @@ EXPERT_UI = (
     "app.ui.components.roster", "app.ui.components.sidebar", "app.ui.components.artifact_viewer",
     "app.ui.components.workspace_download", "app.ui.components.access_token", "app.ui.components.graph_canvas",
     "app.ui.components.turn_changes", "app.ui.compare_page", "app.ui.components.skill_draft_dialog",
-    "app.ui.components.diff_viewer", "app.ui.components.code_compare", "app.ui.components.usage_chart",
-    "app.ui.components.graph_builder_dialog", "app.ui.focus",
+    "app.ui.components.code_compare", "app.ui.components.usage_chart",
+    "app.ui.components.graph_builder_dialog", "app.ui.focus", "app.ui.changes",
     "app.ui.components.agent_library", "app.ui.library_page",
 )
 SHARED_UI = (
@@ -44,6 +44,8 @@ SHARED_UI = (
     "app.ui.math_markdown",
     "app.ui.clipboard", "app.ui.theme", "app.ui.mermaid_export", "app.ui.mention_input",
     "app.ui.diagnostics_script", "app.ui.components.agent_builder_chat", "app.ui.feed_messages",
+    # 피드의 쓰기 도구 카드가 변경을 그립니다 (ADR-066).
+    "app.ui.components.diff_viewer",
 )
 ENGINE_SIDE = ("app.orchestration", "app.agents", "app.mcp", "app.database", "app.config")
 

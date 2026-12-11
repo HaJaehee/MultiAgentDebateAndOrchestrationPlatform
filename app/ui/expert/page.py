@@ -47,6 +47,7 @@ from app.ui.diagnostics_script import CLIENT_DIAGNOSTICS_JS
 from app.ui.expert.chrome import build_about_dialog, build_header
 from app.ui.expert.events import ExpertEventView
 from app.ui.feed_messages import load_feed_messages, merge_live_messages
+from app.ui.changes.page import open_changes_window
 from app.ui.focus.page import open_focus_window
 from app.ui.mention_input import MENTION_JS
 from app.ui.mermaid_export import MERMAID_EXPORT_JS, MERMAID_IMAGE_JS
@@ -132,6 +133,9 @@ class ExpertPage:
             group_rounds=True,
             link_citations=True,
             on_focus_agent=lambda key: open_focus_window(self.current_session_id, [key]),
+            on_open_change=lambda key, message_id, n: open_changes_window(
+                self.current_session_id, [key], f"{message_id}:{n}",
+            ),
         )
         # 결론으로 스킬 초안을 만드는 창. 초안은 토론과 같은 호출기로 씁니다 (바꿔 끼운 호출기도 그대로).
         self.skill_draft = SkillDraftDialog(

@@ -26,6 +26,7 @@ from app.ui.components.roster.skills_panel import SkillsPanelComponent
 from app.ui.components.roster.state import RosterState
 from app.ui.components.roster.tool_security_panel import ToolSecurityDialog
 from app.ui.components.roster.workspace_row import WorkspaceRowComponent
+from app.ui.changes.page import open_changes_window
 from app.ui.focus.page import open_focus_window
 
 
@@ -168,6 +169,12 @@ class AgentRosterControl:
                             "발언 모아 보기", icon="record_voice_over", on_click=self._open_focus_picker,
                         ).props("flat dense no-caps color=indigo-4").classes("text-[11px]").tooltip(
                             "선택한 에이전트의 발언만 새 브라우저 창에 모아 봅니다 (진행 중이면 실시간으로 표시됩니다)"
+                        )
+                        ui.button(
+                            "변경 실황", icon="difference",
+                            on_click=lambda: open_changes_window(self.state.session_id, []),
+                        ).props("flat dense no-caps color=teal-4").classes("text-[11px]").tooltip(
+                            "에이전트가 쓰기 도구로 바꾼 곳을 호출마다 새 창에서 diff 로 봅니다 (진행 중이면 새 쓰기를 따라갑니다)"
                         )
                         self.persona_button = (
                             ui.button("페르소나 편집", icon="badge", on_click=self._open_persona_editor)

@@ -352,6 +352,16 @@ class TurnRun:
         if idx is not None:
             self.messages[idx]["content"] += event.get("delta", "")
 
+    @_reduces(EventType.TOOL_EXECUTED)
+    def _on_tool_executed(self, event: Event) -> None:
+        # 흘러나오는 발언의 도구 기록 (ADR-066). 도중에 붙는 화면도 끝난 도구 카드와 그 변경을 그립니다.
+        # 발언이 끝나면 확정본(`MESSAGE_ADDED`)이 통째로 바꿉니다.
+        idx = self._message_index.get(event.get("message_id", ""))
+        call = event.get("tool_call")
+        if idx is not None and isinstance(call, dict):
+            msg = self.messages[idx]
+            msg["tool_calls"] = list(msg.get("tool_calls") or []) + [dict(call)]
+
     @_reduces(EventType.LLM_FALLBACK)
     def _on_llm_fallback(self, event: Event) -> None:
         # 흘러나오는 발언을 전역 기본 모델이 대신 쓰고 있습니다 (ADR-030). 도중에 붙는 화면도 알게 합니다.

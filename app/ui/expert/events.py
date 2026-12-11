@@ -123,6 +123,13 @@ class ExpertEventView:
     async def _on_message_stream_chunk(self, event: Event) -> None:
         self.page.chat_feed.append_stream_chunk(event.get("message_id", ""), event.get("delta", ""))
 
+    @_handles(EventType.TOOL_EXECUTED)
+    async def _on_tool_executed(self, event: Event) -> None:
+        # 도구 하나가 끝나는 즉시 흘러나오는 카드에 붙입니다 (ADR-066). 쓰기 도구면 제목 줄에 경로와 바뀐 줄 수가 보입니다.
+        tool_call = event.get("tool_call")
+        if isinstance(tool_call, dict):
+            self.page.chat_feed.add_tool_call(event.get("message_id", ""), tool_call)
+
     @_handles(EventType.LLM_FALLBACK)
     async def _on_llm_fallback(self, event: Event) -> None:
         self.page.chat_feed.mark_fallback(event.get("message_id", ""), event.get("llm_meta"))

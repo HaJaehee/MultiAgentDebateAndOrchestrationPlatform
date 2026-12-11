@@ -118,6 +118,7 @@ class TurnRecorder:
             risk=str(security.get("risk") or ""),
             rule=str(security.get("rule") or ""),
             approver=str(security.get("approver") or ""),
+            file_change=call_log.get("file_change"),
         )
 
     async def record_tool_call(
