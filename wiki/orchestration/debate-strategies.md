@@ -6,7 +6,8 @@ the agent's persona and the transcript. One strategy also answers a third: **do 
 at a time, or all at once** (`parallel_dispatch`).
 
 The orchestrator is not part of a round. It plans before round 1 and synthesises after the last
-round, so every strategy excludes it from the speaker list.
+round, so every strategy excludes it from the speaker list. One strategy does not use it at all:
+Single-Agent Chat (§2.0) has no plan, no ledger and no synthesis.
 
 ---
 
@@ -47,6 +48,7 @@ to trust it:
 
 | Strategy | Note shown |
 | :--- | :--- |
+| Single-Agent Chat | 이 에이전트 한 명이 한 턴에 한 번 답합니다 · 오케스트레이터의 계획·결정 장부·최종 합성은 없습니다 |
 | Sequential Debate | 카드 순서 그대로 · 각자 앞 에이전트의 결론을 이어받습니다 |
 | Adversarial Debate | 제안 ↔ 비판 교차 · 중립은 맨 뒤 (카드 순서와 다를 수 있습니다) |
 | Orchestrator-Led | 매 라운드 오케스트레이터가 지명합니다 · 아래는 지명 실패 시의 순서 |
@@ -92,6 +94,37 @@ graph TD
         PD3 --> PD4
     end
 ```
+
+### 2.0. Single-Agent Chat (`single_agent_chat`) ([ADR-067](../../lectures/05-adr/ADR-067-single-agent-chat.md))
+- **Key**: `single_agent_chat` — first in `STRATEGY_MAP`, so first in the strategy dropdown. Not the default.
+- **Display Name**: 단일 에이전트 채팅 (Single-Agent Chat)
+- **Speaker**: the first checked specialist by `debate_priority`, alone. The roster keeps one specialist checked
+  in this strategy (checking one unchecks the others; switching to it keeps the first card); a locked session keeps
+  its checks and the engine still calls only the first. No specialist checked → `TurnPreparer.setup` raises
+  before the user message is recorded or personas are frozen.
+- **Rounds**: always 1 (`fixed_rounds = 1` overrides the session's `max_rounds`).
+- **No orchestrator** (`uses_orchestrator = False` → `DebateState.orchestrated = False`):
+  - no plan and no plan approval; a resumed turn does not re-plan;
+  - the decision ledger is neither updated (`update_ledger` returns `False`) nor sent in speech prompts
+    (`state.prompt_ledger`); the stored ledger and `ledger_through_id` are left as they are, so a later debate
+    turn's first update reads the chat turns too; speech retry skips the ledger correction;
+  - context folding is written by the answering specialist instead of the orchestrator;
+  - the turn ends in `SynthesisPhaseExecutor.close_without_synthesis`: no report, no artifacts, no ledger —
+    memory is persisted, drafts settled, the turn marked completed, and `turn_completed` is sent with
+    `chat: true`, `consensus: false` and `synthesis_id` set to the reply. Interjections that arrive after the reply
+    are recorded and deferred to the next turn.
+- **Closing card**: `turns.closing_message(messages, orchestrated=…)` — the synthesis for orchestrated turns, the
+  last specialist speech otherwise. Turn actions (changed-files chip, fork, skill draft, usage panel) attach to it
+  live and on reload; the headless `conclusion` is its text; a chat turn's skill draft is written by the
+  answering specialist without a ledger.
+- **Everything else is shared**: tools and approval cards, agent questions, interjection and stop, speech retry,
+  resuming interrupted turns (`CONTINUABLE_STRATEGIES`), workspace checkpoints, token budget.
+- **UI**: the orchestrator card shows `사용 안 함`; the ledger panel is hidden; `최대 라운드` (shown as 1),
+  `합의되면 일찍 끝내기` and `쟁점은 따로 토론` are disabled with their values kept; the artifact / result viewer
+  is collapsed (splitter at 100 %, separator locked) and restored to its previous split on switching back.
+  The session card and roster badge count one agent.
+- **API**: `create_session` requires exactly one specialist in `agents` for this strategy.
+- **Ideal For**: questions and iterative edits with one expert, at one LLM call per turn.
 
 ### 2.1. Sequential Debate (`sequential_debate`)
 - **Key**: `sequential_debate`

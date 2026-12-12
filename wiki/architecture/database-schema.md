@@ -21,7 +21,7 @@ erDiagram
     sessions {
         string id PK "UUID4"
         string title "Session Name"
-        string strategy "sequential_debate | adversarial_debate | orchestrator_led | parallel_dispatch | graph_debate | adaptive_graph"
+        string strategy "single_agent_chat | sequential_debate | adversarial_debate | orchestrator_led | parallel_dispatch | graph_debate | adaptive_graph"
         integer max_rounds "Max debate rounds"
         boolean sub_debates "Allow two-specialist sub-debates between rounds"
         integer sub_debate_rounds "Max rounds of one sub-debate, apart from max_rounds"
@@ -151,7 +151,7 @@ Represents a single multi-agent collaboration workspace or discussion thread.
 | :--- | :--- | :--- | :--- | :--- |
 | `id` | `VARCHAR(36)` | No | `uuid4()` | Primary key. |
 | `title` | `VARCHAR(255)` | No | `'New Debate Session'` | Session title displayed in the sidebar. A conversation with a placeholder title takes the first sentence of the orchestrator's first official speech; after that only the person changes it (`app/orchestration/session_title.py`). |
-| `strategy` | `VARCHAR(50)` | No | `'sequential_debate'` | Selected debate strategy (`sequential_debate`, `adversarial_debate`, `orchestrator_led`, `parallel_dispatch`, `graph_debate`, `adaptive_graph`). Rows saved under the retired `free_debate` / `sequential_review` names are mapped to `sequential_debate` on read by `resolve_strategy_name()`. |
+| `strategy` | `VARCHAR(50)` | No | `'sequential_debate'` | Selected debate strategy (`single_agent_chat`, `sequential_debate`, `adversarial_debate`, `orchestrator_led`, `parallel_dispatch`, `graph_debate`, `adaptive_graph`). Rows saved under the retired `free_debate` / `sequential_review` names are mapped to `sequential_debate` on read by `resolve_strategy_name()`. |
 | `max_rounds` | `INTEGER` | No | `3` | Maximum specialist debate rounds per user turn. |
 | `sub_debates` | `BOOLEAN` | No | `False` | Whether two specialists may settle an open issue on the side between rounds or graph steps ([Debate Strategies §2-b](../orchestration/debate-strategies.md)). Off by default because it adds calls nobody chose. |
 | `sub_debate_rounds` | `INTEGER` | No | `2` | Maximum rounds of one sub-debate (1–5), where a round is one speech from each of the two. Kept apart from `max_rounds`. Added by the lightweight migration in `session.py`. |
