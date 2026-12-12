@@ -180,6 +180,16 @@ def kind_of(msg: Any) -> Optional[str]:
     return value.get("kind") if isinstance(value, Mapping) else None
 
 
+def closing_message(messages: Iterable[Any], *, orchestrated: bool = True) -> Optional[Any]:
+    """턴을 마무리한 발언: 오케스트레이터가 맡은 턴은 합성, 아니면(단일 에이전트 채팅, ADR-067) 마지막 전문가 발언.
+
+    `messages` 는 한 턴의 기록이어야 합니다. 화면이 턴의 액션(갈라 보기·스킬·바뀐 파일·토큰)을 이 카드에 붙이고,
+    헤드리스 결과는 이 본문을 결론으로 돌려줍니다. 합성 없이 끊긴 토론 턴은 None 입니다 — 마지막 발언이 결론은 아닙니다.
+    """
+    wanted = KIND_SYNTHESIS if orchestrated else KIND_SPEECH
+    return next((m for m in reversed(list(messages)) if kind_of(m) == wanted), None)
+
+
 def in_main_record(msg: Any) -> bool:
     """본 토론의 기록인가. 서브 토론 안의 발언은 화면과 저장 문서에만 남고, 맥락·장부·합성에는 결론만 갑니다."""
     return kind_of(msg) != KIND_SUBDEBATE_SPEECH
@@ -603,11 +613,11 @@ async def abandon_unfinished(db, session_id: str) -> int:
 # ---------------------------------------------------------------- 안내
 
 # 이어 가기를 지원하는 전략. 여기 없는 전략은 합성 중에 끊긴 턴만 이어 갈 수 있고, 그 밖에는 결론
-# 내기·버리기만 고를 수 있습니다. 지금은 여섯 전략 모두입니다 — 지명·분배·그린 그래프처럼 LLM 이 정한
+# 내기·버리기만 고를 수 있습니다. 지금은 일곱 전략 모두입니다 — 지명·분배·그린 그래프처럼 LLM 이 정한
 # 경로도 기록에 값으로 남으므로(`round_record`, `drawn_graph`) 다시 묻지 않고 그대로 이어 갑니다.
 CONTINUABLE_STRATEGIES = frozenset({
-    "sequential_debate", "adversarial_debate", "orchestrator_led", "parallel_dispatch", "graph_debate",
-    "adaptive_graph",
+    "single_agent_chat", "sequential_debate", "adversarial_debate", "orchestrator_led", "parallel_dispatch",
+    "graph_debate", "adaptive_graph",
 })
 
 

@@ -114,6 +114,9 @@ class AgentCardsComponent:
         for button in (self.select_all_btn, self.select_none_btn):
             if button is not None and not button.is_deleted:
                 button.set_enabled(not locked)
+        # 단일 에이전트 채팅은 한 명만 고르므로 '모두 선택' 이 뜻이 없습니다.
+        if self.select_all_btn is not None and not self.select_all_btn.is_deleted and self.state.single_agent:
+            self.select_all_btn.set_enabled(False)
 
     def set_view_option(self, name: str, value: bool) -> None:
         """요약 보기 / 비활성 숨기기 옵션을 반영합니다. 화면 표시만 달라지므로 카드와 비활성 에이전트 행만 다시 그립니다."""
@@ -131,6 +134,10 @@ class AgentCardsComponent:
             agent.key in graph_keys if graph_keys is not None
             else self.state.selected_agents.get(agent.key, True)
         )
+        # 단일 에이전트 채팅은 오케스트레이터를 쓰지 않습니다 (ADR-067). 참여에서 빠진 카드처럼 흐리게 둡니다.
+        orchestrator_unused = is_orchestrator and self.state.single_agent
+        if orchestrator_unused:
+            is_active = False
 
         display_name = persona.name if (persona and getattr(persona, "name", None)) else agent.name
         display_role = persona.role if (persona and getattr(persona, "role", None)) else agent.role
@@ -232,7 +239,12 @@ class AgentCardsComponent:
                                 )
                         ui.label(display_role).classes("text-[12px] text-slate-400 truncate w-full")
 
-                if is_orchestrator:
+                if orchestrator_unused:
+                    ui.badge("사용 안 함", color="grey-8").props("dense").classes("text-[13px]").tooltip(
+                        "단일 에이전트 채팅은 오케스트레이터 없이 선택한 전문가 한 명과 대화합니다 "
+                        "(계획·결정 장부·최종 합성 없음)."
+                    )
+                elif is_orchestrator:
                     ui.badge("필수", color="indigo-9").props("dense").classes("text-[13px]")
                 else:
                     with ui.row().classes("items-center gap-0 no-wrap flex-shrink-0"):
@@ -406,6 +418,14 @@ class AgentCardsComponent:
         return True
 
     def on_toggle(self, key: str, value: bool, card: Optional[ui.card] = None) -> None:
+        if value and self.state.single_agent:
+            # 단일 에이전트 채팅은 한 명과 대화합니다. 다른 전문가의 체크는 풀고, 카드 줄을 다시 그려 맞춥니다.
+            self.state.select_only(key)
+            self.fill(self.state.roster_agents())
+            self.on_selection_changed()
+            self.refresh_order_preview()
+            self.changes.config_changed_later()
+            return
         self.state.selected_agents[key] = value
         if self.state.hide_inactive and not value:
             # 참여에서 제외하는 즉시 숨김 대상이 되므로 행을 다시 그려 "N개 숨김" 표시도 갱신합니다.
@@ -431,7 +451,7 @@ class AgentCardsComponent:
         체크박스가 잠기는 경우(그래프 토론, 이미 시작된 대화)에는 아무것도 하지 않습니다.
         버튼도 그때 잠기지만, 화면이 낡았을 때를 위한 마지막 확인입니다.
         """
-        if self.state.selection_locked:
+        if self.state.selection_locked or (value and self.state.single_agent):
             return
         self.state.select_all_specialists(value)
         if self.cards_row is not None and not self.cards_row.is_deleted:

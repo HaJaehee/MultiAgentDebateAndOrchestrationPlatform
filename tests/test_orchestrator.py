@@ -34,7 +34,9 @@ def test_the_orchestrator_never_speaks_inside_a_round():
 
     for strategy in STRATEGY_MAP.values():
         speakers = strategy.get_speakers_for_round(agents, 1, state)
-        assert [s.key for s in speakers] == ["architect", "coder", "critic"], strategy.name
+        # 단일 에이전트 채팅은 카드 순서의 맨 앞 한 명만 답합니다 (ADR-067).
+        expected = ["architect"] if not strategy.uses_orchestrator else ["architect", "coder", "critic"]
+        assert [s.key for s in speakers] == expected, strategy.name
 
 
 def test_speaking_order_follows_debate_priority_not_the_agent_key():

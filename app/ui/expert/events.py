@@ -237,8 +237,9 @@ class ExpertEventView:
     @_handles(EventType.INTERJECTIONS_DEFERRED)
     async def _on_interjections_deferred(self, event: Event) -> None:
         count = event.get("count", 0)
+        when = "에이전트의 답이 끝난 뒤에" if event.get("chat") else "합성 단계 이후에"
         ui.notify(
-            f"개입 메시지 {count}건이 합성 단계 이후에 도착하여 이번 턴에 반영되지 않았습니다. "
+            f"개입 메시지 {count}건이 {when} 도착하여 이번 턴에 반영되지 않았습니다. "
             f"기록에 저장되었으므로 다음 요청에서 이어집니다.",
             type="warning",
             position="bottom-right",
@@ -532,6 +533,15 @@ class ExpertEventView:
                 type="warning",
                 position="bottom-right",
             )
+        elif event.get("chat"):
+            # 단일 에이전트 채팅 (ADR-067). 합성이 없으므로 '합성하였습니다' 로 적지 않습니다.
+            if event.get("interrupted"):
+                text, label = f"서버 중단으로 끊긴 턴을 지금까지의 답으로 마무리하였습니다.{used}", "Resumed"
+            elif event.get("stopped_early"):
+                text, label = f"사용자 요청으로 정지됨 — 지금까지의 답으로 턴을 마쳤습니다.{used}", "Stopped"
+            else:
+                text, label = f"답변 완료{used}", "Done"
+            self.page.chat_feed.set_busy(False, text, label)
         elif event.get("interrupted"):
             self.page.chat_feed.set_busy(
                 False,

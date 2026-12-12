@@ -31,6 +31,7 @@ from app.config import ORCHESTRATOR_KEY, SKILL_NAME_PATTERN, active_config_path,
 from app.database.models import MessageModel, SessionModel, TurnModel
 from app.orchestration import turns
 from app.orchestration.conversation import ConversationMemory
+from app.orchestration.strategies import get_strategy
 
 SKILL_DRAFT_MARKER = "[스킬 초안 작성]"
 EXAMPLE_SKILL = "mermaid-diagrams"
@@ -106,10 +107,11 @@ def parse_draft(content: str) -> SkillDraft:
     return SkillDraft(name=name, description=(meta.get("description") or "").strip(), body=body.strip())
 
 
-async def _orchestrator(db: Any, session: SessionModel) -> Agent:
+async def _writer(db: Any, session: SessionModel, agent_key: str = ORCHESTRATOR_KEY) -> Agent:
+    """초안을 쓸 에이전트 (도구 없이). 이 대화에 고정된 사본이 있으면 그것을 씁니다."""
     pool = get_agent_pool()
     frozen = {a.key: a for a in await frozen_agents(db, session.id, pool)}
-    agent = frozen.get(ORCHESTRATOR_KEY) or pool.get_orchestrator()
+    agent = frozen.get(agent_key) or pool.get(agent_key) or frozen.get(ORCHESTRATOR_KEY) or pool.get_orchestrator()
     return ConversationMemory.tool_less(agent)
 
 
@@ -122,7 +124,9 @@ async def draft_skill(db: Any, session_id: str, turn_id: str, *, llm_caller: Opt
     messages = (await db.execute(
         select(MessageModel).where(MessageModel.turn_id == turn_id).order_by(MessageModel.created_at)
     )).scalars().all()
-    synthesis = next((m for m in reversed(messages) if turns.kind_of(m) == turns.KIND_SYNTHESIS), None)
+    # 단일 에이전트 채팅의 턴은 합성이 없어 전문가의 답이 결론이고, 초안도 그 전문가가 씁니다 (ADR-067).
+    orchestrated = get_strategy((turn.config or {}).get("strategy")).uses_orchestrator
+    synthesis = turns.closing_message(messages, orchestrated=orchestrated)
     if synthesis is None or synthesis.msg_type == "error" or not synthesis.content.strip():
         raise ValueError("해당 턴에 생성된 결론이 없어 스킬 초안을 작성할 수 없습니다.")
     request = next((m.content for m in messages if turns.kind_of(m) == turns.KIND_OPENING), "")
@@ -130,7 +134,9 @@ async def draft_skill(db: Any, session_id: str, turn_id: str, *, llm_caller: Opt
         select(TurnModel.id).where(TurnModel.session_id == session_id).order_by(TurnModel.started_at.desc()).limit(1)
     )).scalar_one_or_none()
     ledger = session.decision_ledger if latest == turn_id else (turn.memory or {}).get("decision_ledger", "")
-    writer = await _orchestrator(db, session)
+    if not orchestrated:
+        ledger = ""
+    writer = await _writer(db, session) if orchestrated else await _writer(db, session, synthesis.sender_key)
     content, _ = await (llm_caller or LLMCaller()).call_agent(writer, draft_prompt(request, synthesis.content, ledger or ""))
     return parse_draft(content)
 

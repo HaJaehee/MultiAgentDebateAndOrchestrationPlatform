@@ -85,8 +85,9 @@ async def start_debate(
     """토론 턴을 시작하고 세션 ID를 즉시 반환합니다. 결과는 get_debate_result 로 조회합니다.
 
     기존 session_id 를 지정하면 해당 대화 세션의 맥락(이전 결론 및 결정 장부)을 이어서 토론하며, 미지정 시 새 세션을 생성합니다.
-    지원 전략: sequential_debate, adversarial_debate, orchestrator_led, parallel_dispatch.
-    agents 목록을 생략하면 활성화된 전체 에이전트가 참여합니다.
+    지원 전략: single_agent_chat, sequential_debate, adversarial_debate, orchestrator_led, parallel_dispatch, adaptive_graph.
+    agents 목록을 생략하면 활성화된 전체 에이전트가 참여합니다. single_agent_chat 은 오케스트레이터 없이 agents 에 지정한
+    전문가 한 명이 1라운드만 답하며, 그 답이 결론입니다 (결정 장부·산출물 없음).
     """
     try:
         if not session_id:

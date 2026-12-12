@@ -423,13 +423,16 @@ class OrchestratorEngine:
                 await self.recorder.set_turn(db, state, checkpoint={"start": start})
 
             # 4. Phase 1: Master Orchestrator Goal Analysis & Planning
-            plan_message = await self.planning_phase.plan(db, state, setup, on_event=on_event, control=control)
+            # 오케스트레이터를 쓰지 않는 전략(단일 에이전트 채팅, ADR-067)은 계획과 승인 없이 곧바로 발언합니다.
+            plan_message = None
+            if state.orchestrated:
+                plan_message = await self.planning_phase.plan(db, state, setup, on_event=on_event, control=control)
 
-            # 4-b. 계획 승인 (ADR-028). 사용자가 계획을 검토·승인하기 전에는 토론 발언을 개시하지 않습니다.
-            # 수정을 요청하면 계획이 다시 쓰이므로, 토론은 여기서 돌려받은 계획에서 시작합니다.
-            plan_message = await self.planning_phase.approve_plan(
-                db, state, setup, plan_message, on_event=on_event, control=control,
-            )
+                # 4-b. 계획 승인 (ADR-028). 사용자가 계획을 검토·승인하기 전에는 토론 발언을 개시하지 않습니다.
+                # 수정을 요청하면 계획이 다시 쓰이므로, 토론은 여기서 돌려받은 계획에서 시작합니다.
+                plan_message = await self.planning_phase.approve_plan(
+                    db, state, setup, plan_message, on_event=on_event, control=control,
+                )
 
             # 5. Phase 2: Multi-Round Specialist Debate Loop
             await self.recorder.set_turn(db, state, phase="debating")
@@ -454,7 +457,7 @@ class OrchestratorEngine:
                 )
             await self._mark_boundary(workspace, turn_id, workspace_checkpoint.DEBATE_END)
 
-            # 6. Phase 3: Final Consensus & Artifact Synthesis
+            # 6. Phase 3: Final Consensus & Artifact Synthesis (오케스트레이터가 없는 턴은 합성 없이 마칩니다)
             await self.synthesis_phase.conclude(
                 db, state, setup, stopped_early=stopped_early, turn_started_at=turn_started_at,
                 control=control, on_event=on_event,
@@ -584,7 +587,7 @@ class OrchestratorEngine:
                 stopped_early = bool(turn.stopped_early)
             else:
                 # 계획이 기록되기 전에 끊겼으면 계획부터 다시 합니다.
-                plan_expected = setup.graph_spec is None or setup.graph_spec.start.plan
+                plan_expected = state.orchestrated and (setup.graph_spec is None or setup.graph_spec.start.plan)
                 if plan_expected and not turns.count_kind(state.messages[start:], turns.KIND_PLAN):
                     await self.planning_phase.plan(db, state, setup, on_event=on_event, control=control)
                 # 승인을 받기 전에 끊긴 턴은 (답이 없어 멈춰 둔 턴도) 승인부터 다시 받습니다
@@ -754,8 +757,8 @@ class OrchestratorEngine:
         if on_event:
             synthesis: Any = None
             if state is not None:
-                synthesis = next(
-                    (m for m in reversed(state.messages) if turns.kind_of(m) == turns.KIND_SYNTHESIS), None
+                synthesis = turns.closing_message(
+                    state.messages[state.turn_message_start:], orchestrated=state.orchestrated,
                 )
             await on_event({
                 "type": EventType.WORKSPACE_CHECKPOINTED,

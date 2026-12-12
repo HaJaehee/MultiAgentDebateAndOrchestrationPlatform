@@ -101,6 +101,9 @@ class DebateState(BaseModel):
     # 직렬화되어 화면과 기록으로 흘러가기 때문입니다 (`app/mcp/pool.py`).
     workspace_dir: str = ""
     strategy: str = "sequential_debate"
+    # 오케스트레이터가 이 턴을 맡는지 (`BaseDebateStrategy.uses_orchestrator`). False 면 결정 장부를
+    # 발언 프롬프트에 싣지 않고 고치지도 않습니다 — 단일 에이전트 채팅(ADR-067).
+    orchestrated: bool = True
     max_rounds: int = 3
     current_round: int = 0
     custom_instructions: str = ""
@@ -176,3 +179,8 @@ class DebateState(BaseModel):
     # 해당 턴의 LLM 누적 사용량 계측기 (`llm_usage.measuring`). 발언 및 보조 호출(장부, 요약, 라우팅) 전체를 합산하며,
     # 재개된 턴의 경우 이전 누적값부터 합산하여 턴 레코드(`TurnModel.usage`)에 보존됩니다.
     usage: Usage = Field(default_factory=Usage)
+
+    @property
+    def prompt_ledger(self) -> str:
+        """발언 프롬프트에 실을 결정 장부. 오케스트레이터가 없는 턴에서는 비어 있습니다."""
+        return self.decision_ledger if self.orchestrated else ""

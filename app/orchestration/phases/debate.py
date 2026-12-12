@@ -242,7 +242,8 @@ class DebatePhaseExecutor(PhaseExecutor):
                         state,
                         agent,
                         instruction,
-                        orchestrator=orchestrator_agent,
+                        # 넘치는 기록을 요약으로 접는 쪽. 오케스트레이터가 없는 턴은 발언자 자신이 접습니다.
+                        orchestrator=orchestrator_agent if state.orchestrated else agent,
                         on_event=on_event,
                     ),
                     custom_instructions=setup.custom_instructions,

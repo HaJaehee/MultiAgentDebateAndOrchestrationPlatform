@@ -77,6 +77,8 @@ class SpeechRevisionExecutor(PhaseExecutor):
 
         state = new_state(session_model.id, history[start].content, workspace, setup)
         state.strategy = strategy.name
+        # 준비는 순차 토론 이름으로 했으므로(`_SETUP_STRATEGY`), 오케스트레이터를 쓰는 턴인지는 그 턴의 전략으로 다시 맞춥니다.
+        state.orchestrated = strategy.uses_orchestrator
         state.turn_id = turn.id
         state.messages = before
         state.turn_message_start = start
@@ -224,6 +226,9 @@ class SpeechRevisionExecutor(PhaseExecutor):
 
         장부에 반영된 지점(`ledger_through_id`)은 그대로 둡니다. 다음 턴이 접을 범위는 달라지지 않습니다.
         """
+        if not state.orchestrated:
+            # 단일 에이전트 채팅의 발언은 장부에 반영되지 않았으므로 고칠 것도 없습니다 (ADR-067).
+            return
         session = await db.get(SessionModel, state.session_id)
         current = (session.decision_ledger or "") if session is not None else ""
         if not current.strip():

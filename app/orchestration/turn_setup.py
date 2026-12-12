@@ -115,6 +115,7 @@ def new_state(session_id: str, user_prompt: str, workspace: Path, setup: "TurnSe
         user_prompt=user_prompt,
         workspace_dir=str(workspace),
         strategy=setup.strategy_name,
+        orchestrated=get_strategy(setup.strategy_name).uses_orchestrator,
         max_rounds=setup.max_rounds,
         current_round=0,
         custom_instructions=setup.custom_instructions,
@@ -244,9 +245,20 @@ class TurnPreparer:
             save_rules=self.rule_saver(session_id),
         )
 
+        # 라운드 수가 정해진 전략은 대화 설정의 '최대 라운드' 를 쓰지 않습니다 (단일 에이전트 채팅은 1).
+        strategy = get_strategy(strategy_name)
+        if strategy.fixed_rounds:
+            max_rounds = strategy.fixed_rounds
+
         # Ensure orchestrator is in active keys
+        # 오케스트레이터를 쓰지 않는 전략에서도 넣어 둡니다. 안내 기록의 발신자와 턴 구성이 이 자리를 전제로 하고,
+        # 라운드의 발언자는 전략이 전문가 중에서만 고릅니다 (`specialists_of`).
         if "orchestrator" not in active_keys:
             active_keys = ["orchestrator"] + list(active_keys)
+        if not strategy.uses_orchestrator and not [k for k in active_keys if k != "orchestrator"]:
+            # 전략이 아무도 고르지 못하면 엔진은 우선순위 순으로 물러서는데, 그 끝에는 오케스트레이터만 남습니다.
+            # 페르소나를 고정하기 전에 멈춥니다 — 첫 턴이면 아래에서 이 대화의 구성이 잠깁니다.
+            raise ValueError("단일 에이전트 채팅으로 대화할 전문가 에이전트를 한 명 선택해 주십시오.")
 
         # 그래프 토론은 그래프에 놓인 에이전트가 곧 참여자입니다 (로스터 체크박스가 아니라). 오케스트레이터가
         # 그리는 전략은 체크한 전문가로 토론 직전에 그립니다 (`GraphDrafter`).

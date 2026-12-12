@@ -58,6 +58,9 @@ class AgentRosterControl:
         # 발언을 그리게 하는 통로입니다 — 두 화면이 각자 conf.json 을 읽으면
         # 잠긴 대화에서 갈라집니다.
         self.on_roster_changed: Optional[Callable[[List[Agent]], None]] = None
+        # 전략이 바뀌거나 대화를 열 때 불립니다. 인자는 오케스트레이터를 쓰는 전략인지 — 화면은 쓰지 않는
+        # 전략(단일 에이전트 채팅, ADR-067)에서 산출물·토론 결과 뷰어를 접습니다.
+        self.on_strategy_view: Optional[Callable[[bool], None]] = None
 
         self.expansion: Optional[ui.expansion] = None
         self.summary_badge: Optional[ui.badge] = None
@@ -244,8 +247,24 @@ class AgentRosterControl:
         self.workspace.refresh_hint()
 
     def _on_strategy_changed(self) -> None:
+        kept = self.state.keep_one_specialist()
+        if kept is not None:
+            ui.notify(
+                f"단일 에이전트 채팅은 전문가 한 명과 대화합니다 — 카드 순서 맨 앞의 '{kept.name}'만 남겼습니다.",
+                type="info", position="bottom-right",
+            )
         self.graph.sync()
-        self.cards.refresh_order_preview()
+        # 오케스트레이터 카드의 표시와 체크 규칙이 전략에 따라 달라지므로 카드 줄을 다시 그립니다 (순서 미리보기 포함).
+        self.refresh_agent_cards()
+        self.update_summary_badge()
+        self.apply_strategy_view()
+
+    def apply_strategy_view(self) -> None:
+        """오케스트레이터를 쓰지 않는 전략이면 그가 쓰는 화면(결정 장부, 산출물·토론 결과 뷰어)을 감춥니다."""
+        orchestrated = not self.state.single_agent
+        self.ledger.set_shown(orchestrated)
+        if self.on_strategy_view is not None:
+            self.on_strategy_view(orchestrated)
 
     async def _open_workspace_download(self) -> None:
         if self.on_open_workspace_download is not None:
@@ -447,3 +466,4 @@ class AgentRosterControl:
         self.settings.sync_parallel_visibility()
         self.graph.sync()
         self.workspace.sync_from_state()
+        self.apply_strategy_view()

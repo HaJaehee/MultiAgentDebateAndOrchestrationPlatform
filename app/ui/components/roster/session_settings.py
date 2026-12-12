@@ -302,14 +302,14 @@ class SessionSettingsComponent:
             # conf.json의 기본 보안 모드가 변경되었을 수 있으므로 옵션 목록도 함께 갱신합니다.
             self.tool_mode_select.set_options(self.tool_mode_options(), value=state.tool_mode)
         self.sync_parallel_visibility()
-        if self.rounds_label:
-            self.rounds_label.set_text(str(state.max_rounds))
+        self.sync_orchestrator_controls()
         if self.custom_instr_input:
             self.custom_instr_input.value = state.custom_instructions
 
     def on_strategy_change(self, e) -> None:
         self.state.strategy_name = e.value
         self.sync_parallel_visibility()
+        self.sync_orchestrator_controls()
         self.on_strategy_changed()
         self.changes.config_changed_later()
 
@@ -321,6 +321,23 @@ class SessionSettingsComponent:
         self.parallel_row.set_visibility(
             bool(strategy and (strategy.orchestrator_dispatches_parallel or strategy.runs_graph))
         )
+
+    def sync_orchestrator_controls(self) -> None:
+        """오케스트레이터가 맡는 설정(라운드 수, 합의 조기 종료, 서브 토론)을 전략에 맞춥니다.
+
+        단일 에이전트 채팅(ADR-067)은 늘 1라운드이고 장부가 없어 셋 다 쓰이지 않습니다. 값은 그대로 두고 잠그기만
+        합니다 — 다른 전략으로 돌아가면 그 값으로 돕니다.
+        """
+        single = self.state.single_agent
+        if self.rounds_label:
+            self.rounds_label.set_text("1" if single else str(self.state.max_rounds))
+        if self.rounds_slider:
+            self.rounds_slider.set_enabled(not single)
+        for control in (self.converge_switch, self.sub_debate_switch):
+            if control is not None:
+                control.set_enabled(not single)
+        if self.sub_debate_rounds_input is not None:
+            self.sub_debate_rounds_input.set_enabled(self.state.sub_debates and not single)
 
     def tool_mode_options(self) -> Dict[str, str]:
         """보안 모드 선택지 딕셔너리를 반환합니다. 빈 문자열 키는 conf.json의 전역 기본값을 의미하며 현재 설정값을 병기합니다."""
@@ -365,7 +382,7 @@ class SessionSettingsComponent:
         """서브 토론 라운드 입력란은 스위치가 활성화된 경우에만 조작할 수 있습니다. 비활성 시에는 레이아웃을 유지한 채 반투명하게 비활성화합니다."""
         if self.sub_debate_rounds_input is None or self.sub_debate_rounds_row is None:
             return
-        self.sub_debate_rounds_input.set_enabled(self.state.sub_debates)
+        self.sub_debate_rounds_input.set_enabled(self.state.sub_debates and not self.state.single_agent)
         if self.state.sub_debates:
             self.sub_debate_rounds_row.classes(remove="opacity-50")
         else:

@@ -846,7 +846,7 @@ class SpeechRunner:
                         on_context_trim=speech.on_context_trim,
                         mcp=self.ctx.mcp_for(speech.state),
                         tool_gate=self.ctx.gate_for(speech.state),
-                        ledger=speech.state.decision_ledger,
+                        ledger=speech.state.prompt_ledger,
                     )
                 combined.extend(retry_logs or [])
                 if retry_content and retry_content.strip():
@@ -889,7 +889,7 @@ class SpeechRunner:
                     context_arbiter=self.make_context_arbiter(state, agent, control, on_event),
                     on_context_trim=speech.on_context_trim,
                     mcp=self.ctx.mcp_for(state), tool_gate=self.ctx.gate_for(state),
-                    ledger=state.decision_ledger,
+                    ledger=state.prompt_ledger,
                     # 다시 실행하는 발언은 턴을 이어 가는 자리가 없으므로 초안을 남기지 않습니다.
                     checkpoint=speech.checkpoint if state.turn_id and speech.revision is None else None,
                     resume_state=speech.draft_state,

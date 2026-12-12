@@ -56,7 +56,7 @@ class ConversationMemory:
     def system_tokens(agent: Agent, state: DebateState) -> int:
         """시스템 프롬프트 몫의 어림값. 페르소나·세션 지침·장부에 고정 지침 몫을 더합니다."""
         text = "\n\n".join(
-            part for part in (agent.system_prompt, state.custom_instructions, state.decision_ledger)
+            part for part in (agent.system_prompt, state.custom_instructions, state.prompt_ledger)
             if part
         )
         return memory.text_tokens(agent.model, text) + 512
@@ -323,6 +323,10 @@ class ConversationMemory:
         즉시 저장합니다(`kind`는 `ledger_history.REVISION_KINDS` 중 하나, ADR-051). 쟁점 색인은 턴 내 최초 갱신 시점에 세션의 기존 개정 이력으로부터
         구축됩니다. 세션 재개 시에는 상태를 다시 초기화하므로 해당 턴의 이전 개정 이력까지 모두 다시 읽어 색인을 완성합니다.
         """
+        if not state.orchestrated:
+            # 오케스트레이터가 없는 턴(단일 에이전트 채팅, ADR-067)은 장부를 쓰지 않습니다. 반영 지점도 그대로 두어,
+            # 뒤에 토론 전략으로 바꾸면 그 턴의 첫 갱신이 그동안의 대화까지 함께 반영합니다.
+            return False
         start, upto = state.ledger_through, len(state.messages)
         fresh = [
             (index, state.messages[index]) for index in range(start, upto)
@@ -475,11 +479,18 @@ class ConversationMemory:
 
         # 라운드 표시는 맨 끝에 둡니다. 목표 메시지에 있으면 라운드마다 두 번째 메시지가 바뀌어,
         # 그 뒤의 기록 전체가 프롬프트 캐시에서 빠집니다 (모듈 설명의 "프롬프트 캐싱").
-        turn_prompt = (
-            f"[Debate Progress]: Round {state.current_round} of {state.max_rounds}.\n\n"
-            f"이제 {agent.name}({agent.role})님의 차례입니다. 앞선 전체 논의 맥락과 직전 "
-            f"발언들을 충실히 반영하여 전문적인 의견을 발언하고 필요시 도구를 활용해 주세요."
-        )
+        if state.orchestrated:
+            turn_prompt = (
+                f"[Debate Progress]: Round {state.current_round} of {state.max_rounds}.\n\n"
+                f"이제 {agent.name}({agent.role})님의 차례입니다. 앞선 전체 논의 맥락과 직전 "
+                f"발언들을 충실히 반영하여 전문적인 의견을 발언하고 필요시 도구를 활용해 주세요."
+            )
+        else:
+            # 단일 에이전트 채팅 (ADR-067). 라운드도 다른 발언자도 없으므로 토론 진행 표시를 싣지 않습니다.
+            turn_prompt = (
+                f"이제 {agent.name}({agent.role})님이 사용자에게 답할 차례입니다. 앞선 대화 맥락을 "
+                f"충실히 반영하여 답하고 필요시 도구를 활용해 주세요."
+            )
         if turn_instruction:
             turn_prompt += f"\n\n{turn_instruction}"
         # 유저가 승인한 이 전문가의 태스크 (ADR-028). 고정문에도 있지만, 마지막 메시지에 한 번 더

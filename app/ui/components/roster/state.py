@@ -65,6 +65,8 @@ def is_selected(
 
 def order_preview_note(strategy: Any, speakers: List[Agent], parallel_limit: int) -> str:
     """순서 옆에 붙는 한 줄. 이 순서를 얼마나 믿어도 되는지 말합니다."""
+    if not getattr(strategy, "uses_orchestrator", True):
+        return "이 에이전트 한 명이 한 턴에 한 번 답합니다 · 오케스트레이터의 계획·결정 장부·최종 합성은 없습니다"
     if strategy.orchestrator_dispatches_parallel:
         over = len(speakers) > parallel_limit
         note = f"동시 실행 (한 번에 최대 {parallel_limit}명"
@@ -198,11 +200,46 @@ class RosterState:
         return [a.key for a in order_by_priority(specialists_of(self.participants()))]
 
     @property
+    def strategy(self) -> Optional[Any]:
+        """지금 고른 전략 객체. 플러그인이 빠져 모르는 이름이면 None."""
+        return STRATEGY_MAP.get(resolve_strategy_name(self.strategy_name))
+
+    @property
+    def single_agent(self) -> bool:
+        """전문가 한 명과만 대화하는 전략인지 (오케스트레이터를 쓰지 않는 전략, ADR-067)."""
+        strategy = self.strategy
+        # 플러그인 전략이 무엇을 들고 오든 로스터가 무너지지 않게 읽습니다 (`speakers_for_round` 와 같은 태도).
+        return strategy is not None and not getattr(strategy, "uses_orchestrator", True)
+
+    def select_only(self, agent_key: str) -> None:
+        """전문가는 이 에이전트 하나만 참여로 남깁니다 (단일 에이전트 채팅의 체크)."""
+        for agent in self.roster_agents():
+            if agent.key != ORCHESTRATOR_KEY:
+                self.selected_agents[agent.key] = agent.key == agent_key
+
+    def keep_one_specialist(self) -> Optional[Agent]:
+        """참여한 전문가가 여럿이면 카드 순서의 맨 앞 한 명만 남깁니다. 남긴 에이전트 (줄였을 때만).
+
+        단일 에이전트 채팅으로 바꿀 때 부릅니다. 고정된 대화(`selection_locked`)는 건드리지 않습니다 — 그때는 엔진이
+        맨 앞 한 명을 부르고, 발언 순서 미리보기가 그 사람을 보여 줍니다.
+        """
+        if self.selection_locked:
+            return None
+        chosen = order_by_priority(specialists_of(self.participants()))
+        if len(chosen) <= 1:
+            return None
+        self.select_only(chosen[0].key)
+        return chosen[0]
+
+    @property
     def active_count(self) -> int:
         if self.graph_agent_keys is not None:
             # 그래프 토론은 체크박스가 아니라 그래프에 놓인 에이전트가 참여합니다. 세션 목록
             # 카드의 'N Agents' 와 같은 수여야 합니다 (`sidebar.active_agent_count`).
             return len({ORCHESTRATOR_KEY, *self.graph_agent_keys})
+        if self.single_agent:
+            # 세션 목록 카드와 같은 기준입니다 (`sidebar.active_agent_count`): 답하는 전문가 한 명.
+            return min(1, len(self.selected_specialists()))
         return len([k for k, v in self.selected_agents.items() if v])
 
     # ------------------------------------------------------------ 선택
@@ -255,8 +292,11 @@ class RosterState:
         오케스트레이터를 목록에 넣어 넘기는 것도 엔진과 같습니다 — 전략이
         `specialists_of()` 로 직접 빼냅니다.
         """
-        strategy = STRATEGY_MAP.get(resolve_strategy_name(self.strategy_name))
+        strategy = self.strategy
         if strategy is None:
+            return []
+        if self.single_agent and not specialists_of(self.participants()):
+            # 엔진은 이 턴을 시작하지 않습니다 (`TurnPreparer.setup`). 우선순위로 물러선 오케스트레이터를 보여 주지 않습니다.
             return []
         probe = DebateState(
             session_id=self.session_id or "preview",

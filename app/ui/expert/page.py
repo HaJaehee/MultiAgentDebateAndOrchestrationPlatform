@@ -19,14 +19,14 @@ from app.agents.media import attachment_notices
 from app.agents.personas import effective_personas, resync_agent_configs, session_roster_agents
 from app.agents.skills import scan_skills
 from app.config import get_config, resolve_workspace_dir
-from app.database.models import ArtifactModel, SessionModel, TurnModel
+from app.database.models import TURN_COMPLETED, ArtifactModel, SessionModel, TurnModel
 from app.database.session import get_session_factory
 from app.orchestration import ledger_edit, ledger_history, speech_comments, speech_retry
 from app.orchestration.graph_run import GraphRunTracker, last_graph_turn, node_labels
 from app.orchestration.runner import get_debate_runner
 from app.orchestration.session_title import DEFAULT_SESSION_TITLE
-from app.orchestration.strategies import resolve_strategy_name
-from app.orchestration.turns import EARLY_END_CONVERGED, KIND_EARLY_END, KIND_SYNTHESIS, kind_of, unfinished_turn
+from app.orchestration.strategies import get_strategy, resolve_strategy_name
+from app.orchestration.turns import EARLY_END_CONVERGED, KIND_EARLY_END, closing_message, kind_of, unfinished_turn
 from app.security import is_loopback
 from app.session_fork import ForkError, fork_session
 from app.code_versions import CodeVersion
@@ -82,6 +82,10 @@ class ExpertPage:
         self.runner = get_debate_runner()
         self.client = ui.context.client
         self.current_session_id: Optional[str] = None
+        # 채팅 피드 | 산출물 뷰어 나눔과 그 오른쪽 칸 (`show_result_viewer`). 접을 때의 비율을 기억해 둡니다.
+        self.splitter: Optional[QuietSplitter] = None
+        self.viewer_column: Optional[ui.column] = None
+        self.viewer_split: float = 58
 
     async def build(self) -> None:
         ui.dark_mode(True)
@@ -153,6 +157,7 @@ class ExpertPage:
         self.roster_control.on_ledger_edited = self.on_ledger_edited
         self.roster_control.viewer_is_local = self.viewer_is_local
         self.roster_control.on_open_tool_call = self.open_tool_call
+        self.roster_control.on_strategy_view = self.show_result_viewer
         self.artifact_viewer = ArtifactViewer(
             on_open_workspace_files=self.workspace_download.open, load_code_versions=self.load_code_versions,
         )
@@ -185,6 +190,7 @@ class ExpertPage:
         # Main Splitter Workspace (58% Debate Feed / 42% Artifact Viewer)
         # 드래그하는 동안 서버가 값을 되돌려 보내지 않는 스플리터 (`QuietSplitter`).
         with QuietSplitter(value=58).classes("w-full h-[calc(100vh-65px)] overflow-hidden") as splitter:
+            self.splitter = splitter
             with splitter.before:
                 # flex-nowrap이 없으면 NiceGUI 컬럼 기본값(flex-wrap: wrap) 때문에
                 # 로스터가 커졌을 때 채팅 카드가 다음 열로 줄바꿈되어 화면 밖으로 밀려납니다.
@@ -201,7 +207,7 @@ class ExpertPage:
             with splitter.after:
                 with ui.column().classes(
                     "w-full h-full p-3 overflow-hidden flex flex-col flex-nowrap"
-                ):
+                ) as self.viewer_column:
                     self.artifact_viewer.build_ui()
 
         # 처음 열면 가장 최근 대화를, 없으면 새 대화를 엽니다.
@@ -221,6 +227,25 @@ class ExpertPage:
         self.waiting.start()
 
     # ------------------------------------------------------------ 대화 선택·설정
+
+    def show_result_viewer(self, shown: bool) -> None:
+        """산출물·토론 결과 뷰어를 펴거나 접습니다. 단일 에이전트 채팅은 합성도 산출물도 없어 접습니다 (ADR-067).
+
+        접을 때의 나눔 비율을 기억했다가 펼 때 되돌립니다. 접힌 동안에는 경계를 끌 수 없게 잠급니다.
+        """
+        splitter, column = self.splitter, self.viewer_column
+        if splitter is None or splitter.is_deleted or column is None or column.is_deleted:
+            return
+        if shown == column.visible:
+            return
+        if shown:
+            splitter.value = self.viewer_split
+            splitter.props(remove="disable separator-class")
+        else:
+            self.viewer_split = splitter.value
+            splitter.value = 100
+            splitter.props('disable separator-class="hidden"')
+        column.set_visibility(shown)
 
     def render_turn_usage(self, turn_id: str) -> None:
         """결론 카드 내부에 해당 턴의 토큰·시간 패널을 렌더링합니다."""
@@ -963,17 +988,22 @@ class ExpertPage:
             messages_db, formatted_msgs = await load_feed_messages(db, sid)
 
             # 턴마다 결론 카드 → (발언 ID, 턴 ID, 변경된 파일 수). 체크포인트가 없는 턴은 파일 수가 None입니다.
-            checkpoints = {
-                turn_id: checkpoint
-                for turn_id, checkpoint in (await db.execute(
-                    select(TurnModel.id, TurnModel.checkpoint).where(TurnModel.session_id == sid)
-                )).all()
-            }
-            turn_change_counts: List[Tuple[str, str, Optional[int]]] = [
-                (m.id, m.turn_id, reviewable_changes(checkpoints[m.turn_id]))
-                for m in messages_db
-                if m.turn_id in checkpoints and kind_of(m) == KIND_SYNTHESIS
-            ]
+            # 단일 에이전트 채팅의 턴은 합성이 없어 전문가의 답이 결론 카드입니다 (ADR-067, `turns.closing_message`).
+            turn_rows = (await db.execute(
+                select(TurnModel.id, TurnModel.checkpoint, TurnModel.config, TurnModel.status)
+                .where(TurnModel.session_id == sid)
+            )).all()
+            by_turn: Dict[str, List[Any]] = {}
+            for m in messages_db:
+                by_turn.setdefault(m.turn_id, []).append(m)
+            turn_change_counts: List[Tuple[str, str, Optional[int]]] = []
+            for turn_id, checkpoint, config, status in turn_rows:
+                orchestrated = get_strategy((config or {}).get("strategy")).uses_orchestrator
+                if not orchestrated and status != TURN_COMPLETED:
+                    continue
+                closing = closing_message(by_turn.get(turn_id, []), orchestrated=orchestrated)
+                if closing is not None:
+                    turn_change_counts.append((closing.id, turn_id, reviewable_changes(checkpoint)))
 
             # 결정 장부 요약 띠 데이터 로드 (ADR-051). 개정 이력은 턴 도중에도 즉시 영속화되므로 진행 중인 턴의 라운드별 개정까지 모두 포함됩니다.
             ledger_revisions = await ledger_history.load_revisions(db, sid)

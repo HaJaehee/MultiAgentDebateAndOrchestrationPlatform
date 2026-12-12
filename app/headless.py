@@ -30,7 +30,7 @@ from app.graph_store import load_graph
 from app.orchestration import turns
 from app.orchestration.runner import get_debate_runner
 from app.orchestration.session_title import API_SESSION_TITLE
-from app.orchestration.strategies import DEFAULT_STRATEGY, STRATEGY_MAP
+from app.orchestration.strategies import DEFAULT_STRATEGY, STRATEGY_MAP, get_strategy
 
 # SSE 스트림 유휴 시 연결 유지를 위한 하트비트(빈 줄) 전송 간격 (프록시/클라이언트 타임아웃 방지).
 KEEPALIVE_SECONDS = 15.0
@@ -103,6 +103,9 @@ async def create_session(
     if not 1 <= int(sub_debate_rounds) <= MAX_SUB_DEBATE_ROUNDS:
         raise HeadlessError(400, f"sub_debate_rounds 값은 1~{MAX_SUB_DEBATE_ROUNDS} 사이여야 합니다.")
     keys = _clean_agents(agents)
+    if not chosen.uses_orchestrator and len([k for k in keys if k != ORCHESTRATOR_KEY]) != 1:
+        # 엔진은 여럿이면 맨 앞 한 명만 부르지만, API 로는 누가 답할지 보이지 않으므로 처음부터 한 명을 받습니다.
+        raise HeadlessError(400, "단일 에이전트 채팅은 agents 에 대화할 전문가 에이전트 한 명만 지정해야 합니다.")
     sid = str(uuid.uuid4())
     async with get_session_factory()() as db:
         db.add(SessionModel(
@@ -199,7 +202,9 @@ async def turn_result(session_id: str) -> Dict[str, Any]:
             .where(ArtifactModel.session_id == session_id, ArtifactModel.created_at >= turn.started_at)
             .order_by(ArtifactModel.created_at)
         )).scalars().all()
-    synthesis = next((m for m in reversed(messages) if turns.kind_of(m) == turns.KIND_SYNTHESIS), None)
+    # 단일 에이전트 채팅의 턴은 합성이 없고 전문가의 답이 결론입니다 (ADR-067).
+    orchestrated = get_strategy((turn.config or {}).get("strategy")).uses_orchestrator
+    synthesis = turns.closing_message(messages, orchestrated=orchestrated)
     early = turns.early_end(messages)
     checkpoint = turn.checkpoint if isinstance(turn.checkpoint, dict) else {}
     return {

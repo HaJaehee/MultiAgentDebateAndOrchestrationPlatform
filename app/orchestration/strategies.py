@@ -69,6 +69,13 @@ class BaseDebateStrategy(ABC):
     # 없어도 돌고, 참여자는 그래프가 아니라 로스터 체크박스가 정합니다 (`GraphDrafter`).
     draws_graph: bool = False
 
+    # 오케스트레이터가 이 턴을 맡는지 (계획·승인, 결정 장부, 최종 합성과 산출물). False 면 엔진이 셋 다
+    # 건너뛰고 전문가 발언으로 턴을 마칩니다 — 단일 에이전트 채팅(ADR-067). 장부는 고치지도 싣지도 않습니다.
+    uses_orchestrator: bool = True
+
+    # 대화 설정의 '최대 라운드' 대신 늘 쓰는 라운드 수. None 이면 대화 설정을 따릅니다.
+    fixed_rounds: Optional[int] = None
+
     @property
     def uses_graph_file(self) -> bool:
         """사람이 그린 그래프 파일이 있어야 도는 전략인지."""
@@ -103,6 +110,43 @@ class BaseDebateStrategy(ABC):
         `index` 는 이번 라운드에서 이 에이전트가 몇 번째 발언자인지입니다.
         """
         return ""
+
+
+class SingleAgentChatStrategy(BaseDebateStrategy):
+    """단일 에이전트 채팅: 고른 전문가 한 명과 한 턴에 한 번씩 말을 주고받습니다 (ADR-067).
+
+    오케스트레이터는 쓰지 않습니다 — 계획·승인도, 결정 장부도, 최종 합성과 산출물도 없고, 전문가의 답이
+    곧 그 턴의 답입니다. 라운드는 늘 1입니다. 나머지(도구, 승인 카드, 질문, 개입, 정지, 발언 다시 실행,
+    대화 기억)는 다른 전략과 같습니다.
+
+    참여로 체크한 전문가가 여럿이면 카드 순서(`debate_priority`)의 맨 앞 한 명이 답합니다. 화면은 체크를
+    한 명으로 묶지만, 이미 시작해 참여자가 고정된 대화를 이 전략으로 바꿀 수도 있어 엔진도 한 명만 고릅니다.
+    """
+
+    name = "single_agent_chat"
+    display_name = "단일 에이전트 채팅 (Single-Agent Chat)"
+    uses_orchestrator = False
+    fixed_rounds = 1
+
+    def get_speakers_for_round(
+        self, active_agents: List[Agent], round_num: int, state: DebateState
+    ) -> List[Agent]:
+        return order_by_priority(specialists_of(active_agents))[:1]
+
+    def turn_instruction(
+        self, agent: Agent, speakers: List[Agent], index: int, state: DebateState
+    ) -> str:
+        return (
+            "[단일 에이전트 채팅] 지금은 사용자와 당신 둘만의 1:1 대화입니다. 다른 전문가의 발언이나 "
+            "오케스트레이터의 합성이 뒤따르지 않으므로, 당신의 이번 답이 곧 사용자가 받는 답입니다. "
+            "사용자의 이번 메시지에 직접, 완결된 형태로 답하세요."
+        )
+
+
+def chat_partner(active_agents: List[Agent]) -> Optional[Agent]:
+    """단일 에이전트 채팅에서 답할 전문가 (카드 순서의 맨 앞). 체크한 전문가가 없으면 None."""
+    specialists = order_by_priority(specialists_of(active_agents))
+    return specialists[0] if specialists else None
 
 
 class SequentialDebateStrategy(BaseDebateStrategy):
@@ -353,7 +397,9 @@ class AdaptiveGraphStrategy(GraphDebateStrategy):
     draws_graph = True
 
 
+# 화면의 선택 상자는 이 순서대로 보여 줍니다.
 STRATEGY_MAP = {
+    "single_agent_chat": SingleAgentChatStrategy(),
     "sequential_debate": SequentialDebateStrategy(),
     "adversarial_debate": AdversarialDebateStrategy(),
     "orchestrator_led": OrchestratorLedStrategy(),

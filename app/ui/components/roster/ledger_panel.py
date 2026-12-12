@@ -74,6 +74,11 @@ class LedgerPanelComponent:
             self.editor.set_visibility(False)
         self.set_ledger(self.state.decision_ledger)
 
+    def set_shown(self, shown: bool) -> None:
+        """패널을 보이거나 감춥니다. 단일 에이전트 채팅은 장부를 쓰지도 싣지도 않습니다 (ADR-067)."""
+        if self.expansion is not None and not self.expansion.is_deleted:
+            self.expansion.set_visibility(shown)
+
     def set_ledger(self, ledger: str) -> None:
         """결정 장부를 보여 줍니다. 진행 중인 토론이 갱신할 때마다 불립니다."""
         ledger = ledger or ""

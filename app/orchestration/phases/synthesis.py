@@ -56,7 +56,15 @@ class SynthesisPhaseExecutor(PhaseExecutor):
         control: Optional[TurnControl],
         on_event: Optional[EventCallback],
     ) -> None:
-        """최종 합성 보고서 작성, 산출물 추출, 결정 장부 갱신 및 턴 완료 처리를 수행합니다."""
+        """최종 합성 보고서 작성, 산출물 추출, 결정 장부 갱신 및 턴 완료 처리를 수행합니다.
+
+        오케스트레이터가 없는 턴(단일 에이전트 채팅, ADR-067)은 합성·산출물·장부 없이 닫습니다 (`close_without_synthesis`).
+        """
+        if not state.orchestrated:
+            await self.close_without_synthesis(
+                db, state, setup, stopped_early=stopped_early, control=control, on_event=on_event,
+            )
+            return
         session_id = state.session_id
         orchestrator_agent = setup.orchestrator
         custom_instructions = setup.custom_instructions
@@ -229,6 +237,69 @@ class SynthesisPhaseExecutor(PhaseExecutor):
                 ),
                 "budget_stopped": state.budget_stopped,
                 "consensus": state.is_consensus_reached,
+            })
+
+    async def close_without_synthesis(
+        self,
+        db: Any,
+        state: DebateState,
+        setup: "TurnSetup",
+        *,
+        stopped_early: bool,
+        control: Optional[TurnControl],
+        on_event: Optional[EventCallback],
+    ) -> None:
+        """오케스트레이터가 없는 턴을 닫습니다 (ADR-067). 전문가의 답이 곧 이 턴의 답입니다.
+
+        합성 보고서도, 산출물도, 결정 장부 갱신도 없습니다. 대화 기억(넘친 기록의 요약)은 저장합니다 — 다음 턴의
+        맥락이 이어져야 합니다. 답이 끝난 뒤 도착한 개입은 받아 줄 차례가 없으므로 기록만 하고 다음 턴으로 넘깁니다.
+        """
+        state.stopped_early = stopped_early
+        deferred = await self.recorder.apply_interjections(
+            db=db,
+            state=state,
+            control=control,
+            round_number=state.current_round + 1,
+            on_event=on_event,
+        )
+        if deferred and on_event:
+            await on_event({"type": EventType.INTERJECTIONS_DEFERRED, "count": deferred, "chat": True})
+
+        await self.conversation.persist_memory(db, state, on_event)
+
+        state.status = "completed"
+        await self.recorder.settle_drafts(db, state, setup, on_event=on_event)
+        await self.recorder.set_turn(
+            db, state, status=TURN_COMPLETED, phase="completed", finished_at=utc_now(),
+        )
+        # 합의를 판정할 오케스트레이터와 장부가 없습니다.
+        state.is_consensus_reached = False
+        if state.failed_agent_keys:
+            state.error_message = (
+                "다음 에이전트가 LLM 엔드포인트에 닿지 못했습니다: "
+                + ", ".join(state.failed_agent_keys)
+            )
+
+        if on_event:
+            reply = turns.closing_message(state.messages[state.turn_message_start:], orchestrated=False)
+            await on_event({
+                "type": EventType.TURN_COMPLETED,
+                "status": "completed",
+                "turn_id": state.turn_id,
+                "failed_agents": list(state.failed_agent_keys),
+                "fallback_agents": list(state.fallback_agent_keys),
+                "error_message": state.error_message,
+                "stopped_early": state.stopped_early,
+                "interrupted": state.interrupted,
+                "rounds_completed": state.current_round,
+                "max_rounds": state.max_rounds,
+                "usage": state.usage.as_meta(),
+                "converged_round": None,
+                # 턴의 액션을 붙일 카드. 합성이 없으므로 전문가의 답입니다.
+                "synthesis_id": reply.id if reply is not None else None,
+                "budget_stopped": state.budget_stopped,
+                "consensus": False,
+                "chat": True,
             })
 
     async def synthesis_prompt_with_notice(
