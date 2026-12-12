@@ -54,9 +54,20 @@ class RosterChanges:
     # ------------------------------------------------------------ 대화 설정 저장
 
     def config_changed_later(self) -> None:
-        """현재 이벤트 핸들러가 종료된 직후 대화 설정 변경 콜백을 비동기로 실행합니다."""
-        if self.on_config_changed:
-            ui.timer(0.01, self.on_config_changed, once=True)
+        """현재 이벤트 핸들러가 종료된 직후 대화 설정 변경 콜백을 비동기로 실행합니다.
+
+        타이머는 로스터 패널(`toast_host`) 안에 만듭니다. 핸들러가 카드 줄을 다시 그리면 방금 누른
+        체크박스가 지워지는데, 그 안에 만들면 NiceGUI 가 "parent element ... has been deleted" 로 거부하고
+        설정도 저장되지 않습니다.
+        """
+        if not self.on_config_changed:
+            return
+        host = self.toast_host()
+        if host is not None and not host.is_deleted:
+            with host:
+                ui.timer(0.01, self.on_config_changed, once=True)
+            return
+        ui.timer(0.01, self.on_config_changed, once=True)
 
     async def config_changed_now(self) -> None:
         if self.on_config_changed:

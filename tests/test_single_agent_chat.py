@@ -231,3 +231,43 @@ async def test_the_api_asks_for_exactly_one_specialist(monkeypatch):
     monkeypatch.setattr(headless, "_clean_agents", lambda agents: ["orchestrator", *(agents or ["coder", "critic"])])
     with pytest.raises(headless.HeadlessError, match="한 명만"):
         await headless.create_session(strategy=CHAT)
+
+
+@pytest.mark.parametrize("case", ["chat", "hide_inactive"])
+def test_redrawing_the_cards_under_the_clicked_checkbox_still_saves_the_session(case, ui_page, monkeypatch):
+    """카드 줄을 다시 그리면 방금 누른 체크박스가 지워집니다. 저장 타이머가 그 안에 생기면 NiceGUI 가
+    "parent element ... has been deleted" 로 거부하고 설정이 저장되지 않았습니다."""
+    from nicegui import ui
+
+    from app.orchestration import roster_service
+    from app.ui.components.roster.control import AgentRosterControl
+
+    pool = _state().agent_pool
+    monkeypatch.setattr(roster_service, "get_agent_pool", lambda: pool)
+
+    async def save() -> None:
+        pass
+
+    control = AgentRosterControl(on_config_changed=save)
+    with ui_page:
+        control.build_ui()
+    if case == "chat":
+        control.state.strategy_name = CHAT
+        control.state.select_only("architect")
+        key, value = "coder", True
+    else:
+        control.state.hide_inactive = True
+        key, value = "coder", False
+
+    with control.cards.cards_row:
+        clicked = ui.element()  # 눌린 체크박스 자리: 핸들러는 이 슬롯 안에서 돕니다
+    with clicked:
+        control.cards.on_toggle(key, value)
+
+    assert clicked.is_deleted
+    timers = [e for e in control.expansion.descendants() if isinstance(e, ui.timer)]
+    assert timers and timers[-1].callback is save
+    if case == "chat":
+        assert control.state.selected_specialists() == ["coder"]
+    else:
+        assert control.state.selected_agents["coder"] is False
