@@ -578,7 +578,6 @@ def test_the_two_entry_points_finish_the_way_the_design_says():
     assert "personas_locked" in finish and "config_changed_now()" in finish
     assert "strategy" not in finish.replace("# 전략은 바꾸지 않습니다", ""), "전략은 바꾸지 않습니다"
 
-    page = inspect.getsource(graph_page.create_graph_page)
-    apply = page[page.index("async def apply_builder"):]
+    apply = inspect.getsource(graph_page.GraphEditorPage.apply_builder)
     assert "write_graph=False" in apply and '"replaceGraph"' in apply and "save_graph(" not in apply
-    assert "agent_palette.refresh()" in apply
+    assert "self._render_agent_palette()" in apply
