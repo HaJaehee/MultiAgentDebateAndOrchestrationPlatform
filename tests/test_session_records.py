@@ -9,6 +9,7 @@ from sqlalchemy import func, select
 from app.database.models import (
     ArtifactModel,
     MessageModel,
+    SessionAgentModel,
     SessionModel,
     ToolCallRecordModel,
     TurnModel,
@@ -44,6 +45,7 @@ async def _seed(title: str = "T", updated: datetime = datetime(2026, 1, 1)) -> s
             tool_name="filesystem__read_file", arguments={"path": "a.py"}, output="print(1)",
         ))
         db.add(ArtifactModel(session_id=sid, artifact_type="code", title="a.py", content="print(1)", language="python"))
+        db.add(SessionAgentModel(session_id=sid, agent_key="coder", name="Coder"))
         await db.commit()
     return sid
 
@@ -59,9 +61,30 @@ async def test_deleting_a_session_removes_its_records_and_leaves_others():
     async with get_session_factory(DB_URL)() as db:
         await delete_session(db, gone)
     async with get_session_factory(DB_URL)() as db:
-        for model in (SessionModel, MessageModel, ToolCallRecordModel, ArtifactModel, TurnModel):
+        for model in (SessionModel, MessageModel, ToolCallRecordModel, ArtifactModel, TurnModel, SessionAgentModel):
             assert await _count(db, model, gone) == 0, model.__tablename__
             assert await _count(db, model, kept) == 1, model.__tablename__
+
+
+def test_deleting_covers_every_table_that_points_at_a_session():
+    """SQLite 는 외래키를 검사하지 않아 `ON DELETE CASCADE` 가 동작하지 않습니다. 세션을 가리키는 코어 표를
+    새로 만들면 `delete_session` 에도 지우는 줄을 더해야 합니다 (빠뜨리면 지운 대화의 행이 남습니다)."""
+    import inspect
+
+    from app.database import models
+    from app import session_records
+
+    source = inspect.getsource(session_records.delete_session)
+    pointing = sorted(
+        cls.__name__ for cls in vars(models).values()
+        if isinstance(cls, type) and issubclass(cls, models.Base) and cls is not models.Base
+        and "session_id" in getattr(getattr(cls, "__table__", None), "c", {})
+        and cls.__module__ == models.__name__
+    )
+    assert pointing, "세션을 가리키는 표를 찾지 못했습니다"
+    # 작업 공간 체크포인트는 턴 표를 거쳐 `forget_checkpoints` 가 지웁니다.
+    missing = [name for name in pointing if name not in source]
+    assert not missing, f"delete_session 이 지우지 않는 표: {missing}"
 
 
 @pytest.mark.asyncio

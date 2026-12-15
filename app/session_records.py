@@ -19,6 +19,7 @@ from app.database.models import (
     ArtifactModel,
     LedgerRevisionModel,
     MessageModel,
+    SessionAgentModel,
     SessionModel,
     SpeechCommentModel,
     SpeechDraftModel,
@@ -116,8 +117,9 @@ async def rename_session(db, session_id: str, title: str) -> bool:
 async def delete_session(db, session_id: str) -> None:
     """대화 하나와 그 기록 전부를 지우고 커밋합니다.
 
-    표마다 지웁니다. 발언·도구 기록·산출물·초안·장부 개정·턴의 작업 공간 체크포인트 ref 가 함께
-    사라집니다. 이 대화의 토론이 백그라운드에서 돌고 있으면 부르는 쪽이 먼저 멈춥니다
+    표마다 지웁니다. 발언·도구 기록·산출물·초안·장부 개정·턴의 작업 공간 체크포인트 ref·에이전트
+    페르소나가 함께 사라집니다. SQLite 는 외래키를 검사하지 않아(`PRAGMA foreign_keys` 를 켜지 않음)
+    `ON DELETE CASCADE` 에 기댈 수 없으므로, 세션을 가리키는 표는 여기서 모두 지워야 합니다. 이 대화의 토론이 백그라운드에서 돌고 있으면 부르는 쪽이 먼저 멈춥니다
     (`DebateRunner.forget`) — 지워진 대화에 늦게 커밋하는 일을 막습니다.
     """
     await db.execute(delete(ToolCallRecordModel).where(ToolCallRecordModel.session_id == session_id))
@@ -128,6 +130,7 @@ async def delete_session(db, session_id: str) -> None:
     await db.execute(delete(LedgerRevisionModel).where(LedgerRevisionModel.session_id == session_id))
     await forget_checkpoints(db, session_id)
     await db.execute(delete(TurnModel).where(TurnModel.session_id == session_id))
+    await db.execute(delete(SessionAgentModel).where(SessionAgentModel.session_id == session_id))
     await db.execute(delete(SessionModel).where(SessionModel.id == session_id))
     await db.commit()
 
