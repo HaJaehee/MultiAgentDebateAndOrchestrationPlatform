@@ -18,10 +18,10 @@ from app.about import APP_NAME, APP_SHORT_NAME
 from app.agents.media import attachment_notices
 from app.agents.personas import effective_personas, resync_agent_configs, session_roster_agents
 from app.agents.skills import scan_skills
-from app.config import get_config, resolve_workspace_dir
+from app.config import resolve_workspace_dir
 from app.database.models import SessionModel
 from app.database.session import get_session_factory
-from app.orchestration import ledger_edit, speech_comments, speech_retry
+from app.orchestration import ledger_edit
 from app.orchestration.graph_run import GraphRunTracker, last_graph_turn, node_labels
 from app.orchestration.runner import get_debate_runner
 from app.orchestration.session_title import DEFAULT_SESSION_TITLE
@@ -47,6 +47,7 @@ from app.ui.diagnostics_script import CLIENT_DIAGNOSTICS_JS
 from app.ui.expert.chrome import build_about_dialog, build_header
 from app.ui.expert.events import ExpertEventView
 from app.ui.expert.session_record import SessionRecord, read_session_record
+from app.ui.expert.speech_revisions import SpeechRevisions
 from app.ui.feed_messages import merge_live_messages
 from app.ui.changes.page import open_changes_window
 from app.ui.focus.page import open_focus_window
@@ -94,6 +95,8 @@ class ExpertPage:
         self.splitter: Optional[QuietSplitter] = None
         self.viewer_column: Optional[ui.column] = None
         self.viewer_split: float = 58
+        # 끝난 발언 하나를 다시 실행·되돌리기, 인라인 코멘트 (ADR-036).
+        self.revisions = SpeechRevisions(self)
 
     async def build(self) -> None:
         ui.dark_mode(True)
@@ -134,11 +137,11 @@ class ExpertPage:
             on_user_question=self.on_user_question,
             on_fork_turn=self.on_fork_turn,
             on_draft_skill=self.on_draft_skill,
-            on_retry_speech=self.on_retry_speech,
-            retry_options=self.retry_options,
-            on_restore_version=self.on_restore_version,
-            on_add_comment=self.on_add_comment,
-            on_delete_comment=self.on_delete_comment,
+            on_retry_speech=self.revisions.on_retry_speech,
+            retry_options=self.revisions.retry_options,
+            on_restore_version=self.revisions.on_restore_version,
+            on_add_comment=self.revisions.on_add_comment,
+            on_delete_comment=self.revisions.on_delete_comment,
             render_turn_usage=self.render_turn_usage,
             show_ledger_strip=True,
             on_open_ledger=self.open_ledger,
@@ -713,109 +716,6 @@ class ExpertPage:
             return True
         ui.notify("이미 답변이 완료되었거나 응답 대기 시간이 만료된 질문입니다.", type="info", position="bottom-right")
         return True
-
-    # ------------------------------------------------------------ 발언 하나 다시 실행·인라인 코멘트 (ADR-036)
-
-    def _busy_with_debate(self) -> bool:
-        if not self.current_session_id or self.runner.is_running(self.current_session_id):
-            ui.notify(
-                "토론이 진행 중입니다. 끝난 뒤에 다시 시도해 주십시오. 지금 전할 말은 입력창이나 코멘트로 보낼 수 있습니다.",
-                type="warning", position="bottom-right", multi_line=True,
-            )
-            return True
-        return False
-
-    async def retry_options(self, message_id: str) -> Optional[Dict[str, Any]]:
-        """단일 발언 재실행 대화상자에 전달할 옵션을 구성합니다. 재실행할 수 없는 상태면 사유를 알리고 None을 반환합니다."""
-        if self._busy_with_debate():
-            return None
-        try:
-            async with self.session_factory() as db:
-                row, _turn = await speech_retry.load_target(db, self.current_session_id, message_id)
-                pending = await speech_comments.pending_for(
-                    db, self.current_session_id, row.sender_key, message_id=message_id,
-                )
-        except speech_retry.SpeechRetryError as exc:
-            ui.notify(str(exc), type="warning", position="bottom-right", multi_line=True)
-            return None
-        agents = self.roster_control.roster_agents()
-        own = next((a for a in agents if a.key == row.sender_key), None)
-        options = speech_retry.connection_choices(agents, get_config().llm)
-        if own is not None:
-            options.pop(speech_retry.connection_id(own), None)
-        return {
-            "agent_name": row.sender_name,
-            "position": speech_retry.position_of(row),
-            "model": own.model if own is not None else "",
-            "options": options,
-            "comments": len(pending),
-        }
-
-    def _watch_revision(self, run, message_id: str) -> None:
-        self.chat_feed.reveal_message(message_id)
-        self.chat_feed.set_single_speech(True)
-        self.chat_feed.set_busy(True, run.status_text, run.round_info)
-        self.roster_control.refresh_mcp_lock()
-        self.binding.attach(run)
-
-    async def on_retry_speech(self, message_id: str, connection: str, instruction: str) -> None:
-        if self._busy_with_debate():
-            return
-        self._watch_revision(
-            self.runner.retry_speech(
-                self.current_session_id, message_id, connection=connection, instruction=instruction,
-                workspace=self.roster_control.state.workspace_dir,
-            ),
-            message_id,
-        )
-
-    async def on_restore_version(self, message_id: str, version: int) -> None:
-        if self._busy_with_debate():
-            return
-        self._watch_revision(
-            self.runner.restore_speech(
-                self.current_session_id, message_id, version, workspace=self.roster_control.state.workspace_dir,
-            ),
-            message_id,
-        )
-
-    async def after_speech_revision(self, event: Dict[str, Any]) -> None:
-        """단일 발언 재실행이 완료되었습니다. 버전·코멘트·안내가 모두 DB에 저장되었으므로 기록을 다시 불러온 뒤 해당 카드로 스크롤합니다."""
-        self.chat_feed.set_single_speech(False)
-        if not self.current_session_id:
-            return
-        await self.load_session_state(self.current_session_id)
-        self.chat_feed.reveal_message(event["retry_target"])
-        if event.get("status") == "failed":
-            error = event.get("error") or "알 수 없는 오류"
-            self.chat_feed.set_busy(False, f"발언을 고치지 못했습니다: {error}", "Ready")
-            ui.notify(f"발언을 고치지 못했습니다: {error}", type="negative", position="bottom-right", multi_line=True)
-        else:
-            self.chat_feed.set_busy(False, "대기 중", "Ready")
-        await self.sidebar.refresh_list()
-
-    async def on_add_comment(self, message_id: str, quote: str, comment: str) -> Optional[Dict[str, Any]]:
-        if not self.current_session_id:
-            return None
-        try:
-            async with self.session_factory() as db:
-                saved = await speech_comments.add_comment(db, self.current_session_id, message_id, quote, comment)
-        except speech_comments.SpeechCommentError as exc:
-            ui.notify(str(exc), type="warning", position="bottom-right", multi_line=True)
-            return None
-        ui.notify(
-            "코멘트를 저장했습니다. 이 발언을 쓴 에이전트의 다음 발언에 전달합니다.", type="info", position="bottom-right",
-        )
-        return saved
-
-    async def on_delete_comment(self, comment_id: str) -> bool:
-        if not self.current_session_id:
-            return False
-        async with self.session_factory() as db:
-            deleted = await speech_comments.delete_pending(db, self.current_session_id, comment_id)
-        if not deleted:
-            ui.notify("이미 전달된 코멘트입니다.", type="warning", position="bottom-right")
-        return deleted
 
     async def on_draft_skill(self, turn_id: str) -> None:
         await self.skill_draft.open(self.current_session_id, turn_id)

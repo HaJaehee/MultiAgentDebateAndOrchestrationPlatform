@@ -588,7 +588,7 @@ class ExpertEventView:
         if status in ("failed", "cancelled") and run is not None and not run.turn_id and run.user_prompt:
             self.page.chat_feed.restore_input(run.user_prompt)
         if event.get("retry_target"):
-            await self.page.after_speech_revision(event)
+            await self.page.revisions.after_revision(event)
         elif event.get("parked"):
             # 계획 승인에 답이 없어 턴을 멈춰 둔 것입니다 (ADR-028). 오류가 아니므로
             # 오류로 알리지 않고, 이어 갈 수 있다는 안내 줄을 띄웁니다.

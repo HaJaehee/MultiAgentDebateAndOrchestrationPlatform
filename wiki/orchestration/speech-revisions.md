@@ -188,4 +188,5 @@ ids, so pending ones reach the fork's next speech.
 | Comment rules | [speech_comments.py](file:///d:/MultiAgentDebateOrchestration/app/orchestration/speech_comments.py) |
 | Dialogs and selection script | [chat_feed/speech_actions.py](file:///d:/MultiAgentDebateOrchestration/app/ui/components/chat_feed/speech_actions.py) |
 | Card controls | [chat_feed/cards.py](file:///d:/MultiAgentDebateOrchestration/app/ui/components/chat_feed/cards.py) |
+| Expert page handlers (retry, restore, comments, reload after a revision) | [expert/speech_revisions.py](file:///d:/MultiAgentDebateOrchestration/app/ui/expert/speech_revisions.py) (`SpeechRevisions`, `ExpertPage.revisions`) |
 | Tests | `tests/test_speech_retry.py`, `tests/test_speech_comments.py`, `tests/test_speech_cards.py` |
