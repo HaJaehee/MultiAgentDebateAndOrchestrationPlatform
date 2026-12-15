@@ -8,9 +8,10 @@
 import asyncio
 import logging
 import uuid
+from contextlib import asynccontextmanager
 from functools import partial
 from pathlib import Path
-from typing import Any, Awaitable, Callable, Dict, List, Optional
+from typing import Any, AsyncIterator, Awaitable, Callable, Dict, List, Optional
 
 from sqlalchemy import delete, select, update
 
@@ -172,34 +173,14 @@ class OrchestratorEngine:
         긴급 종료였다면 부른 쪽이 턴째로 지웁니다.
         """
         turn_id = str(uuid.uuid4())
-        # 이 턴의 LLM 호출이 어느 대화의 것인지 (서버 전체 동시 요청 상한의 대기열 표시).
-        # 병렬 발언 태스크는 만들어질 때 이 값을 물려받습니다.
-        holder_token = LLM_HOLDER.set(session_id)
-        pool = get_runtime_pool()
-        try:
-            workspace = await self._session_workspace(session_id)
-            await self._borrow_runtime(workspace, session_id, on_event, control)
-            try:
-                # 해당 턴의 모든 LLM 호출 사용량을 측정합니다 (`llm_usage`). 병렬 발언 비동기 태스크도 이 측정 컨텍스트를 상속받습니다.
-                with measuring() as usage:
-                    state = await self._run_turn(
-                        session_id, user_prompt, workspace, turn_id, on_event, control,
-                        skill_designations=skill_designations, attachments=attachments, usage=usage,
-                    )
-            except (asyncio.CancelledError, KeyboardInterrupt, SystemExit):
-                raise
-            except BaseException as exc:  # noqa: BLE001 - 적고 그대로 올립니다
-                await self.recorder.mark_turn_failed(turn_id, exc)
-                await self._close_checkpoint(workspace, turn_id, on_event)
-                raise
-            else:
-                await self._close_checkpoint(workspace, turn_id, on_event, state)
-                return state
-            finally:
-                self.ctx.tool_gates.pop(session_id, None)
-                await pool.release(session_id, workspace)
-        finally:
-            LLM_HOLDER.reset(holder_token)
+        workspace = await self._session_workspace(session_id)
+        return await self._recorded_turn(
+            session_id, turn_id, workspace, on_event, control,
+            lambda usage: self._run_turn(
+                session_id, user_prompt, workspace, turn_id, on_event, control,
+                skill_designations=skill_designations, attachments=attachments, usage=usage,
+            ),
+        )
 
     async def resume_turn(
         self,
@@ -229,30 +210,12 @@ class OrchestratorEngine:
                 raise ValueError(f"끊긴 턴이 아닙니다 (상태: {turn.status}).")
             workspace = resolve_workspace_dir((turn.config or {}).get("workspace_dir") or None)
 
-        # 새 턴과 같이, 이어 가는 턴의 LLM 호출도 이 대화의 것으로 대기열에 보입니다.
-        holder_token = LLM_HOLDER.set(session_id)
-        pool = get_runtime_pool()
-        try:
-            await self._borrow_runtime(workspace, session_id, on_event, control)
-            try:
-                with measuring() as usage:
-                    state = await self._resume_turn(
-                        session_id, turn_id, mode, workspace, on_event, control, usage=usage,
-                    )
-            except (asyncio.CancelledError, KeyboardInterrupt, SystemExit):
-                raise
-            except BaseException as exc:  # noqa: BLE001 - 적고 그대로 올립니다
-                await self.recorder.mark_turn_failed(turn_id, exc)
-                await self._close_checkpoint(workspace, turn_id, on_event)
-                raise
-            else:
-                await self._close_checkpoint(workspace, turn_id, on_event, state)
-                return state
-            finally:
-                self.ctx.tool_gates.pop(session_id, None)
-                await pool.release(session_id, workspace)
-        finally:
-            LLM_HOLDER.reset(holder_token)
+        return await self._recorded_turn(
+            session_id, turn_id, workspace, on_event, control,
+            lambda usage: self._resume_turn(
+                session_id, turn_id, mode, workspace, on_event, control, usage=usage,
+            ),
+        )
 
     async def retry_speech(
         self,
@@ -312,26 +275,17 @@ class OrchestratorEngine:
                 .order_by(TurnModel.started_at.desc()).limit(1)
             )
 
-        holder_token = LLM_HOLDER.set(session_id)
-        pool = get_runtime_pool()
-        try:
-            await self._borrow_runtime(workspace, session_id, on_event)
-            try:
-                with measuring() as usage:
-                    async with self.session_factory() as db:
-                        session_model = await db.get(SessionModel, session_id)
-                        row, turn = await speech_retry.load_target(db, session_id, message_id)
-                        result = await action(db, session_model, turn, row, workspace, usage)
-                # 마지막 턴이면 "이 턴이 바꾼 파일" 에 이번 도구 실행을 포함합니다. 지난 턴의 끝 지점을 옮기면 그 뒤
-                # 턴의 변경까지 그 턴의 것이 되므로 건드리지 않습니다.
-                if turn_id == latest:
-                    await self._close_checkpoint(workspace, turn_id, on_event)
-                return result
-            finally:
-                self.ctx.tool_gates.pop(session_id, None)
-                await pool.release(session_id, workspace)
-        finally:
-            LLM_HOLDER.reset(holder_token)
+        async with self._runtime_lease(session_id, workspace, on_event):
+            with measuring() as usage:
+                async with self.session_factory() as db:
+                    session_model = await db.get(SessionModel, session_id)
+                    row, turn = await speech_retry.load_target(db, session_id, message_id)
+                    result = await action(db, session_model, turn, row, workspace, usage)
+            # 마지막 턴이면 "이 턴이 바꾼 파일" 에 이번 도구 실행을 포함합니다. 지난 턴의 끝 지점을 옮기면 그 뒤
+            # 턴의 변경까지 그 턴의 것이 되므로 건드리지 않습니다.
+            if turn_id == latest:
+                await self._close_checkpoint(workspace, turn_id, on_event)
+            return result
 
     async def _run_turn(
         self,
@@ -669,6 +623,63 @@ class OrchestratorEngine:
                 draft["state"] = {**draft["state"], "kernel_note": note}
 
     # ------------------------------------------------------------ MCP 런타임 슬롯 관리
+
+    @asynccontextmanager
+    async def _runtime_lease(
+        self,
+        session_id: str,
+        workspace: Path,
+        on_event: Optional[EventCallback],
+        control: Optional[TurnControl] = None,
+    ) -> AsyncIterator[None]:
+        """이 대화가 LLM 을 부르는 동안의 수명 — 대기열 표시, 작업 공간 런타임 대여와 반납.
+
+        `LLM_HOLDER` 는 이 실행의 LLM 호출이 어느 대화의 것인지 서버 전체 동시 요청 상한의 대기열에
+        보이게 합니다. 병렬 발언 태스크는 만들어질 때 이 값을 물려받습니다.
+
+        반납은 **어떻게 끝나든** 일어나야 합니다 — 정상 종료, 사용자 정지, 취소, 예외 전부. 반납을 놓치면
+        그 런타임은 아무도 안 쓰는 채로 종료 때까지 남고, 그만큼 다음 대화가 쓸 자리가 줄어듭니다.
+        빌리는 데 실패하면 반납할 것이 없습니다.
+        """
+        holder_token = LLM_HOLDER.set(session_id)
+        pool = get_runtime_pool()
+        try:
+            await self._borrow_runtime(workspace, session_id, on_event, control)
+            try:
+                yield
+            finally:
+                self.ctx.tool_gates.pop(session_id, None)
+                await pool.release(session_id, workspace)
+        finally:
+            LLM_HOLDER.reset(holder_token)
+
+    async def _recorded_turn(
+        self,
+        session_id: str,
+        turn_id: str,
+        workspace: Path,
+        on_event: Optional[EventCallback],
+        control: Optional[TurnControl],
+        body: Callable[[Usage], Awaitable[DebateState]],
+    ) -> DebateState:
+        """턴 하나(새 턴이든 이어 가는 턴이든)를 런타임을 빌린 채로 돌리고 끝을 기록합니다.
+
+        턴의 모든 LLM 호출 사용량을 잽니다 (`llm_usage`). 병렬 발언 태스크도 이 측정을 물려받습니다.
+        예외로 멈추면 "실패" 로 적고 그때까지의 작업 공간 체크포인트를 닫습니다. 취소(서버 종료·긴급
+        종료)는 적지 않고 그대로 올립니다.
+        """
+        async with self._runtime_lease(session_id, workspace, on_event, control):
+            try:
+                with measuring() as usage:
+                    state = await body(usage)
+            except (asyncio.CancelledError, KeyboardInterrupt, SystemExit):
+                raise
+            except BaseException as exc:  # noqa: BLE001 - 적고 그대로 올립니다
+                await self.recorder.mark_turn_failed(turn_id, exc)
+                await self._close_checkpoint(workspace, turn_id, on_event)
+                raise
+            await self._close_checkpoint(workspace, turn_id, on_event, state)
+            return state
 
     @staticmethod
     async def _borrow_runtime(
