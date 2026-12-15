@@ -13,7 +13,6 @@ from urllib.parse import urlparse
 from app.config import (
     MCPServerConfig,
     PROJECT_ROOT,
-    active_config_path,
     get_config,
     resolve_workspace_dir,
 )
@@ -26,6 +25,7 @@ from app.mcp.client import (
 )
 from app.mcp.guards import binary_write_refusal
 from app.mcp.policy import ToolMeta, hard_refusal, is_loopback_host, profile_call
+from app.mcp.protected import protected_files
 
 logger = logging.getLogger(__name__)
 
@@ -373,35 +373,6 @@ def compose_scope(server_name: str, scope: Optional[str], actor: Optional[str]) 
         return composed
     digest = hashlib.sha256(composed.encode("utf-8")).hexdigest()[:_AGENT_SCOPE_DIGEST_CHARS]
     return f"{scope[:AGENT_SCOPE_CHARS - _AGENT_SCOPE_DIGEST_CHARS - 1]}-{digest}"
-
-
-def protected_files() -> List[Path]:
-    """도구가 어떤 경로로도 닿으면 안 되는 MADO 자신의 파일 (`policy.hard_block`).
-
-    대부분은 설치 폴더 보호에 이미 들어 있습니다. 여기 따로 적는 것은 설정·DB 를
-    설치 폴더 **밖**에 둔 경우까지 막기 위해서입니다. 플러그인 폴더는 다음 시작 때 앱 권한으로
-    실행되므로, 작업 공간 안쪽을 가리키더라도 도구로 건드릴 수 없어야 합니다.
-    """
-    files: List[Path] = [PROJECT_ROOT / ".env", Path.cwd() / ".env"]
-    config_path = active_config_path()
-    if config_path is not None:
-        files.append(config_path)
-    try:
-        files.extend(get_config().plugins.folders.values())
-    except Exception:  # noqa: BLE001 - 설정을 못 읽어도 설치 폴더 보호는 남습니다
-        pass
-    try:
-        from app.database.session import sqlite_file_path
-
-        # 서버 DB(PostgreSQL)는 지킬 파일이 없습니다. 주소의 `database` 는 파일이 아니라 DB 이름입니다.
-        db_path = sqlite_file_path(get_config().app.db_url)
-        if db_path is not None:
-            if not db_path.is_absolute():
-                db_path = Path.cwd() / db_path
-            files.extend(db_path.with_name(db_path.name + suffix) for suffix in ("", "-wal", "-shm", "-journal"))
-    except Exception:  # noqa: BLE001 - 주소를 못 풀어도 설치 폴더 보호는 남습니다
-        pass
-    return files
 
 
 def server_is_trusted(server_name: str, remote_host: str = "") -> bool:

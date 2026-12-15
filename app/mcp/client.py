@@ -21,6 +21,7 @@ from pydantic import BaseModel
 
 from app.config import strip_extended_path_prefix
 from app.mcp.policy import MEMORY_GRAPH_DIRNAME, server_environment
+from app.mcp.protected import protected_files
 
 logger = logging.getLogger(__name__)
 
@@ -117,8 +118,6 @@ def host_server_env() -> Dict[str, str]:
     그래서 다른 대화의 기억(`.memory-graphs`)과 MADO 자신의 비밀 파일(`.env`·`conf.json`·DB, 도구 고정 보호와
     같은 목록)은 읽기도 쓰기도 막도록 따로 넘깁니다. confine 이 아니면 샌드박스가 이 값을 쓰지 않습니다.
     """
-    from app.mcp.manager import protected_files  # manager 가 이 모듈을 불러오므로 여기서 불러옵니다
-
     no_access = [MEMORY_GRAPH_DIRNAME, *(str(path) for path in protected_files())]
     return {
         **HOST_SERVER_ENV,

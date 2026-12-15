@@ -128,7 +128,7 @@ in `mcp_servers`. A stored conversation holds its strategy name, so taking one o
 
 **Plugins run with the app's privileges.** Dropping a file in the folder carries the same weight as installing a package.
 
-- The folders are hard-protected (`manager.protected_files`): file tools cannot read or write them, even when one points
+- The folders are hard-protected (`app/mcp/protected.py` `protected_files`): file tools cannot read or write them, even when one points
   inside a workspace.
 - A folder inside the default workspace is refused. Code execution tools can write there through paths the gate cannot
   see, and that file would run with the app's privileges at the next start.

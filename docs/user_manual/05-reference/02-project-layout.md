@@ -123,7 +123,8 @@ app/
 │
 ├── mcp/
 │   ├── client.py                    746   stdio·HTTP 세션 하나, 도구 검색·실행
-│   ├── manager.py                   736   작업 공간 하나의 서버 묶음, 도구 색인
+│   ├── manager.py                   734   작업 공간 하나의 서버 묶음, 도구 색인
+│   ├── protected.py                  40   도구가 닿으면 안 되는 MADO 자신의 파일 (manager·client 가 함께 씀)
 │   ├── pool.py                      611   작업 공간별 런타임 풀 (FIFO 대기열·라운드 경계 협업적 슬롯 양보)
 │   ├── policy.py                    952   도구 보안 판정 허용·묻기·거부
 │   ├── guards.py                    102   바이너리 문서 쓰기 거부

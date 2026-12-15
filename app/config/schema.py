@@ -931,7 +931,7 @@ class PluginsConfig(BaseModel):
     """외부 플러그인 아키텍처 설정 모델 (`plugins`, `app/plugins.py`, ADR-042).
 
     호스트 프로세스 권한으로 실행되는 외부 토론 전략 및 호스트 도구 플러그인 로드 경로를 구성합니다.
-    서버 시작 시 1회 로드되며, 보안을 위해 플러그인 디렉터리는 도구 조작으로부터 보호됩니다 (`app.mcp.manager.protected_files`).
+    서버 시작 시 1회 로드되며, 보안을 위해 플러그인 디렉터리는 도구 조작으로부터 보호됩니다 (`app.mcp.protected.protected_files`).
     """
 
     strategies_dir: str = Field(

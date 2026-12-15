@@ -39,7 +39,7 @@ from app.config import (
 )
 from app.database.models import MessageModel, SessionModel
 from app.database.session import get_session_factory, init_db
-from app.mcp import manager as manager_module
+from app.mcp import protected as protected_module
 from app.mcp.policy import ALLOW, ASK, DENY, MODE_DEFAULTS, RISK_LABELS, CallProfile, Action, hard_block
 from app.orchestration.control import TurnControl
 from app.orchestration.engine import OrchestratorEngine
@@ -343,9 +343,9 @@ def test_a_folder_inside_the_default_workspace_is_not_read(tmp_path, monkeypatch
 def test_tools_cannot_reach_a_plugin_folder_even_inside_a_workspace(tmp_path, monkeypatch):
     workspace = tmp_path / "workspace"
     folder = workspace / "plugins"
-    monkeypatch.setattr(manager_module, "get_config", lambda: _config(tmp_path, strategies_dir=str(folder)))
+    monkeypatch.setattr(protected_module, "get_config", lambda: _config(tmp_path, strategies_dir=str(folder)))
 
-    protected = manager_module.protected_files()
+    protected = protected_module.protected_files()
     assert folder in protected
 
     write = CallProfile("filesystem", "write_file", "write", [

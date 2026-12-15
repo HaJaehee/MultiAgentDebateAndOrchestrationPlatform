@@ -44,7 +44,7 @@ from app.database.session import (
     safe_db_url,
 )
 from app.easy.models import EasySessionModel
-from app.mcp import manager as mcp_manager
+from app.mcp import protected as mcp_protected
 from app.orchestration.engine import OrchestratorEngine
 from app.orchestration.tool_audit import blocked_tool_calls
 from app.timestamps import as_utc
@@ -132,9 +132,9 @@ def test_only_server_databases_get_pool_options():
 def test_a_server_database_name_is_not_treated_as_a_protected_file(monkeypatch):
     """주소의 `database` 는 PostgreSQL 에서 파일이 아니라 DB 이름입니다."""
     monkeypatch.setattr(
-        mcp_manager, "get_config", lambda: SimpleNamespace(app=SimpleNamespace(db_url="postgresql+asyncpg://u:p@h/madodb"))
+        mcp_protected, "get_config", lambda: SimpleNamespace(app=SimpleNamespace(db_url="postgresql+asyncpg://u:p@h/madodb"))
     )
-    assert not [p for p in mcp_manager.protected_files() if "madodb" in p.name]
+    assert not [p for p in mcp_protected.protected_files() if "madodb" in p.name]
 
 
 def test_each_dialect_gets_its_own_search_backend():

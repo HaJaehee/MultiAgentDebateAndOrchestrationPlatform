@@ -217,7 +217,7 @@ Checked by `policy.hard_block` in the gate (so no card is raised) and again in
 1. **The install folder** except the session workspace carved out of it: `conf.json`, `.env`, the DB,
    app code, bundled servers. If the workspace *is* the install folder or a parent of it, nothing is
    carved out. The active config file, the DB file (plus `-wal`/`-shm`/`-journal`) and the plugin folders are also
-   protected wherever they live (`manager.protected_files`). Plugins run with the app's privileges at the next start.
+   protected wherever they live (`app/mcp/protected.py` `protected_files`). Plugins run with the app's privileges at the next start.
 2. **`.memory-graphs`** anywhere — only the memory server touches it.
 3. **Writes inside `.git`** — `hooks/` runs code on the next git command. Git tools act on the
    repository path, so they are unaffected.
