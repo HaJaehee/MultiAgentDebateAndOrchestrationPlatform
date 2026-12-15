@@ -77,6 +77,11 @@ They are ordinary data, which is what makes the writers simple. Every writer in
    which writes to a temporary file and `os.replace()`s it into place. A crash mid-write cannot leave
    a truncated config — that state stops the app from booting at all.
 
+Steps 2–4 and the reload of the running app's config live in one place, the `_editing(path)` context manager
+in `editors.py`: the writer edits `edit.data` inside the block, and the file is rewritten (then
+`reload_config_if_active`) only when the block ends normally. An exception inside the block writes nothing; a writer
+that finds nothing to change (a rule already present, a rule not found) calls `edit.discard()` and returns.
+
 Deleting an agent or server leaves the `//` note above it. Deleting prose a human wrote cannot be
 undone, and it is exactly what you want back when you re-add the agent.
 

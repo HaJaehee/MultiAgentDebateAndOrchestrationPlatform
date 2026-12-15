@@ -6,8 +6,10 @@
 
 import copy
 import re
+from contextlib import contextmanager
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple
 
 from pydantic import ValidationError
 
@@ -58,6 +60,33 @@ INT_VALUE_FIELDS = frozenset(
         "port",
     }
 )
+
+
+@dataclass
+class _ConfEdit:
+    """conf.json 을 고치는 한 번. `data` 는 주석 키까지 그대로인 원문입니다 (`read_conf_file`)."""
+
+    path: Path
+    data: Dict[str, Any]
+    keep: bool = True
+
+    def discard(self) -> None:
+        """바꿀 것이 없었습니다 — 파일을 다시 쓰지 않습니다."""
+        self.keep = False
+
+
+@contextmanager
+def _editing(path: Path) -> Iterator[_ConfEdit]:
+    """원문을 읽어 블록에 넘기고, 블록이 끝나면 통째로 다시 쓴 뒤(`write_conf_file`) 앱 설정을 다시 읽습니다.
+
+    블록에서 예외가 나거나 `discard()` 를 부르면 파일은 그대로입니다.
+    """
+    edit = _ConfEdit(path, read_conf_file(path))
+    yield edit
+    if edit.keep:
+        write_conf_file(path, edit.data)
+        reload_config_if_active(path)
+
 
 def _require_key(value: str, label: str) -> str:
     name = (value or "").strip()
@@ -123,20 +152,18 @@ def update_agent_persona_in_conf_file(
     if not path.exists():
         raise FileNotFoundError(f"Configuration file not found: {path.resolve()}")
 
-    data = read_conf_file(path)
-    agents = _section(data, "agents")
+    with _editing(path) as edit:
+        data = edit.data
+        agents = _section(data, "agents")
 
-    agent = agents.get(agent_key)
-    if not isinstance(agent, dict):
-        agent = {}
-        agents[agent_key] = agent
+        agent = agents.get(agent_key)
+        if not isinstance(agent, dict):
+            agent = {}
+            agents[agent_key] = agent
 
-    agent["name"] = (name or "").strip()
-    agent["role"] = (role or "").strip()
-    agent["system_prompt"] = _text_value(system_prompt)
-
-    write_conf_file(path, data)
-    reload_config_if_active(path)
+        agent["name"] = (name or "").strip()
+        agent["role"] = (role or "").strip()
+        agent["system_prompt"] = _text_value(system_prompt)
 
 def update_agent_appearance_in_conf_file(
     agent_key: str,
@@ -153,24 +180,22 @@ def update_agent_appearance_in_conf_file(
     if not path.exists():
         raise FileNotFoundError(f"Configuration file not found: {path.resolve()}")
 
-    data = read_conf_file(path)
-    agents = _section(data, "agents")
+    with _editing(path) as edit:
+        data = edit.data
+        agents = _section(data, "agents")
 
-    agent = agents.get(agent_key)
-    if not isinstance(agent, dict):
-        raise KeyError(f"{path.name}에 agents.{agent_key} 항목이 없습니다.")
+        agent = agents.get(agent_key)
+        if not isinstance(agent, dict):
+            raise KeyError(f"{path.name}에 agents.{agent_key} 항목이 없습니다.")
 
-    for field, value in (("card_color", card_color), ("icon", icon)):
-        text = (value or "").strip()
-        if text:
-            agent[field] = text
-        else:
-            agent.pop(field, None)
-            # 이전 별칭 키(`color` / `avatar`)로 저장된 값도 함께 제거하여 기본값 복귀가 정상 적용되게 합니다.
-            agent.pop({"card_color": "color", "icon": "avatar"}[field], None)
-
-    write_conf_file(path, data)
-    reload_config_if_active(path)
+        for field, value in (("card_color", card_color), ("icon", icon)):
+            text = (value or "").strip()
+            if text:
+                agent[field] = text
+            else:
+                agent.pop(field, None)
+                # 이전 별칭 키(`color` / `avatar`)로 저장된 값도 함께 제거하여 기본값 복귀가 정상 적용되게 합니다.
+                agent.pop({"card_color": "color", "icon": "avatar"}[field], None)
 
 def set_mcp_server_enabled_in_conf_file(
     server_name: str,
@@ -181,12 +206,10 @@ def set_mcp_server_enabled_in_conf_file(
     name = _require_key(server_name, "MCP 서버 이름")
     path = Path(config_path)
 
-    data = read_conf_file(path)
-    server = _entry(data, "mcp_servers", name, path)
-    server["enabled"] = bool(enabled)
-
-    write_conf_file(path, data)
-    reload_config_if_active(path)
+    with _editing(path) as edit:
+        data = edit.data
+        server = _entry(data, "mcp_servers", name, path)
+        server["enabled"] = bool(enabled)
 
 def add_mcp_server_to_conf_file(
     server_name: str,
@@ -231,28 +254,26 @@ def add_mcp_server_to_conf_file(
         if not key.strip() or any(c in key for c in " \t\r\n:"):
             raise ValueError(f"HTTP 헤더 이름 '{key}'은(는) 사용할 수 없습니다.")
 
-    data = read_conf_file(path)
-    servers = _section(data, "mcp_servers")
-    if name in servers:
-        raise ValueError(f"'{name}' 서버가 이미 {path.name}에 있습니다.")
+    with _editing(path) as edit:
+        data = edit.data
+        servers = _section(data, "mcp_servers")
+        if name in servers:
+            raise ValueError(f"'{name}' 서버가 이미 {path.name}에 있습니다.")
 
-    block: Dict[str, Any] = {}
-    if url:
-        block["url"] = url
-        if headers:
-            block["headers"] = dict(headers)
-        if transport and transport != "auto":
-            block["transport"] = transport
-    else:
-        block["command"] = command
-        block["args"] = list(args)
-        if env:
-            block["env"] = dict(env)
-    block["enabled"] = bool(enabled)
-    servers[name] = block
-
-    write_conf_file(path, data)
-    reload_config_if_active(path)
+        block: Dict[str, Any] = {}
+        if url:
+            block["url"] = url
+            if headers:
+                block["headers"] = dict(headers)
+            if transport and transport != "auto":
+                block["transport"] = transport
+        else:
+            block["command"] = command
+            block["args"] = list(args)
+            if env:
+                block["env"] = dict(env)
+        block["enabled"] = bool(enabled)
+        servers[name] = block
 
 def remove_mcp_server_from_conf_file(
     server_name: str,
@@ -266,12 +287,10 @@ def remove_mcp_server_from_conf_file(
     name = _require_key(server_name, "MCP 서버 이름")
     path = Path(config_path)
 
-    data = read_conf_file(path)
-    _entry(data, "mcp_servers", name, path)   # 없으면 KeyError
-    del data["mcp_servers"][name]
-
-    write_conf_file(path, data)
-    reload_config_if_active(path)
+    with _editing(path) as edit:
+        data = edit.data
+        _entry(data, "mcp_servers", name, path)   # 없으면 KeyError
+        del data["mcp_servers"][name]
 
 def add_tool_security_rules_to_conf_file(
     effect: str,
@@ -291,15 +310,14 @@ def add_tool_security_rules_to_conf_file(
         return []
     path = Path(config_path)
 
-    data = read_conf_file(path)
-    current = _tool_rule_list(data, effect, path)
-    added = [r for r in wanted if r not in current]
-    if not added:
-        return []
-    _section(data, "tool_security")[effect] = current + added
-
-    write_conf_file(path, data)
-    reload_config_if_active(path)
+    with _editing(path) as edit:
+        data = edit.data
+        current = _tool_rule_list(data, effect, path)
+        added = [r for r in wanted if r not in current]
+        if not added:
+            edit.discard()
+            return []
+        _section(data, "tool_security")[effect] = current + added
     return added
 
 def _tool_rule_list(data: Dict[str, Any], effect: str, path: Path) -> List[str]:
@@ -332,14 +350,13 @@ def remove_tool_security_rule_from_conf_file(
     path = Path(config_path)
     target = str(rule or "").strip()
 
-    data = read_conf_file(path)
-    current = _tool_rule_list(data, effect, path)
-    if target not in current:
-        return False
-    _section(data, "tool_security")[effect] = [r for r in current if r != target]
-
-    write_conf_file(path, data)
-    reload_config_if_active(path)
+    with _editing(path) as edit:
+        data = edit.data
+        current = _tool_rule_list(data, effect, path)
+        if target not in current:
+            edit.discard()
+            return False
+        _section(data, "tool_security")[effect] = [r for r in current if r != target]
     return True
 
 def replace_tool_security_rule_in_conf_file(
@@ -359,15 +376,14 @@ def replace_tool_security_rule_in_conf_file(
     path = Path(config_path)
     target = str(old_rule or "").strip()
 
-    data = read_conf_file(path)
-    current = _tool_rule_list(data, effect, path)
-    if target not in current:
-        return False
-    replaced = [wanted[0] if r == target else r for r in current]
-    _section(data, "tool_security")[effect] = list(dict.fromkeys(replaced))
-
-    write_conf_file(path, data)
-    reload_config_if_active(path)
+    with _editing(path) as edit:
+        data = edit.data
+        current = _tool_rule_list(data, effect, path)
+        if target not in current:
+            edit.discard()
+            return False
+        replaced = [wanted[0] if r == target else r for r in current]
+        _section(data, "tool_security")[effect] = list(dict.fromkeys(replaced))
     return True
 
 def set_agent_allowed_mcp_servers_in_conf_file(
@@ -385,12 +401,10 @@ def set_agent_allowed_mcp_servers_in_conf_file(
     names = [_require_key(s, "MCP 서버 이름") for s in servers]
     path = Path(config_path)
 
-    data = read_conf_file(path)
-    agent = _entry(data, "agents", key, path)
-    agent["allowed_mcp_servers"] = names
-
-    write_conf_file(path, data)
-    reload_config_if_active(path)
+    with _editing(path) as edit:
+        data = edit.data
+        agent = _entry(data, "agents", key, path)
+        agent["allowed_mcp_servers"] = names
 
 def set_agent_peer_consultation_in_conf_file(
     agent_key: str,
@@ -414,20 +428,18 @@ def set_agent_peer_consultation_in_conf_file(
         raise ValueError(f"자문 도구 상한은 0~{TOOL_ITERATION_CEILING} 사이여야 합니다.")
     path = Path(config_path)
 
-    data = read_conf_file(path)
-    agent = _entry(data, "agents", key, path)
-    block: Dict[str, Any] = {}
-    if targets is not None:
-        block["targets"] = targets
-    if limit != DEFAULT_PEER_TOOL_ITERATIONS:
-        block["max_tool_iterations"] = limit
-    if block:
-        agent["peer_consultation"] = block
-    else:
-        agent.pop("peer_consultation", None)
-
-    write_conf_file(path, data)
-    reload_config_if_active(path)
+    with _editing(path) as edit:
+        data = edit.data
+        agent = _entry(data, "agents", key, path)
+        block: Dict[str, Any] = {}
+        if targets is not None:
+            block["targets"] = targets
+        if limit != DEFAULT_PEER_TOOL_ITERATIONS:
+            block["max_tool_iterations"] = limit
+        if block:
+            agent["peer_consultation"] = block
+        else:
+            agent.pop("peer_consultation", None)
 
 # 스킬 이름 규칙입니다 (스킬 폴더 이름과 일치). 에이전트 설정과 도구 인자에 그대로 전달되므로 간결해야 합니다.
 SKILL_NAME_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
@@ -454,20 +466,18 @@ def set_skill_enabled_in_conf_file(
     name = require_skill_name(skill_name)
     path = Path(config_path)
 
-    data = read_conf_file(path)
-    section = _section(data, "skills")
-    current = section.get("disabled")
-    if current is None:
-        current = []
-    elif not isinstance(current, list):
-        raise ValueError(f"{path.name} 파일의 skills.disabled 항목이 목록 형태가 아닙니다.")
-    names = [n for n in current if n != name]
-    if not enabled:
-        names.append(name)
-    section["disabled"] = names
-
-    write_conf_file(path, data)
-    reload_config_if_active(path)
+    with _editing(path) as edit:
+        data = edit.data
+        section = _section(data, "skills")
+        current = section.get("disabled")
+        if current is None:
+            current = []
+        elif not isinstance(current, list):
+            raise ValueError(f"{path.name} 파일의 skills.disabled 항목이 목록 형태가 아닙니다.")
+        names = [n for n in current if n != name]
+        if not enabled:
+            names.append(name)
+        section["disabled"] = names
 
 def set_agent_allowed_skills_in_conf_file(
     agent_key: str,
@@ -483,15 +493,13 @@ def set_agent_allowed_skills_in_conf_file(
     names = list(dict.fromkeys(require_skill_name(s) for s in skills))
     path = Path(config_path)
 
-    data = read_conf_file(path)
-    agent = _entry(data, "agents", key, path)
-    if names:
-        agent["allowed_skills"] = names
-    else:
-        agent.pop("allowed_skills", None)
-
-    write_conf_file(path, data)
-    reload_config_if_active(path)
+    with _editing(path) as edit:
+        data = edit.data
+        agent = _entry(data, "agents", key, path)
+        if names:
+            agent["allowed_skills"] = names
+        else:
+            agent.pop("allowed_skills", None)
 
 def set_agent_allowed_modalities_in_conf_file(
     agent_key: str,
@@ -513,15 +521,13 @@ def set_agent_allowed_modalities_in_conf_file(
     names = [m for m in INPUT_MODALITIES if m in modalities]
     path = Path(config_path)
 
-    data = read_conf_file(path)
-    agent = _entry(data, "agents", key, path)
-    if names:
-        agent["allowed_modalities"] = names
-    else:
-        agent.pop("allowed_modalities", None)
-
-    write_conf_file(path, data)
-    reload_config_if_active(path)
+    with _editing(path) as edit:
+        data = edit.data
+        agent = _entry(data, "agents", key, path)
+        if names:
+            agent["allowed_modalities"] = names
+        else:
+            agent.pop("allowed_modalities", None)
 
 def set_agent_limits_in_conf_file(
     agent_key: str,
@@ -542,14 +548,12 @@ def set_agent_limits_in_conf_file(
             raise ValueError(f"{name}는 양의 정수여야 합니다: {value!r}")
     path = Path(config_path)
 
-    data = read_conf_file(path)
-    agent = _entry(data, "agents", key, path)
-    for name, value in values.items():
-        if value is not None:
-            agent[name] = int(value)
-
-    write_conf_file(path, data)
-    reload_config_if_active(path)
+    with _editing(path) as edit:
+        data = edit.data
+        agent = _entry(data, "agents", key, path)
+        for name, value in values.items():
+            if value is not None:
+                agent[name] = int(value)
 
 
 def set_tool_loading_enabled_in_conf_file(
@@ -559,11 +563,9 @@ def set_tool_loading_enabled_in_conf_file(
     """`tool_loading.enabled`를 기록합니다. 전역 설정이므로 모든 에이전트에 적용되며, 진행 중인 대화에도 다음 발언부터 반영됩니다."""
     path = Path(config_path)
 
-    data = read_conf_file(path)
-    _section(data, "tool_loading")["enabled"] = bool(enabled)
-
-    write_conf_file(path, data)
-    reload_config_if_active(path)
+    with _editing(path) as edit:
+        data = edit.data
+        _section(data, "tool_loading")["enabled"] = bool(enabled)
 
 
 # 화면에서 지정할 수 있고 전역 `llm`에서 상속되는 필드 목록. 선언 순서대로 파일에 기록됩니다.
@@ -711,14 +713,12 @@ def add_agent_to_conf_file(
     )
     path = Path(config_path)
 
-    data = read_conf_file(path)
-    agents = _section(data, "agents")
-    if key in agents:
-        raise ValueError(f"'{key}' 에이전트가 이미 {path.name}에 있습니다.")
-    agents[key] = block
-
-    write_conf_file(path, data)
-    reload_config_if_active(path)
+    with _editing(path) as edit:
+        data = edit.data
+        agents = _section(data, "agents")
+        if key in agents:
+            raise ValueError(f"'{key}' 에이전트가 이미 {path.name}에 있습니다.")
+        agents[key] = block
 
 def add_agents_to_conf_file(
     entries: Sequence[Mapping[str, Any]],
@@ -740,16 +740,14 @@ def add_agents_to_conf_file(
         return []
     path = Path(config_path)
 
-    data = read_conf_file(path)
-    agents = _section(data, "agents")
-    taken = [key for key in keys if key in agents]
-    if taken:
-        raise ValueError(f"이미 {path.name}에 등록되어 있는 에이전트 키입니다: {', '.join(taken)}")
-    for key, block in blocks:
-        agents[key] = block
-
-    write_conf_file(path, data)
-    reload_config_if_active(path)
+    with _editing(path) as edit:
+        data = edit.data
+        agents = _section(data, "agents")
+        taken = [key for key in keys if key in agents]
+        if taken:
+            raise ValueError(f"이미 {path.name}에 등록되어 있는 에이전트 키입니다: {', '.join(taken)}")
+        for key, block in blocks:
+            agents[key] = block
     return keys
 
 def add_agent_blocks_to_conf_file(
@@ -769,23 +767,21 @@ def add_agent_blocks_to_conf_file(
         raise ValueError("오케스트레이터는 하나만 존재해야 하므로 추가할 수 없습니다.")
     path = Path(config_path)
 
-    data = read_conf_file(path)
-    agents = _section(data, "agents")
-    taken = [key for key in keys if key in agents]
-    if taken:
-        raise ValueError(f"이미 {path.name}에 등록되어 있는 에이전트 키입니다: {', '.join(taken)}")
-    for key, block in blocks.items():
-        agents[key] = copy.deepcopy(dict(block))
-    try:
-        RootConfig.model_validate(resolve_env_vars(strip_comment_keys(data)))
-    except ValidationError as exc:
-        # 전체 오류에는 환경변수가 풀린 입력값(API 키 등)이 들어갈 수 있어, 위치와 이유만 전합니다.
-        error = exc.errors(include_input=False)[0]
-        where = ".".join(str(part) for part in error.get("loc", ()))
-        raise ValueError(f"추가 후 전체 설정이 올바르지 않습니다 ({where}): {error.get('msg')}") from None
-
-    write_conf_file(path, data)
-    reload_config_if_active(path)
+    with _editing(path) as edit:
+        data = edit.data
+        agents = _section(data, "agents")
+        taken = [key for key in keys if key in agents]
+        if taken:
+            raise ValueError(f"이미 {path.name}에 등록되어 있는 에이전트 키입니다: {', '.join(taken)}")
+        for key, block in blocks.items():
+            agents[key] = copy.deepcopy(dict(block))
+        try:
+            RootConfig.model_validate(resolve_env_vars(strip_comment_keys(data)))
+        except ValidationError as exc:
+            # 전체 오류에는 환경변수가 풀린 입력값(API 키 등)이 들어갈 수 있어, 위치와 이유만 전합니다.
+            error = exc.errors(include_input=False)[0]
+            where = ".".join(str(part) for part in error.get("loc", ()))
+            raise ValueError(f"추가 후 전체 설정이 올바르지 않습니다 ({where}): {error.get('msg')}") from None
     return keys
 
 def _new_agent_block(
@@ -888,12 +884,10 @@ def set_agent_enabled_in_conf_file(
     key = _require_key(agent_key, "에이전트 키")
     path = Path(config_path)
 
-    data = read_conf_file(path)
-    agent = _entry(data, "agents", key, path)
-    agent["enabled"] = bool(enabled)
-
-    write_conf_file(path, data)
-    reload_config_if_active(path)
+    with _editing(path) as edit:
+        data = edit.data
+        agent = _entry(data, "agents", key, path)
+        agent["enabled"] = bool(enabled)
 
 def remove_agent_from_conf_file(
     agent_key: str,
@@ -910,12 +904,10 @@ def remove_agent_from_conf_file(
     key = _require_key(agent_key, "에이전트 키")
     path = Path(config_path)
 
-    data = read_conf_file(path)
-    _entry(data, "agents", key, path)   # 없으면 KeyError
-    del data["agents"][key]
-
-    write_conf_file(path, data)
-    reload_config_if_active(path)
+    with _editing(path) as edit:
+        data = edit.data
+        _entry(data, "agents", key, path)   # 없으면 KeyError
+        del data["agents"][key]
 
 def set_agent_debate_order_in_conf_file(
     order: List[str],
@@ -929,18 +921,16 @@ def set_agent_debate_order_in_conf_file(
     keys = [_require_key(key, "에이전트 키") for key in order]
     path = Path(config_path)
 
-    data = read_conf_file(path)
-    agents = data.get("agents")
-    agents = agents if isinstance(agents, dict) else {}
-    missing = [key for key in keys if not isinstance(agents.get(key), dict)]
-    if missing:
-        raise KeyError(f"{path.name}에 없는 에이전트입니다: {', '.join(missing)}")
+    with _editing(path) as edit:
+        data = edit.data
+        agents = data.get("agents")
+        agents = agents if isinstance(agents, dict) else {}
+        missing = [key for key in keys if not isinstance(agents.get(key), dict)]
+        if missing:
+            raise KeyError(f"{path.name}에 없는 에이전트입니다: {', '.join(missing)}")
 
-    for position, key in enumerate(keys):
-        agents[key]["debate_priority"] = (position + 1) * DEBATE_PRIORITY_STEP
-
-    write_conf_file(path, data)
-    reload_config_if_active(path)
+        for position, key in enumerate(keys):
+            agents[key]["debate_priority"] = (position + 1) * DEBATE_PRIORITY_STEP
 
 def set_agent_debate_stance_in_conf_file(
     agent_key: str,
@@ -955,12 +945,10 @@ def set_agent_debate_stance_in_conf_file(
     key = _require_key(agent_key, "에이전트 키")
     path = Path(config_path)
 
-    data = read_conf_file(path)
-    agent = _entry(data, "agents", key, path)
-    agent["debate_stance"] = stance
-
-    write_conf_file(path, data)
-    reload_config_if_active(path)
+    with _editing(path) as edit:
+        data = edit.data
+        agent = _entry(data, "agents", key, path)
+        agent["debate_stance"] = stance
 
 
 def read_raw_agent_entry(
@@ -1028,81 +1016,79 @@ def set_agent_model_settings_in_conf_file(
     raw_dl_input = dict(decision_llm) if decision_llm is not None else None
     normalized_dl = _normalize_decision_llm_dict(raw_dl_input)
 
-    data = read_conf_file(path)
-    agent = _entry(data, "agents", key, path)
+    with _editing(path) as edit:
+        data = edit.data
+        agent = _entry(data, "agents", key, path)
 
-    for field in clears_s2:
-        agent.pop(field, None)
-        if field == "api_base":
-            agent.pop("api_url", None)
-            agent.pop("base_url", None)
-        elif field == "provider":
-            agent.pop("custom_llm_provider", None)
+        for field in clears_s2:
+            agent.pop(field, None)
+            if field == "api_base":
+                agent.pop("api_url", None)
+                agent.pop("base_url", None)
+            elif field == "provider":
+                agent.pop("custom_llm_provider", None)
 
-    for field in SYSTEM2_SWITCHABLE_FIELDS:
-        if field in overrides and not is_blank(overrides[field]):
-            agent[field] = str(overrides[field]).strip()
+        for field in SYSTEM2_SWITCHABLE_FIELDS:
+            if field in overrides and not is_blank(overrides[field]):
+                agent[field] = str(overrides[field]).strip()
 
-    if raw_dl_input is not None or clear_decision_api_key:
-        current_raw = agent.get("decision_llm")
-        existing: Dict[str, Any] = dict(current_raw) if isinstance(current_raw, dict) else {}
-        comments = {k: v for k, v in existing.items() if is_comment_key(k)}
-        values = {k: v for k, v in existing.items() if not is_comment_key(k)}
+        if raw_dl_input is not None or clear_decision_api_key:
+            current_raw = agent.get("decision_llm")
+            existing: Dict[str, Any] = dict(current_raw) if isinstance(current_raw, dict) else {}
+            comments = {k: v for k, v in existing.items() if is_comment_key(k)}
+            values = {k: v for k, v in existing.items() if not is_comment_key(k)}
 
-        if clear_decision_api_key:
-            values.pop("api_key", None)
+            if clear_decision_api_key:
+                values.pop("api_key", None)
 
-        if raw_dl_input is not None:
-            for clearable in ("model", "api_base", "model_path"):
-                if clearable in raw_dl_input and is_blank(raw_dl_input[clearable]):
-                    values.pop(clearable, None)
-            values.update(normalized_dl)
+            if raw_dl_input is not None:
+                for clearable in ("model", "api_base", "model_path"):
+                    if clearable in raw_dl_input and is_blank(raw_dl_input[clearable]):
+                        values.pop(clearable, None)
+                values.update(normalized_dl)
 
-        dl_enabled = bool(values.get("enabled", False))
-        global_dl_on = _global_decision_enabled(data)
+            dl_enabled = bool(values.get("enabled", False))
+            global_dl_on = _global_decision_enabled(data)
 
-        # 기본값과 동일한 보조 수치는 덜어내어 설정 파일을 간결하게 유지합니다.
-        if "threshold" in values and _same_value(values["threshold"], DEFAULT_DECISION_THRESHOLD):
-            if "threshold" not in (current_raw or {}):
-                values.pop("threshold", None)
-        if "timeout" in values and _same_value(values["timeout"], DEFAULT_DECISION_TIMEOUT):
-            if "timeout" not in (current_raw or {}):
-                values.pop("timeout", None)
+            # 기본값과 동일한 보조 수치는 덜어내어 설정 파일을 간결하게 유지합니다.
+            if "threshold" in values and _same_value(values["threshold"], DEFAULT_DECISION_THRESHOLD):
+                if "threshold" not in (current_raw or {}):
+                    values.pop("threshold", None)
+            if "timeout" in values and _same_value(values["timeout"], DEFAULT_DECISION_TIMEOUT):
+                if "timeout" not in (current_raw or {}):
+                    values.pop("timeout", None)
 
-        if not dl_enabled and not global_dl_on:
-            # 전역도 꺼져 있고 에이전트도 껐을 때, 사용자 정의 오버라이드(모델·주소·키·비기본 백엔드)가
-            # 전혀 없다면 블록 자체를 지워 처음 상태로 되돌립니다.
-            meaningful = {
-                k: v for k, v in values.items()
-                if k != "enabled"
-                and not (k == "backend" and str(v).strip().lower() == "jev")
-                and not (k == "threshold" and _same_value(v, DEFAULT_DECISION_THRESHOLD))
-                and not (k == "timeout" and _same_value(v, DEFAULT_DECISION_TIMEOUT))
-            }
-            if meaningful or comments:
+            if not dl_enabled and not global_dl_on:
+                # 전역도 꺼져 있고 에이전트도 껐을 때, 사용자 정의 오버라이드(모델·주소·키·비기본 백엔드)가
+                # 전혀 없다면 블록 자체를 지워 처음 상태로 되돌립니다.
+                meaningful = {
+                    k: v for k, v in values.items()
+                    if k != "enabled"
+                    and not (k == "backend" and str(v).strip().lower() == "jev")
+                    and not (k == "threshold" and _same_value(v, DEFAULT_DECISION_THRESHOLD))
+                    and not (k == "timeout" and _same_value(v, DEFAULT_DECISION_TIMEOUT))
+                }
+                if meaningful or comments:
+                    ordered = dict(comments)
+                    ordered["enabled"] = False
+                    for field in DECISION_LLM_FIELDS:
+                        if field != "enabled" and field in values:
+                            ordered[field] = values[field]
+                    agent["decision_llm"] = ordered
+                else:
+                    agent.pop("decision_llm", None)
+            else:
                 ordered = dict(comments)
-                ordered["enabled"] = False
+                ordered["enabled"] = dl_enabled
+                if dl_enabled:
+                    values.setdefault("backend", "jev")
                 for field in DECISION_LLM_FIELDS:
                     if field != "enabled" and field in values:
                         ordered[field] = values[field]
                 agent["decision_llm"] = ordered
-            else:
-                agent.pop("decision_llm", None)
-        else:
-            ordered = dict(comments)
-            ordered["enabled"] = dl_enabled
-            if dl_enabled:
-                values.setdefault("backend", "jev")
-            for field in DECISION_LLM_FIELDS:
-                if field != "enabled" and field in values:
-                    ordered[field] = values[field]
-            agent["decision_llm"] = ordered
 
-    # 디스크에 쓰기 전에 이 에이전트 블록이 스키마 검증을 통과하는지 확인합니다.
-    probe = resolve_env_vars(strip_comment_keys(agent))
-    probe.setdefault("name", key)
-    probe.setdefault("role", key)
-    AgentConfig.model_validate(probe)
-
-    write_conf_file(path, data)
-    reload_config_if_active(path)
+        # 디스크에 쓰기 전에 이 에이전트 블록이 스키마 검증을 통과하는지 확인합니다.
+        probe = resolve_env_vars(strip_comment_keys(agent))
+        probe.setdefault("name", key)
+        probe.setdefault("role", key)
+        AgentConfig.model_validate(probe)
