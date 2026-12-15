@@ -114,7 +114,9 @@ NO_NICEGUI = ENGINE_SIDE + ("app.ui.components.roster.state",)
 # 큰 화면 컴포넌트의 하위 모듈이 참조할 수 있는 범위. 하위 모듈끼리는 서로를 직접 참조하지 않으며,
 # 조립 파일(`control.py`, `feed.py`)이 연결하고 나머지는 생성자로 전달받는 상태·서비스·콜백만 사용합니다.
 COMPONENT_SIBLINGS = {
-    "app.ui.components.roster": ("control", {"common", "state", "changes", "widgets", "builder_dialog"}),
+    "app.ui.components.roster": (
+        "control", {"common", "state", "changes", "widgets", "builder_dialog", "add_agent_dialog"},
+    ),
     "app.ui.components.chat_feed": ("feed", {"common"}),
 }
 

@@ -19,6 +19,7 @@ pytest -k "snapshot"
 | `test_events.py` | 이벤트 이름은 `EventType` 으로만 쓰고, 쓰이지 않는 이름이 없으며, 스냅샷 리듀서는 아는 이벤트만 처리 |
 | `test_config.py` | `conf.json` 파싱 로딩, 중첩 환경변수 치환, 오케스트레이터 필수 존재 검증 |
 | `test_agent_admin.py` | 에이전트 추가/비활성화/삭제 시 `conf.json` 원자적 편집과 UI 잠금 규칙 |
+| `test_add_agent_dialog.py` | 에이전트 추가 대화상자: 기본값과 같은 LLM·단계적 사고·결정 LLM 항목은 적지 않음, 키 검사, 도우미 설계도 반영 |
 | `test_agent_library.py` | 에이전트 라이브러리: 손상된 파일·항목 격리, 검색·필터, 풀 복사(원자적 저장·키 번호 부여), 추가·수정·삭제 시 덮어쓰기 방지, 관리 페이지, 패키지 설치 |
 | `test_mcp_admin.py` | MCP 서버 추가/삭제/on-off, 주석(`//`) 및 `${VAR}` 보존, 런타임 실서버 반영 |
 | `test_mcp.py` | MCP 클라이언트 stdio 연결 수립, 도구 스키마 검색 및 안전 실행 |

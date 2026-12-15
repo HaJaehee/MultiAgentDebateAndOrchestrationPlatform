@@ -127,6 +127,14 @@ Two reasons this matters:
 The same dialog sets the persona (`system_prompt`), MCP tool assignment, sequential-thinking mode,
 and debate stance.
 
+The dialog is `AddAgentDialog` in
+[app/ui/components/roster/add_agent_dialog.py](file:///d:/MultiAgentDebateOrchestration/app/ui/components/roster/add_agent_dialog.py);
+`AgentAdminComponent.open_add_dialog` only checks the lock, reads `conf.json` and opens it. The sequential-thinking
+and decision-LLM blocks follow the same rule through `thinking_overrides()` and `decision_overrides()`: values equal
+to the `llm` default are left out, and a block that is switched on also names its core fields (`enabled`, `mode`,
+`max_steps`; `enabled`, `backend`). [tests/test_add_agent_dialog.py](file:///d:/MultiAgentDebateOrchestration/tests/test_add_agent_dialog.py)
+pins both, and the path from the form to `RosterService.add_agent`.
+
 **Building by talking.** The `에이전트 만들기` button in the dialog's title row opens the beginner-page
 interview (`FormBuilderChat` in [app/easy/pages/build.py](file:///d:/MultiAgentDebateOrchestration/app/easy/pages/build.py),
 a subclass of the `/trial/easy/build` screen that keeps its `send` and shows a summary instead of a card).

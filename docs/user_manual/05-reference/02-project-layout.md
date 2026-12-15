@@ -196,7 +196,7 @@ app/
     ├── mention_input.py             221   입력창 @언급 창 (브라우저 스크립트)
     ├── diagnostics_script.py        120   브라우저 진단 보고 스크립트
     ├── math_markdown.py             266   LaTeX → MathML 마크다운
-    ├── components/roster/         4,801   로스터 패널 (control 이 조립 · state · changes · agent_cards · agent_admin · agent_dialogs · mcp_panel · skills_panel · workspace_row · session_settings · ledger_panel · graph_row · builder_dialog · widgets · common)
+    ├── components/roster/         5,655   로스터 패널 (control 이 조립 · state · changes · agent_cards · agent_admin · add_agent_dialog · agent_dialogs · mcp_panel · skills_panel · workspace_row · session_settings · ledger_panel · graph_row · builder_dialog · widgets · common)
     ├── components/chat_feed/      3,218   토론 피드 (feed 가 조립 · cards · approvals · decisions · mentions · speech_actions · common)
     ├── components/agent_builder_chat.py   111   도우미와 대화해 설계도를 채우는 부분 (전문가·쉬운 화면 공용)
     ├── components/sidebar.py        850   세션 목록
@@ -241,7 +241,7 @@ app/
 | 도구 보안 규칙 | 문법은 `tool_rules.py`, 판정은 `mcp/policy.py` |
 | 발언 카드 모양 | `ui/components/chat_feed/cards.py` |
 | 에이전트 카드 색·아이콘 | `agents/base.py` (해석·폴백) · `ui/components/agent_appearance.py` (편집기) |
-| 로스터 컨트롤 | `ui/components/roster/` (조립은 `control.py`, 값과 선택 규칙은 `state.py`, 대화 설정은 `session_settings.py`, conf.json 편집 화면은 `agent_admin.py`) · conf.json 쓰기와 잠금 규칙은 `orchestration/roster_service.py` |
+| 로스터 컨트롤 | `ui/components/roster/` (조립은 `control.py`, 값과 선택 규칙은 `state.py`, 대화 설정은 `session_settings.py`, conf.json 편집 화면은 `agent_admin.py`, 에이전트 추가 대화상자는 `add_agent_dialog.py`) · conf.json 쓰기와 잠금 규칙은 `orchestration/roster_service.py` |
 | 전문가 화면 배치·동작 | `ui/expert/page.py` |
 | 비엔지니어 화면 (홈·대화형 빌더·생각/행동/관찰 단계) | `easy/` — 도구 레이블/안내 문구는 `agents/catalog.py`, 설계도와 도우미 프롬프트는 `agents/draft.py` |
 | 체험·쉬운 화면 공용 틀 | `ui/shared/page.py` · 화면 주소는 `routes.py` |

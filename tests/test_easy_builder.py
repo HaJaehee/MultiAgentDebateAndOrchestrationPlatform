@@ -292,13 +292,13 @@ def test_the_expert_form_chat_hands_its_blueprint_to_the_add_form():
 def test_the_expert_add_dialog_opens_the_builder_and_still_saves_through_its_own_path():
     import inspect
 
-    from app.ui.components.roster.agent_admin import AgentAdminComponent
+    from app.ui.components.roster.add_agent_dialog import AddAgentDialog
 
-    source = inspect.getsource(AgentAdminComponent.open_add_dialog)
+    source = inspect.getsource(AddAgentDialog)
     button = source.find('ui.button("에이전트 만들기"')
     assert button != -1, "에이전트 추가 다이얼로그에 '에이전트 만들기' 버튼이 있어야 합니다"
-    assert button < source.index('key_in = ui.input("에이전트 키"'), "버튼은 양식 위 제목 줄에 있어야 합니다"
-    assert "FormBuilderChat(" in source and ".open(form_draft())" in source
+    assert button < source.index("self._build_identity()"), "버튼은 양식 위 제목 줄에 있어야 합니다"
+    assert "FormBuilderChat(" in source and ".open(self.form_draft())" in source
     assert source.count("self.service.add_agent(") == 1, "저장은 기존 '추가' 버튼 경로 하나뿐이어야 합니다"
     assert "save_owner_agent" not in source
 
