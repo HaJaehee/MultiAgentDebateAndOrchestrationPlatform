@@ -676,11 +676,11 @@ async def test_the_runner_labels_the_answer_with_the_right_kind():
         run.apply({"type": "context_window_exhausted", **request.describe()})
 
     task = asyncio.create_task(_pending())
-    while run.decision_request is None:
+    while run.waiting.decision is None:
         await asyncio.sleep(0)
 
-    assert run.decision_request["kind"] == "context_window"
-    assert run.resolve_decision(4000, run.decision_request["id"]) is True
+    assert run.waiting.decision["kind"] == "context_window"
+    assert run.resolve_decision(4000, run.waiting.decision["id"]) is True
 
     request = await task
     assert request.granted == 4000

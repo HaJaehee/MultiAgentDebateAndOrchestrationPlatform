@@ -206,7 +206,7 @@ class DebateRunner:
         def announce_end() -> None:
             run.busy = False
             run.streaming_ids.clear()
-            run.plan_approval = None
+            run.waiting.clear_plan()
             if run.parked:
                 run.status_text = str(run.error or "")
                 run.round_info = "Waiting"

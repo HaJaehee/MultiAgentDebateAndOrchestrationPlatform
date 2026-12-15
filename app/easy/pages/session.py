@@ -173,10 +173,10 @@ class EasySessionScreen:
         if running:
             self.feed.set_busy(run.busy, run.status_text, "진행 중")
             self.feed.set_stop_pending(bool(run.control.stop_requested))
-            if run.decision_request:
-                self.feed.set_decision_request(dict(run.decision_request))
-            if run.plan_approval:
-                self.feed.set_plan_approval(dict(run.plan_approval))
+            if run.waiting.decision:
+                self.feed.set_decision_request(dict(run.waiting.decision))
+            if run.waiting.plan:
+                self.feed.set_plan_approval(dict(run.waiting.plan))
                 self._ask_attention("수립된 계획에 대한 승인이 필요합니다.")
             self.tab_title.show(len(run.waiting_requests()))
             self.binding.attach(run)

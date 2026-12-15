@@ -177,7 +177,7 @@ async def turn_status(session_id: str) -> Dict[str, Any]:
         return {
             "session_id": session_id, "running": True, "turn_id": run.turn_id, "phase": run.phase,
             "status_text": run.status_text, "round_info": run.round_info,
-            "waiting_for_human": bool(run.plan_approval or run.approvals or run.decision_request),
+            "waiting_for_human": bool(run.waiting.plan or run.waiting.tools or run.waiting.decision),
         }
     result = await turn_result(session_id)
     return {"session_id": session_id, "running": False, **{k: result.get(k) for k in ("turn_id", "status", "error")}}

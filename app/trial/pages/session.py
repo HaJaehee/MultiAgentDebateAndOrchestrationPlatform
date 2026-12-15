@@ -156,12 +156,12 @@ class TrialSessionScreen:
                     if running:
                         self.feed.set_busy(run.busy, run.status_text, _korean_badge(run.round_info))
                         self.feed.set_stop_pending(bool(run.control.stop_requested))
-                        if run.decision_request:
-                            self.feed.set_decision_request(dict(run.decision_request))
+                        if run.waiting.decision:
+                            self.feed.set_decision_request(dict(run.waiting.decision))
                         # 계획 승인을 기다리는 중에 이 화면을 열었습니다 (ADR-028). 체험을 시작한
                         # 화면에서 넘어오면 늘 이 경우입니다.
-                        if run.plan_approval:
-                            self.feed.set_plan_approval(dict(run.plan_approval))
+                        if run.waiting.plan:
+                            self.feed.set_plan_approval(dict(run.waiting.plan))
                     else:
                         self.feed.set_unfinished_turn(unfinished)
 

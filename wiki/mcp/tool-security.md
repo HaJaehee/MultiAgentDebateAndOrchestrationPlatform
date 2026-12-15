@@ -319,7 +319,8 @@ parallel do not touch each other's marks.
 ## 7. The Approval Card
 
 `TurnControl.ask_tool_approval` hangs a `ToolApprovalRequest` in the same mailbox as the budget and
-context requests; the runner keeps every open card in `TurnRun.approvals` and the snapshot
+context requests; the runner keeps every open card in `TurnRun.waiting.tools` (`WaitingCards`, which also holds
+the plan approval, the limit question and agent questions, and closes only the request that was answered) and the snapshot
 (`tool_approvals`), so a refreshed page or a remote viewer sees the same cards. The chat feed stacks them
 above the timeline in a scrolling column. A person in another tab or conversation is told through the tab
 title, the sidebar badge and a desktop notification, which name the tool but not its arguments

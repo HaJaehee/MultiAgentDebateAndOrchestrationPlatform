@@ -27,7 +27,7 @@ import pytest
 from app.events import WAITING_CHANNEL, EventType
 from app.orchestration.event_bus import InMemoryEventBus
 from app.orchestration.runner import DebateRunner
-from app.orchestration.turn_run import TurnRun, WaitingRequest
+from app.orchestration.turn_run import TurnRun, WaitingCards, WaitingRequest
 from app.orchestration.worker import TaskWorkerPool
 from app.ui import attention
 from app.ui.attention import (
@@ -117,7 +117,7 @@ def test_a_finished_run_waits_for_nothing(status):
     run.apply(_tool())
     run.apply(_question())
     run.status = status
-    assert run.approvals and run.questions
+    assert run.waiting.tools and run.waiting.questions
     assert run.waiting_requests() == []
 
 
@@ -603,3 +603,30 @@ def test_the_insecure_state_says_what_still_works(ui_page, no_state_query):
         button = DesktopAlertButton()
         button.show("insecure")
     assert "HTTP" in button.tooltip.text and "탭 제목" in button.tooltip.text
+
+
+def test_waiting_cards_close_only_the_request_that_was_answered():
+    """병렬 라운드에서 다른 에이전트가 띄운 요청은 남깁니다. id 없는 답은 떠 있는 것을 걷습니다."""
+    cards = WaitingCards()
+    cards.show_decision({"id": "d1", "kind": "context_window"})
+    cards.clear_decision("d0")
+    assert cards.decision is not None
+    cards.clear_decision("d1")
+    assert cards.decision is None
+
+    cards.add_tool({"id": "t1"})
+    cards.add_tool({"id": "t1", "agent_name": "코더"})
+    assert cards.tools == [{"id": "t1", "agent_name": "코더"}], "같은 요청은 다시 와도 한 장입니다"
+    cards.show_plan({"id": "p1"})
+    cards.clear_plan("p0")
+    assert cards.plan is not None
+    cards.add_question({"id": "q1"})
+    assert [r.kind for r in cards.requests()] == ["plan", "tool", "question"]
+
+    cards.clear_plan()
+    cards.drop_tool("t1")
+    assert [r.kind for r in cards.requests()] == ["question"]
+    cards.clear()
+    assert cards.requests() == [] and cards.snapshot() == {
+        "decision_request": None, "tool_approvals": [], "plan_approval": None, "user_questions": [],
+    }

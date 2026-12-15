@@ -60,6 +60,90 @@ class WaitingRequest:
     tool_name: str = ""
 
 
+class WaitingCards:
+    """사람의 답을 기다리는 카드 — 한도 결정 하나, 도구 승인 여럿, 계획 승인 하나, 에이전트 질문 여럿.
+
+    스냅샷에 들어가므로 새로고침한 화면과 원격 화면에서도 같은 카드가 보입니다. 카드는 엔진이 보내는
+    `*_requested` 이벤트로 놓이고 `*_resolved` 이벤트로 걷힙니다. 걷을 때는 답이 온 카드만 걷습니다 — 병렬
+    라운드에서는 그 사이 다른 에이전트가 새 요청을 띄웠을 수 있고, 함께 걷으면 그 요청의 응답 통로가 사라집니다.
+    """
+
+    def __init__(self) -> None:
+        # 자원 한도 도달로 사용자 응답을 대기 중인 요청 (도구 상한 또는 컨텍스트 창, `kind` 로 구분).
+        # 기다리는 쪽은 엔진이고 답할 수 있는 창이 3분뿐이라, 나중에 붙은 화면에도 보여야 합니다.
+        self.decision: Optional[Dict[str, Any]] = None
+        # 도구 승인 요청 (보안 판정이 '확인'인 호출). 병렬 라운드의 발언자마다 하나씩, 여럿이 동시에 뜰 수 있습니다.
+        self.tools: List[Dict[str, Any]] = []
+        # 계획 승인 (ADR-028). 한 턴에 많아야 하나입니다. 답할 시간이 길어(기본 10분) 그 사이 새로고침이 흔합니다.
+        self.plan: Optional[Dict[str, Any]] = None
+        # 에이전트 질문 (`ask__ask_user`, v1.5).
+        self.questions: List[Dict[str, Any]] = []
+
+    def show_decision(self, card: Dict[str, Any]) -> None:
+        self.decision = card
+
+    def clear_decision(self, answered_id: Optional[str]) -> None:
+        """답이 온 한도 요청을 걷습니다. id 가 없으면 지금 떠 있는 것을 걷습니다."""
+        if not answered_id or answered_id == (self.decision or {}).get("id"):
+            self.decision = None
+
+    def add_tool(self, card: Dict[str, Any]) -> None:
+        self.tools = [a for a in self.tools if a.get("id") != card.get("id")] + [card]
+
+    def drop_tool(self, request_id: Optional[str]) -> None:
+        self.tools = [a for a in self.tools if a.get("id") != request_id]
+
+    def add_question(self, card: Dict[str, Any]) -> None:
+        self.questions = [q for q in self.questions if q.get("id") != card.get("id")] + [card]
+
+    def drop_question(self, request_id: Optional[str]) -> None:
+        self.questions = [q for q in self.questions if q.get("id") != request_id]
+
+    def show_plan(self, card: Dict[str, Any]) -> None:
+        self.plan = card
+
+    def clear_plan(self, answered_id: Optional[str] = None) -> None:
+        """답이 온 계획 승인을 걷습니다. id 가 없으면 지금 떠 있는 것을 걷습니다."""
+        if not answered_id or answered_id == (self.plan or {}).get("id"):
+            self.plan = None
+
+    def clear(self) -> None:
+        """턴이 끝났습니다. 남은 카드는 답할 곳이 없습니다."""
+        self.decision = None
+        self.tools = []
+        self.plan = None
+        self.questions = []
+
+    def requests(self) -> List[WaitingRequest]:
+        """떠 있는 카드 모두 — 계획 승인, 도구 승인, 질문, 한도 결정 순서."""
+        waiting: List[WaitingRequest] = []
+        if self.plan:
+            waiting.append(_waiting("plan", self.plan))
+        waiting.extend(_waiting("tool", card) for card in self.tools)
+        waiting.extend(_waiting("question", card) for card in self.questions)
+        if self.decision:
+            waiting.append(_waiting(str(self.decision.get("kind") or "tool_budget"), self.decision))
+        return waiting
+
+    def snapshot(self) -> Dict[str, Any]:
+        """화면이 다시 그릴 카드 (`TurnRun.snapshot` 의 일부)."""
+        return {
+            "decision_request": dict(self.decision) if self.decision else None,
+            "tool_approvals": [dict(a) for a in self.tools],
+            "plan_approval": dict(self.plan) if self.plan else None,
+            "user_questions": [dict(q) for q in self.questions],
+        }
+
+
+def _waiting(kind: str, card: Dict[str, Any]) -> WaitingRequest:
+    return WaitingRequest(
+        id=str(card.get("id") or ""),
+        kind=kind,
+        agent_name=str(card.get("agent_name") or ""),
+        tool_name=str(card.get("tool_name") or "") if kind == "tool" else "",
+    )
+
+
 class TurnRun:
     """진행 중이거나 방금 끝난 토론 한 턴."""
 
@@ -112,21 +196,8 @@ class TurnRun:
         # 화면에 "이번 턴에는 반영되지 않는다" 고 정확히 알려야 합니다.
         self.phase: str = "planning"
 
-        # 자원 한도 도달로 사용자 응답을 대기 중인 요청 객체 (도구 상한 또는 컨텍스트 윈도우).
-        # 스냅샷에 들어가므로 새로고침하거나 나중에 붙은 화면에서도 같은 물음이
-        # 보입니다 (기다리는 쪽은 엔진이고, 답할 수 있는 창이 3분뿐입니다).
-        self.decision_request: Optional[Dict[str, Any]] = None
-
-        # 도구 승인 요청 카드 (보안 판정이 '확인'인 호출). 한도 요청과 달리 복수 건이
-        # 동시에 떠 있을 수 있습니다 — 병렬 라운드의 발언자마다 하나씩. 스냅샷에 들어가
-        # 새로고침한 화면과 원격 화면에서도 같은 카드가 보입니다.
-        self.approvals: List[Dict[str, Any]] = []
-
-        # 계획 승인 카드 (ADR-028). 한 턴에 많아야 하나입니다. 답할 수 있는 시간이 길어
-        # (기본 10분) 그 사이 새로고침하거나 다른 화면에서 붙는 일이 흔하므로, 스냅샷에 둡니다.
-        self.plan_approval: Optional[Dict[str, Any]] = None
-        # 답변을 대기 중인 에이전트 질문 카드 목록 (`ask__ask_user`, v1.5). 페이지 새로고침 시에도 동일하게 복원됩니다.
-        self.questions: List[Dict[str, Any]] = []
+        # 사람의 답을 기다리는 카드 (한도 결정·도구 승인·계획 승인·질문).
+        self.waiting = WaitingCards()
         # 승인을 기다리다 답이 없어 멈춰 둔 실행인지. 오류로 멈춘 것과 구분해 알립니다.
         self.parked: bool = False
 
@@ -222,7 +293,7 @@ class TurnRun:
         """
         if self.status != "running":
             return False
-        shown = self.decision_request or {}
+        shown = self.waiting.decision or {}
         kind = shown.get("kind", "tool_budget")
         if not self.control.resolve_decision(extra, request_id):
             return False
@@ -404,7 +475,7 @@ class TurnRun:
 
     @_reduces(EventType.TOOL_BUDGET_EXHAUSTED)
     def _on_tool_budget_exhausted(self, event: Event) -> None:
-        self.decision_request = _payload(event)
+        self.waiting.show_decision(_payload(event))
         self.busy = True
         self.status_text = (
             f"[{event.get('agent_name', '')}] 도구 호출 상한 {event.get('limit', 0)}회를 "
@@ -412,17 +483,9 @@ class TurnRun:
         )
         self.round_info = "Tool limit"
 
-    def _clear_answered_decision(self, event: Event) -> None:
-        # 처리가 완료된 요청만 정리합니다. 병렬 라운드에서는 그 사이 타 에이전트가
-        # 생성한 신규 요청이 UI에 존재할 수 있으며, 일괄 정리 시 응답 통로가
-        # 소실될 수 있기 때문입니다.
-        shown_id = (self.decision_request or {}).get("id")
-        if not event.get("id") or event.get("id") == shown_id:
-            self.decision_request = None
-
     @_reduces(EventType.TOOL_BUDGET_RESOLVED)
     def _on_tool_budget_resolved(self, event: Event) -> None:
-        self._clear_answered_decision(event)
+        self.waiting.clear_decision(event.get("id"))
         granted = event.get("granted", 0)
         if granted:
             self.status_text = self._pending_prefix(
@@ -440,8 +503,7 @@ class TurnRun:
 
     @_reduces(EventType.TOOL_APPROVAL_REQUESTED)
     def _on_tool_approval_requested(self, event: Event) -> None:
-        card = _payload(event)
-        self.approvals = [a for a in self.approvals if a.get("id") != card.get("id")] + [card]
+        self.waiting.add_tool(_payload(event))
         self.busy = True
         self.status_text = (
             f"[{event.get('agent_name', '')}] `{event.get('tool_name', '')}` 실행 승인을 "
@@ -451,24 +513,23 @@ class TurnRun:
 
     @_reduces(EventType.USER_QUESTION_REQUESTED)
     def _on_user_question_requested(self, event: Event) -> None:
-        card = _payload(event)
-        self.questions = [q for q in self.questions if q.get("id") != card.get("id")] + [card]
+        self.waiting.add_question(_payload(event))
         self.status_text = f"[{event.get('agent_name', '')}] 질문에 대한 답변을 기다리고 있습니다."
         self.round_info = "Question"
 
     @_reduces(EventType.USER_QUESTION_RESOLVED)
     def _on_user_question_resolved(self, event: Event) -> None:
-        self.questions = [q for q in self.questions if q.get("id") != event.get("id")]
+        self.waiting.drop_question(event.get("id"))
         who = event.get("agent_name", "")
         text = (f"[{who}] 질문에 답변이 등록되었습니다." if event.get("answer")
                 else f"[{who}] 질문에 답변이 없어 자체 가정을 명시하고 진행합니다.")
         self.status_text = self._pending_prefix(text)
-        if not self.questions:
+        if not self.waiting.questions:
             self.round_info = "Debating"
 
     @_reduces(EventType.TOOL_APPROVAL_RESOLVED)
     def _on_tool_approval_resolved(self, event: Event) -> None:
-        self.approvals = [a for a in self.approvals if a.get("id") != event.get("id")]
+        self.waiting.drop_tool(event.get("id"))
         decision = event.get("decision")
         who, tool = event.get("agent_name", ""), event.get("tool_name", "")
         if str(decision).startswith("allow"):
@@ -478,7 +539,7 @@ class TurnRun:
         else:
             text = f"[{who}] `{tool}` 실행을 거부했습니다."
         self.status_text = self._pending_prefix(text)
-        if not self.approvals:
+        if not self.waiting.tools:
             self.round_info = "Debating"
 
     @_reduces(EventType.PLAN_TASKS_STARTED)
@@ -491,7 +552,7 @@ class TurnRun:
 
     @_reduces(EventType.PLAN_APPROVAL_REQUESTED)
     def _on_plan_approval_requested(self, event: Event) -> None:
-        self.plan_approval = _payload(event)
+        self.waiting.show_plan(_payload(event))
         self.busy = True
         self.status_text = (
             "계획 승인을 기다립니다 — 태스크를 확인하고 승인하시거나, 의견을 적어 수정을 요청해 주십시오."
@@ -500,9 +561,7 @@ class TurnRun:
 
     @_reduces(EventType.PLAN_APPROVAL_RESOLVED)
     def _on_plan_approval_resolved(self, event: Event) -> None:
-        shown_id = (self.plan_approval or {}).get("id")
-        if not event.get("id") or event.get("id") == shown_id:
-            self.plan_approval = None
+        self.waiting.clear_plan(event.get("id"))
         decision = event.get("decision")
         if decision == "approve":
             text = "계획을 승인했습니다. 토론을 시작합니다."
@@ -517,7 +576,7 @@ class TurnRun:
 
     @_reduces(EventType.CONTEXT_WINDOW_EXHAUSTED)
     def _on_context_window_exhausted(self, event: Event) -> None:
-        self.decision_request = _payload(event)
+        self.waiting.show_decision(_payload(event))
         self.busy = True
         self.status_text = (
             f"[{event.get('agent_name', '')}] 컨텍스트 창이 가득 찼습니다 — "
@@ -527,7 +586,7 @@ class TurnRun:
 
     @_reduces(EventType.CONTEXT_WINDOW_RESOLVED)
     def _on_context_window_resolved(self, event: Event) -> None:
-        self._clear_answered_decision(event)
+        self.waiting.clear_decision(event.get("id"))
         granted = event.get("granted", 0)
         if granted:
             self.status_text = self._pending_prefix(
@@ -643,10 +702,7 @@ class TurnRun:
     def _on_turn_completed(self, event: Event) -> None:
         self.busy = False
         self.streaming_ids.clear()
-        self.decision_request = None
-        self.approvals = []
-        self.plan_approval = None
-        self.questions = []
+        self.waiting.clear()
         failed = event.get("failed_agents") or []
         fallback = event.get("fallback_agents") or []
         if failed:
@@ -682,23 +738,7 @@ class TurnRun:
         """
         if self.status != "running":
             return []
-        waiting: List[WaitingRequest] = []
-        if self.plan_approval:
-            waiting.append(self._waiting("plan", self.plan_approval))
-        waiting.extend(self._waiting("tool", card) for card in self.approvals)
-        waiting.extend(self._waiting("question", card) for card in self.questions)
-        if self.decision_request:
-            waiting.append(self._waiting(str(self.decision_request.get("kind") or "tool_budget"), self.decision_request))
-        return waiting
-
-    @staticmethod
-    def _waiting(kind: str, card: Dict[str, Any]) -> WaitingRequest:
-        return WaitingRequest(
-            id=str(card.get("id") or ""),
-            kind=kind,
-            agent_name=str(card.get("agent_name") or ""),
-            tool_name=str(card.get("tool_name") or "") if kind == "tool" else "",
-        )
+        return self.waiting.requests()
 
     def _upsert(self, msg: Dict[str, Any]) -> None:
         msg_id = msg["id"]
@@ -727,10 +767,7 @@ class TurnRun:
             "artifacts": [dict(a) for a in self.artifacts],
             "stop_requested": self.control.stop_requested,
             "pending_notes": len(self.control.pending_notes),
-            "decision_request": dict(self.decision_request) if self.decision_request else None,
-            "tool_approvals": [dict(a) for a in self.approvals],
-            "plan_approval": dict(self.plan_approval) if self.plan_approval else None,
-            "user_questions": [dict(q) for q in self.questions],
+            **self.waiting.snapshot(),
             "context_dropped": self.context_dropped,
             "decision_ledger": self.decision_ledger,
             "graph": self.graph.to_state() if self.graph is not None else None,
