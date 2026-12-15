@@ -183,8 +183,9 @@ def test_the_screen_appends_instead_of_replacing():
 
     source = "".join(p.read_text(encoding="utf-8") for p in sorted((Path(__file__).resolve().parents[1] / "app" / "ui" / "expert").glob("*.py")))
     assert 'artifact_viewer.add_artifacts(event.get("artifacts", []))' in source
-    assert 'formatted_arts = snapshot["artifacts"]' not in source
-    assert 'merge_artifacts(formatted_arts, snapshot["artifacts"])' in source
+    # 다시 붙은 화면은 이번 턴 스냅샷을 DB의 이전 턴 산출물에 덧붙입니다 (덮어쓰면 이전 턴 것이 사라집니다).
+    assert 'artifacts = snapshot["artifacts"]' not in source
+    assert 'merge_artifacts(artifacts, snapshot["artifacts"])' in source
 
 
 # ------------------------------------------------------------------ v0.8.1 전문가 다이어그램 검사
