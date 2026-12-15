@@ -61,7 +61,7 @@ them (`test_every_root_module_is_classified`). `app.main` sits above everything 
 | :--- | :--- | :--- |
 | Leaves | `about`, `code_diff`, `events`, `export_mermaid`, `graph_store`, `mermaid_lint`, `routes`, `timestamps`, `tool_rules` | screens, `app.main`, `orchestration/`, `agents/`, `mcp/`, `database/`, the two layers below |
 | Engine support | `security`, `workspace_files`, `workspace_checkpoint` | screens, `app.main`, `orchestration/`, `agents/`, services |
-| Services above the engine | `api`, `bench`, `code_versions`, `diagnostics`, `export`, `headless`, `mcp_server`, `modelcheck`, `plugins`, `session_fork`, `session_ops` | screens, `app.main` |
+| Services above the engine | `api`, `bench`, `code_versions`, `diagnostics`, `export`, `headless`, `mcp_server`, `modelcheck`, `plugins`, `session_fork`, `session_ops`, `session_records` | screens, `app.main` |
 
 The engine side (`orchestration/`, `agents/`, `mcp/`, `database/`, `config/`) may use leaves and engine support,
 never a service. `plugins.py` is one of the services: it registers into `orchestration/` and `agents/`, and the

@@ -12,7 +12,7 @@ import uuid
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from nicegui import run as ng_run, ui
-from sqlalchemy import desc, select
+from sqlalchemy import select
 
 from app.about import APP_NAME, APP_SHORT_NAME
 from app.agents.media import attachment_notices
@@ -30,6 +30,7 @@ from app.orchestration.turns import unfinished_turn
 from app.session_fork import ForkError, fork_session
 from app.code_versions import CodeVersion
 from app.session_ops import discard_turn, session_code_versions
+from app.session_records import latest_session_id
 from app.ui.attention import ATTENTION_JS, WaitingTabTitle, WaitingWatcher
 from app.ui.components.artifact_viewer import ArtifactViewer, merge_artifacts
 from app.ui.components.chat_feed.feed import ChatFeed
@@ -223,14 +224,12 @@ class ExpertPage:
 
         # 처음 열면 가장 최근 대화를, 없으면 새 대화를 엽니다.
         async with self.session_factory() as db:
-            stmt = select(SessionModel).order_by(desc(SessionModel.updated_at)).limit(1)
-            res = await db.execute(stmt)
-            latest_session = res.scalar_one_or_none()
+            latest_id = await latest_session_id(db)
 
-        if latest_session:
-            self.current_session_id = latest_session.id
-            self.sidebar.current_session_id = latest_session.id
-            await self.load_session_state(latest_session.id)
+        if latest_id:
+            self.current_session_id = latest_id
+            self.sidebar.current_session_id = latest_id
+            await self.load_session_state(latest_id)
         else:
             await self.on_new_session()
 

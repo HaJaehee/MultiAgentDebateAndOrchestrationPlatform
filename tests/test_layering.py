@@ -68,6 +68,7 @@ ROOT_ENGINE_SUPPORT = ("app.security", "app.workspace_files", "app.workspace_che
 ROOT_SERVICES = (
     "app.api", "app.bench", "app.code_versions", "app.diagnostics", "app.export", "app.headless",
     "app.mcp_server", "app.modelcheck", "app.plugins", "app.session_fork", "app.session_ops",
+    "app.session_records",
 )
 
 # (호출하는 쪽 접두어, 참조가 금지된 접두어 목록)

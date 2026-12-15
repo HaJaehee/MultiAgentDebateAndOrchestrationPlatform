@@ -13,9 +13,9 @@ import pytest
 from app.database.models import MessageModel, SessionModel
 from app.database.session import get_session_factory, init_db
 from app.timestamps import as_utc
+from app.session_records import first_user_message_times
 from app.ui.components.sidebar import (
     event_changes_session_list,
-    first_user_message_times,
     to_local,
 )
 

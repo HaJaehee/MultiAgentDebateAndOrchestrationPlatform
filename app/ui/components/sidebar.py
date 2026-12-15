@@ -5,20 +5,9 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Callable, Coroutine, Dict, List, Optional, Sequence
 from nicegui import background_tasks, ui
-from sqlalchemy import desc, func, select, delete
 from app.agents.llm_usage import usage_line
 from app.agents.pool import get_agent_pool
-from app.database.models import (
-    TURN_UNFINISHED,
-    ArtifactModel,
-    LedgerRevisionModel,
-    MessageModel,
-    SessionModel,
-    SpeechCommentModel,
-    SpeechDraftModel,
-    ToolCallRecordModel,
-    TurnModel,
-)
+from app.database.models import SessionModel
 from app.database.search import SearchHit, search_sessions
 from app.database.session import get_session_factory
 from app.export import build_session_markdown, safe_filename
@@ -30,61 +19,22 @@ from app.events import TURN_END_EVENTS, EventType
 from app.orchestration.strategies import get_strategy
 from app.orchestration.turn_run import WaitingRequest
 from app.orchestration.turns import usage_by_session
-from app.session_ops import continue_session, forget_checkpoints
+from app.session_ops import continue_session
+from app.session_records import (
+    delete_session,
+    first_user_message_times,
+    last_completion_times,
+    latest_session_id,
+    load_session_export,
+    rename_session,
+    sessions_by_recency,
+    unfinished_session_ids,
+)
 from app.routes import compare_url
 from app.ui.attention import waiting_text
 from app.ui.components.usage_chart import UsageDialog, UsagePanel
 
 logger = logging.getLogger(__name__)
-
-
-async def first_user_message_times(db) -> Dict[str, datetime]:
-    """대화별로 **사용자가 처음 말한 시각**.
-
-    카드에 찍히던 것은 세션 행이 만들어진 시각이었습니다. 새 세션을 열어 두고
-    나중에 말을 걸면 그 둘이 크게 벌어지고, 목록에서 "이 대화 언제 했더라" 를
-    찾을 때 쓸모가 없습니다. 사람이 기억하는 것은 말을 건 시각입니다.
-
-    발언 하나씩 훑지 않고 한 번의 집계로 가져옵니다. 목록은 자주 다시 그려지고,
-    세션 수만큼 질의가 늘어나면 사이드바가 먼저 느려집니다.
-    """
-    stmt = (
-        select(MessageModel.session_id, func.min(MessageModel.created_at))
-        .where(MessageModel.sender_key == "user")
-        .group_by(MessageModel.session_id)
-    )
-    result = await db.execute(stmt)
-    return {session_id: started for session_id, started in result.all() if started}
-
-
-async def last_completion_times(db) -> Dict[str, datetime]:
-    """대화별로 **가장 최근 턴이 끝난 시각** — 그 턴을 마무리한 합성 발언의 `finished_at`.
-
-    합성 발언에만 `turn_started_at` 이 채워지므로 그것이 "턴을 끝낸 발언" 의 표시입니다
-    (`MessageModel.turn_started_at`). 발언 행의 `created_at` 은 정렬 키라 끝난 시각이
-    아니고, 토론 중 개입이나 합성 뒤에 도착한 개입도 발언이라 "마지막 발언 시각" 으로는
-    완료를 알 수 없습니다.
-
-    시각 컬럼이 생기기 전의 대화에는 그 표시가 없습니다. 그런 대화는 마지막 오케스트레이터
-    발언의 `created_at` 을 씁니다 — 그때의 턴은 합성으로 끝났고, 합성이 마지막
-    오케스트레이터 발언입니다. 합성으로 끝난 턴이 하나도 없으면 목록에 없습니다 ("완료 전").
-    """
-    finished = await db.execute(
-        select(MessageModel.session_id, func.max(MessageModel.finished_at))
-        .where(MessageModel.turn_started_at.is_not(None))
-        .group_by(MessageModel.session_id)
-    )
-    times = {sid: when for sid, when in finished.all() if when}
-
-    legacy = await db.execute(
-        select(MessageModel.session_id, func.max(MessageModel.created_at))
-        .where(MessageModel.msg_type == "orchestrator", MessageModel.started_at.is_(None))
-        .group_by(MessageModel.session_id)
-    )
-    for sid, when in legacy.all():
-        if when and sid not in times:
-            times[sid] = when
-    return times
 
 
 def active_agent_count(
@@ -437,17 +387,12 @@ class SessionSidebar:
             return
 
         async with self.session_factory() as db:
-            stmt = select(SessionModel).order_by(desc(SessionModel.updated_at))
-            res = await db.execute(stmt)
-            sessions = res.scalars().all()
+            sessions = await sessions_by_recency(db)
             started_times = await first_user_message_times(db)
             completed_times = (
                 await last_completion_times(db) if self.sort.key == "completed" else {}
             )
-            # 끊긴 턴이 남은 대화 (ADR-024). 열어서 이어 가기·결론 내기·버리기를 고릅니다.
-            unfinished = set((await db.execute(
-                select(TurnModel.session_id).where(TurnModel.status.in_(TURN_UNFINISHED))
-            )).scalars().all())
+            unfinished = await unfinished_session_ids(db)
             usage_totals = await usage_by_session(db)
         sessions = sort_sessions(
             sessions, self.sort, started=started_times, completed=completed_times,
@@ -689,103 +634,10 @@ class SessionSidebar:
         """
         try:
             async with self.session_factory() as db:
-                res = await db.execute(select(SessionModel).where(SessionModel.id == session_id))
-                session_obj = res.scalar_one_or_none()
-                if session_obj is None:
-                    self._notify("세션을 찾을 수 없습니다.", type="warning", position="bottom-right")
-                    return
-
-                session_data = {
-                    "title": session_obj.title,
-                    "strategy": session_obj.strategy,
-                    "max_rounds": session_obj.max_rounds,
-                    "parallel_limit": session_obj.parallel_limit,
-                    "active_agents": session_obj.active_agents or [],
-                    "custom_instructions": session_obj.custom_instructions or "",
-                    "workspace_dir": session_obj.workspace_dir or "",
-                    "graph_snapshot": session_obj.graph_snapshot,
-                    "created_at": session_obj.created_at,
-                    "updated_at": session_obj.updated_at,
-                    "usage": (await usage_by_session(db, session_id)).get(session_id),
-                }
-
-                res_m = await db.execute(
-                    select(MessageModel)
-                    .where(MessageModel.session_id == session_id)
-                    .order_by(MessageModel.created_at)
-                )
-                messages = [
-                    {
-                        "id": m.id,
-                        "sender_key": m.sender_key,
-                        "sender_name": m.sender_name,
-                        "sender_role": m.sender_role,
-                        "content": m.content,
-                        "round_number": m.round_number,
-                        "msg_type": m.msg_type,
-                        "created_at": m.created_at,
-                        "started_at": m.started_at,
-                        "finished_at": m.finished_at,
-                        "turn_started_at": m.turn_started_at,
-                        "graph_node_id": m.graph_node_id,
-                        "graph_port": m.graph_port,
-                        "turn_meta": m.turn_meta,
-                        "llm_meta": m.llm_meta,
-                        "speech_no": m.speech_no,
-                        "tool_calls": [
-                            {
-                                "tool_name": tc.tool_name,
-                                "arguments": tc.arguments,
-                                "output": tc.output,
-                                "status": tc.status,
-                                "security": {
-                                    "decision": tc.decision or "", "risk": tc.risk or "",
-                                    "rule": tc.rule or "", "approver": tc.approver or "",
-                                },
-                                "created_at": tc.created_at,
-                            }
-                            for tc in (m.tool_calls or [])
-                        ],
-                    }
-                    for m in res_m.scalars().all()
-                ]
-
-                res_t = await db.execute(
-                    select(ToolCallRecordModel)
-                    .where(ToolCallRecordModel.session_id == session_id)
-                    .order_by(ToolCallRecordModel.created_at)
-                )
-                tool_calls = [
-                    {
-                        "message_id": tc.message_id,
-                        "agent_key": tc.agent_key,
-                        "tool_name": tc.tool_name,
-                        "arguments": tc.arguments,
-                        "output": tc.output,
-                        "status": tc.status,
-                        "security": {
-                            "decision": tc.decision or "", "risk": tc.risk or "",
-                            "rule": tc.rule or "", "approver": tc.approver or "",
-                        },
-                        "created_at": tc.created_at,
-                    }
-                    for tc in res_t.scalars().all()
-                ]
-
-                res_a = await db.execute(
-                    select(ArtifactModel)
-                    .where(ArtifactModel.session_id == session_id)
-                    .order_by(ArtifactModel.created_at)
-                )
-                artifacts = [
-                    {
-                        "artifact_type": a.artifact_type,
-                        "title": a.title,
-                        "content": a.content,
-                        "language": a.language,
-                    }
-                    for a in res_a.scalars().all()
-                ]
+                record = await load_session_export(db, session_id)
+            if record is None:
+                self._notify("세션을 찾을 수 없습니다.", type="warning", position="bottom-right")
+                return
         except Exception as e:  # noqa: BLE001 - 저장 실패가 화면을 죽이면 안 됩니다
             logger.error(f"Could not export session {session_id}: {e}", exc_info=True)
             self._notify(f"대화를 불러오지 못했습니다: {e}", type="negative", position="bottom-right")
@@ -796,12 +648,12 @@ class SessionSidebar:
             logger.debug(f"Skipped the export download for {session_id}: the page is gone")
             return
 
-        markdown = build_session_markdown(session_data, messages, artifacts, tool_calls)
-        created = session_data.get("created_at")
-        filename = safe_filename(session_data["title"], to_local(created) if created else None)
+        markdown = build_session_markdown(record.session, record.messages, record.artifacts, record.tool_calls)
+        created = record.session.get("created_at")
+        filename = safe_filename(record.session["title"], to_local(created) if created else None)
         ui.download(markdown.encode("utf-8"), filename)
         self._notify(
-            f"'{filename}' 파일 다운로드를 시작하였습니다 (발언 {len(messages)}건).",
+            f"'{filename}' 파일 다운로드를 시작하였습니다 (발언 {len(record.messages)}건).",
             type="positive", position="bottom-right",
         )
 
@@ -814,12 +666,7 @@ class SessionSidebar:
                 new_title = name_input.value.strip()
                 if new_title:
                     async with self.session_factory() as db:
-                        stmt = select(SessionModel).where(SessionModel.id == session_obj.id)
-                        res = await db.execute(stmt)
-                        curr = res.scalar_one_or_none()
-                        if curr:
-                            curr.title = new_title
-                            await db.commit()
+                        await rename_session(db, session_obj.id, new_title)
                     dialog.close()
                     self._notify("세션 이름이 변경되었습니다.", type="positive")
                     await self.refresh_list()
@@ -841,16 +688,7 @@ class SessionSidebar:
                 get_debate_runner().forget(session_id)
 
                 async with self.session_factory() as db:
-                    await db.execute(delete(ToolCallRecordModel).where(ToolCallRecordModel.session_id == session_id))
-                    await db.execute(delete(SpeechCommentModel).where(SpeechCommentModel.session_id == session_id))
-                    await db.execute(delete(MessageModel).where(MessageModel.session_id == session_id))
-                    await db.execute(delete(ArtifactModel).where(ArtifactModel.session_id == session_id))
-                    await db.execute(delete(SpeechDraftModel).where(SpeechDraftModel.session_id == session_id))
-                    await db.execute(delete(LedgerRevisionModel).where(LedgerRevisionModel.session_id == session_id))
-                    await forget_checkpoints(db, session_id)
-                    await db.execute(delete(TurnModel).where(TurnModel.session_id == session_id))
-                    await db.execute(delete(SessionModel).where(SessionModel.id == session_id))
-                    await db.commit()
+                    await delete_session(db, session_id)
 
                 dialog.close()
                 self._notify("세션이 삭제되었습니다.", type="info")
@@ -859,13 +697,11 @@ class SessionSidebar:
                     self.current_session_id = None
                     # Load another latest session or create new
                     async with self.session_factory() as db:
-                        stmt = select(SessionModel).order_by(desc(SessionModel.updated_at)).limit(1)
-                        res = await db.execute(stmt)
-                        next_sess = res.scalar_one_or_none()
+                        next_id = await latest_session_id(db)
 
-                    if next_sess:
-                        self.current_session_id = next_sess.id
-                        await self.on_session_selected(next_sess.id)
+                    if next_id:
+                        self.current_session_id = next_id
+                        await self.on_session_selected(next_id)
                     else:
                         await self.on_new_session()
 
