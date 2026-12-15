@@ -32,12 +32,26 @@ async def _start_without_processes(self, key, manager=None):
     return runtime
 
 
+def _slot_is_alive(slot) -> bool:
+    try:
+        slot.parent
+    except RuntimeError:
+        return False
+    return True
+
+
 @pytest.fixture
 def ui_page():
     """화면 요소를 그릴 곳. 비동기 시험은 자기 태스크에서 돌아 기본 슬롯이 없으므로 `with ui_page:` 로 엽니다."""
     from nicegui.client import Client
     from nicegui.page import page
+    from nicegui.slot import Slot
 
+    # 동기 시험이 화면 요소를 만들면 NiceGUI 가 임시 클라이언트를 만들어 슬롯 스택에 넣습니다(스크립트 모드).
+    # 그 뒤 `app.main` 을 import 하는 시험이 있으면 `ui.run_with` 가 그 클라이언트를 놓아 버려, 스택에는 부모가
+    # 사라진 슬롯만 남습니다. 가비지 수집이 언제 도느냐에 따라 여기서 새 클라이언트를 만들다 깨지므로 걷어 냅니다.
+    stack = Slot.get_stack()
+    stack[:] = [slot for slot in stack if _slot_is_alive(slot)]
     client = Client(page("/test-ui-page"))
     yield client
     client.delete()
