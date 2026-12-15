@@ -42,13 +42,19 @@ from app.mcp.policy import OUTCOME_LABELS, tool_outcome
 from app.orchestration.runner import get_debate_runner
 from app.orchestration.turns import unfinished_turn
 from app.routes import EASY_HOME
-from app.security import client_is_local
 from app.ui.attention import WaitingTabTitle
 from app.ui.clipboard import copy_to_clipboard
 from app.ui.components.chat_feed.feed import ChatFeed
 from app.ui.math_markdown import MathMarkdown
 from app.ui.run_binding import RunBinding
 from app.ui.shared.page import MARKDOWN_EXTRAS, disabled_page, empty_state, footer_notice
+from app.ui.shared.turn_controls import (
+    answer_plan_approval,
+    answer_tool_approval,
+    approver_of,
+    interject_or_restore,
+    is_server_pc_viewer,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -360,10 +366,7 @@ class EasySessionScreen:
         return info.to_dict() if info else None
 
     def viewer_is_local(self) -> bool:
-        try:
-            return client_is_local(self.client)
-        except Exception:  # noqa: BLE001 - 판별 실패 시 원격으로 간주합니다
-            return False
+        return is_server_pc_viewer(self.client)
 
     async def send(self, prompt: str) -> None:
         prompt = (prompt or "").strip()
@@ -414,10 +417,10 @@ class EasySessionScreen:
         self.binding.attach(run)
 
     async def interject(self, text: str) -> None:
-        if not self.runner.interject(self.session_id, text):
-            ui.notify("작업이 이미 완료되어 끼어들기가 반영되지 않았습니다. 필요시 새 메시지로 보내 주세요.", type="warning")
-            if self.feed is not None:
-                self.feed.restore_input(text)
+        interject_or_restore(
+            self.runner, self.session_id, self.feed, text,
+            gone_message="작업이 이미 완료되어 끼어들기가 반영되지 않았습니다. 필요시 새 메시지로 보내 주세요.",
+        )
 
     async def stop(self) -> None:
         if self.runner.request_stop(self.session_id):
@@ -427,33 +430,18 @@ class EasySessionScreen:
         self.runner.resolve_decision(self.session_id, extra, request_id)
 
     async def approve_tool(self, request_id: str, decision: str, scope: List[str], reason: str) -> bool:
-        try:
-            accepted = self.runner.resolve_tool_approval(
-                self.session_id, request_id, decision, scope=scope, reason=reason,
-                approver="local" if self.viewer_is_local() else "remote",
-            )
-        except ValueError as exc:
-            ui.notify(str(exc), type="warning", multi_line=True)
-            return False
-        if not accepted and self.feed is not None:
-            self.feed.remove_approval(request_id)
-            ui.notify("이미 처리된 승인 요청입니다.", type="warning")
-        return accepted
+        return answer_tool_approval(
+            self.runner, self.session_id, self.feed, request_id, decision, scope, reason,
+            approver=approver_of(self.viewer_is_local()), stale_message="이미 처리된 승인 요청입니다.",
+        )
 
     async def approve_plan(self, request_id: str, decision: str, tasks: List[Dict[str, Any]],
                            comment: str, task_comments: Dict[str, str]) -> bool:
-        try:
-            accepted = self.runner.resolve_plan_approval(
-                self.session_id, request_id, decision, tasks=tasks, comment=comment, task_comments=task_comments,
-                approver="local" if self.viewer_is_local() else "remote",
-            )
-        except ValueError as exc:
-            ui.notify(str(exc), type="warning", multi_line=True)
-            return False
-        if not accepted and self.feed is not None:
-            self.feed.clear_plan_approval(request_id)
-            ui.notify("이미 처리된 승인 요청입니다.", type="warning")
-        elif accepted and decision == "approve":
+        accepted = answer_plan_approval(
+            self.runner, self.session_id, self.feed, request_id, decision, tasks, comment, task_comments,
+            approver=approver_of(self.viewer_is_local()), stale_message="이미 처리된 승인 요청입니다.",
+        )
+        if accepted and decision == "approve":
             self.tabs.set_value("loop")
         return accepted
 

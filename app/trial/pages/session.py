@@ -55,6 +55,7 @@ from app.ui.shared.page import (
     local_time,
     page_setup,
 )
+from app.ui.shared.turn_controls import answer_plan_approval, approver_of, interject_or_restore
 
 logger = logging.getLogger(__name__)
 
@@ -438,10 +439,10 @@ class TrialSessionScreen:
         self.binding.attach(run)
 
     async def interject(self, text: str) -> None:
-        if not self.runner.interject(self.session_id, text):
-            ui.notify("토론이 이미 종료되어 전달되지 않았습니다. 다시 전송해 주십시오.", type="warning")
-            if self.feed is not None:
-                self.feed.restore_input(text)
+        interject_or_restore(
+            self.runner, self.session_id, self.feed, text,
+            gone_message="토론이 이미 종료되어 전달되지 않았습니다. 다시 전송해 주십시오.",
+        )
 
     async def stop(self) -> None:
         if self.runner.request_stop(self.session_id):
@@ -454,20 +455,15 @@ class TrialSessionScreen:
         self, request_id: str, decision: str, tasks: List[Dict[str, Any]],
         comment: str, task_comments: Dict[str, str],
     ) -> bool:
-        """계획 승인 카드의 답을 토론에 전합니다 (ADR-028). 받아들여졌으면 True."""
-        try:
-            accepted = self.runner.resolve_plan_approval(
-                self.session_id, request_id, decision,
-                tasks=tasks, comment=comment, task_comments=task_comments, approver="remote",
-            )
-        except ValueError as exc:
-            ui.notify(str(exc), type="warning", multi_line=True)
-            return False
-        if not accepted:
-            if self.feed is not None:
-                self.feed.clear_plan_approval(request_id)
-            ui.notify("이미 처리된 요청입니다 (대기 시간이 끝났거나 토론이 종료되었습니다).", type="warning")
-        return accepted
+        """계획 승인 카드의 답을 토론에 전합니다 (ADR-028). 받아들여졌으면 True.
+
+        체험 방문자는 서버 PC 앞의 사용자로 보지 않으므로 승인자는 항상 원격입니다.
+        """
+        return answer_plan_approval(
+            self.runner, self.session_id, self.feed, request_id, decision, tasks, comment, task_comments,
+            approver=approver_of(False),
+            stale_message="이미 처리된 요청입니다 (대기 시간이 끝났거나 토론이 종료되었습니다).",
+        )
 
     async def apply(self, event: Dict[str, Any]) -> None:
         feed = self.feed

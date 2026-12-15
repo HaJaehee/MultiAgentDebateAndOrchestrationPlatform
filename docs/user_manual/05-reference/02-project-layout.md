@@ -185,6 +185,7 @@ app/
     ├── expert/events.py             581   이벤트별 화면 반영
     ├── expert/chrome.py             106   머리 줄, 정보 창
     ├── shared/page.py               119   체험·쉬운 화면 공용 틀
+    ├── shared/turn_controls.py       87   승인 카드 답·끼어들기 전달 (세 화면 공용)
     ├── personas_page.py             347   /personas/{id}
     ├── compare_page.py              162   /compare 대화 세션 비교 및 평가
     ├── graph_page.py                430   /graphs/{id} 그래프 편집
@@ -243,6 +244,7 @@ app/
 | 전문가 화면 배치·동작 | `ui/expert/page.py` |
 | 비엔지니어 화면 (홈·대화형 빌더·생각/행동/관찰 단계) | `easy/` — 도구 레이블/안내 문구는 `agents/catalog.py`, 설계도와 도우미 프롬프트는 `agents/draft.py` |
 | 체험·쉬운 화면 공용 틀 | `ui/shared/page.py` · 화면 주소는 `routes.py` |
+| 승인 카드 답·끼어들기 전달 (세 화면 공용) | `ui/shared/turn_controls.py` |
 | 스킬 (스캔·도구·스크립트 복사) | `agents/skills.py` · 기본 스킬 디렉터리는 루트의 `skills/` |
 | 에이전트 라이브러리 | 읽기·검색·쓰기는 `agents/library.py`, 목록과 복사 확인 창은 `ui/components/agent_library.py`, 로스터 창은 `ui/components/roster/library_dialog.py`, 관리 페이지는 `ui/library_page.py` · 파일은 루트의 `agent_library/` |
 | 산출물 렌더링 | `ui/components/artifact_viewer.py` |

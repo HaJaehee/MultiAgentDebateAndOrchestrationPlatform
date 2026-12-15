@@ -27,7 +27,6 @@ from app.orchestration.runner import get_debate_runner
 from app.orchestration.session_title import DEFAULT_SESSION_TITLE
 from app.orchestration.strategies import get_strategy, resolve_strategy_name
 from app.orchestration.turns import EARLY_END_CONVERGED, KIND_EARLY_END, closing_message, kind_of, unfinished_turn
-from app.security import client_is_local
 from app.session_fork import ForkError, fork_session
 from app.code_versions import CodeVersion
 from app.session_ops import discard_turn, reviewable_changes, session_code_versions
@@ -52,6 +51,12 @@ from app.ui.focus.page import open_focus_window
 from app.ui.mention_input import MENTION_JS
 from app.ui.mermaid_export import MERMAID_EXPORT_JS, MERMAID_IMAGE_JS
 from app.ui.run_binding import RunBinding
+from app.ui.shared.turn_controls import (
+    answer_plan_approval,
+    answer_tool_approval,
+    approver_of,
+    is_server_pc_viewer,
+)
 from app.routes import MOBILE_PAGE
 from app.ui.theme import CUSTOM_CSS, FAVICON_SVG
 from app.workspace_files import (
@@ -459,10 +464,7 @@ class ExpertPage:
         "항상 허용"은 conf.json을 수정합니다. 토큰 교체 버튼과 같은 원칙으로, 서버 PC
         앞의 사용자만 허용합니다.
         """
-        try:
-            return client_is_local(self.client)
-        except Exception:  # noqa: BLE001
-            return False
+        return is_server_pc_viewer(self.client)
 
     async def on_tool_approval(
         self, request_id: str, decision: str, scope: List[str], reason: str,
@@ -470,24 +472,11 @@ class ExpertPage:
         """도구 승인 카드의 답을 토론에 전합니다. 받아들여졌으면 True."""
         if not self.current_session_id:
             return False
-        try:
-            accepted = self.runner.resolve_tool_approval(
-                self.current_session_id, request_id, decision,
-                scope=scope, reason=reason,
-                approver="local" if self.viewer_is_local() else "remote",
-            )
-        except ValueError as exc:
-            # 범위가 틀렸거나 지금 호출을 덮지 못합니다. 카드는 남겨 고칠 수 있게 합니다.
-            ui.notify(str(exc), type="warning", position="bottom-right", multi_line=True)
-            return False
-        if not accepted:
-            self.chat_feed.remove_approval(request_id)
-            ui.notify(
-                "이미 처리된 요청입니다 (유효 시간이 만료되어 거부되었거나 토론이 종료되었습니다).",
-                type="warning",
-                position="bottom-right",
-            )
-        return accepted
+        return answer_tool_approval(
+            self.runner, self.current_session_id, self.chat_feed, request_id, decision, scope, reason,
+            approver=approver_of(self.viewer_is_local()), position="bottom-right",
+            stale_message="이미 처리된 요청입니다 (유효 시간이 만료되어 거부되었거나 토론이 종료되었습니다).",
+        )
 
     async def on_plan_approval(
         self, request_id: str, decision: str, tasks: List[Dict[str, Any]],
@@ -496,24 +485,12 @@ class ExpertPage:
         """계획 승인 카드의 답을 토론에 전합니다 (ADR-028). 받아들여졌으면 True."""
         if not self.current_session_id:
             return False
-        try:
-            accepted = self.runner.resolve_plan_approval(
-                self.current_session_id, request_id, decision,
-                tasks=tasks, comment=comment, task_comments=task_comments,
-                approver="local" if self.viewer_is_local() else "remote",
-            )
-        except ValueError as exc:
-            # 의견 없는 수정 요청이거나 의견이 적힌 승인입니다. 카드는 남겨 고칠 수 있게 합니다.
-            ui.notify(str(exc), type="warning", position="bottom-right", multi_line=True)
-            return False
-        if not accepted:
-            self.chat_feed.clear_plan_approval(request_id)
-            ui.notify(
-                "이미 처리된 요청입니다 (대기 시간이 끝났거나 토론이 종료되었습니다).",
-                type="warning",
-                position="bottom-right",
-            )
-        return accepted
+        return answer_plan_approval(
+            self.runner, self.current_session_id, self.chat_feed, request_id, decision,
+            tasks, comment, task_comments,
+            approver=approver_of(self.viewer_is_local()), position="bottom-right",
+            stale_message="이미 처리된 요청입니다 (대기 시간이 끝났거나 토론이 종료되었습니다).",
+        )
 
     async def on_tool_rules_changed(self, grants: List[str], denials: List[str]) -> None:
         """로스터의 규칙 창에서 지운 결과를 저장합니다.
@@ -731,7 +708,7 @@ class ExpertPage:
         """에이전트의 확인 질문에 답변을 전달합니다. 이미 처리되었거나 토론이 종료된 경우 안내합니다."""
         if not self.current_session_id:
             return True
-        approver = "local" if self.viewer_is_local() else "remote"
+        approver = approver_of(self.viewer_is_local())
         if self.runner.resolve_user_question(self.current_session_id, request_id, answer, approver=approver):
             return True
         ui.notify("이미 답변이 완료되었거나 응답 대기 시간이 만료된 질문입니다.", type="info", position="bottom-right")

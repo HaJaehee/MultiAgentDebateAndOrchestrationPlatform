@@ -263,9 +263,12 @@ def test_client_is_local_only_for_loopback_screens_that_did_not_come_through_a_p
 
 def test_screens_decide_server_pc_buttons_with_client_is_local():
     """토큰 교체·'항상 허용' 같은 서버 PC 전용 버튼이 프록시 너머에서 열리지 않게, 화면은 주소만 보지 않습니다."""
+    # 전문가·쉬운 화면은 공용 `is_server_pc_viewer` 로 판별하고, 그 함수가 `client_is_local` 을 부릅니다.
+    shared = (ROOT / "app/ui/shared/turn_controls.py").read_text(encoding="utf-8")
+    assert "client_is_local(" in shared
     for path in ("app/ui/components/access_token.py", "app/ui/expert/page.py", "app/easy/pages/session.py"):
         src = (ROOT / path).read_text(encoding="utf-8")
-        assert "client_is_local(" in src, path
+        assert "client_is_local(" in src or "is_server_pc_viewer(" in src, path
         assert "is_loopback(self.client.ip)" not in src and "is_loopback(ui.context.client.ip)" not in src, path
 
 

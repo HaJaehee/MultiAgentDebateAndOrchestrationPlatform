@@ -150,6 +150,7 @@ flowchart TD
   - [ArtifactViewer](file:///d:/MultiAgentDebateOrchestration/app/ui/components/artifact_viewer.py): multi-tab viewer with syntax highlighting and Mermaid diagram rendering.
   - [PersonasPage](file:///d:/MultiAgentDebateOrchestration/app/ui/personas_page.py): session persona configuration editor.
 - Trial and beginner pages share the visitor-page frame in [ui/shared/page.py](file:///d:/MultiAgentDebateOrchestration/app/ui/shared/page.py); page addresses are in [app/routes.py](file:///d:/MultiAgentDebateOrchestration/app/routes.py).
+- The expert, trial and beginner pages hand approval-card answers and late interjections to the runner through [ui/shared/turn_controls.py](file:///d:/MultiAgentDebateOrchestration/app/ui/shared/turn_controls.py). A stale answer drops the card and says so; a wrong answer keeps the card so it can be fixed. Only the wording and the notice position differ per page.
 
 ### 4.7-b. v1.5 modules
 | Module | Role |
