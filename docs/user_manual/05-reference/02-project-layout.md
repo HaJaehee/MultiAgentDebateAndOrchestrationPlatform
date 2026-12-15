@@ -182,7 +182,8 @@ app/
 └── ui/
     ├── run_binding.py                94   화면이 토론에 붙는 구독 (세 화면 공용)
     ├── attention.py                 307   승인 대기 알림: 탭 제목, 데스크톱 알림, 모든 대화 감시
-    ├── expert/page.py             1,056   전문가 화면 ExpertPage
+    ├── expert/page.py             1,039   전문가 화면 ExpertPage
+    ├── expert/session_record.py     111   대화 다시 그릴 때 DB 에서 읽는 것 (화면 없음)
     ├── expert/events.py             581   이벤트별 화면 반영
     ├── expert/chrome.py             106   머리 줄, 정보 창
     ├── shared/page.py               119   체험·쉬운 화면 공용 틀

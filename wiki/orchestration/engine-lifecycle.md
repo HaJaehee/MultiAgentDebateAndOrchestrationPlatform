@@ -162,10 +162,14 @@ starts with an empty `Slot` stack, so UI elements cannot be created from it even
 
 On the UI side ([`app/ui/expert/page.py`](file:///d:/MultiAgentDebateOrchestration/app/ui/expert/page.py)):
 
-- `load_session_state()` renders DB messages, then merges in the run's snapshot messages
+- `load_session_state()` reads the conversation once with `read_session_record()`
+  ([`app/ui/expert/session_record.py`](file:///d:/MultiAgentDebateOrchestration/app/ui/expert/session_record.py):
+  settings and frozen roster, feed messages, each turn's closing card and changed-file count, ledger revisions,
+  converged rounds, artifacts; no UI, `tests/test_session_record.py`). It then merges in the run's snapshot messages
   by id for anything not yet committed, and re-registers the streaming card so incoming
   chunks have somewhere to land. A *finished* run's snapshot is ignored — the database is
-  authoritative once the turn ends.
+  authoritative once the turn ends. The screen side is split into `_show_roster`, `_show_graph_run` and
+  `_show_live_run` (pending approvals, questions, stop state, then `RunBinding.attach`).
 - Every screen (expert, trial, beginner) attaches through one
   [`RunBinding`](file:///d:/MultiAgentDebateOrchestration/app/ui/run_binding.py): it subscribes, feeds each
   event to the page inside the client context, stops at `run_finished`, and unsubscribes on `client.on_delete`.

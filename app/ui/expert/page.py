@@ -19,17 +19,17 @@ from app.agents.media import attachment_notices
 from app.agents.personas import effective_personas, resync_agent_configs, session_roster_agents
 from app.agents.skills import scan_skills
 from app.config import get_config, resolve_workspace_dir
-from app.database.models import TURN_COMPLETED, ArtifactModel, SessionModel, TurnModel
+from app.database.models import SessionModel
 from app.database.session import get_session_factory
-from app.orchestration import ledger_edit, ledger_history, speech_comments, speech_retry
+from app.orchestration import ledger_edit, speech_comments, speech_retry
 from app.orchestration.graph_run import GraphRunTracker, last_graph_turn, node_labels
 from app.orchestration.runner import get_debate_runner
 from app.orchestration.session_title import DEFAULT_SESSION_TITLE
-from app.orchestration.strategies import get_strategy, resolve_strategy_name
-from app.orchestration.turns import EARLY_END_CONVERGED, KIND_EARLY_END, closing_message, kind_of, unfinished_turn
+from app.orchestration.strategies import resolve_strategy_name
+from app.orchestration.turns import unfinished_turn
 from app.session_fork import ForkError, fork_session
 from app.code_versions import CodeVersion
-from app.session_ops import discard_turn, reviewable_changes, session_code_versions
+from app.session_ops import discard_turn, session_code_versions
 from app.ui.attention import ATTENTION_JS, WaitingTabTitle, WaitingWatcher
 from app.ui.components.artifact_viewer import ArtifactViewer, merge_artifacts
 from app.ui.components.chat_feed.feed import ChatFeed
@@ -45,7 +45,8 @@ from app.ui.components.workspace_download import WorkspaceDownloadDialog
 from app.ui.diagnostics_script import CLIENT_DIAGNOSTICS_JS
 from app.ui.expert.chrome import build_about_dialog, build_header
 from app.ui.expert.events import ExpertEventView
-from app.ui.feed_messages import load_feed_messages, merge_live_messages
+from app.ui.expert.session_record import SessionRecord, read_session_record
+from app.ui.feed_messages import merge_live_messages
 from app.ui.changes.page import open_changes_window
 from app.ui.focus.page import open_focus_window
 from app.ui.mention_input import MENTION_JS
@@ -926,109 +927,89 @@ class ExpertPage:
         """세션 화면을 DB 기록과 진행 중인 토론 스냅샷으로 다시 구성합니다."""
         self.binding.detach()
         self.events.graph_tracker = None
-        graph_spec: Optional[Dict[str, Any]] = None
         self.chat_feed.clear()
         self.artifact_viewer.render_artifacts([])
 
         async with self.session_factory() as db:
-            # Load session settings
-            stmt_s = select(SessionModel).where(SessionModel.id == sid)
-            res_s = await db.execute(stmt_s)
-            s_obj = res_s.scalar_one_or_none()
-            if s_obj:
-                pool = self.roster_control.state.agent_pool
-                personas = await effective_personas(db, sid, pool)
-                # 잠긴 대화는 잠금 시점에 고정된 에이전트 스냅샷으로 로스터를 그립니다.
-                # conf.json에서 삭제된 에이전트도 이 대화에서는 계속 발언합니다.
-                frozen = await session_roster_agents(db, s_obj, pool)
-                graph_spec = s_obj.graph_snapshot or None
-                self.roster_control.load_from_session(
-                    active_keys=s_obj.active_agents or [],
-                    known_keys=s_obj.known_agents or [],
-                    strategy=resolve_strategy_name(s_obj.strategy),
-                    max_rounds=s_obj.max_rounds or 3,
-                    parallel_limit=s_obj.parallel_limit or 3,
-                    converge_early=bool(s_obj.converge_early),
-                    token_budget=s_obj.token_budget or 0,
-                    ask_user=bool(s_obj.ask_user),
-                    project_instructions=bool(s_obj.project_instructions),
-                    sub_debates=bool(s_obj.sub_debates),
-                    sub_debate_rounds=s_obj.sub_debate_rounds,
-                    tool_mode=s_obj.tool_mode or "",
-                    tool_grants=list(s_obj.tool_grants or []),
-                    tool_denials=list(s_obj.tool_denials or []),
-                    instructions=s_obj.custom_instructions or "",
-                    session_id=sid,
-                    personas_locked=bool(s_obj.personas_locked),
-                    personas=personas,
-                    workspace_dir=s_obj.workspace_dir or "",
-                    session_agents=frozen,
-                    decision_ledger=s_obj.decision_ledger or "",
-                    graph_id=s_obj.graph_id or "",
-                )
-
-            messages_db, formatted_msgs = await load_feed_messages(db, sid)
-
-            # 턴마다 결론 카드 → (발언 ID, 턴 ID, 변경된 파일 수). 체크포인트가 없는 턴은 파일 수가 None입니다.
-            # 단일 에이전트 채팅의 턴은 합성이 없어 전문가의 답이 결론 카드입니다 (ADR-067, `turns.closing_message`).
-            turn_rows = (await db.execute(
-                select(TurnModel.id, TurnModel.checkpoint, TurnModel.config, TurnModel.status)
-                .where(TurnModel.session_id == sid)
-            )).all()
-            by_turn: Dict[str, List[Any]] = {}
-            for m in messages_db:
-                by_turn.setdefault(m.turn_id, []).append(m)
-            turn_change_counts: List[Tuple[str, str, Optional[int]]] = []
-            for turn_id, checkpoint, config, status in turn_rows:
-                orchestrated = get_strategy((config or {}).get("strategy")).uses_orchestrator
-                if not orchestrated and status != TURN_COMPLETED:
-                    continue
-                closing = closing_message(by_turn.get(turn_id, []), orchestrated=orchestrated)
-                if closing is not None:
-                    turn_change_counts.append((closing.id, turn_id, reviewable_changes(checkpoint)))
-
-            # 결정 장부 요약 띠 데이터 로드 (ADR-051). 개정 이력은 턴 도중에도 즉시 영속화되므로 진행 중인 턴의 라운드별 개정까지 모두 포함됩니다.
-            ledger_revisions = await ledger_history.load_revisions(db, sid)
-            converged_rounds = {
-                m.turn_id: int((m.turn_meta or {}).get("round") or m.round_number or 0)
-                for m in messages_db
-                if m.turn_id and kind_of(m) == KIND_EARLY_END
-                and (m.turn_meta or {}).get("reason") == EARLY_END_CONVERGED
-            }
-            ledger_text = (s_obj.decision_ledger or "") if s_obj else ""
-
-            # Load artifacts
-            stmt_a = select(ArtifactModel).where(ArtifactModel.session_id == sid).order_by(ArtifactModel.created_at)
-            res_a = await db.execute(stmt_a)
-            arts_db = res_a.scalars().all()
-
-            formatted_arts = [
-                {
-                    "id": a.id,
-                    "artifact_type": a.artifact_type,
-                    "title": a.title,
-                    "content": a.content,
-                    "language": a.language,
-                    "created_at": a.created_at,
-                }
-                for a in arts_db
-            ]
+            record = await read_session_record(db, sid, self.roster_control.state.agent_pool)
+        if record.session is not None:
+            self._show_roster(sid, record)
 
         # 진행 중인 토론이 있으면, 아직 DB에 커밋되지 않은 발언까지 반영합니다.
         # 종료된 토론은 모든 내용이 DB에 저장되어 있으므로 스냅샷을 참조하지 않습니다.
         # (스냅샷을 계속 신뢰하면 지난 턴의 산출물이 DB 기록을 덮어씁니다.)
         run = self.runner.get(sid)
         running = run is not None and run.status == "running"
+        snapshot: Dict[str, Any] = run.snapshot() if running else {}
+        messages, artifacts = record.messages, record.artifacts
         streaming_ids: Set[str] = set()
         if running:
-            snapshot = run.snapshot()
-            formatted_msgs, streaming_ids = merge_live_messages(formatted_msgs, snapshot)
+            messages, streaming_ids = merge_live_messages(messages, snapshot)
             if snapshot["artifacts"]:
                 # 스냅샷은 이번 턴 것뿐입니다. 덮어쓰면 이전 턴 산출물이 화면에서 사라집니다.
-                formatted_arts = merge_artifacts(formatted_arts, snapshot["artifacts"])
+                artifacts = merge_artifacts(artifacts, snapshot["artifacts"])
 
-        # 그래프 토론의 실행 표시와 노드 배지. 실행 중인 경우 러너가 관리하는 그래프 및 진행 상태를,
-        # 끝났으면 그 턴에 고정한 그래프(`sessions.graph_snapshot`)와 기록을 씁니다.
+        self._show_graph_run(record.graph_spec, messages, snapshot if running else None)
+
+        self.chat_feed.set_ledger_revisions(record.ledger_revisions, record.ledger_text, record.converged_rounds)
+        if running and snapshot.get("phase") == "synthesizing":
+            self.chat_feed.set_ledger_synthesizing(snapshot.get("turn_id"))
+        if messages:
+            # 완료된 이전 턴의 라운드 묶음은 접은 상태로, 현재 진행 중인 턴은 마지막 라운드 묶음만 펼친 상태로 초기화합니다.
+            self.chat_feed.render_all(
+                messages, streaming_ids=streaming_ids, live_turn_id=run.turn_id if running else None,
+            )
+            # 결론 카드마다 그 턴이 작업 공간에서 바꾼 파일 수 (`TurnModel.checkpoint`).
+            for message_id, turn_id, changed in record.closing_cards:
+                self.chat_feed.set_turn_actions(message_id, turn_id, changed)
+        if artifacts:
+            self.artifact_viewer.render_artifacts(artifacts)
+
+        self.roster_control.refresh_mcp_lock()
+
+        self.chat_feed.set_single_speech(running and bool(run.retry_target))
+        if running:
+            self._show_live_run(run, snapshot)
+        else:
+            self.chat_feed.set_busy(False, "대기 중", "Ready")
+            self.chat_feed.set_budget_request(None)
+        await self.refresh_unfinished_turn()
+
+    def _show_roster(self, sid: str, record: SessionRecord) -> None:
+        """대화 설정과 참여 에이전트를 로스터에 옮깁니다."""
+        s_obj = record.session
+        self.roster_control.load_from_session(
+            active_keys=s_obj.active_agents or [],
+            known_keys=s_obj.known_agents or [],
+            strategy=resolve_strategy_name(s_obj.strategy),
+            max_rounds=s_obj.max_rounds or 3,
+            parallel_limit=s_obj.parallel_limit or 3,
+            converge_early=bool(s_obj.converge_early),
+            token_budget=s_obj.token_budget or 0,
+            ask_user=bool(s_obj.ask_user),
+            project_instructions=bool(s_obj.project_instructions),
+            sub_debates=bool(s_obj.sub_debates),
+            sub_debate_rounds=s_obj.sub_debate_rounds,
+            tool_mode=s_obj.tool_mode or "",
+            tool_grants=list(s_obj.tool_grants or []),
+            tool_denials=list(s_obj.tool_denials or []),
+            instructions=s_obj.custom_instructions or "",
+            session_id=sid,
+            personas_locked=bool(s_obj.personas_locked),
+            personas=record.personas,
+            workspace_dir=s_obj.workspace_dir or "",
+            session_agents=record.frozen_agents,
+            decision_ledger=s_obj.decision_ledger or "",
+            graph_id=s_obj.graph_id or "",
+        )
+
+    def _show_graph_run(
+        self, graph_spec: Optional[Dict[str, Any]], messages: List[Dict[str, Any]], snapshot: Optional[Dict[str, Any]],
+    ) -> None:
+        """그래프 토론의 실행 표시와 노드 배지. `snapshot` 은 진행 중인 토론일 때만 줍니다."""
+        # 실행 중인 경우 러너가 관리하는 그래프 및 진행 상태를, 끝났으면 그 턴에 고정한
+        # 그래프(`sessions.graph_snapshot`)와 기록을 씁니다.
+        running = snapshot is not None
         graph_state = snapshot.get("graph") if running else None
         if graph_state and graph_state.get("spec"):
             graph_spec = graph_state["spec"]
@@ -1036,43 +1017,23 @@ class ExpertPage:
         if graph_spec:
             # 실행 중인 경우 러너가 수집한 현재 턴 발언을 참조합니다. DB 기록을 합성 발언으로 잘라 내면, 합성이
             # 막 기록되고 턴이 아직 닫히지 않은 순간에 이번 턴이 통째로 "지난 턴" 쪽으로 넘어갑니다.
-            history = snapshot["messages"] if running else last_graph_turn(formatted_msgs, running=False)
+            history = snapshot["messages"] if running else last_graph_turn(messages, running=False)
             self.events.graph_tracker = GraphRunTracker.from_history(graph_spec, history, state=graph_state)
         self.roster_control.set_graph_run(self.events.graph_tracker, active=running)
 
-        self.chat_feed.set_ledger_revisions(ledger_revisions, ledger_text, converged_rounds)
-        if running and snapshot.get("phase") == "synthesizing":
-            self.chat_feed.set_ledger_synthesizing(snapshot.get("turn_id"))
-        if formatted_msgs:
-            # 완료된 이전 턴의 라운드 묶음은 접은 상태로, 현재 진행 중인 턴은 마지막 라운드 묶음만 펼친 상태로 초기화합니다.
-            self.chat_feed.render_all(
-                formatted_msgs, streaming_ids=streaming_ids, live_turn_id=run.turn_id if running else None,
-            )
-            # 결론 카드마다 그 턴이 작업 공간에서 바꾼 파일 수 (`TurnModel.checkpoint`).
-            for message_id, turn_id, changed in turn_change_counts:
-                self.chat_feed.set_turn_actions(message_id, turn_id, changed)
-        if formatted_arts:
-            self.artifact_viewer.render_artifacts(formatted_arts)
-
-        self.roster_control.refresh_mcp_lock()
-
-        self.chat_feed.set_single_speech(running and bool(run.retry_target))
-        if running:
-            self.chat_feed.set_busy(run.busy, run.status_text, run.round_info)
-            # 새로고침 뒤에도 "정지 중" 이라는 사실이 남아 있어야, 이미 접수된
-            # 요청을 다시 누르지 않습니다.
-            self.chat_feed.set_stop_pending(bool(snapshot["stop_requested"]))
-            # 사용자 응답을 대기 중인 요청은 UI가 아닌 활성 토론 인스턴스가 관리합니다. 새로
-            # 진입한 클라이언트 화면에서도 동일한 선택지를 표시하여 새로고침 시에도 응답 통로를 보존합니다.
-            self.chat_feed.set_decision_request(snapshot.get("decision_request"))
-            self.chat_feed.set_approvals(snapshot.get("tool_approvals"))
-            self.chat_feed.set_questions(snapshot.get("user_questions"))
-            self.chat_feed.set_plan_approval(snapshot.get("plan_approval"))
-            # 이번 턴에 갱신된 장부는 턴이 끝나야 DB 에 들어갑니다.
-            if snapshot.get("decision_ledger") is not None:
-                self.roster_control.set_decision_ledger(snapshot["decision_ledger"])
-            self.binding.attach(run)
-        else:
-            self.chat_feed.set_busy(False, "대기 중", "Ready")
-            self.chat_feed.set_budget_request(None)
-        await self.refresh_unfinished_turn()
+    def _show_live_run(self, run: Any, snapshot: Dict[str, Any]) -> None:
+        """진행 중인 토론의 상태 줄과 기다리는 요청을 다시 띄우고 이벤트를 잇습니다."""
+        self.chat_feed.set_busy(run.busy, run.status_text, run.round_info)
+        # 새로고침 뒤에도 "정지 중" 이라는 사실이 남아 있어야, 이미 접수된
+        # 요청을 다시 누르지 않습니다.
+        self.chat_feed.set_stop_pending(bool(snapshot["stop_requested"]))
+        # 사용자 응답을 대기 중인 요청은 UI가 아닌 활성 토론 인스턴스가 관리합니다. 새로
+        # 진입한 클라이언트 화면에서도 동일한 선택지를 표시하여 새로고침 시에도 응답 통로를 보존합니다.
+        self.chat_feed.set_decision_request(snapshot.get("decision_request"))
+        self.chat_feed.set_approvals(snapshot.get("tool_approvals"))
+        self.chat_feed.set_questions(snapshot.get("user_questions"))
+        self.chat_feed.set_plan_approval(snapshot.get("plan_approval"))
+        # 이번 턴에 갱신된 장부는 턴이 끝나야 DB 에 들어갑니다.
+        if snapshot.get("decision_ledger") is not None:
+            self.roster_control.set_decision_ledger(snapshot["decision_ledger"])
+        self.binding.attach(run)

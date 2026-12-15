@@ -944,7 +944,7 @@ The plan is `docs/feature_ui_upgrade.md` §3.
   it (`CardTimeline.reveal_round`, §1.3.14); `ChatFeed` wires this when round groups are on.
 - **Wiring.** `ChatFeed(show_ledger_strip=True, on_open_ledger=...)` only on the expert page; trial and beginner pages
   show the ledger as before. `load_session_state` reads `ledger_history.load_revisions` and the turns that ended on
-  convergence. Revisions are saved during the turn, so a page opened mid-turn has this turn's rounds too, and a
+  convergence (both through `read_session_record` in `app/ui/expert/session_record.py`). Revisions are saved during the turn, so a page opened mid-turn has this turn's rounds too, and a
   reattached page learns about synthesis from the runner snapshot's new `phase`. `ExpertEventView` adds the revision on
   `ledger_updated`, sets `합성 …` on `status_changed` with `synthesizing`, and clears it on `ledger_update_failed`,
   `turn_completed` and `run_finished`. A direct edit adds its `edit` revision. A conversation without revisions shows
