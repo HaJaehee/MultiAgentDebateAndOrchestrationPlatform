@@ -60,3 +60,14 @@ def test_config_and_running_agent_judge_a_system2_endpoint_the_same_way(model, a
     cfg = AgentConfig(name="A", role="R", model=model, api_base=api_base, api_key=api_key)
     assert cfg.system2_is_live is expected
     assert Agent.system2_is_live.fget(SimpleNamespace(model=model, api_base=api_base, api_key=api_key)) is expected
+
+
+@pytest.mark.parametrize("name, ok", [
+    ("coder", True), ("data_analyst", True), ("_draft", True), ("web-search", True), ("agent2", True),
+    ("9lives", False), ("3d_modeler", False), ("-dash", False), ("a b", False), ("", False),
+])
+def test_bare_keys_must_not_start_with_a_digit_or_hyphen(name, ok):
+    """에이전트 키·MCP 서버 이름·전략 이름에 함께 쓰는 규칙. 화면 안내("숫자나 하이픈으로 시작할 수 없습니다")와 같아야 합니다."""
+    from app.config import BARE_KEY_PATTERN
+
+    assert bool(BARE_KEY_PATTERN.fullmatch(name)) is ok

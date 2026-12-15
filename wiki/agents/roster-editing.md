@@ -64,7 +64,7 @@ off. JSON has no comment syntax, so those notes live as **keys beginning with `/
 They are ordinary data, which is what makes the writers simple. Every writer in
 [app/config/editors.py](file:///d:/MultiAgentDebateOrchestration/app/config/editors.py) is the same four steps:
 
-1. **Validate the input first.** Agent keys and server names must match `BARE_KEY_PATTERN`, stances
+1. **Validate the input first.** Agent keys and server names must match `BARE_KEY_PATTERN` (letters, digits, `_`, `-`; not starting with a digit or `-`), stances
    must be one of `DEBATE_STANCES`, and unknown override fields are rejected. Nothing has been
    written yet, so a bad request cannot leave a half-edited file behind.
 2. **Read the raw file** with [`read_conf_file()`](file:///d:/MultiAgentDebateOrchestration/app/config/loader.py) —

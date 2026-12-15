@@ -1131,5 +1131,5 @@ class RootConfig(BaseModel):
         return {k: v for k, v in self.mcp_servers.items() if v.enabled}
 
 # 에이전트 키와 MCP 서버 이름의 허용 패턴. JSON 키는 임의 문자열을 허용하지만, 이 이름들은
-# 도구 식별자의 접두사로도 사용되므로 영문·숫자·밑줄·하이픈으로 제한합니다.
-BARE_KEY_PATTERN = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_-]*$")
+# 도구 식별자의 접두사로도 사용되므로 영문·숫자·밑줄·하이픈으로 제한하고, 숫자나 하이픈으로 시작하지 못하게 합니다.
+BARE_KEY_PATTERN = re.compile(r"^[A-Za-z_][A-Za-z0-9_-]*$")

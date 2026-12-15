@@ -329,6 +329,8 @@ def test_the_service_refuses_the_same_key_twice(conf, view, monkeypatch):
 def test_key_problems_are_explained():
     assert key_problem(["a", "b"], ["c"]) == ""
     assert "사용할 수 없습니다" in key_problem(["a b"], [])
+    assert "숫자나 하이픈으로 시작할 수 없습니다" in key_problem(["3d_modeler"], [])
+    assert key_problem(["_draft", "agent-2"], []) == "", "밑줄로 시작하거나 중간·끝에 숫자·하이픈이 있는 키는 됩니다"
     assert "이미" in key_problem(["c"], ["c"])
     assert "두 번" in key_problem(["a", "a"], [])
 

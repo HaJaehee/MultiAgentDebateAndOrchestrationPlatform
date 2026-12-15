@@ -343,7 +343,7 @@ def key_problem(keys: Sequence[str], taken: Sequence[str]) -> str:
     """풀에 추가할 키들의 유효성 오류 메시지를 반환합니다. 문제가 없으면 빈 문자열을 반환합니다."""
     for key in keys:
         if not BARE_KEY_PATTERN.fullmatch(key):
-            return f"키 '{key}'는 사용할 수 없습니다. 영문, 숫자, 밑줄(_), 하이픈(-)만 사용할 수 있습니다."
+            return f"키 '{key}'는 사용할 수 없습니다. 영문, 숫자, 밑줄(_), 하이픈(-)만 사용할 수 있으며 숫자나 하이픈으로 시작할 수 없습니다."
         if key in taken:
             return f"'{key}' 키를 가진 에이전트가 풀에 이미 있습니다."
         if list(keys).count(key) > 1:

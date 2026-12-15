@@ -123,6 +123,8 @@ def test_the_form_starts_from_the_global_llm_defaults(dialog):
 @pytest.mark.parametrize("key, name, role, message", [
     ("", "A", "B", "키, 이름, 역할은 필수 입력 항목입니다."),
     ("my key", "A", "B", "키는 영문, 숫자, 밑줄, 하이픈만"),
+    ("9lives", "A", "B", "키는 영문, 숫자, 밑줄, 하이픈만"),
+    ("-dash", "A", "B", "키는 영문, 숫자, 밑줄, 하이픈만"),
     ("orchestrator", "A", "B", "'orchestrator' 키를 가진 에이전트가 이미 존재합니다."),
 ])
 def test_a_bad_identity_is_refused_before_anything_is_written(dialog, notes, key, name, role, message):

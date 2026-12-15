@@ -226,7 +226,7 @@ def validate_block(key: Any, block: Any) -> None:
     """라이브러리 항목 하나를 검증합니다. 잘못되었으면 `LibraryError`를 발생시킵니다."""
     if not isinstance(key, str) or not BARE_KEY_PATTERN.fullmatch(key):
         raise LibraryError(
-            f"키 '{key}'는 사용할 수 없습니다. 영문, 숫자, 밑줄(_), 하이픈(-)만 사용할 수 있으며 하이픈으로 시작할 수 없습니다."
+            f"키 '{key}'는 사용할 수 없습니다. 영문, 숫자, 밑줄(_), 하이픈(-)만 사용할 수 있으며 숫자나 하이픈으로 시작할 수 없습니다."
         )
     if key == ORCHESTRATOR_KEY:
         raise LibraryError("오케스트레이터는 에이전트 풀에 하나만 존재해야 하는 필수 에이전트이므로 라이브러리에 추가할 수 없습니다.")

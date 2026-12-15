@@ -450,7 +450,7 @@ def register_strategy(strategy: BaseDebateStrategy) -> None:
         raise ValueError(f"BaseDebateStrategy 가 아닙니다: {type(strategy).__name__}")
     name = strategy.name
     if not isinstance(name, str) or not BARE_KEY_PATTERN.fullmatch(name):
-        raise ValueError(f"전략 이름 {name!r} 을 쓸 수 없습니다. 영문·숫자·`_`·`-` 만 씁니다.")
+        raise ValueError(f"전략 이름 {name!r} 을 쓸 수 없습니다. 영문·숫자·`_`·`-` 만 쓰고 숫자나 `-` 로 시작하지 않습니다.")
     if not isinstance(strategy.display_name, str) or not strategy.display_name.strip():
         raise ValueError(f"전략 '{name}' 에 화면에 보일 이름(display_name)이 없습니다.")
     if name in STRATEGY_MAP or name in LEGACY_STRATEGY_ALIASES:
