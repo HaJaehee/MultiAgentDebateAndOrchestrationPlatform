@@ -5,8 +5,9 @@
 
 * 읽기 전용입니다. 승인·질문 답변·새 지시는 아직 PC 화면에서 합니다. 응답을 기다리는 물음이 있으면
   띠로 알려 줍니다.
-* 토론은 화면이 아니라 실행기(`DebateRunner`)가 돌립니다. 화면은 `RunBinding` 으로 진행 중인 실행에 붙고,
-  다음 턴이 PC 에서 시작되면 타이머로 알아채 다시 붙습니다 (발언 모아 보기 창과 같은 방식).
+* 토론은 화면이 아니라 실행기(`DebateRunner`)가 돌립니다. 대화 화면은 발언 모아 보기 창과 같은 골격
+  (`app/ui/side_window.py` 의 `LiveSessionWindow`)으로 진행 중인 실행에 붙고, 다음 턴이 PC 에서 시작되면
+  타이머로 알아채 다시 붙습니다.
 * 폰이 잠들면 웹소켓이 끊기고, 깨면 NiceGUI 가 페이지를 처음부터 다시 그립니다. 그래서 최근 턴만
   그리고(`recent_turns`), 이전 턴은 "더 보기"로 불러옵니다.
 """
@@ -23,7 +24,6 @@ from app.about import APP_SHORT_NAME
 from app.agents.personas import session_roster_agents
 from app.agents.pool import get_agent_pool
 from app.database.models import ArtifactModel, SessionModel
-from app.database.session import get_session_factory
 from app.events import Event, EventType
 from app.headless import list_sessions
 from app.orchestration.graph_run import node_labels
@@ -35,19 +35,16 @@ from app.ui.attention import WaitingTabTitle, waiting_text
 from app.ui.components.artifact_viewer import ArtifactViewer
 from app.ui.components.chat_feed.cards import CardTimeline
 from app.ui.components.chat_feed.common import STREAM_RENDER_INTERVAL
-from app.ui.feed_messages import load_feed_messages, merge_live_messages
-from app.ui.focus.filter import speaker_line
 from app.ui.mermaid_export import MERMAID_EXPORT_JS, MERMAID_IMAGE_JS
 from app.ui.mobile.view import DEFAULT_TURNS, MORE_TURNS, recent_turns, short_time, strategy_label
-from app.ui.run_binding import RunBinding
+from app.ui.side_window import RUN_WATCH_INTERVAL, LiveSessionWindow, apply_feed_event, not_found_notice
 from app.ui.theme import CUSTOM_CSS, FAVICON_SVG
 
 logger = logging.getLogger(__name__)
 
-# 대화 목록이 실행·대기 상태를 다시 읽는 주기(초).
+# 대화 목록이 실행·대기 상태를 다시 읽는 주기(초). 대화 화면은 곁창과 같은 `RUN_WATCH_INTERVAL` 로
+# PC 에서 시작된 다음 턴과 응답 대기를 확인합니다.
 LIST_REFRESH_INTERVAL = 3.0
-# 대화 화면이 PC 에서 시작된 다음 턴과 응답 대기를 확인하는 주기(초).
-RUN_WATCH_INTERVAL = 1.0
 # 목록에 보이는 대화 수.
 LIST_LIMIT = 50
 
@@ -228,41 +225,35 @@ class MobileTimeline(CardTimeline):
             self.scroll_area.scroll_to(percent=0)
 
 
-class MobileSessionPage:
+class MobileSessionPage(LiveSessionWindow):
     """대화 하나를 보는 화면. 아래쪽 탭으로 '토론'(발언 피드)과 '결과'(산출물)를 오갑니다."""
 
+    idle_text = "대기 중 · PC 에서 다음 턴이 시작되면 이어서 보여 줍니다"
+
     def __init__(self, session_id: str) -> None:
-        self.session_id = session_id
-        self.client = ui.context.client
-        self.session_factory = get_session_factory()
-        self.runner = get_debate_runner()
         self.title = ""
         self.keep_turns = DEFAULT_TURNS
         self.timeline = MobileTimeline(collapse_finished=True)
         self.viewer = ArtifactViewer()
-        self.binding = RunBinding(self.client, self.apply, alive=lambda: self.timeline.alive, name="mobile page")
         self.tab_title = WaitingTabTitle(None, APP_SHORT_NAME)
-        self._graph_spec: Optional[Dict[str, Any]] = None
-        self._loading = False
         self._waiting_ids: Tuple[str, ...] = ()
-        self.status_spinner: Optional[ui.spinner] = None
-        self.status_label: Optional[ui.label] = None
-        self.round_badge: Optional[ui.badge] = None
         self.waiting_row: Optional[ui.row] = None
         self.waiting_label: Optional[ui.label] = None
         self.more_button: Optional[ui.button] = None
         self.feed_pane: Optional[ui.column] = None
         self.result_pane: Optional[ui.column] = None
         self.tab_buttons: Dict[str, ui.button] = {}
+        super().__init__(session_id, name="mobile page")
+
+    def alive(self) -> bool:
+        return self.timeline.alive
 
     # ------------------------------------------------------------ 화면
 
     async def build(self) -> None:
         _page_head(f"{APP_SHORT_NAME} 모바일")
         if not await self._load_session_info():
-            with ui.column().classes("w-full items-center py-16 gap-3 text-slate-400"):
-                ui.icon("search_off", size="xl").classes("text-slate-600")
-                ui.label("해당 대화를 찾을 수 없습니다. 삭제되었거나 잘못된 주소입니다.").classes("text-sm")
+            with not_found_notice(gap="gap-3"):
                 ui.button("대화 목록", icon="list", on_click=lambda: ui.navigate.to(MOBILE_PAGE)).props(
                     "flat no-caps color=indigo-3"
                 )
@@ -301,12 +292,12 @@ class MobileSessionPage:
                 _logout_button(self.client)
             with ui.row().classes("w-full items-center justify-between gap-2 px-1 text-xs no-wrap"):
                 with ui.row().classes("items-center gap-2 min-w-0 no-wrap"):
-                    self.status_spinner = ui.spinner("dots", size="sm", color="indigo-4")
-                    self.status_spinner.set_visibility(False)
-                    self.status_label = ui.label("대기 중").classes("font-semibold text-slate-300 truncate min-w-0")
+                    self.status.spinner = ui.spinner("dots", size="sm", color="indigo-4")
+                    self.status.spinner.set_visibility(False)
+                    self.status.label = ui.label("대기 중").classes("font-semibold text-slate-300 truncate min-w-0")
                 with ui.row().classes("items-center gap-1 flex-shrink-0 no-wrap"):
                     self.timeline.build_status_buttons()
-                    self.round_badge = ui.badge("Ready", color="slate-700").props("dense")
+                    self.status.badge = ui.badge("Ready", color="slate-700").props("dense")
             with ui.row().classes(
                 "w-full items-start gap-2 px-3 py-2 rounded-lg bg-amber-500/10 border border-amber-500/40 no-wrap"
             ) as self.waiting_row:
@@ -350,53 +341,31 @@ class MobileSessionPage:
             self._graph_spec = s_obj.graph_snapshot or None
         return True
 
-    async def _collect(self) -> Tuple[List[Dict[str, Any]], Set[str], Optional[TurnRun], List[Dict[str, Any]]]:
-        """DB 기록에 진행 중인 턴의 스냅샷을 얹은 발언, 스트리밍 중인 발언 ID, 진행 중인 실행, 산출물."""
+    async def _artifacts(self) -> List[Dict[str, Any]]:
         async with self.session_factory() as db:
-            _rows, messages = await load_feed_messages(db, self.session_id)
             arts = (await db.execute(
                 select(ArtifactModel).where(ArtifactModel.session_id == self.session_id)
                 .order_by(ArtifactModel.created_at)
             )).scalars().all()
-        artifacts = [
+        return [
             {"id": a.id, "artifact_type": a.artifact_type, "title": a.title, "content": a.content,
              "language": a.language, "created_at": a.created_at}
             for a in arts
         ]
-        run = self.runner.get(self.session_id)
-        if run is None or run.status != "running":
-            return messages, set(), None, artifacts
-        snapshot = run.snapshot()
-        messages, streaming = merge_live_messages(messages, snapshot)
-        graph = snapshot.get("graph") or {}
-        if graph.get("spec"):
-            self._graph_spec = graph["spec"]
-        return messages, streaming, run, artifacts
+
+    async def render(self, messages: List[Dict[str, Any]], streaming: Set[str], run: Optional[TurnRun]) -> None:
+        shown, hidden = recent_turns(messages, self.keep_turns)
+        self.timeline.set_graph_labels(node_labels(self._graph_spec))
+        self.timeline.render_all(shown, streaming_ids=streaming, live_turn_id=run.turn_id if run else None)
+        self._set_more(hidden)
+        artifacts = await self._artifacts()
+        self.viewer.render_artifacts(artifacts)
+        self._set_result_count(len(artifacts))
 
     async def load(self) -> None:
-        """DB 기록과 진행 중인 턴으로 화면을 다시 그리고, 진행 중이면 이벤트 구독을 붙입니다."""
-        if self._loading or not self.timeline.alive:
-            return
-        self._loading = True
-        try:
-            self.binding.detach()
-            messages, streaming, run, artifacts = await self._collect()
-            if not self.timeline.alive:
-                return
-            shown, hidden = recent_turns(messages, self.keep_turns)
-            self.timeline.set_graph_labels(node_labels(self._graph_spec))
-            self.timeline.render_all(shown, streaming_ids=streaming, live_turn_id=run.turn_id if run else None)
-            self._set_more(hidden)
-            self.viewer.render_artifacts(artifacts)
-            self._set_result_count(len(artifacts))
-            if run is not None:
-                self._set_status(True, run.status_text or "토론 진행 중", run.round_info)
-                self.binding.attach(run)
-            else:
-                self._set_status(False, "대기 중 · PC 에서 다음 턴이 시작되면 이어서 보여 줍니다", "Ready")
-            self._show_waiting()
-        finally:
-            self._loading = False
+        """기록과 진행 중인 턴으로 화면을 다시 그리고, 응답 대기 띠도 맞춥니다."""
+        await super().load()
+        self._show_waiting()
 
     def _set_more(self, hidden: int) -> None:
         if self.more_button is None or self.more_button.is_deleted:
@@ -417,10 +386,8 @@ class MobileSessionPage:
 
     async def _watch_run(self) -> None:
         """PC 에서 시작된 다음 턴을 알아채 붙고, 응답 대기 띠를 갱신합니다."""
-        if self.binding.run is None and not self._loading and self.runner.is_running(self.session_id):
-            await self.load()
-            return
-        self._show_waiting()
+        if not await self.watch_run():
+            self._show_waiting()
 
     def _show_waiting(self) -> None:
         requests = self.runner.waiting_by_session().get(self.session_id, [])
@@ -435,38 +402,11 @@ class MobileSessionPage:
             self.waiting_label.set_text(f"{_waiting_line(requests)} PC 화면에서 응답해 주십시오.")
         self.waiting_row.set_visibility(bool(requests))
 
-    def _set_status(self, busy: bool, text: str, round_info: str = "") -> None:
-        if self.status_spinner is not None and not self.status_spinner.is_deleted:
-            self.status_spinner.set_visibility(busy)
-        if self.status_label is not None and not self.status_label.is_deleted and text:
-            self.status_label.set_text(text)
-        if self.round_badge is not None and not self.round_badge.is_deleted and round_info:
-            self.round_badge.set_text(round_info)
-
     # ------------------------------------------------------------ 이벤트
 
     async def apply(self, event: Event) -> None:
-        etype = event.get("type")
-        line = speaker_line(event)
-        if line is not None:
-            round_num = event.get("round", "")
-            self._set_status(True, line, f"Round {round_num}" if round_num else "")
-        elif etype == EventType.ROUND_STARTED:
-            r, mr = event.get("round", 1), event.get("max_rounds", 3)
-            self._set_status(True, f"Round {r}/{mr} 토론 진행 중", f"Round {r}/{mr}")
-
-        if etype == EventType.GRAPH_STARTED:
-            self.timeline.set_graph_labels(node_labels(event.get("spec")))
-        elif etype == EventType.MESSAGE_STREAM_START:
-            self.timeline.start_streaming_message(event.get("message") or {})
-        elif etype == EventType.MESSAGE_STREAM_CHUNK:
-            self.timeline.append_stream_chunk(event.get("message_id", ""), event.get("delta", ""))
-        elif etype == EventType.LLM_FALLBACK:
-            self.timeline.mark_fallback(event.get("message_id", ""), event.get("llm_meta"))
-        elif etype == EventType.TOOL_EXECUTED and isinstance(event.get("tool_call"), dict):
-            self.timeline.add_tool_call(event.get("message_id", ""), event["tool_call"])
-        elif etype == EventType.MESSAGE_ADDED:
-            self.timeline.append_message(event.get("message") or {})
-        elif etype == EventType.RUN_FINISHED:
+        self.show_progress(event)
+        apply_feed_event(self.timeline, event)
+        if event.get("type") == EventType.RUN_FINISHED:
             # DB 기록이 끝난 때입니다. 산출물과, 되돌리거나 다시 실행해 바뀐 발언도 여기서 맞춥니다.
             await self.load()

@@ -53,7 +53,9 @@ screens), a status line (speaker, round), the waiting strip, and a bottom tab ba
 
 The tabs toggle visibility instead of using Quasar tab panels, so the feed keeps its scroll position.
 A 1 s timer picks up a turn started on the PC and updates the waiting strip; `RUN_FINISHED` reloads
-the feed and artifacts.
+the feed and artifacts. Loading, reattaching and the status line come from the same skeleton as the focus
+and changes windows (`LiveSessionWindow` in [app/ui/side_window.py](file:///d:/MultiAgentDebateOrchestration/app/ui/side_window.py),
+[components.md §1.8](components.md)).
 
 **Why a separate page.** The expert page assumes width (drawer, 58/42 splitter, 64rem dialogs) and most of
 it is configuration nobody does on a phone. Comparable tools keep mobile to watching and answering.

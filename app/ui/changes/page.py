@@ -10,9 +10,9 @@
   diff 영역을 직접 스크롤하면 자동 추적이 해제되며, 스위치로 다시 켤 수 있습니다 (`CardTimeline.following`과 동일한 규칙).
 - 읽기 전용 창입니다. 도구 승인·토론 정지·파일 되돌리기는 메인 화면에서만 수행합니다 (발언 모아 보기 창과 동일한 원칙).
 
-토론은 이 창이 아니라 백그라운드 실행기(`DebateRunner`)가 구동합니다. 창은 진행 중인 실행에 `RunBinding`으로 연결되어
-`TOOL_EXECUTED` 등의 실시간 이벤트를 수신하고, 메인 화면에서 다음 턴이 시작되면 1초 간격 타이머로 감지해 자동으로 다시 연결합니다.
-턴 진행 도중에 창을 열더라도 실행기 스냅샷(`TurnRun._on_tool_executed`)을 통해 이미 완료된 쓰기 호출 내역을 그대로 받아옵니다.
+진행 중인 실행에 붙어 `TOOL_EXECUTED` 등을 받고 다음 턴을 알아채는 골격은 `app/ui/side_window.py` 의
+`LiveSessionWindow` 입니다. 턴 진행 도중에 창을 열더라도 실행기 스냅샷(`TurnRun._on_tool_executed`)을 통해 이미 완료된
+쓰기 호출 내역을 그대로 받아옵니다.
 """
 
 from __future__ import annotations
@@ -28,24 +28,25 @@ from app.agents.base import Agent
 from app.agents.personas import session_roster_agents
 from app.agents.pool import get_agent_pool
 from app.database.models import SessionModel
-from app.database.session import get_session_factory
 from app.events import Event, EventType
-from app.orchestration.runner import get_debate_runner
 from app.orchestration.turn_run import TurnRun
 from app.routes import CHANGES_PAGE, changes_url
 from app.ui.changes.entries import ChangeEntry, ChangeFilter, entry_for, status_text
 from app.ui.components.diff_viewer import SPLIT, DiffViewer, change_diff, change_message, change_summary
-from app.ui.feed_messages import load_feed_messages, merge_live_messages
-from app.ui.focus.filter import parse_agent_keys, speaker_line
-from app.ui.run_binding import RunBinding
-from app.ui.theme import CUSTOM_CSS, FAVICON_SVG
+from app.ui.focus.filter import parse_agent_keys
+from app.ui.side_window import (
+    RUN_WATCH_INTERVAL,
+    LiveSessionWindow,
+    dark_window_head,
+    not_found_notice,
+    open_side_window,
+)
+from app.ui.theme import FAVICON_SVG
 
 logger = logging.getLogger(__name__)
 
 # 좌우 비교(Split) diff가 한눈에 들어오도록 보조 모니터 화면을 넓게 활용하는 기본 크기로 설정합니다.
 WINDOW_FEATURES = "popup,width=1400,height=900"
-# 메인 화면에서 다음 턴이 시작되었는지 확인하는 주기(초).
-RUN_WATCH_INTERVAL = 1.0
 
 _NOT_TRACKED = "샌드박스 코드나 명령 실행으로 변경된 파일은 여기에 표시되지 않습니다. 턴 완료 후 결론 카드의 변경된 파일 목록에서 확인해 주세요."
 
@@ -66,29 +67,18 @@ async def open_changes_window(session_id: Optional[str], agent_keys: List[str], 
     if not session_id:
         ui.notify("먼저 대화를 시작하거나 선택하십시오.", type="warning", position="bottom-right")
         return
-    url = changes_url(session_id, agent_keys, call)
-    name = "mado-changes-" + session_id
-    opened = await ui.run_javascript(
-        f"(() => {{ const w = window.open({json.dumps(url)}, {json.dumps(name)}, {json.dumps(WINDOW_FEATURES)});"
-        " if (w) { w.focus(); return true; } return false; })()"
+    await open_side_window(
+        changes_url(session_id, agent_keys, call), "mado-changes-" + session_id, WINDOW_FEATURES, "파일 변경 내역 열기",
     )
-    if not opened:
-        with ui.dialog() as dialog, ui.card().classes("bg-slate-900 border border-slate-700 text-slate-200"):
-            ui.label("브라우저가 팝업 창을 차단했습니다.").classes("text-sm font-bold")
-            ui.label("이 사이트의 팝업을 허용하시거나 아래 링크를 새 탭으로 여십시오.").classes("text-xs text-slate-400")
-            ui.link("파일 변경 내역 열기", url, new_tab=True).classes("text-sm text-indigo-300")
-            ui.button("닫기", on_click=dialog.close).props("flat dense no-caps color=grey-4")
-        dialog.open()
 
 
-class ChangesPage:
+class ChangesPage(LiveSessionWindow):
     """파일 변경 내역 창을 제어하는 페이지 클래스. 창을 닫아도 이벤트 구독만 해제되며 진행 중인 토론은 계속됩니다."""
 
+    # 라운드 배지가 없는 창입니다. 상태 줄은 누가 발언 중인지만 보여 줍니다.
+    shows_rounds = False
+
     def __init__(self, session_id: str, agent_keys: List[str], call: str = "") -> None:
-        self.session_factory = get_session_factory()
-        self.runner = get_debate_runner()
-        self.client = ui.context.client
-        self.session_id = session_id
         self.filter = ChangeFilter(agent_keys)
         # 도구 카드에서 창을 열었을 때 처음 선택할 호출 키. 특정 호출을 확인하려는 경우이므로 자동 따라가기는 꺼 둡니다.
         self.wanted = call
@@ -99,8 +89,6 @@ class ChangesPage:
         self.selected: Optional[str] = None
         self.rows: Dict[str, ui.element] = {}
         self.viewer = DiffViewer(mode=SPLIT)
-        self.binding = RunBinding(self.client, self.apply, alive=lambda: self.viewer.alive, name="changes window")
-        self._loading = False
         # 현재 스트리밍 중인 발언 사전 (발언 ID → 시작 이벤트의 메시지 정보). `TOOL_EXECUTED`에는 라운드·턴 정보가 없으므로 여기서 조회합니다.
         self._live: Dict[str, Dict[str, Any]] = {}
         # 발언별 완료된 도구 호출 수. 메인 피드의 도구 카드와 동일한 순번(`<발언 ID>:<순번>`)을 부여하기 위해 집계합니다.
@@ -110,20 +98,17 @@ class ChangesPage:
         self.count_label: Optional[ui.label] = None
         self.follow_switch: Optional[ui.switch] = None
         self.latest_switch: Optional[ui.switch] = None
-        self.status_spinner: Optional[ui.spinner] = None
-        self.status_label: Optional[ui.label] = None
+        super().__init__(session_id, name="changes window")
+
+    def alive(self) -> bool:
+        return self.viewer.alive
 
     # ------------------------------------------------------------ 화면
 
     async def build(self) -> None:
-        ui.dark_mode(True)
-        ui.add_head_html(f"<style>{CUSTOM_CSS}</style>")
-        ui.query("body").classes("bg-slate-950")
-
+        dark_window_head()
         if not await self._load_session_info():
-            with ui.column().classes("w-full items-center py-16 text-slate-400"):
-                ui.icon("search_off", size="xl").classes("text-slate-600")
-                ui.label("해당 대화를 찾을 수 없습니다. 삭제되었거나 잘못된 주소입니다.").classes("text-sm")
+            not_found_notice()
             return
 
         with ui.column().classes("w-full h-screen p-3 gap-2 flex-nowrap overflow-hidden"):
@@ -133,9 +118,9 @@ class ChangesPage:
                 "rounded-lg text-xs flex-shrink-0 no-wrap"
             ):
                 with ui.row().classes("items-center gap-2 min-w-0 no-wrap"):
-                    self.status_spinner = ui.spinner("dots", size="sm", color="teal-4")
-                    self.status_spinner.set_visibility(False)
-                    self.status_label = ui.label("대기 중").classes("font-semibold text-slate-300 truncate min-w-0")
+                    self.status.spinner = ui.spinner("dots", size="sm", color="teal-4")
+                    self.status.spinner.set_visibility(False)
+                    self.status.label = ui.label("대기 중").classes("font-semibold text-slate-300 truncate min-w-0")
                 self.count_label = ui.label("").classes("text-slate-400 font-mono flex-shrink-0")
             with ui.row().classes("w-full flex-grow min-h-0 no-wrap gap-3 items-stretch"):
                 with ui.column().classes("w-80 flex-shrink-0 h-full gap-1 flex-nowrap"):
@@ -149,7 +134,7 @@ class ChangesPage:
                 ):
                     self.viewer.build()
 
-        ui.timer(RUN_WATCH_INTERVAL, self._watch_run)
+        ui.timer(RUN_WATCH_INTERVAL, self.watch_run)
         await self.load()
 
     def _build_controls(self) -> None:
@@ -194,57 +179,26 @@ class ChangesPage:
 
     # ------------------------------------------------------------ 불러오기
 
-    async def _collect(self) -> tuple[List[Dict[str, Any]], Set[str], Optional[TurnRun]]:
-        """DB 기록에 진행 중인 턴의 스냅샷을 병합한 발언 목록, 스트리밍 중인 발언 ID 집합, 진행 중인 실행 객체를 반환합니다."""
-        async with self.session_factory() as db:
-            _rows, messages = await load_feed_messages(db, self.session_id)
-        run_ = self.runner.get(self.session_id)
-        if run_ is None or run_.status != "running":
-            return messages, set(), None
-        messages, streaming = merge_live_messages(messages, run_.snapshot())
-        return messages, streaming, run_
-
-    async def load(self) -> None:
-        """DB 기록과 진행 중인 턴 상태를 바탕으로 목록을 다시 구성하고, 실행 중이면 이벤트 구독을 연결합니다."""
-        if self._loading or not self.viewer.alive:
-            return
-        self._loading = True
-        try:
-            self.binding.detach()
-            messages, streaming, run_ = await self._collect()
-            if not self.viewer.alive:
-                return
-            self._live = {m["id"]: m for m in messages if m.get("id") in streaming}
-            self._counts = {mid: len(m.get("tool_calls") or []) for mid, m in self._live.items()}
+    async def render(self, messages: List[Dict[str, Any]], streaming: Set[str], run_: Optional[TurnRun]) -> None:
+        self._live = {m["id"]: m for m in messages if m.get("id") in streaming}
+        self._counts = {mid: len(m.get("tool_calls") or []) for mid, m in self._live.items()}
+        self.entries = self.filter.collect(messages)
+        if self.wanted and self.filter.latest_turn_only and self.wanted not in {e.key for e in self.entries}:
+            # 이전 턴의 도구 카드에서 창을 연 경우 해당 항목이 목록에 나타나도록 조회 범위를 대화 전체로 넓힙니다.
+            self.filter = ChangeFilter(self.filter.agent_keys, latest_turn_only=False)
             self.entries = self.filter.collect(messages)
-            if self.wanted and self.filter.latest_turn_only and self.wanted not in {e.key for e in self.entries}:
-                # 이전 턴의 도구 카드에서 창을 연 경우 해당 항목이 목록에 나타나도록 조회 범위를 대화 전체로 넓힙니다.
-                self.filter = ChangeFilter(self.filter.agent_keys, latest_turn_only=False)
-                self.entries = self.filter.collect(messages)
-                if self.latest_switch is not None and not self.latest_switch.is_deleted:
-                    self.latest_switch.set_value(False)
-            self._render_list()
-            keys = [e.key for e in self.entries]
-            if self.wanted in keys:
-                target: Optional[str] = self.wanted
-                self.wanted = ""
-            elif self.following or self.selected not in keys:
-                target = keys[-1] if keys else None
-            else:
-                target = self.selected
-            await self._show(target)
-            if run_ is not None:
-                self._set_status(True, run_.status_text or "토론 진행 중")
-                self.binding.attach(run_)
-            else:
-                self._set_status(False, "대기 중 · 메인 화면에서 다음 턴이 시작되면 이어서 표시합니다")
-        finally:
-            self._loading = False
-
-    async def _watch_run(self) -> None:
-        """이 창에서는 새 턴을 시작하지 않으므로, 메인 화면에서 시작된 턴을 감지해 이벤트 구독을 연결합니다."""
-        if self.binding.run is None and not self._loading and self.runner.is_running(self.session_id):
-            await self.load()
+            if self.latest_switch is not None and not self.latest_switch.is_deleted:
+                self.latest_switch.set_value(False)
+        self._render_list()
+        keys = [e.key for e in self.entries]
+        if self.wanted in keys:
+            target: Optional[str] = self.wanted
+            self.wanted = ""
+        elif self.following or self.selected not in keys:
+            target = keys[-1] if keys else None
+        else:
+            target = self.selected
+        await self._show(target)
 
     # ------------------------------------------------------------ 목록
 
@@ -354,19 +308,11 @@ class ChangesPage:
         self.filter = ChangeFilter(self.filter.agent_keys, latest_turn_only=value)
         await self.load()
 
-    def _set_status(self, busy: bool, text: str) -> None:
-        if self.status_spinner is not None and not self.status_spinner.is_deleted:
-            self.status_spinner.set_visibility(busy)
-        if self.status_label is not None and not self.status_label.is_deleted and text:
-            self.status_label.set_text(text)
-
     # ------------------------------------------------------------ 이벤트
 
     async def apply(self, event: Event) -> None:
+        self.show_progress(event)
         etype = event.get("type")
-        line = speaker_line(event)
-        if line is not None:
-            self._set_status(True, line)
         if etype == EventType.MESSAGE_STREAM_START:
             msg = event.get("message") or {}
             if msg.get("id"):

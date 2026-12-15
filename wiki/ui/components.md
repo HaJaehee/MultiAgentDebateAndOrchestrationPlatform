@@ -1180,7 +1180,14 @@ so one agent's line of thought can be read on a second monitor next to the main 
   a speech the same way.
 - **Not included**: trial and beginner pages; answers given through peer consultation (`peers`), which live in the
   asker's tool record.
-- Tested in `tests/test_focus_filter.py`; the window itself was checked with a scripted LLM in the built-in browser.
+- **Shared skeleton**: this window, §1.9 and the phone conversation page ([mobile.md](mobile.md)) are subclasses of
+  `LiveSessionWindow` in [app/ui/side_window.py](file:///d:/MultiAgentDebateOrchestration/app/ui/side_window.py). It owns
+  the load order (detach, read the database and the running snapshot, `render`, attach or show the idle text), the
+  1-second reattach check (`watch_run`), the status line (`StatusLine`, `show_progress`), the popup opener with the
+  blocked-popup dialog (`open_side_window`) and the not-found notice. Each window supplies only `render` and `apply`;
+  `apply_feed_event` moves stream, tool and speech events into a `CardTimeline`.
+- Tested in `tests/test_focus_filter.py` and `tests/test_side_windows.py` (the three windows drawn against an
+  in-memory database); the window itself was checked with a scripted LLM in the built-in browser.
 
 ### 1.9. Changes Window ([app/ui/changes/page.py](file:///d:/MultiAgentDebateOrchestration/app/ui/changes/page.py)) (v2.3, ADR-066)
 
@@ -1202,7 +1209,8 @@ separate window, one entry per write tool call, so a person can watch where an a
   by default, labelled `쓰기 전` / `쓰기 후`.
 - **Following**: with `따라가기` on, each new write is selected and shown as it arrives. Clicking an older entry or
   scrolling the diff turns it off. `최근 턴만` clears the list when a new turn's first write arrives; the agent multi-select narrows it.
-- **Live updates**: `RunBinding` and the 1-second reattach timer as in §1.8. `tool_executed` now carries the speech's
+- **Live updates**: `RunBinding` and the 1-second reattach timer from the shared skeleton in §1.8 (the status line has
+  no round badge here, so round starts are not shown). `tool_executed` now carries the speech's
   `message_id`, and the turn snapshot keeps the tool calls of a speech still streaming, so a window opened mid-speech
   lists them too. On `run_finished` the list is rebuilt from the database.
 - **Read-only**: no approvals, stop or revert; reverting is the turn changes dialog's job.
