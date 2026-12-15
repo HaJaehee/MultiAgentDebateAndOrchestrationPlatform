@@ -146,6 +146,47 @@ class AgentCardsComponent:
         if self.state.hide_inactive and not is_active and not is_orchestrator:
             return False
 
+        # 순서를 변경할 수 있을 때만 드래그를 활성화합니다. 오케스트레이터는 라운드
+        # 외곽에서 동작하므로 발언 순서 정렬 대상에서 제외합니다.
+        reorderable = not is_orchestrator and not self.state.admin_lock_reason()
+        card = self._card_frame(agent, is_active, reorderable)
+
+        if self.state.compact_cards:
+            # 요약 보기 — 아이콘과 이름만. 참여 여부는 흐림으로, 나머지는 툴팁으로 읽습니다.
+            with card:
+                with ui.row().classes("w-full items-center gap-1.5 no-wrap min-w-0 overflow-hidden"):
+                    ui.avatar(agent.avatar, color=agent.color, text_color="white", size="xs").classes(
+                        "flex-shrink-0"
+                    )
+                    ui.label(display_name).classes("text-[13px] font-bold truncate min-w-0")
+                ui.tooltip(
+                    f"{display_name} — {display_role}\r\nmodel: {agent.model}"
+                    + ("\r\n드래그하여 발언 순서를 변경합니다" if reorderable else "")
+                ).classes("whitespace-pre-line text-[11px]")
+            return True
+
+        with card:
+            with ui.row().classes("w-full items-start justify-between no-wrap"):
+                self._card_title(agent, display_name, display_role, is_customized, reorderable)
+                if orchestrator_unused:
+                    ui.badge("사용 안 함", color="grey-8").props("dense").classes("text-[13px]").tooltip(
+                        "단일 에이전트 채팅은 오케스트레이터 없이 선택한 전문가 한 명과 대화합니다 "
+                        "(계획·결정 장부·최종 합성 없음)."
+                    )
+                elif is_orchestrator:
+                    ui.badge("필수", color="indigo-9").props("dense").classes("text-[13px]")
+                else:
+                    with ui.row().classes("items-center gap-0 no-wrap flex-shrink-0"):
+                        self._participation_checkbox(agent, is_active, card)
+                        self._admin_menu_button(agent)
+
+            self._model_row(agent, is_orchestrator)
+            self._assignment_rows(agent)
+            self._card_tooltip(agent)
+        return True
+
+    def _card_frame(self, agent: Agent, is_active: bool, reorderable: bool) -> ui.card:
+        """카드 틀 — 크기·테두리·흐림과, 순서를 바꿀 수 있으면 끌어 놓기 처리까지."""
         # 이름 행 양쪽으로 드래그 핸들과 (체크박스 + ⋮)가 배치되면서 가운데 영역이
         # 좁아지므로, 카드 폭을 넓혀 이름·역할·배지가 온전히 표시되도록 합니다.
         if self.state.compact_cards:
@@ -153,10 +194,6 @@ class AgentCardsComponent:
         else:
             card_cls = "p-2 rounded-lg border flex-grow max-w-[340px] min-w-[270px] transition-all "
         card_cls += "bg-slate-800/90 border-indigo-500/60" if is_active else "bg-slate-900/60 border-slate-800 opacity-50"
-
-        # 순서를 변경할 수 있을 때만 드래그를 활성화합니다. 오케스트레이터는 라운드
-        # 외곽에서 동작하므로 발언 순서 정렬 대상에서 제외합니다.
-        reorderable = not is_orchestrator and not self.state.admin_lock_reason()
         if reorderable:
             card_cls += " cursor-grab"
 
@@ -180,242 +217,209 @@ class AgentCardsComponent:
                 lambda e, k=agent.key: self.on_drop_on(k, dropped_after(e)),
                 js_handler=JS_DROP,
             )
+        return card
 
-        if self.state.compact_cards:
-            # 요약 보기 — 아이콘과 이름만. 참여 여부는 흐림으로, 나머지는 툴팁으로 읽습니다.
-            with card:
-                with ui.row().classes("w-full items-center gap-1.5 no-wrap min-w-0 overflow-hidden"):
-                    ui.avatar(agent.avatar, color=agent.color, text_color="white", size="xs").classes(
-                        "flex-shrink-0"
-                    )
-                    ui.label(display_name).classes("text-[13px] font-bold truncate min-w-0")
-                ui.tooltip(
-                    f"{display_name} — {display_role}\r\nmodel: {agent.model}"
-                    + ("\r\n드래그하여 발언 순서를 변경합니다" if reorderable else "")
-                ).classes("whitespace-pre-line text-[11px]")
-            return True
-
-        with card:
-            with ui.row().classes("w-full items-start justify-between no-wrap"):
-                # 아이콘 줄 아래에 이름·역할을 늘 따로 둡니다. 한 줄에 나란히 두면 이름이
-                # 길 때만 줄이 꺾여, 카드마다 모양이 달라졌습니다.
-                with ui.column().classes("gap-0.5 min-w-0 flex-grow overflow-hidden"):
-                    with ui.row().classes("items-center gap-1 no-wrap"):
-                        if reorderable:
-                            ui.icon("drag_indicator", size="14px").classes(
-                                "text-slate-600 flex-shrink-0"
-                            ).tooltip("드래그하여 발언 순서를 변경합니다.")
-                        ui.avatar(agent.avatar, color=agent.color, text_color="white", size="22px").classes(
-                            "flex-shrink-0"
-                        )
-                    with ui.column().classes("gap-0 min-w-0 w-full"):
-                        with ui.row().classes(
-                            "items-center gap-1 no-wrap min-w-0 w-full overflow-hidden"
-                        ):
-                            # 좁아지면 줄어드는 것은 이름입니다. 뱃지는 짧고,
-                            # 잘리면 무슨 뱃지인지 알 수 없게 됩니다.
-                            ui.label(display_name).classes(
-                                "text-[13px] font-bold truncate min-w-0"
-                            )
-                            if is_customized:
-                                ui.badge("수정됨", color="indigo-7").props("dense").classes(
-                                    "flex-shrink-0 text-[13px]"
-                                )
-                            # conf.json에서는 삭제되었으나 이 세션의 스냅샷에는 남아 있는
-                            # 에이전트입니다. 계속 발언에 참여하므로 카드에도 표시합니다.
-                            if agent.debate_stance != "neutral":
-                                ui.badge(
-                                    STANCE_LABELS[agent.debate_stance],
-                                    color=STANCE_COLORS[agent.debate_stance],
-                                    ).props("dense").classes("flex-shrink-0 text-[13px]").tooltip(
-                                    "디베이트 전략에서의 진영"
-                                )
-                            if self.state.personas_locked and self.state.agent_pool.get(agent.key) is None:
-                                ui.badge("이 대화 전용", color="amber-8").props(
-                                    "dense"
-                                ).classes("flex-shrink-0 text-[13px]").tooltip(
-                                    "conf.json에서는 삭제되었으나, 본 세션은 시작 시점의 "
-                                    "구성을 계속 유지합니다."
-                                )
-                        ui.label(display_role).classes("text-[12px] text-slate-400 truncate w-full")
-
-                if orchestrator_unused:
-                    ui.badge("사용 안 함", color="grey-8").props("dense").classes("text-[13px]").tooltip(
-                        "단일 에이전트 채팅은 오케스트레이터 없이 선택한 전문가 한 명과 대화합니다 "
-                        "(계획·결정 장부·최종 합성 없음)."
-                    )
-                elif is_orchestrator:
-                    ui.badge("필수", color="indigo-9").props("dense").classes("text-[13px]")
-                else:
-                    with ui.row().classes("items-center gap-0 no-wrap flex-shrink-0"):
-                        cb = ui.checkbox(
-                            value=is_active,
-                            on_change=lambda e, k=agent.key, c=card: self.on_toggle(k, e.value, c),
-                        ).props("dense dark color=indigo-4")
-                        if graph_keys is not None:
-                            # 그래프 토론의 참여자는 그래프가 정합니다. 여기서 끄고 켜도 반영되지
-                            # 않으므로 손잡이를 잠그고 그래프를 따라 보여 줍니다.
-                            cb.disable()
-                            cb.tooltip("그래프 토론은 그래프에 배치된 에이전트가 참여합니다 — 그래프 편집 화면에서 변경하십시오.")
-                        elif self.state.personas_locked:
-                            cb.disable()
-                            cb.tooltip("본 세션은 이미 토론이 시작되어 에이전트 구성이 고정되었습니다.")
-                        else:
-                            cb.tooltip("본 세션의 토론 참여 여부를 설정합니다 (conf.json 설정은 유지됩니다).")
-                        # 진영·비활성화·삭제는 conf.json을 수정하는 작업이므로, 현재 세션에만
-                        # 적용되는 참여 체크박스와 나란히 두면 혼동하기 쉬워 더보기 메뉴에 배치합니다.
-                        admin_btn = ui.button(icon="more_vert").props(
-                            "flat dense round size=10px color=slate-5"
-                        )
-                        admin_reason = self.state.admin_lock_reason()
-                        if admin_reason:
-                            admin_btn.disable()
-                            admin_btn.tooltip(admin_reason)
-                        else:
-                            admin_btn.tooltip(
-                                "디베이트 진영 배정 · 모델 설정 · 비활성화 · 삭제 (conf.json에 저장)"
-                            )
-                            with admin_btn, ui.menu().props("dark").classes("bg-slate-800"):
-                                ui.label("디베이트 진영").classes(
-                                    "px-4 pt-2 pb-1 text-[11px] font-bold text-slate-500"
-                                )
-                                for stance in DEBATE_STANCES:
-                                    chosen = agent.debate_stance == stance
-                                    ui.menu_item(
-                                        ("✓ " if chosen else "　") + STANCE_LABELS[stance],
-                                        on_click=lambda k=agent.key, s=stance:
-                                            self.on_stance_change(k, s),
-                                    ).classes(
-                                        "text-[13px] " + ("text-indigo-300" if chosen else "")
-                                    )
-                                ui.separator().classes("bg-slate-700")
-                                if self.open_model is not None:
-                                    ui.menu_item(
-                                        "모델 설정 전환 (S2 ↔ S1)...",
-                                        on_click=lambda k=agent.key: self.open_model(k),
-                                    ).classes("text-[13px] text-cyan-300")
-                                ui.menu_item(
-                                    "비활성화 (설정 유지)",
-                                    on_click=lambda k=agent.key: self.disable_agent(k),
-                                ).classes("text-[13px]")
-                                ui.menu_item(
-                                    "삭제",
-                                    on_click=lambda k=agent.key: self.open_delete(k),
-                                ).classes("text-[13px] text-rose-300")
-
-            # Model / endpoint / decision-llm / sequential-thinking summary (from conf.json)
-            with ui.row().classes("w-full items-center gap-1 mt-1 no-wrap"):
-                model_reason = self.state.admin_lock_reason()
-                if self.open_model is not None:
-                    model_button = ui.button(
-                        "모델",
-                        icon="swap_horiz",
-                        on_click=lambda _, k=agent.key: self.open_model(k),
-                    ).props("flat dense no-caps size=sm color=amber-4").classes(
-                        "flex-shrink-0 px-1"
-                    ).style("font-size: 11px")
-                    if model_reason:
-                        model_button.disable()
-                        model_button.tooltip(model_reason)
-                    else:
-                        model_button.tooltip(
-                            "System 2 생성형 LLM ↔ System 1 결정 LLM(Jev/Laya) 전환 및 모델 설정 (conf.json에 저장)"
-                        )
-                else:
-                    ui.icon("smart_toy", size="11px").classes("text-slate-500")
-                ui.label(agent.display_model).classes("text-[12px] text-slate-400 truncate max-w-[120px]")
-                if agent.decision_llm.enabled:
-                    ui.badge(
-                        f"S1·{agent.decision_llm.backend.upper()}",
-                        color={"jev": "cyan-8", "laya": "deep-orange-8"}.get(agent.decision_llm.backend, "purple-8"),
-                    ).props("dense").classes("text-[11px] flex-shrink-0").tooltip(
-                        f"System 1 결정 LLM ({agent.decision_llm.label})"
-                    )
-                if agent.sequential_thinking.enabled and (not agent.decision_llm.enabled or is_orchestrator):
-                    ui.badge(f"ST·{agent.sequential_thinking.mode}", color="teal-9").props("dense").classes("text-[12px]")
-                if not agent.is_live:
-                    # 엔드포인트가 없으면 발언 차례에 "연결 끊김"으로 기록됩니다.
-                    ui.badge("미설정", color="red-9").props("dense").classes("text-[13px]")
-
-            # 이 에이전트가 호출할 수 있는 MCP 서버 목록입니다. 도구 구성이 발언 품질을
-            # 좌우하므로 conf.json을 직접 편집하지 않고도 카드에서 바로 설정할 수 있게 합니다.
-            allowed = agent.allowed_mcp_servers or []
-            with ui.row().classes("w-full items-center gap-1 mt-1 no-wrap"):
-                # 아이콘 아래에 "도구 N" — stack은 아이콘과 텍스트를 세로로 배치합니다.
-                tools_button = ui.button(
-                    f"도구 {len(allowed)}",
-                    icon="handyman",
-                    on_click=lambda _, k=agent.key: self.open_tools(k),
-                ).props("flat dense no-caps stack size=sm color=teal-4").classes(
+    def _card_title(
+        self, agent: Agent, display_name: str, display_role: str, is_customized: bool, reorderable: bool,
+    ) -> None:
+        """아이콘 줄, 이름과 뱃지, 역할."""
+        # 아이콘 줄 아래에 이름·역할을 늘 따로 둡니다. 한 줄에 나란히 두면 이름이
+        # 길 때만 줄이 꺾여, 카드마다 모양이 달라졌습니다.
+        with ui.column().classes("gap-0.5 min-w-0 flex-grow overflow-hidden"):
+            with ui.row().classes("items-center gap-1 no-wrap"):
+                if reorderable:
+                    ui.icon("drag_indicator", size="14px").classes(
+                        "text-slate-600 flex-shrink-0"
+                    ).tooltip("드래그하여 발언 순서를 변경합니다.")
+                ui.avatar(agent.avatar, color=agent.color, text_color="white", size="22px").classes(
                     "flex-shrink-0"
-                ).style("font-size: 11px")  # size=sm이 글자 크기를 인라인(10px)으로 지정하므로 스타일로 덮어씁니다
-                ui.label(", ".join(allowed) or "없음").classes(
-                    "text-[12px] text-slate-500 truncate"
                 )
-                tools_reason = self.state.admin_lock_reason()
-                if tools_reason:
-                    tools_button.disable()
-                    tools_button.tooltip(tools_reason)
-                else:
-                    tools_button.tooltip(
-                        "해당 에이전트가 호출할 수 있는 MCP 서버와 내장 도구(peers · 동료 자문)를 선택합니다."
+            with ui.column().classes("gap-0 min-w-0 w-full"):
+                with ui.row().classes(
+                    "items-center gap-1 no-wrap min-w-0 w-full overflow-hidden"
+                ):
+                    # 좁아지면 줄어드는 것은 이름입니다. 뱃지는 짧고,
+                    # 잘리면 무슨 뱃지인지 알 수 없게 됩니다.
+                    ui.label(display_name).classes(
+                        "text-[13px] font-bold truncate min-w-0"
                     )
+                    if is_customized:
+                        ui.badge("수정됨", color="indigo-7").props("dense").classes(
+                            "flex-shrink-0 text-[13px]"
+                        )
+                    if agent.debate_stance != "neutral":
+                        ui.badge(
+                            STANCE_LABELS[agent.debate_stance],
+                            color=STANCE_COLORS[agent.debate_stance],
+                        ).props("dense").classes("flex-shrink-0 text-[13px]").tooltip(
+                            "디베이트 전략에서의 진영"
+                        )
+                    # conf.json에서는 삭제되었으나 이 세션의 스냅샷에는 남아 있는
+                    # 에이전트입니다. 계속 발언에 참여하므로 카드에도 표시합니다.
+                    if self.state.personas_locked and self.state.agent_pool.get(agent.key) is None:
+                        ui.badge("이 대화 전용", color="amber-8").props(
+                            "dense"
+                        ).classes("flex-shrink-0 text-[13px]").tooltip(
+                            "conf.json에서는 삭제되었으나, 본 세션은 시작 시점의 "
+                            "구성을 계속 유지합니다."
+                        )
+                ui.label(display_role).classes("text-[12px] text-slate-400 truncate w-full")
 
-            # 이 에이전트가 불러 사용할 수 있는 스킬입니다. 할당은 도구와 동일한 규칙(구성 잠금)을 따르며,
-            # 스킬의 활성화/비활성화는 설정 패널의 스킬 칩에서 수행합니다.
-            skills = agent.allowed_skills or []
-            with ui.row().classes("w-full items-center gap-1 no-wrap"):
-                skills_button = ui.button(
-                    f"스킬 {len(skills)}",
-                    icon="auto_stories",
-                    on_click=lambda _, k=agent.key: self.open_skills(k),
-                ).props("flat dense no-caps stack size=sm color=sky-4").classes(
-                    "flex-shrink-0"
-                ).style("font-size: 11px")  # size=sm이 글자 크기를 인라인(10px)으로 지정하므로 스타일로 덮어씁니다
-                ui.label(", ".join(skills) or "없음").classes(
-                    "text-[12px] text-slate-500 truncate"
-                )
-                if tools_reason:
-                    skills_button.disable()
-                    skills_button.tooltip(tools_reason)
-                else:
-                    skills_button.tooltip("해당 에이전트가 불러 사용할 수 있는 스킬을 선택합니다.")
+    def _participation_checkbox(self, agent: Agent, is_active: bool, card: ui.card) -> None:
+        """이 대화의 참여 여부 (conf.json 은 그대로)."""
+        cb = ui.checkbox(
+            value=is_active,
+            on_change=lambda e, k=agent.key, c=card: self.on_toggle(k, e.value, c),
+        ).props("dense dark color=indigo-4")
+        if self.state.graph_agent_keys is not None:
+            # 그래프 토론의 참여자는 그래프가 정합니다. 여기서 끄고 켜도 반영되지
+            # 않으므로 손잡이를 잠그고 그래프를 따라 보여 줍니다.
+            cb.disable()
+            cb.tooltip("그래프 토론은 그래프에 배치된 에이전트가 참여합니다 — 그래프 편집 화면에서 변경하십시오.")
+        elif self.state.personas_locked:
+            cb.disable()
+            cb.tooltip("본 세션은 이미 토론이 시작되어 에이전트 구성이 고정되었습니다.")
+        else:
+            cb.tooltip("본 세션의 토론 참여 여부를 설정합니다 (conf.json 설정은 유지됩니다).")
 
-            # 입력창에서 @멘션한 파일 중 이 에이전트가 내용을 직접 전달받을 형식입니다. 할당은 도구·스킬과 동일한
-            # 규칙(구성 잠금)을 따르며, 비어 있으면 텍스트와 파일 경로만 전달받습니다.
-            modalities = agent.allowed_modalities or []
-            with ui.row().classes("w-full items-center gap-1 no-wrap"):
-                modalities_button = ui.button(
-                    f"모달 {len(modalities)}",
-                    icon="perm_media",
-                    on_click=lambda _, k=agent.key: self.open_modalities(k),
-                ).props("flat dense no-caps stack size=sm color=purple-3").classes(
-                    "flex-shrink-0"
-                ).style("font-size: 11px")  # size=sm이 글자 크기를 인라인(10px)으로 지정하므로 스타일로 덮어씁니다
-                ui.label(", ".join(MODALITY_LABELS.get(m, m) for m in modalities) or "없음").classes(
-                    "text-[12px] text-slate-500 truncate"
+    def _admin_menu_button(self, agent: Agent) -> None:
+        """⋮ 메뉴 — 진영·모델·비활성화·삭제."""
+        # 진영·비활성화·삭제는 conf.json을 수정하는 작업이므로, 현재 세션에만
+        # 적용되는 참여 체크박스와 나란히 두면 혼동하기 쉬워 더보기 메뉴에 배치합니다.
+        admin_btn = ui.button(icon="more_vert").props(
+            "flat dense round size=10px color=slate-5"
+        )
+        admin_reason = self.state.admin_lock_reason()
+        if admin_reason:
+            admin_btn.disable()
+            admin_btn.tooltip(admin_reason)
+            return
+        admin_btn.tooltip(
+            "디베이트 진영 배정 · 모델 설정 · 비활성화 · 삭제 (conf.json에 저장)"
+        )
+        with admin_btn, ui.menu().props("dark").classes("bg-slate-800"):
+            ui.label("디베이트 진영").classes(
+                "px-4 pt-2 pb-1 text-[11px] font-bold text-slate-500"
+            )
+            for stance in DEBATE_STANCES:
+                chosen = agent.debate_stance == stance
+                ui.menu_item(
+                    ("✓ " if chosen else "　") + STANCE_LABELS[stance],
+                    on_click=lambda k=agent.key, s=stance:
+                        self.on_stance_change(k, s),
+                ).classes(
+                    "text-[13px] " + ("text-indigo-300" if chosen else "")
                 )
-                if tools_reason:
-                    modalities_button.disable()
-                    modalities_button.tooltip(tools_reason)
+            ui.separator().classes("bg-slate-700")
+            if self.open_model is not None:
+                ui.menu_item(
+                    "모델 설정 전환 (S2 ↔ S1)...",
+                    on_click=lambda k=agent.key: self.open_model(k),
+                ).classes("text-[13px] text-cyan-300")
+            ui.menu_item(
+                "비활성화 (설정 유지)",
+                on_click=lambda k=agent.key: self.disable_agent(k),
+            ).classes("text-[13px]")
+            ui.menu_item(
+                "삭제",
+                on_click=lambda k=agent.key: self.open_delete(k),
+            ).classes("text-[13px] text-rose-300")
+
+    def _model_row(self, agent: Agent, is_orchestrator: bool) -> None:
+        """모델 / 엔드포인트 / 결정 LLM / 순차 사고 요약 (conf.json 기준)."""
+        with ui.row().classes("w-full items-center gap-1 mt-1 no-wrap"):
+            model_reason = self.state.admin_lock_reason()
+            if self.open_model is not None:
+                model_button = ui.button(
+                    "모델",
+                    icon="swap_horiz",
+                    on_click=lambda _, k=agent.key: self.open_model(k),
+                ).props("flat dense no-caps size=sm color=amber-4").classes(
+                    "flex-shrink-0 px-1"
+                ).style("font-size: 11px")
+                if model_reason:
+                    model_button.disable()
+                    model_button.tooltip(model_reason)
                 else:
-                    modalities_button.tooltip(
-                        "@멘션한 파일 중 이 에이전트의 모델에 내용을 Base64로 직접 전달할 형식을 선택합니다."
+                    model_button.tooltip(
+                        "System 2 생성형 LLM ↔ System 1 결정 LLM(Jev/Laya) 전환 및 모델 설정 (conf.json에 저장)"
                     )
+            else:
+                ui.icon("smart_toy", size="11px").classes("text-slate-500")
+            ui.label(agent.display_model).classes("text-[12px] text-slate-400 truncate max-w-[120px]")
+            if agent.decision_llm.enabled:
+                ui.badge(
+                    f"S1·{agent.decision_llm.backend.upper()}",
+                    color={"jev": "cyan-8", "laya": "deep-orange-8"}.get(agent.decision_llm.backend, "purple-8"),
+                ).props("dense").classes("text-[11px] flex-shrink-0").tooltip(
+                    f"System 1 결정 LLM ({agent.decision_llm.label})"
+                )
+            if agent.sequential_thinking.enabled and (not agent.decision_llm.enabled or is_orchestrator):
+                ui.badge(f"ST·{agent.sequential_thinking.mode}", color="teal-9").props("dense").classes("text-[12px]")
+            if not agent.is_live:
+                # 엔드포인트가 없으면 발언 차례에 "연결 끊김"으로 기록됩니다.
+                ui.badge("미설정", color="red-9").props("dense").classes("text-[13px]")
 
-            ui.tooltip(
-                f"model: {agent.model}\r\n"
-                f"decision llm: "
-                f"{f'{agent.decision_llm.label} (threshold {agent.decision_llm.threshold:.2f})' if agent.decision_llm.enabled else 'disabled (System 2)'}\r\n"
-                f"endpoint: {agent.endpoint_label}\r\n"
-                f"temperature: {agent.temperature} / max_tokens: {agent.max_tokens}\r\n"
-                f"sequential thinking: "
-                f"{f'{agent.sequential_thinking.mode} (max {agent.sequential_thinking.max_steps} steps)' if agent.sequential_thinking.enabled else 'disabled'}\r\n"
-                f"mcp: {', '.join(agent.allowed_mcp_servers) or '-'}\r\n"
-                f"skills: {', '.join(agent.allowed_skills) or '-'}\r\n"
-                f"modalities: {', '.join(agent.allowed_modalities) or '-'}"
-            ).classes("whitespace-pre-line text-[11px]")
-        return True
+    def _assignment_rows(self, agent: Agent) -> None:
+        """도구·스킬·모달 할당 줄. 셋 다 구성 잠금을 따르고 conf.json 에 저장합니다."""
+        reason = self.state.admin_lock_reason()
+        # 도구 구성이 발언 품질을 좌우하므로 conf.json을 직접 편집하지 않고도 카드에서 바로 설정할 수 있게 합니다.
+        allowed = agent.allowed_mcp_servers or []
+        self._assignment_row(
+            f"도구 {len(allowed)}", "handyman", "teal-4", lambda k=agent.key: self.open_tools(k),
+            ", ".join(allowed), reason,
+            "해당 에이전트가 호출할 수 있는 MCP 서버와 내장 도구(peers · 동료 자문)를 선택합니다.",
+            row_classes="mt-1",
+        )
+        # 스킬의 활성화/비활성화는 설정 패널의 스킬 칩에서 수행합니다.
+        skills = agent.allowed_skills or []
+        self._assignment_row(
+            f"스킬 {len(skills)}", "auto_stories", "sky-4", lambda k=agent.key: self.open_skills(k),
+            ", ".join(skills), reason,
+            "해당 에이전트가 불러 사용할 수 있는 스킬을 선택합니다.",
+        )
+        # 입력창에서 @멘션한 파일 중 이 에이전트가 내용을 직접 전달받을 형식입니다.
+        # 비어 있으면 텍스트와 파일 경로만 전달받습니다.
+        modalities = agent.allowed_modalities or []
+        self._assignment_row(
+            f"모달 {len(modalities)}", "perm_media", "purple-3", lambda k=agent.key: self.open_modalities(k),
+            ", ".join(MODALITY_LABELS.get(m, m) for m in modalities), reason,
+            "@멘션한 파일 중 이 에이전트의 모델에 내용을 Base64로 직접 전달할 형식을 선택합니다.",
+        )
+
+    @staticmethod
+    def _assignment_row(
+        label: str, icon: str, color: str, on_click: Callable[[], Any], names: str,
+        lock_reason: Optional[str], tooltip: str, *, row_classes: str = "",
+    ) -> None:
+        with ui.row().classes(" ".join(filter(None, ("w-full items-center gap-1", row_classes, "no-wrap")))):
+            # 아이콘 아래에 "도구 N" — stack은 아이콘과 텍스트를 세로로 배치합니다.
+            button = ui.button(label, icon=icon, on_click=lambda _: on_click()).props(
+                f"flat dense no-caps stack size=sm color={color}"
+            ).classes("flex-shrink-0").style(
+                "font-size: 11px"  # size=sm이 글자 크기를 인라인(10px)으로 지정하므로 스타일로 덮어씁니다
+            )
+            ui.label(names or "없음").classes("text-[12px] text-slate-500 truncate")
+            if lock_reason:
+                button.disable()
+                button.tooltip(lock_reason)
+            else:
+                button.tooltip(tooltip)
+
+    @staticmethod
+    def _card_tooltip(agent: Agent) -> None:
+        ui.tooltip(
+            f"model: {agent.model}\r\n"
+            f"decision llm: "
+            f"{f'{agent.decision_llm.label} (threshold {agent.decision_llm.threshold:.2f})' if agent.decision_llm.enabled else 'disabled (System 2)'}\r\n"
+            f"endpoint: {agent.endpoint_label}\r\n"
+            f"temperature: {agent.temperature} / max_tokens: {agent.max_tokens}\r\n"
+            f"sequential thinking: "
+            f"{f'{agent.sequential_thinking.mode} (max {agent.sequential_thinking.max_steps} steps)' if agent.sequential_thinking.enabled else 'disabled'}\r\n"
+            f"mcp: {', '.join(agent.allowed_mcp_servers) or '-'}\r\n"
+            f"skills: {', '.join(agent.allowed_skills) or '-'}\r\n"
+            f"modalities: {', '.join(agent.allowed_modalities) or '-'}"
+        ).classes("whitespace-pre-line text-[11px]")
 
     def on_toggle(self, key: str, value: bool, card: Optional[ui.card] = None) -> None:
         if value and self.state.single_agent:
