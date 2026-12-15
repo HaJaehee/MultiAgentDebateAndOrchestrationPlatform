@@ -1111,6 +1111,9 @@ Pinned in `tests/test_code_diff.py`.
 
 - Page at `/graphs/{graph_id}` editing `data/graphs/<id>.json` for the graph debate strategy
   ([debate-strategies.md §2.5](../orchestration/debate-strategies.md)).
+- One `GraphEditorPage` object per open page: `_build_header`, `_build_palette`, the inspector (`show_node`
+  with `_agent_select`, `_gate_fields`, `_flow_fields`; `show_edge`), `validate`/`save`, the two dialogs and the
+  AI rewrite (`open_builder`, `apply_builder`). `tests/test_graph_editor_page.py` draws it with a fake canvas.
 - **Layout**: header (back, file path, graph name, `저장 안 됨` badge, 검증, 다른 이름으로 저장, 저장) ·
   left palette (flow nodes, one button per enabled specialist with its colour, 카드 순서로 다시 채우기,
   화면 맞춤) · canvas · right inspector with the validation report underneath.
