@@ -16,21 +16,17 @@ UI 를 모르는 순수 코드입니다 — 러너도 import 하고, 테스트�
 from typing import Any, Dict, Iterable, List, Mapping, Optional
 
 from app.events import TURN_END_EVENTS, EventType
+from app.orchestration.record_fields import field_of
 
 # 방문 상한 안내처럼 노드에 붙었지만 출력이 아닌 기록은 핀이 없습니다.
 OUTPUT_PORTS = ("out", "yes", "no")
 DECISION_LABELS = {"yes": "예", "no": "아니오"}
 
 
-def _get(msg: Any, key: str, default: Any = None) -> Any:
-    if isinstance(msg, Mapping):
-        return msg.get(key, default)
-    return getattr(msg, key, default)
-
 
 def is_turn_closer(msg: Any) -> bool:
     """턴을 마무리한 합성 발언인가 (`MessageModel.turn_started_at` 이 그 표시)."""
-    return _get(msg, "turn_started_at") is not None
+    return field_of(msg, "turn_started_at") is not None
 
 
 def last_graph_turn(messages: List[Any], running: bool) -> List[Any]:
@@ -42,12 +38,12 @@ def last_graph_turn(messages: List[Any], running: bool) -> List[Any]:
     closers = [i for i, m in enumerate(messages) if is_turn_closer(m)]
     tail_start = closers[-1] + 1 if closers else 0
     tail = messages[tail_start:]
-    if running or any(_get(m, "graph_node_id") for m in tail):
+    if running or any(field_of(m, "graph_node_id") for m in tail):
         return tail
     bounds = [-1] + closers
     for end, start in zip(reversed(bounds[1:]), reversed(bounds[:-1])):
         turn = messages[start + 1:end + 1]
-        if any(_get(m, "graph_node_id") for m in turn):
+        if any(field_of(m, "graph_node_id") for m in turn):
             return turn
     return []
 
@@ -134,16 +130,16 @@ class GraphRunTracker:
         return False
 
     def observe_message(self, msg: Any) -> bool:
-        node_id = _get(msg, "graph_node_id")
-        msg_id = _get(msg, "id")
+        node_id = field_of(msg, "graph_node_id")
+        msg_id = field_of(msg, "id")
         if not node_id or not msg_id:
             return False
-        port = _get(msg, "graph_port")
-        step = int(_get(msg, "round_number", 0) or 0)
+        port = field_of(msg, "graph_port")
+        step = int(field_of(msg, "round_number", 0) or 0)
         record = {
             "node": node_id,
             "port": port if port in OUTPUT_PORTS else None,
-            "error": _get(msg, "msg_type") == "error",
+            "error": field_of(msg, "msg_type") == "error",
             "step": step,
         }
         if self._records.get(msg_id) == record:
@@ -155,8 +151,8 @@ class GraphRunTracker:
     def finish_message(self, msg: Any) -> bool:
         """확정된 발언. 출력이면 그 노드는 이번 단계에서 더 돌지 않습니다 (스트리밍 시작은 아직 도는 중)."""
         changed = self.observe_message(msg)
-        node_id = _get(msg, "graph_node_id")
-        if node_id in self.running and _get(msg, "graph_port") in OUTPUT_PORTS:
+        node_id = field_of(msg, "graph_node_id")
+        if node_id in self.running and field_of(msg, "graph_port") in OUTPUT_PORTS:
             self.running = [n for n in self.running if n != node_id]
             changed = True
         return changed
@@ -283,16 +279,16 @@ class NodeBadges:
         self._assigned.clear()
 
     def observe(self, msg: Any) -> Optional[str]:
-        node_id = _get(msg, "graph_node_id")
+        node_id = field_of(msg, "graph_node_id")
         if not node_id:
             if is_turn_closer(msg):
                 self._counts.clear()
             return None
         label = self.labels.get(node_id) or node_id
-        port = _get(msg, "graph_port")
+        port = field_of(msg, "graph_port")
         if port not in OUTPUT_PORTS:
             return f"{label} · 방문 상한"
-        msg_id = _get(msg, "id") or ""
+        msg_id = field_of(msg, "id") or ""
         visit = self._assigned.get(msg_id)
         if visit is None:
             visit = self._counts.get(node_id, 0) + 1

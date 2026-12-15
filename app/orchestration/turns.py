@@ -53,6 +53,7 @@ from app.mcp.manager import compose_scope
 from app.mcp.policy import EARLIER_RESULTS_SOURCE, wrap_untrusted
 from app.orchestration.graph import Activation, GraphScheduler, GraphSpec
 from app.orchestration.graph_run import OUTPUT_PORTS
+from app.orchestration.record_fields import field_of
 from app.timestamps import _as_datetime
 
 logger = logging.getLogger(__name__)
@@ -169,14 +170,9 @@ def meta(kind: str, **data: Any) -> Dict[str, Any]:
     return {"kind": kind, **data}
 
 
-def _get(msg: Any, key: str, default: Any = None) -> Any:
-    if isinstance(msg, Mapping):
-        return msg.get(key, default)
-    return getattr(msg, key, default)
-
 
 def kind_of(msg: Any) -> Optional[str]:
-    value = _get(msg, "turn_meta")
+    value = field_of(msg, "turn_meta")
     return value.get("kind") if isinstance(value, Mapping) else None
 
 
@@ -204,8 +200,8 @@ def fallback_agents(messages: Iterable[Any]) -> List[str]:
     """이번 턴에 전역 기본 모델로 발언한 에이전트 (기록 순서, `MessageModel.llm_meta`)."""
     keys: List[str] = []
     for msg in messages:
-        meta = _get(msg, "llm_meta")
-        key = _get(msg, "sender_key")
+        meta = field_of(msg, "llm_meta")
+        key = field_of(msg, "sender_key")
         if isinstance(meta, dict) and meta.get("fallback") and key and key not in keys:
             keys.append(key)
     return keys
@@ -222,10 +218,10 @@ def failed_agents(messages: Iterable[Any]) -> List[str]:
     for msg in messages:
         kind = kind_of(msg)
         failed = (
-            (_get(msg, "msg_type") == "error" and kind in _SPEAKING_KINDS)
-            or (kind == KIND_FAILURE and _get(msg, "sender_key") != "orchestrator")
+            (field_of(msg, "msg_type") == "error" and kind in _SPEAKING_KINDS)
+            or (kind == KIND_FAILURE and field_of(msg, "sender_key") != "orchestrator")
         )
-        key = _get(msg, "sender_key")
+        key = field_of(msg, "sender_key")
         if failed and key and key not in keys:
             keys.append(key)
     return keys
@@ -240,7 +236,7 @@ def plan_position(messages: Sequence[Any], start: int = 0) -> Optional[int]:
     found: Optional[int] = None
     for index in range(start, len(messages)):
         msg = messages[index]
-        if kind_of(msg) == KIND_PLAN and _get(msg, "msg_type") != "error":
+        if kind_of(msg) == KIND_PLAN and field_of(msg, "msg_type") != "error":
             found = index
     return found
 
@@ -250,14 +246,14 @@ def count_kind(messages: Iterable[Any], kind: str) -> int:
 
 
 def has_synthesis(messages: Iterable[Any]) -> bool:
-    return any(kind_of(m) == KIND_SYNTHESIS or _get(m, "turn_started_at") is not None for m in messages)
+    return any(kind_of(m) == KIND_SYNTHESIS or field_of(m, "turn_started_at") is not None for m in messages)
 
 
 def specialist_speeches(messages: Iterable[Any]) -> int:
     """전문가가 실제로 남긴 발언 수. 0 이면 "지금까지로 결론 내기" 가 의미 없습니다."""
     return sum(
         1 for m in messages
-        if kind_of(m) == KIND_SPEECH and _get(m, "msg_type") != "error"
+        if kind_of(m) == KIND_SPEECH and field_of(m, "msg_type") != "error"
     )
 
 
@@ -268,9 +264,9 @@ def last_activity(turn: Any, messages: Iterable[Any], tool_times: Iterable[Any] 
     늦은 것입니다. 진행 중이던 발언의 시작 시각은 기록에 없으므로 실제로 멈춘 순간보다 조금
     이를 수 있습니다 (그만큼 중단 시간이 길게 잡힙니다 — 짧게 잡는 것보다 정직합니다).
     """
-    stamps = [_as_datetime(_get(turn, "updated_at")), _as_datetime(_get(turn, "started_at"))]
+    stamps = [_as_datetime(field_of(turn, "updated_at")), _as_datetime(field_of(turn, "started_at"))]
     for msg in messages:
-        stamps.append(_as_datetime(_get(msg, "finished_at")) or _as_datetime(_get(msg, "created_at")))
+        stamps.append(_as_datetime(field_of(msg, "finished_at")) or _as_datetime(field_of(msg, "created_at")))
     stamps.extend(_as_datetime(t) for t in tool_times)
     known = [s for s in stamps if s is not None]
     return max(known) if known else None
@@ -296,12 +292,12 @@ def round_progress(messages: Iterable[Any]) -> Tuple[int, Set[str]]:
     rows = [m for m in messages if kind_of(m) in _ROUND_KINDS]
     if not rows:
         return 0, set()
-    last = max(int(_get(m, "round_number") or 0) for m in rows)
+    last = max(int(field_of(m, "round_number") or 0) for m in rows)
     return last, {
-        _get(m, "sender_key") for m in rows
-        if int(_get(m, "round_number") or 0) == last
+        field_of(m, "sender_key") for m in rows
+        if int(field_of(m, "round_number") or 0) == last
         and kind_of(m) in (KIND_SPEECH, KIND_FAILURE)
-        and _get(m, "sender_key") != "orchestrator"
+        and field_of(m, "sender_key") != "orchestrator"
     }
 
 
@@ -321,10 +317,10 @@ def round_record(messages: Iterable[Any], round_num: int) -> RoundRecord:
     """`round_num` 라운드의 지명·분배·취합 기록. 문장이 아니라 `turn_meta` 의 값을 읽습니다."""
     record = RoundRecord()
     for msg in messages:
-        if int(_get(msg, "round_number") or 0) != round_num:
+        if int(field_of(msg, "round_number") or 0) != round_num:
             continue
         kind = kind_of(msg)
-        data = _get(msg, "turn_meta") or {}
+        data = field_of(msg, "turn_meta") or {}
         if kind == KIND_NOMINATION and isinstance(data.get("speakers"), list):
             record.nominated = [str(key) for key in data["speakers"]]
         elif kind == KIND_ASSIGNMENT and isinstance(data.get("tasks"), list):
@@ -366,12 +362,12 @@ def replay_graph(
     """
     scheduler = GraphScheduler(spec, max_visits)
     scheduler.deliver(spec.start.id, "out", start_value)
-    present = {_get(m, "id") for m in messages}
+    present = {field_of(m, "id") for m in messages}
     by_step: Dict[int, Dict[str, Any]] = {}
     for msg in messages:
-        node_id = _get(msg, "graph_node_id")
-        if node_id and _get(msg, "graph_port") in OUTPUT_PORTS:
-            by_step.setdefault(int(_get(msg, "round_number") or 0), {})[node_id] = msg
+        node_id = field_of(msg, "graph_node_id")
+        if node_id and field_of(msg, "graph_port") in OUTPUT_PORTS:
+            by_step.setdefault(int(field_of(msg, "round_number") or 0), {})[node_id] = msg
     last_step = max(by_step, default=0)
 
     step = 0
@@ -387,7 +383,7 @@ def replay_graph(
             msg = recorded.get(activation.node.id)
             if msg is None:
                 continue
-            value = [_get(msg, "id")]
+            value = [field_of(msg, "id")]
             if activation.node.type == "gate":
                 # 실행 중 게이트 노드가 출력한 값과 동일하게 유지 — 판정 기록 + 판정 대상 입력 (`GraphRunner.run_gate`).
                 seen: List[str] = []
@@ -396,7 +392,7 @@ def replay_graph(
                         if mid in present and mid not in seen:
                             seen.append(mid)
                 value += seen
-            outputs[activation.node.id] = (_get(msg, "graph_port"), value)
+            outputs[activation.node.id] = (field_of(msg, "graph_port"), value)
         pending = [a for a in activations if a.node.id not in outputs]
         if pending:
             if step < last_step:
@@ -415,7 +411,7 @@ def drawn_graph(messages: Iterable[Any]) -> Optional[Dict[str, Any]]:
     found: Optional[Dict[str, Any]] = None
     for msg in messages:
         if kind_of(msg) == KIND_GRAPH_DRAFT:
-            spec = (_get(msg, "turn_meta") or {}).get("spec")
+            spec = (field_of(msg, "turn_meta") or {}).get("spec")
             if isinstance(spec, Mapping):
                 found = dict(spec)
     return found
@@ -437,11 +433,11 @@ def sub_debate_at(messages: Iterable[Any], boundary: int) -> Optional[SubDebateR
     """`boundary` 라운드(그래프는 단계) 끝에 열린 서브 토론. 경계마다 많아야 하나입니다."""
     record: Optional[SubDebateRecord] = None
     for msg in messages:
-        if int(_get(msg, "round_number") or 0) != boundary:
+        if int(field_of(msg, "round_number") or 0) != boundary:
             continue
         kind = kind_of(msg)
         if kind == KIND_SUBDEBATE_OPEN:
-            data = _get(msg, "turn_meta") or {}
+            data = field_of(msg, "turn_meta") or {}
             issue_no = data.get("issue_no")
             record = SubDebateRecord(
                 issue=str(data.get("issue") or ""), agents=[str(k) for k in data.get("agents") or []],
@@ -520,12 +516,12 @@ def kernel_cells(
     skipped = set(replay_notes)
     cells: Dict[str, List[Any]] = {}
     for row in rows:
-        if _get(row, "message_id") in skipped:
+        if field_of(row, "message_id") in skipped:
             continue
-        name = str(_get(row, "tool_name") or "")
+        name = str(field_of(row, "tool_name") or "")
         tail = name.split("__", 1)[-1]
-        status, output = _get(row, "status"), str(_get(row, "output") or "")
-        namespace = kernel_namespace(name, session_id, str(_get(row, "agent_key") or ""))
+        status, output = field_of(row, "status"), str(field_of(row, "output") or "")
+        namespace = kernel_namespace(name, session_id, str(field_of(row, "agent_key") or ""))
         if tail == KERNEL_RESET_TOOL:
             if status == "success" and output.startswith('Namespace "'):
                 cells[namespace] = []
@@ -548,7 +544,7 @@ async def turn_kernel_cells(db, session_id: str, turn_id: str, messages: Iterabl
         )
         .order_by(ToolCallRecordModel.created_at)
     )).scalars().all()
-    notes = [_get(m, "id") for m in messages if kind_of(m) == KIND_KERNEL_REPLAY]
+    notes = [field_of(m, "id") for m in messages if kind_of(m) == KIND_KERNEL_REPLAY]
     return kernel_cells(rows, session_id, notes)
 
 
@@ -724,8 +720,8 @@ def early_end(messages: Iterable[Any]) -> Optional[Tuple[str, int]]:
     for msg in messages:
         if kind_of(msg) != KIND_EARLY_END:
             continue
-        meta = _get(msg, "turn_meta") or {}
+        meta = field_of(msg, "turn_meta") or {}
         reason = meta.get("reason")
         if reason in (EARLY_END_CONVERGED, EARLY_END_BUDGET):
-            return reason, int(meta.get("round") or _get(msg, "round_number") or 0)
+            return reason, int(meta.get("round") or field_of(msg, "round_number") or 0)
     return None

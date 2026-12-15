@@ -41,6 +41,7 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 from app.config import PlanApprovalConfig, get_config
 from app.orchestration import turns
+from app.orchestration.record_fields import field_of
 
 logger = logging.getLogger(__name__)
 
@@ -403,7 +404,7 @@ def approval_record(messages: Sequence[Any], start: int = 0) -> Optional[Tuple[i
     for index in range(len(messages) - 1, start - 1, -1):
         msg = messages[index]
         if turns.kind_of(msg) == turns.KIND_APPROVAL:
-            meta = turns._get(msg, "turn_meta")  # noqa: SLF001 - 같은 패키지의 기록 읽기
+            meta = field_of(msg, "turn_meta")
             return index, dict(meta) if isinstance(meta, Mapping) else {}
     return None
 
@@ -419,7 +420,7 @@ def pending_revision(messages: Sequence[Any], start: int = 0) -> Optional[str]:
         msg = messages[index]
         kind = turns.kind_of(msg)
         if kind == turns.KIND_PLAN_REVISION:
-            waiting = revision_body(str(turns._get(msg, "content") or ""))  # noqa: SLF001
+            waiting = revision_body(str(field_of(msg, "content") or ""))
         elif kind == turns.KIND_PLAN:
             waiting = None
     return waiting

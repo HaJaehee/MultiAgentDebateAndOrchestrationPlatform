@@ -29,6 +29,7 @@ from app.database.models import (
     utc_now,
 )
 from app.orchestration import turns
+from app.orchestration.record_fields import field_of
 
 # 이 발언을 받을 때의 마지막 프롬프트 (`turn_meta` 의 키). 다시 실행할 때 같은 차례 지시로 답하도록 남겨 둡니다.
 PROMPT_TAIL = "prompt_tail"
@@ -50,7 +51,7 @@ def retryable(msg: Any) -> bool:
     계획·취합·판정·합성은 그 뒤의 흐름을 정한 기록이라 글만 바꾸면 기록과 흐름이 어긋납니다. 서브 토론 안의 발언은
     두 전문가가 주고받은 맥락에 묶여 있습니다.
     """
-    return turns.kind_of(msg) == turns.KIND_SPEECH and turns._get(msg, "msg_type") in ("agent", "error")
+    return turns.kind_of(msg) == turns.KIND_SPEECH and field_of(msg, "msg_type") in ("agent", "error")
 
 
 async def load_target(db, session_id: str, message_id: str) -> tuple:
@@ -146,8 +147,8 @@ def _revision_note(session_id: str, message_id: str, content: str) -> MessageMod
 
 def position_of(row_or_msg: Any) -> str:
     """화면과 안내에 적는 그 발언의 자리 — "Round 2" (그래프 토론은 "Step 2")."""
-    word = "Step" if turns._get(row_or_msg, "graph_node_id") else "Round"
-    return f"{word} {int(turns._get(row_or_msg, 'round_number') or 0)}"
+    word = "Step" if field_of(row_or_msg, "graph_node_id") else "Round"
+    return f"{word} {int(field_of(row_or_msg, 'round_number') or 0)}"
 
 
 @dataclass

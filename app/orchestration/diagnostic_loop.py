@@ -34,6 +34,7 @@ from app.agents.tool_loading import LOAD_TOOLS_TOOL
 from app.mcp.policy import EXEC, KNOWN_TOOLS, tool_outcome
 from app.orchestration import context_memory as memory
 from app.orchestration import ledger_history, turns
+from app.orchestration.record_fields import field_of
 
 DIAGNOSTICIAN_STANCE = "diagnostician"
 DEFAULT_STAGNATION_STREAK = 2
@@ -98,11 +99,6 @@ _LINE_NUM_RE = re.compile(r"\bline\s+\d+\b", re.IGNORECASE)
 _COLON_LINE_NUM_RE = re.compile(r"(\.[A-Za-z]{2,4}):\d+(?::\d+)?")
 _WS_RE = re.compile(r"\s+")
 
-
-def _get(obj: Any, key: str, default: Any = None) -> Any:
-    if isinstance(obj, Mapping):
-        return obj.get(key, default)
-    return getattr(obj, key, default)
 
 
 # ---------------------------------------------------------------------------
@@ -365,10 +361,10 @@ class RoundAttempt:
 
 
 def _is_diagnostician_msg(msg: Any, stances_by_key: Mapping[str, str]) -> bool:
-    meta = _get(msg, "turn_meta")
+    meta = field_of(msg, "turn_meta")
     if isinstance(meta, Mapping) and meta.get("stance") == DIAGNOSTICIAN_STANCE:
         return True
-    sender = str(_get(msg, "sender_key") or "")
+    sender = str(field_of(msg, "sender_key") or "")
     return stances_by_key.get(sender) == DIAGNOSTICIAN_STANCE
 
 
@@ -402,12 +398,12 @@ def collect_round_attempts(
     by_round: Dict[int, List[Any]] = {}
 
     for msg in messages:
-        if _get(msg, "msg_type") == "error" or not turns.in_main_record(msg):
+        if field_of(msg, "msg_type") == "error" or not turns.in_main_record(msg):
             continue
         kind = turns.kind_of(msg)
         if kind not in (turns.KIND_SPEECH, turns.KIND_MERGE):
             continue
-        r = int(_get(msg, "round_number") or 0)
+        r = int(field_of(msg, "round_number") or 0)
         if r <= 0 or (up_to_round is not None and r > up_to_round):
             continue
         by_round.setdefault(r, []).append(msg)
@@ -420,8 +416,8 @@ def collect_round_attempts(
         impl_failures: List[ExecutionObservation] = []
 
         for msg in by_round[r]:
-            speaker = str(_get(msg, "sender_name") or _get(msg, "sender_key") or "agent")
-            tool_calls = _get(msg, "tool_calls") or []
+            speaker = str(field_of(msg, "sender_name") or field_of(msg, "sender_key") or "agent")
+            tool_calls = field_of(msg, "tool_calls") or []
             is_diag = _is_diagnostician_msg(msg, stances)
 
             for path in memory._written_paths(tool_calls):
@@ -436,7 +432,7 @@ def collect_round_attempts(
 
             if is_diag:
                 # 검증 여부는 해당 발언 버전의 실제 도구 실행 기록으로만 판정합니다 — 재실행하더라도 기록이 왜곡되지 않습니다.
-                note = _short_diagnostic_note(str(_get(msg, "content") or ""))
+                note = _short_diagnostic_note(str(field_of(msg, "content") or ""))
                 if note:
                     attempt.diagnostic_notes.append((speaker, bool(exec_calls), note))
                 if speech_obs:
@@ -512,15 +508,15 @@ def build_attempt_history(
     max_chars: int = ATTEMPT_HISTORY_MAX_CHARS,
 ) -> str:
     """현재 라운드 이전(`1 .. current_round - 1`)의 누적 시도·검증 이력 블록을 만듭니다."""
-    current_round = int(_get(state, "current_round") or 0)
+    current_round = int(field_of(state, "current_round") or 0)
     if current_round <= 1:
         return ""
-    start = int(_get(state, "turn_message_start") or 0)
-    messages = list(_get(state, "messages") or [])[start:]
+    start = int(field_of(state, "turn_message_start") or 0)
+    messages = list(field_of(state, "messages") or [])[start:]
     ledgers = round_ledgers_from_messages(
         messages,
         fallback_round=current_round - 1,
-        fallback_ledger=str(_get(state, "decision_ledger") or ""),
+        fallback_ledger=str(field_of(state, "decision_ledger") or ""),
     )
     attempts = collect_round_attempts(
         messages,
@@ -537,10 +533,10 @@ def round_ledgers_from_messages(
     """메시지 기록의 `turn_meta` 스냅샷에서 라운드별 장부를 복원합니다."""
     out: Dict[int, str] = {}
     for msg in turn_messages:
-        meta = _get(msg, "turn_meta")
+        meta = field_of(msg, "turn_meta")
         if not isinstance(meta, Mapping):
             continue
-        r = int(_get(msg, "round_number") or 0)
+        r = int(field_of(msg, "round_number") or 0)
         ledger = meta.get("ledger")
         if r > 0 and isinstance(ledger, str) and ledger.strip():
             out[r] = ledger
@@ -594,7 +590,7 @@ def last_stagnation_round(turn_messages: Iterable[Any]) -> int:
     last = 0
     for msg in turn_messages:
         if turns.kind_of(msg) == turns.KIND_STAGNATION:
-            r = int((_get(msg, "turn_meta") or {}).get("round") or _get(msg, "round_number") or 0)
+            r = int((field_of(msg, "turn_meta") or {}).get("round") or field_of(msg, "round_number") or 0)
             last = max(last, r)
     return last
 
@@ -610,15 +606,15 @@ def pending_redesign(turn_messages: Sequence[Any], round_num: int) -> Optional[S
     for index, msg in enumerate(turn_messages):
         if turns.kind_of(msg) != turns.KIND_STAGNATION:
             continue
-        meta = _get(msg, "turn_meta") or {}
-        if int(meta.get("round") or _get(msg, "round_number") or 0) == round_num:
+        meta = field_of(msg, "turn_meta") or {}
+        if int(meta.get("round") or field_of(msg, "round_number") or 0) == round_num:
             note_at = index
     if note_at is None:
         return None
     for msg in turn_messages[note_at + 1:]:
-        if turns.kind_of(msg) == turns.KIND_PLAN and _get(msg, "msg_type") != "error":
+        if turns.kind_of(msg) == turns.KIND_PLAN and field_of(msg, "msg_type") != "error":
             return None
-    return StagnationReport.from_meta(_get(turn_messages[note_at], "turn_meta") or {})
+    return StagnationReport.from_meta(field_of(turn_messages[note_at], "turn_meta") or {})
 
 
 def observe_stagnation(

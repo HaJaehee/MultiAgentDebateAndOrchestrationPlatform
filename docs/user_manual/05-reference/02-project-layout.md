@@ -164,6 +164,7 @@ app/
 │   ├── tool_gate.py                 453   도구 보안 판정을 토론에 붙임
 │   ├── control.py                   693   정지·개입·한도·승인 제어 채널
 │   ├── turns.py                     589   턴 기록, 끊긴 턴 (ADR-024)
+│   ├── record_fields.py              17   기록 한 줄(DB 행·dict)에서 값 읽기 field_of
 │   ├── usage_report.py              277   토큰 및 소요 시간을 에이전트별·라운드별·턴별로 집계 (ADR-048)
 │   ├── kernel_replay.py             283   중단된 턴 재개 전 커널 코드 셀 선별 재실행 (ADR-046)
 │   ├── state.py                     148   DebateState · DebateMessage · ArtifactItem
