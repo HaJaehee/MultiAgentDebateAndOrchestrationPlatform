@@ -10,6 +10,7 @@ from typing import Any, Callable, Coroutine, Dict, Iterable, List, Optional
 
 from nicegui import ui
 
+from app.events import Event, EventType
 from app.orchestration import ledger_history
 from app.ui.components.chat_feed.approvals import ApprovalCards, PlanApprovalCard
 from app.ui.components.chat_feed.cards import CardTimeline
@@ -20,6 +21,7 @@ from app.ui.components.chat_feed.common import (
     STREAM_RENDER_INTERVAL,
     SUBMIT_KEY_EVENT,
     MentionProvider,
+    apply_speech_event,
     PlanApprovalHandler,
     ToolApprovalHandler,
     UploadHandler,
@@ -36,6 +38,11 @@ from app.ui.components.chat_feed.speech_actions import (
 from app.ui.mention_input import MENTION_INPUT_CLASS, MENTION_QUERY_EVENT
 from app.workspace_files import strip_reference_block
 
+
+
+def _payload(event: Event) -> Dict[str, Any]:
+    """카드에 넘길 이벤트 내용 (`type` 을 뺀 것)."""
+    return {k: v for k, v in event.items() if k != "type"}
 
 class ChatFeed:
     """Interactive multi-agent debate timeline with styled chat bubbles and collapsible MCP tool logs."""
@@ -498,6 +505,34 @@ class ChatFeed:
         live_turn_id: Optional[str] = None,
     ) -> None:
         self.timeline.render_all(messages, streaming_ids, live_turn_id=live_turn_id)
+
+    def apply_run_event(self, event: Event) -> bool:
+        """토론 이벤트 가운데 피드가 스스로 그리는 것을 반영합니다. 처리했으면 True.
+
+        발언 카드(스트리밍·폴백 배지·끝난 발언), 답을 기다리는 카드(한도 안내 줄·계획 승인·도구 승인)와
+        정지 표시입니다. 전문가·체험·쉬운 화면이 똑같이 하던 일이라 여기에 둡니다. 상태 줄의 글, 알림,
+        화면의 단계 표시는 화면마다 말투와 대상이 달라 각 화면이 정합니다.
+        """
+        if apply_speech_event(self, event):
+            return True
+        etype = event.get("type")
+        if etype == EventType.STOP_REQUESTED:
+            self.set_stop_pending(True)
+        elif etype in (EventType.TOOL_BUDGET_EXHAUSTED, EventType.CONTEXT_WINDOW_EXHAUSTED):
+            self.set_decision_request(_payload(event))
+        elif etype in (EventType.TOOL_BUDGET_RESOLVED, EventType.CONTEXT_WINDOW_RESOLVED):
+            self.clear_budget_request(event.get("id"))
+        elif etype == EventType.PLAN_APPROVAL_REQUESTED:
+            self.set_plan_approval(_payload(event))
+        elif etype == EventType.PLAN_APPROVAL_RESOLVED:
+            self.clear_plan_approval(event.get("id"))
+        elif etype == EventType.TOOL_APPROVAL_REQUESTED:
+            self.add_approval(_payload(event))
+        elif etype == EventType.TOOL_APPROVAL_RESOLVED:
+            self.remove_approval(event.get("id"))
+        else:
+            return False
+        return True
 
     def start_streaming_message(self, msg: Dict[str, Any]) -> None:
         self.timeline.start_streaming_message(msg)

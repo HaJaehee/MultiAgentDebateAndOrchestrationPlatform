@@ -434,6 +434,41 @@ def test_ending_a_debate_clears_every_open_question():
     assert feed.plan._card is None
 
 
+def test_the_feed_draws_the_run_events_every_screen_shares():
+    """세 화면이 같은 이벤트를 받으면 피드가 같은 카드를 그립니다 (`ChatFeed.apply_run_event`)."""
+    feed = ChatFeed(
+        _noop, on_stop=_noop, on_decision=_noop, on_tool_approval=_recorder([], "a", True),
+        on_plan_approval=_recorder([], "p", True),
+    )
+    feed.build_ui()
+    feed.set_busy(True, "진행 중")
+    message = {"id": "m1", "sender_key": "coder", "sender_name": "Coder", "content": ""}
+
+    assert feed.apply_run_event({"type": "message_stream_start", "message": message})
+    assert feed.apply_run_event({"type": "message_stream_chunk", "message_id": "m1", "delta": "안녕"})
+    assert feed.apply_run_event({"type": "message_added", "message": {**message, "content": "안녕하세요"}})
+    assert "m1" in feed.timeline._cards_by_id
+
+    assert feed.apply_run_event({"type": "tool_budget_exhausted", "id": "b1", "extension_step": 5})
+    assert feed.decisions._request is not None
+    assert feed.apply_run_event({"type": "tool_budget_resolved", "id": "b1"})
+    assert feed.decisions._request is None
+
+    assert feed.apply_run_event({"type": "plan_approval_requested", **PLAN})
+    assert feed.plan._card is not None
+    assert feed.apply_run_event({"type": "plan_approval_resolved", "id": "p1"})
+    assert feed.plan._card is None
+
+    assert feed.apply_run_event({"type": "tool_approval_requested", **_approval()})
+    assert "t1" in feed.approvals._cards
+    assert feed.apply_run_event({"type": "tool_approval_resolved", "id": "t1"})
+    assert feed.approvals._cards == {}
+
+    assert feed.apply_run_event({"type": "stop_requested"})
+    assert feed._stop_pending is True
+    assert feed.apply_run_event({"type": "round_started", "round": 1}) is False, "상태 줄 글은 화면이 정합니다"
+
+
 def test_the_plan_card_rejects_through_the_feeds_abort_dialog():
     feed = ChatFeed(_noop, on_abort=_noop, on_plan_approval=_recorder([], "p", True))
     feed.build_ui()

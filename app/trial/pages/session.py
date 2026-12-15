@@ -471,6 +471,7 @@ class TrialSessionScreen:
         if etype in WAITING_EVENTS:
             run = self.runner.get(self.session_id)
             self.tab_title.show(len(run.waiting_requests()) if run is not None else 0)
+        feed.apply_run_event(event)
         if etype == EventType.STATUS_CHANGED:
             speaker = event.get("speaker", "")
             status = event.get("status", "")
@@ -494,36 +495,22 @@ class TrialSessionScreen:
             self.phase = "debating"
             feed.set_busy(True, f"토론 {self.round}/{self.max_rounds}회차 진행 중...", f"토론 {self.round}/{self.max_rounds}")
             self.progress_view.refresh()
-        elif etype == EventType.MESSAGE_STREAM_START:
-            feed.start_streaming_message(event.get("message", {}))
-        elif etype == EventType.MESSAGE_STREAM_CHUNK:
-            feed.append_stream_chunk(event.get("message_id", ""), event.get("delta", ""))
-        elif etype == EventType.LLM_FALLBACK:
-            feed.mark_fallback(event.get("message_id", ""), event.get("llm_meta"))
         elif etype == EventType.MESSAGE_ADDED:
-            message = event.get("message", {})
-            feed.append_message(message)
-            if is_speech(message):
+            if is_speech(event.get("message", {})):
                 self.speeches += 1
                 self.total_speeches += 1
                 self.progress_view.refresh()
         elif etype == EventType.STOP_REQUESTED:
             feed.set_busy(True, "정지가 요청되었습니다 — 진행 중인 발언을 마친 후 정리합니다.", "정지 중")
-            feed.set_stop_pending(True)
         elif etype in (EventType.TOOL_BUDGET_EXHAUSTED, EventType.CONTEXT_WINDOW_EXHAUSTED):
-            feed.set_decision_request({k: v for k, v in event.items() if k != "type"})
             feed.set_busy(True, f"[{event.get('agent_name', '')}] 한도에 도달하여 사용자의 선택을 기다리는 중입니다.", "선택 대기")
-        elif etype in (EventType.TOOL_BUDGET_RESOLVED, EventType.CONTEXT_WINDOW_RESOLVED):
-            feed.clear_budget_request(event.get("id"))
         elif etype == EventType.PLAN_TASKS_STARTED:
             feed.set_busy(True, "승인받을 태스크 분담표를 정리하는 중입니다...", "계획")
         elif etype == EventType.PLAN_APPROVAL_REQUESTED:
             # 승인하기 전에는 아무도 발언하지 않습니다 (ADR-028).
-            feed.set_plan_approval({k: v for k, v in event.items() if k != "type"})
             feed.set_busy(True, "계획 승인 대기 — 태스크를 확인하고 승인하시거나, 의견을 적어 수정을 요청해 주십시오.", "승인 대기")
             ui.notify("계획이 승인을 기다리고 있습니다. 승인하시기 전에는 토론이 시작되지 않습니다.", type="warning")
         elif etype == EventType.PLAN_APPROVAL_RESOLVED:
-            feed.clear_plan_approval(event.get("id"))
             if event.get("decision") == "approve":
                 feed.set_busy(True, "계획을 승인하였습니다. 토론을 시작합니다.", "진행 중")
             elif event.get("decision") == "revise":

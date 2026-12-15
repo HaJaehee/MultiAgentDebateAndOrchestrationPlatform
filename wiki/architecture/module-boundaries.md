@@ -273,6 +273,12 @@ and `UnfinishedTurnBar` (`decisions.py`) and `MentionUpload` (`mentions.py`). Th
 methods stay on `ChatFeed` and delegate to the pieces. `CardTimeline` owns the message column, so `alive` is its
 answer.
 
+What the feed draws for a debate event is decided once, in `ChatFeed.apply_run_event`: speech cards (stream start and
+chunks, fallback badge, finished speech — `apply_speech_event` in `common.py`, shared with the read-only windows'
+`apply_feed_event`), the cards that wait for an answer (limit bar, plan approval, tool approval) and the stop mark. The
+expert, trial and beginner screens call it first and keep only their own status text, notices and step display, which
+differ by audience. A new event that only changes the feed goes into `apply_run_event`, not into three screens.
+
 Two rules hold this in place, both in `tests/test_layering.py`: components do not import each other (they may
 import shared modules only, and the assembling file imports them all), and no class under `ui/components/` is a
 mixin or has more than one base. To add something, put the value in `RosterState`, the outside call in

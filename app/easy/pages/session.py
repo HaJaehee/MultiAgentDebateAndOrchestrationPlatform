@@ -456,6 +456,7 @@ class EasySessionScreen:
 
         feed = self.feed
         etype = event.get("type")
+        feed.apply_run_event(event)
         if etype == EventType.STATUS_CHANGED:
             status = event.get("status") or ""
             if status and status != self.phase:
@@ -465,37 +466,20 @@ class EasySessionScreen:
             feed.set_busy(True, f"[{speaker}] 작업 수행 중..." if speaker else "진행 중...", "진행 중")
         elif etype == EventType.RUNTIME_QUEUED:
             feed.set_busy(True, runtime_queue_label(event.get("ahead", 0)), "대기 중")
-        elif etype == EventType.MESSAGE_STREAM_START:
-            feed.start_streaming_message(event.get("message", {}))
-        elif etype == EventType.MESSAGE_STREAM_CHUNK:
-            feed.append_stream_chunk(event.get("message_id", ""), event.get("delta", ""))
-        elif etype == EventType.LLM_FALLBACK:
-            feed.mark_fallback(event.get("message_id", ""), event.get("llm_meta"))
-        elif etype == EventType.MESSAGE_ADDED:
-            feed.append_message(event.get("message", {}))
         elif etype == EventType.STOP_REQUESTED:
             feed.set_busy(True, "중단 요청됨 — 현재 진행 중인 발언을 마친 뒤 정리합니다.", "중단 중")
-            feed.set_stop_pending(True)
         elif etype in (EventType.TOOL_BUDGET_EXHAUSTED, EventType.CONTEXT_WINDOW_EXHAUSTED):
-            feed.set_decision_request({k: v for k, v in event.items() if k != "type"})
             self._ask_attention(f"{event.get('agent_name', '에이전트')}이(가) 리소스 한도에 도달하여 사용자 선택을 기다립니다.")
-        elif etype in (EventType.TOOL_BUDGET_RESOLVED, EventType.CONTEXT_WINDOW_RESOLVED):
-            feed.clear_budget_request(event.get("id"))
         elif etype == EventType.PLAN_APPROVAL_REQUESTED:
             # 계획이 승인되기 전에는 작업을 시작하지 않습니다 (ADR-028).
-            feed.set_plan_approval({k: v for k, v in event.items() if k != "type"})
             self.phase = "approval"
             self.status_view.refresh()
             self._ask_attention("오케스트레이터가 수립한 계획의 승인이 필요합니다. 승인 후 작업이 시작됩니다.")
-        elif etype == EventType.PLAN_APPROVAL_RESOLVED:
-            feed.clear_plan_approval(event.get("id"))
         elif etype == EventType.TOOL_APPROVAL_REQUESTED:
-            feed.add_approval({k: v for k, v in event.items() if k != "type"})
             self.phase = "approval"
             self.status_view.refresh()
             self._ask_attention(f"{event.get('agent_name', '에이전트')}이(가) 도구 실행 승인을 요청했습니다.")
         elif etype == EventType.TOOL_APPROVAL_RESOLVED:
-            feed.remove_approval(event.get("id"))
             self.phase = "debating"
             self.status_view.refresh()
         elif etype == EventType.TURN_COMPLETED:

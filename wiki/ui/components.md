@@ -1188,7 +1188,8 @@ so one agent's line of thought can be read on a second monitor next to the main 
   the load order (detach, read the database and the running snapshot, `render`, attach or show the idle text), the
   1-second reattach check (`watch_run`), the status line (`StatusLine`, `show_progress`), the popup opener with the
   blocked-popup dialog (`open_side_window`) and the not-found notice. Each window supplies only `render` and `apply`;
-  `apply_feed_event` moves stream, tool and speech events into a `CardTimeline`.
+  `apply_feed_event` moves stream, tool and speech events into a `CardTimeline` (the speech part is `apply_speech_event`,
+  the same function the interactive feed uses through `ChatFeed.apply_run_event`).
 - Tested in `tests/test_focus_filter.py` and `tests/test_side_windows.py` (the three windows drawn against an
   in-memory database); the window itself was checked with a scripted LLM in the built-in browser.
 

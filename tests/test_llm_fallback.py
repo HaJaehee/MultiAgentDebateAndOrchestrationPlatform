@@ -15,6 +15,7 @@ import socket
 import threading
 import time
 import uuid
+from types import SimpleNamespace
 from dataclasses import fields
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Dict, List, Optional
@@ -763,10 +764,18 @@ def test_the_card_shows_a_badge_from_the_record_while_streaming_and_after():
     assert 'self._set_fallback(info, msg.get("llm_meta"))' in inspect.getsource(CardTimeline._render_card)
     assert 'self._set_fallback(info, msg.get("llm_meta"))' in inspect.getsource(CardTimeline._finalize_streaming_message)
     assert callable(getattr(ChatFeed, "mark_fallback", None))
-    # 세 화면이 흘러나오는 카드에 붙입니다.
+    # 흘러나오는 카드에 붙이는 일은 피드 한 곳(`apply_speech_event`)이 하고, 세 화면이 그것을 부릅니다.
+    from app.ui.components.chat_feed.common import apply_speech_event
+
+    marked = []
+    target = SimpleNamespace(mark_fallback=lambda mid, meta: marked.append((mid, meta)))
+    meta = {"fallback": True, "model": "openai/shared"}
+    assert apply_speech_event(target, {"type": "llm_fallback", "message_id": "m1", "llm_meta": meta})
+    assert marked == [("m1", meta)]
+    assert "apply_speech_event(self, event)" in inspect.getsource(ChatFeed.apply_run_event)
     for path in ("app/ui/expert/events.py", "app/trial/pages/session.py", "app/easy/pages/session.py"):
         text = (ms_root() / path).read_text(encoding="utf-8")
-        assert 'mark_fallback(event.get("message_id", ""), event.get("llm_meta"))' in text, path
+        assert "apply_run_event(event)" in text, path
 
 
 def ms_root():

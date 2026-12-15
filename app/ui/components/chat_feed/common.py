@@ -4,6 +4,7 @@ import logging
 from typing import Any, Callable, Coroutine, Dict, List, Optional, Tuple
 
 from app.agents.llm_usage import Usage, format_tokens, usage_line
+from app.events import Event, EventType
 from app.orchestration import turns
 from app.orchestration.speech_retry import live_number
 from app.timestamps import format_duration, speech_time_text, speech_timing, to_local
@@ -22,6 +23,26 @@ ToolApprovalHandler = Callable[[str, str, List[str], str], Coroutine[None, None,
 PlanApprovalHandler = Callable[
     [str, str, List[Dict[str, Any]], str, Dict[str, str]], Coroutine[None, None, bool]
 ]
+
+def apply_speech_event(target: Any, event: Event) -> bool:
+    """발언 카드가 바뀌는 이벤트 — 스트리밍 시작과 조각, 폴백 배지, 끝난 발언. 처리했으면 True.
+
+    `target` 은 `CardTimeline` 이나 `ChatFeed` 입니다 (같은 이름의 메서드를 가집니다). 화면마다 같은 일을
+    하던 곳을 하나로 모았습니다. 도구 실행 카드(`TOOL_EXECUTED`)는 화면마다 다르게 다룹니다.
+    """
+    etype = event.get("type")
+    if etype == EventType.MESSAGE_STREAM_START:
+        target.start_streaming_message(event.get("message") or {})
+    elif etype == EventType.MESSAGE_STREAM_CHUNK:
+        target.append_stream_chunk(event.get("message_id", ""), event.get("delta", ""))
+    elif etype == EventType.LLM_FALLBACK:
+        target.mark_fallback(event.get("message_id", ""), event.get("llm_meta"))
+    elif etype == EventType.MESSAGE_ADDED:
+        target.append_message(event.get("message") or {})
+    else:
+        return False
+    return True
+
 
 # 스트리밍 중인 카드를 다시 그리는 간격(초).
 #

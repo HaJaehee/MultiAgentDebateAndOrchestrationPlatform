@@ -22,6 +22,7 @@ from app.orchestration.graph_run import node_labels
 from app.orchestration.runner import get_debate_runner
 from app.orchestration.turn_run import TurnRun
 from app.ui.components.chat_feed.cards import CardTimeline
+from app.ui.components.chat_feed.common import apply_speech_event
 from app.ui.feed_messages import load_feed_messages, merge_live_messages
 from app.ui.focus.filter import speaker_line
 from app.ui.run_binding import RunBinding
@@ -97,16 +98,10 @@ def apply_feed_event(timeline: CardTimeline, event: Event, *, accepted: bool = T
         return
     if not accepted:
         return
-    if etype == EventType.MESSAGE_STREAM_START:
-        timeline.start_streaming_message(event.get("message") or {})
-    elif etype == EventType.MESSAGE_STREAM_CHUNK:
-        timeline.append_stream_chunk(event.get("message_id", ""), event.get("delta", ""))
-    elif etype == EventType.LLM_FALLBACK:
-        timeline.mark_fallback(event.get("message_id", ""), event.get("llm_meta"))
-    elif etype == EventType.TOOL_EXECUTED and isinstance(event.get("tool_call"), dict):
+    if etype == EventType.TOOL_EXECUTED and isinstance(event.get("tool_call"), dict):
         timeline.add_tool_call(event.get("message_id", ""), event["tool_call"])
-    elif etype == EventType.MESSAGE_ADDED:
-        timeline.append_message(event.get("message") or {})
+    else:
+        apply_speech_event(timeline, event)
 
 
 class LiveSessionWindow:

@@ -58,6 +58,7 @@ class ExpertEventView:
             elif changed:
                 self.page.roster_control.set_graph_run(self.graph_tracker, active=True)
 
+        self.page.chat_feed.apply_run_event(event)
         handler = _HANDLERS.get(etype)
         if handler is not None:
             await handler(self, event)
@@ -115,14 +116,6 @@ class ExpertEventView:
             type="warning", position="bottom-right",
         )
 
-    @_handles(EventType.MESSAGE_STREAM_START)
-    async def _on_message_stream_start(self, event: Event) -> None:
-        self.page.chat_feed.start_streaming_message(event.get("message", {}))
-
-    @_handles(EventType.MESSAGE_STREAM_CHUNK)
-    async def _on_message_stream_chunk(self, event: Event) -> None:
-        self.page.chat_feed.append_stream_chunk(event.get("message_id", ""), event.get("delta", ""))
-
     @_handles(EventType.TOOL_EXECUTED)
     async def _on_tool_executed(self, event: Event) -> None:
         # 도구 실행이 끝나는 즉시 스트리밍 중인 발언 카드에 도구 카드를 추가합니다 (ADR-066). 쓰기 도구이면 카드 헤더에 경로와 변경 줄 수가 표시됩니다.
@@ -130,13 +123,8 @@ class ExpertEventView:
         if isinstance(tool_call, dict):
             self.page.chat_feed.add_tool_call(event.get("message_id", ""), tool_call)
 
-    @_handles(EventType.LLM_FALLBACK)
-    async def _on_llm_fallback(self, event: Event) -> None:
-        self.page.chat_feed.mark_fallback(event.get("message_id", ""), event.get("llm_meta"))
-
     @_handles(EventType.MESSAGE_ADDED)
     async def _on_message_added(self, event: Event) -> None:
-        self.page.chat_feed.append_message(event.get("message", {}))
         # 열려 있는 토큰·시간 차트 뷰는 발언이 추가될 때마다 최신 상태로 동기화합니다.
         await self.page.refresh_usage_views()
 
@@ -199,7 +187,6 @@ class ExpertEventView:
         run = self.page.runner.get(self.page.current_session_id)
         if run is not None and not run.turn_id and run.round_info == "Queue":
             self.page.chat_feed.set_busy(True, "정지 요청됨 — 대기를 취소합니다.", "Stopping")
-            self.page.chat_feed.set_stop_pending(True)
             return
         # 정지를 누른 화면뿐 아니라 같은 세션을 보고 있는 모든 화면이
         # 같은 상태를 보아야 합니다.
@@ -208,7 +195,6 @@ class ExpertEventView:
             "정지 요청됨 — 진행 중인 발언을 마친 후 지금까지의 토론 내용을 바탕으로 합성합니다.",
             "Stopping",
         )
-        self.page.chat_feed.set_stop_pending(True)
         ui.notify(
             "정지를 요청하였습니다. 진행 중인 발언을 마치는 대로 최종 합성 단계로 진행합니다.",
             type="warning",
@@ -249,7 +235,6 @@ class ExpertEventView:
     async def _on_tool_budget_exhausted(self, event: Event) -> None:
         # 에이전트는 지금 이 답을 기다리며 멈춰 있습니다. 알림은 지나가지만
         # 안내 줄은 답할 때까지 남습니다.
-        self.page.chat_feed.set_budget_request({k: v for k, v in event.items() if k != "type"})
         self.page.chat_feed.set_busy(
             True,
             f"[{event.get('agent_name', '')}] 도구 호출 상한({event.get('limit', 0)}회)에 도달하였습니다 — "
@@ -265,7 +250,6 @@ class ExpertEventView:
 
     @_handles(EventType.TOOL_BUDGET_RESOLVED)
     async def _on_tool_budget_resolved(self, event: Event) -> None:
-        self.page.chat_feed.clear_budget_request(event.get("id"))
         granted = event.get("granted", 0)
         if granted:
             ui.notify(
@@ -290,7 +274,6 @@ class ExpertEventView:
 
     @_handles(EventType.CONTEXT_WINDOW_EXHAUSTED)
     async def _on_context_window_exhausted(self, event: Event) -> None:
-        self.page.chat_feed.set_decision_request({k: v for k, v in event.items() if k != "type"})
         self.page.chat_feed.set_busy(
             True,
             f"[{event.get('agent_name', '')}] 컨텍스트 창 용량 초과 — "
@@ -306,7 +289,6 @@ class ExpertEventView:
 
     @_handles(EventType.CONTEXT_WINDOW_RESOLVED)
     async def _on_context_window_resolved(self, event: Event) -> None:
-        self.page.chat_feed.clear_budget_request(event.get("id"))
         granted = event.get("granted", 0)
         if granted:
             ui.notify(
@@ -332,7 +314,6 @@ class ExpertEventView:
     async def _on_tool_approval_requested(self, event: Event) -> None:
         # 에이전트는 이 답을 기다리며 멈춰 있습니다. 카드는 답하거나 시간이
         # 지나 거부될 때까지 남습니다.
-        self.page.chat_feed.add_approval({k: v for k, v in event.items() if k != "type"})
         self.page.chat_feed.set_busy(
             True,
             f"[{event.get('agent_name', '')}] `{event.get('tool_name', '')}` 실행 승인 대기 — "
@@ -348,7 +329,6 @@ class ExpertEventView:
 
     @_handles(EventType.TOOL_APPROVAL_RESOLVED)
     async def _on_tool_approval_resolved(self, event: Event) -> None:
-        self.page.chat_feed.remove_approval(event.get("id"))
         # "이 대화에서 허용·거부" 가 더해졌을 수 있습니다. 규칙 창의 숫자와 목록을 맞춥니다.
         self.page.roster_control.set_tool_rules(event.get("session_grants"), event.get("session_denials"))
         if event.get("note"):
@@ -380,7 +360,6 @@ class ExpertEventView:
     async def _on_plan_approval_requested(self, event: Event) -> None:
         # 턴 전체가 이 답을 기다리며 멈춰 있습니다 (ADR-028). 카드는 답하거나 대기
         # 시간이 끝날 때까지 남습니다.
-        self.page.chat_feed.set_plan_approval({k: v for k, v in event.items() if k != "type"})
         self.page.chat_feed.set_busy(
             True,
             "계획 승인 대기 — 태스크를 확인하고 승인하시거나, 의견을 적어 수정을 요청해 주십시오.",
@@ -395,7 +374,6 @@ class ExpertEventView:
 
     @_handles(EventType.PLAN_APPROVAL_RESOLVED)
     async def _on_plan_approval_resolved(self, event: Event) -> None:
-        self.page.chat_feed.clear_plan_approval(event.get("id"))
         decision = event.get("decision")
         if decision == "approve":
             self.page.chat_feed.set_busy(True, "계획을 승인하였습니다. 토론을 시작합니다.", "Debating")
