@@ -715,6 +715,22 @@ class PeerConsultationConfig(BaseModel):
         description="Tool-loop cap for the consulted agent while it answers (0 = no tools)",
     )
 
+# API 키도 주소도 없이 이 PC 에서 도는 런타임 (LiteLLM 공급자 접두사).
+KEYLESS_LOCAL_PROVIDERS = frozenset({"ollama", "ollama_chat", "lm_studio"})
+
+
+def system2_endpoint_known(model: str, api_base: Optional[str], api_key: Optional[str]) -> bool:
+    """System 2 생성형 LLM 에 닿을 연결 정보가 있는가 — 주소나 키가 있거나, 키 없이 도는 로컬 런타임.
+
+    설정(`AgentConfig`)과 실행 중인 에이전트(`agents.base.Agent`)가 같은 기준으로 판단합니다.
+    """
+    if api_base:
+        return True
+    if api_key and api_key.strip():
+        return True
+    return model.split("/", 1)[0] in KEYLESS_LOCAL_PROVIDERS
+
+
 class AgentConfig(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
@@ -839,12 +855,7 @@ class AgentConfig(BaseModel):
     @property
     def system2_is_live(self) -> bool:
         """True when the System 2 generative LLM has enough connection info to reach a real endpoint."""
-        if self.api_base:
-            return True
-        if self.api_key and self.api_key.strip():
-            return True
-        # Local runtimes that need neither an API key nor an explicit URL
-        return self.model.split("/", 1)[0] in {"ollama", "ollama_chat", "lm_studio"}
+        return system2_endpoint_known(self.model, self.api_base, self.api_key)
 
     @property
     def is_live(self) -> bool:

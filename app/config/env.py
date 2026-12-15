@@ -10,11 +10,13 @@ import re
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Mapping, MutableMapping, Optional, Set, Tuple
+from typing import Any, Callable, Dict, List, Mapping, MutableMapping, Optional, Set, Tuple, TypeVar
 
 from dotenv import dotenv_values, find_dotenv
 
 from .paths import resolve_workspace_dir
+
+Number = TypeVar("Number", int, float)
 
 WORKSPACE_VAR = "WORKSPACE_DIR"
 
@@ -148,6 +150,21 @@ _apply_defaults(os.environ)
 ENV_VAR_PATTERN = re.compile(r"\$\{([A-Za-z0-9_]+)(?::-(.*?))?\}")
 
 VAR_NAME_PATTERN = re.compile(r"[A-Za-z0-9_]+")
+
+def env_number(
+    name: str, default: Number, *, parse: Callable[[Any], Number] = float, allow_zero: bool = False,
+) -> Number:
+    """환경 변수를 수로 읽습니다. 비었거나, 수가 아니거나, 양수(`allow_zero` 면 0 이상)가 아니면 기본값.
+
+    도구 시간 한도·런타임 수 같은 운영 손잡이용입니다. 잘못 적은 값 하나로 앱이 뜨지 않으면 안 되므로
+    오류를 내지 않고 기본값으로 돌아갑니다.
+    """
+    try:
+        value = parse(os.environ.get(name, "") or default)
+    except (TypeError, ValueError):
+        return default
+    return value if (value >= 0 if allow_zero else value > 0) else default
+
 
 def _substitute_env(text: str, overrides: Optional[Mapping[str, str]] = None) -> str:
     """Expands ${VAR} / ${VAR:-default}, where the default may itself contain ${...}.

@@ -277,3 +277,27 @@ async def test_a_kept_connection_survives_when_its_key_leaves_dotenv(ui_page):
 
 def test_startup_state_remembers_the_dotenv_path():
     assert isinstance(env_module._STATE, DotenvState)  # noqa: SLF001
+
+
+# ------------------------------------------------------------------ 운영 손잡이 (env_number)
+
+
+@pytest.mark.parametrize("raw, kwargs, expected", [
+    (None, {}, 5.0),                          # 없으면 기본값
+    ("2.5", {}, 2.5),
+    ("abc", {}, 5.0),                         # 수가 아니면 기본값
+    ("0", {}, 5.0),                           # 양수만
+    ("0", {"allow_zero": True}, 0.0),         # 0 을 허용하는 손잡이 (대기 0초 = 기다리지 않음)
+    ("-1", {"allow_zero": True}, 5.0),
+    ("3", {"parse": int}, 3),
+    ("3.5", {"parse": int}, 5.0),             # 정수 손잡이에 소수는 기본값
+])
+def test_env_number_falls_back_instead_of_failing(monkeypatch, raw, kwargs, expected):
+    from app.config import env_number
+
+    if raw is None:
+        monkeypatch.delenv("MADO_TEST_KNOB", raising=False)
+    else:
+        monkeypatch.setenv("MADO_TEST_KNOB", raw)
+    value = env_number("MADO_TEST_KNOB", 5.0, **kwargs)
+    assert value == expected and type(value) is type(expected)

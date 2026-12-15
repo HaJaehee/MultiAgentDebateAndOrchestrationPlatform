@@ -12,6 +12,7 @@ from app.config import (
     PeerConsultationConfig,
     SequentialThinkingConfig,
     resolve_agent_icon,
+    system2_endpoint_known,
 )
 
 logger = logging.getLogger(__name__)
@@ -211,12 +212,8 @@ class Agent(BaseModel):
 
     @property
     def system2_is_live(self) -> bool:
-        """System 2 생성형 LLM 엔드포인트의 연결 정보가 설정되어 있는지 여부."""
-        if self.api_base:
-            return True
-        if self.api_key and self.api_key.strip():
-            return True
-        return self.model.split("/", 1)[0] in {"ollama", "ollama_chat", "lm_studio"}
+        """System 2 생성형 LLM 엔드포인트의 연결 정보가 설정되어 있는지 여부 (`config.system2_endpoint_known`)."""
+        return system2_endpoint_known(self.model, self.api_base, self.api_key)
 
     @property
     def is_live(self) -> bool:

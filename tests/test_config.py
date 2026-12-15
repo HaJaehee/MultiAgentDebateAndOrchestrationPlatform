@@ -1,5 +1,7 @@
 import os
 from pathlib import Path
+from types import SimpleNamespace
+
 import pytest
 from app.config import AgentConfig, RootConfig, load_config, resolve_env_vars
 
@@ -40,3 +42,21 @@ def test_orchestrator_required():
     }
     with pytest.raises(ValueError, match="orchestrator"):
         RootConfig.model_validate(invalid_data)
+
+
+@pytest.mark.parametrize("model, api_base, api_key, expected", [
+    ("openai/gpt-4o", None, None, False),
+    ("openai/gpt-4o", "http://127.0.0.1:8080/v1", None, True),
+    ("openai/gpt-4o", None, "  ", False),      # 공백뿐인 키는 키가 아닙니다
+    ("openai/gpt-4o", None, "sk-x", True),
+    ("ollama/qwen3", None, None, True),         # 키도 주소도 없이 도는 로컬 런타임
+    ("lm_studio/llama", None, None, True),
+])
+def test_config_and_running_agent_judge_a_system2_endpoint_the_same_way(model, api_base, api_key, expected):
+    from app.agents.base import Agent
+    from app.config import AgentConfig, system2_endpoint_known
+
+    assert system2_endpoint_known(model, api_base, api_key) is expected
+    cfg = AgentConfig(name="A", role="R", model=model, api_base=api_base, api_key=api_key)
+    assert cfg.system2_is_live is expected
+    assert Agent.system2_is_live.fget(SimpleNamespace(model=model, api_base=api_base, api_key=api_key)) is expected

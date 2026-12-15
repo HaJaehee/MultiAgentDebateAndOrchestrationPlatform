@@ -33,15 +33,9 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import Any, Deque, Dict, List, Optional, Tuple
 
+from app.config import env_number
+
 logger = logging.getLogger(__name__)
-
-
-def _env_float(name: str, default: float) -> float:
-    try:
-        value = float(os.environ.get(name, "") or default)
-    except (TypeError, ValueError):
-        return default
-    return value if value > 0 else default
 
 
 def diagnostics_enabled() -> bool:
@@ -50,7 +44,7 @@ def diagnostics_enabled() -> bool:
 
 # 루프 박동 간격과, 이만큼 늦으면 정체로 적는 기준(초).
 HEARTBEAT_SECONDS = 0.1
-STALL_SECONDS = _env_float("MADO_STALL_SECONDS", 1.0)
+STALL_SECONDS = env_number("MADO_STALL_SECONDS", 1.0)
 # 정체가 길어지면 이 간격마다 스택을 다시 남깁니다. 같은 자리에 머무는지, 옮겨 가는지가 보입니다.
 RESAMPLE_SECONDS = 5.0
 # 한 번의 스택에 남길 프레임 수 (안쪽부터).

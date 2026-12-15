@@ -60,35 +60,15 @@ argv 로, sandbox 는 `SANDBOX_WORKSPACE` 를 env 로. 프로세스가 살아 �
 
 import asyncio
 import logging
-import os
 import time
 from collections import deque
 from pathlib import Path
 from typing import Awaitable, Callable, Deque, Dict, List, Optional, Set
 
-from app.config import get_config, resolve_workspace_dir
-from app.mcp.client import positive_float_env
+from app.config import env_number, get_config, resolve_workspace_dir
 from app.mcp.manager import MCPManager
 
 logger = logging.getLogger(__name__)
-
-
-def _positive_int_env(name: str, default: int) -> int:
-    """환경 변수를 양의 정수로 읽습니다. 비었거나 이상하면 기본값."""
-    try:
-        value = int(os.environ.get(name, "") or default)
-    except (TypeError, ValueError):
-        return default
-    return value if value > 0 else default
-
-
-def _seconds_env(name: str, default: float) -> float:
-    """환경 변수를 0 이상의 초로 읽습니다. 비었거나 이상하면 기본값."""
-    try:
-        value = float(os.environ.get(name, "") or default)
-    except (TypeError, ValueError):
-        return default
-    return value if value >= 0 else default
 
 
 # 동시에 띄워 둘 수 있는 런타임(=서로 다른 작업 공간)의 수.
@@ -96,27 +76,27 @@ def _seconds_env(name: str, default: float) -> float:
 # 런타임 하나가 conf.json 의 켜진 서버 수만큼 프로세스를 띄웁니다(기본 4개:
 # node 2 + python 2). 여기에 샌드박스가 자기 안에서 IPython 커널을 더 띄웁니다.
 # 그래서 이 값은 "동시에 돌릴 토론 수" 가 아니라 **메모리 예산**입니다.
-MAX_RUNTIMES = _positive_int_env("MCP_MAX_RUNTIMES", 4)
+MAX_RUNTIMES = env_number("MCP_MAX_RUNTIMES", 4, parse=int)
 
 # 아무도 안 쓰는 런타임을 살려 두는 시간(초).
-IDLE_TTL = positive_float_env("MCP_RUNTIME_IDLE_TTL", 300.0)
+IDLE_TTL = env_number("MCP_RUNTIME_IDLE_TTL", 300.0)
 
 # 가용 슬롯 확보 대기 타임아웃(초 단위). 초과 시 요청을 거부하며, 0이면 대기열 없이 즉시 거절합니다.
 #
 # 대기 중인 턴은 DB 레코드가 생성되지 않은 상태이며 사용자 취소가 가능하므로 여유 있게 설정합니다.
 # 계획 승인 대기 턴(기본 10분) 또한 슬롯을 점유하므로 기본값을 15분(900초)으로 유지합니다.
-WAIT_TIMEOUT = _seconds_env("MCP_RUNTIME_WAIT", 900.0)
+WAIT_TIMEOUT = env_number("MCP_RUNTIME_WAIT", 900.0, allow_zero=True)
 
 # 대기열 최상위 턴의 대기 시간 및 현재 턴의 사용 시간이 이 기준(초)을 초과할 때 라운드 경계에서 슬롯을 양보합니다.
 # 0으로 설정 시 슬롯 양보를 비활성화합니다 (라운드를 넘어 샌드박스 인메모리 변수를 유지해야 하는 환경).
-YIELD_AFTER = _seconds_env("MCP_RUNTIME_YIELD_AFTER", 60.0)
+YIELD_AFTER = env_number("MCP_RUNTIME_YIELD_AFTER", 60.0, allow_zero=True)
 
 # 대기열 대기 중 사용자 중단(Abort) 요청 폴링 주기(초 단위).
 ABORT_POLL_SECONDS = 1.0
 
 # 샌드박스 커널은 런타임마다 따로 뜹니다. conf.json 의 값을 그대로 N 벌 두면
 # 커널 수가 곱으로 붙으므로, 런타임 상한으로 나눠 예산을 유지합니다.
-SANDBOX_NAMESPACE_BUDGET = _positive_int_env("SANDBOX_MAX_NAMESPACES", 16)
+SANDBOX_NAMESPACE_BUDGET = env_number("SANDBOX_MAX_NAMESPACES", 16, parse=int)
 
 
 class RuntimeCapacityError(RuntimeError):

@@ -14,7 +14,7 @@ conf.json은 표준 라이브러리 `json`만으로 읽고 쓸 수 있는 JSON �
 이 모듈에서 내보내는 심볼이 설정 패키지의 공개 API이며, 애플리케이션 내부 모듈은 이를 통해 참조합니다.
 """
 
-from app.config.env import DotenvReload, join_text_lines, reload_dotenv, resolve_env_vars
+from app.config.env import DotenvReload, env_number, join_text_lines, reload_dotenv, resolve_env_vars
 from app.config.paths import (
     DATA_DIR,
     DEFAULT_CONFIG_PATH,
@@ -67,6 +67,7 @@ from app.config.schema import (
     ToolSecurityConfig,
     TrialConfig,
     clamp_sub_debate_rounds,
+    system2_endpoint_known,
 )
 from app.config.loader import (
     active_config_path,
@@ -143,6 +144,7 @@ __all__ = [
     "TOOL_ITERATION_CEILING",
     "TOOL_LOADING_PREFIX",
     "AgentConfig",
+    "system2_endpoint_known",
     "AppConfig",
     "DecisionLLMConfig",
     "DotenvReload",
@@ -172,6 +174,7 @@ __all__ = [
     "read_conf_file",
     "read_raw_agent_entry",
     "reload_dotenv",
+    "env_number",
     "remove_agent_from_conf_file",
     "remove_mcp_server_from_conf_file",
     "remove_tool_security_rule_from_conf_file",

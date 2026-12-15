@@ -19,7 +19,7 @@ from mcp.client.stdio import StdioServerParameters, stdio_client
 from mcp.client.streamable_http import streamablehttp_client
 from pydantic import BaseModel
 
-from app.config import strip_extended_path_prefix
+from app.config import env_number, strip_extended_path_prefix
 from app.mcp.policy import MEMORY_GRAPH_DIRNAME, server_environment
 from app.mcp.protected import protected_files
 
@@ -80,25 +80,16 @@ STARTUP_TIMEOUT = 60.0
 SHUTDOWN_TIMEOUT = 10.0
 
 
-def positive_float_env(name: str, default: float) -> float:
-    """환경 변수를 양수 실수로 읽습니다. 비었거나 이상하면 기본값."""
-    try:
-        value = float(os.environ.get(name, "") or default)
-    except (TypeError, ValueError):
-        return default
-    return value if value > 0 else default
-
-
 # 도구 한 번에 허용하는 시간(초). 이게 없으면 응답하지 않는 서버(무한 루프에 빠진
 # 스크립트, 끊긴 원격, 입력을 기다리는 CLI) 하나가 토론 전체를 영원히 붙잡습니다.
 # 태스크가 멈춰 있으면 취소도 종료도 먹지 않아서, 겉보기에는 서버가 죽은 것과
 # 구분되지 않습니다.
-TOOL_CALL_TIMEOUT = positive_float_env("MCP_TOOL_TIMEOUT", 180.0)
+TOOL_CALL_TIMEOUT = env_number("MCP_TOOL_TIMEOUT", 180.0)
 
 # 도구 결과 한 건의 상한(문자). 서버가 수십 MB를 돌려주는 일이 실제로 있습니다
 # (큰 파일 읽기, 재귀 디렉터리 목록). 그대로 두면 컨텍스트 계산·DB 기록·화면
 # 렌더링이 차례로 무너지고, 그 무게가 프로세스 전체를 끌고 갑니다.
-MAX_TOOL_OUTPUT_CHARS = int(positive_float_env("MCP_TOOL_MAX_CHARS", 200_000))
+MAX_TOOL_OUTPUT_CHARS = int(env_number("MCP_TOOL_MAX_CHARS", 200_000.0))
 
 
 # 이 호스트가 스스로 띄우는 서버에게 알리는 값. 샌드박스는 이것이 있을 때만 새로 만든 그림을 `ImageContent` 로도

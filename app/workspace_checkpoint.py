@@ -35,7 +35,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Set, Tuple
 
 from app.code_diff import TRUNCATION_MARK
-from app.mcp.client import positive_float_env
+from app.config import env_number
 from app.mcp.manager import find_git_executable
 from app.workspace_files import EXCLUDED_DIRS
 
@@ -62,8 +62,8 @@ GIT_TIMEOUT = 120
 GC_TIMEOUT = 900
 
 # 체크포인트 보존 정책 (작업 공간별). 최근 턴 수 또는 최근 경과일 기준을 충족하는 스냅샷을 보존하며, 두 기준을 모두 초과한 턴만 정리합니다.
-KEEP_TURNS = int(positive_float_env("CHECKPOINT_KEEP_TURNS", 200))
-KEEP_DAYS = positive_float_env("CHECKPOINT_KEEP_DAYS", 30.0)
+KEEP_TURNS = int(env_number("CHECKPOINT_KEEP_TURNS", 200.0))
+KEEP_DAYS = env_number("CHECKPOINT_KEEP_DAYS", 30.0)
 
 _IDENTITY = {
     "GIT_AUTHOR_NAME": "MADO", "GIT_AUTHOR_EMAIL": "mado@localhost",
