@@ -17,6 +17,7 @@ import pytest
 from sqlalchemy import select
 
 from app import graph_store
+from app.orchestration import graph_files
 from app.agents.llm_types import LLMUnavailableError
 from app.agents.pool import AgentPool
 from app.bench import load_scenario
@@ -407,7 +408,7 @@ async def test_a_chosen_graph_is_the_base_to_change_and_the_fallback(graphs):
             {"id": "e2", "from": ["only", "out"], "to": ["end", "in"]},
         ],
     })
-    graph_store.save_graph(base)
+    graph_files.save_graph(base)
     sid = await _session(graph_id="base")
     llm = DrawingLLM(["못 그립니다", "못 그립니다"])
     _state, events = await _run(llm, sid)

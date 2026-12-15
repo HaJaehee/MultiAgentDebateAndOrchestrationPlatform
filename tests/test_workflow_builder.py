@@ -32,7 +32,7 @@ from app.config import (
 )
 from app.config import editors as editors_module
 from app.config import loader as config_module
-from app.graph_store import load_graph
+from app.orchestration.graph_files import load_graph
 from app.orchestration import graph_draft
 from app.orchestration import workflow_builder as wb
 from app.orchestration.graph import validate_graph

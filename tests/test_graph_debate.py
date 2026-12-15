@@ -36,6 +36,7 @@ from app.orchestration.graph import (
     validate_graph,
 )
 from app import graph_store
+from app.orchestration import graph_files
 from tests.fake_llm import FakeLLMCaller
 
 DB_URL = "sqlite+aiosqlite:///:memory:"
@@ -214,14 +215,14 @@ def test_a_join_that_never_gets_all_inputs_is_reported_as_pending():
 
 def test_graph_files_round_trip_atomically(tmp_path):
     spec = parse_graph(example())
-    graph_store.save_graph(spec, tmp_path)
-    assert graph_store.load_graph("review-loop", tmp_path).dump() == spec.dump()
+    graph_files.save_graph(spec, tmp_path)
+    assert graph_files.load_graph("review-loop", tmp_path).dump() == spec.dump()
     assert [p.name for p in tmp_path.iterdir()] == ["review-loop.json"], "임시 파일이 남으면 안 됩니다"
     (tmp_path / "broken.json").write_text("{not json", encoding="utf-8")
-    assert graph_store.list_graphs(tmp_path) == [("review-loop", spec.name)]
-    assert graph_store.free_graph_id("review-loop", tmp_path) == "review-loop-2"
+    assert graph_files.list_graphs(tmp_path) == [("review-loop", spec.name)]
+    assert graph_files.free_graph_id("review-loop", tmp_path) == "review-loop-2"
     with pytest.raises(ValueError):
-        graph_store.load_graph("../conf", tmp_path)
+        graph_files.load_graph("../conf", tmp_path)
 
 
 def test_graph_files_write_only_what_differs_from_the_defaults():
@@ -241,7 +242,7 @@ def test_graph_files_write_only_what_differs_from_the_defaults():
 def test_a_file_whose_inner_id_differs_is_refused(tmp_path):
     (tmp_path / "a.json").write_text(json.dumps(example(id="b")), encoding="utf-8")
     with pytest.raises(ValueError, match="파일 이름과 다릅니다"):
-        graph_store.load_graph("a", tmp_path)
+        graph_files.load_graph("a", tmp_path)
 
 
 @pytest.mark.parametrize("content,expected", [
@@ -339,7 +340,7 @@ async def test_the_example_graph_runs_end_to_end(graphs, monkeypatch, frozen_clo
         from app.database import models
         stopped = models.utc_now()
         monkeypatch.setattr(models, "utc_now", lambda: stopped)
-    graph_store.save_graph(parse_graph(example()))
+    graph_files.save_graph(parse_graph(example()))
     sid = await _session()
     llm = GraphLLM(gate_answers=['{"decision": "no", "reason": "인증 누락"}', '{"decision": "yes", "reason": "해결됨"}'])
     events: List[Dict[str, Any]] = []
@@ -370,7 +371,7 @@ async def test_the_example_graph_runs_end_to_end(graphs, monkeypatch, frozen_clo
 
 @pytest.mark.asyncio
 async def test_each_node_sees_only_what_its_wires_carry(graphs):
-    graph_store.save_graph(parse_graph(example()))
+    graph_files.save_graph(parse_graph(example()))
     sid = await _session()
     llm = GraphLLM(gate_answers=['{"decision": "no", "reason": "인증 누락"}', '{"decision": "yes", "reason": "ok"}'])
     await OrchestratorEngine(agent_pool=_pool(), llm_caller=llm).run_turn(session_id=sid, user_prompt="캐시")
@@ -400,7 +401,7 @@ async def test_each_node_sees_only_what_its_wires_carry(graphs):
 async def test_an_unreadable_gate_answer_takes_the_default_branch_and_says_so(graphs):
     data = example()
     data["nodes"][5]["default"] = "yes"
-    graph_store.save_graph(parse_graph(data))
+    graph_files.save_graph(parse_graph(data))
     sid = await _session()
     llm = GraphLLM(gate_answers=["음… 잘 모르겠습니다"])
     state = await OrchestratorEngine(agent_pool=_pool(), llm_caller=llm).run_turn(session_id=sid, user_prompt="캐시")
@@ -412,7 +413,7 @@ async def test_an_unreadable_gate_answer_takes_the_default_branch_and_says_so(gr
 
 @pytest.mark.asyncio
 async def test_a_loop_that_never_passes_stops_at_the_visit_cap_and_still_synthesizes(graphs):
-    graph_store.save_graph(parse_graph(example()))
+    graph_files.save_graph(parse_graph(example()))
     sid = await _session()
     llm = GraphLLM(gate_answers=['{"decision": "no", "reason": "아직"}'] * 10)
     events: List[Dict[str, Any]] = []
@@ -443,7 +444,7 @@ async def test_without_a_graph_the_turn_does_not_start_or_record_the_request(gra
 async def test_an_invalid_graph_file_is_refused_with_its_errors(graphs):
     data = example()
     data["edges"].append({"id": "e9", "from": ["merge", "out"], "to": ["impl", "in"]})
-    graph_store.save_graph(parse_graph(data))
+    graph_files.save_graph(parse_graph(data))
     sid = await _session()
     with pytest.raises(GraphTurnError, match="멈출 조건이 없습니다"):
         await OrchestratorEngine(agent_pool=_pool(), llm_caller=GraphLLM()).run_turn(session_id=sid, user_prompt="x")
@@ -455,7 +456,7 @@ async def test_an_invalid_graph_file_is_refused_with_its_errors(graphs):
 
 @pytest.mark.asyncio
 async def test_a_stop_request_ends_the_graph_and_synthesizes(graphs):
-    graph_store.save_graph(parse_graph(example()))
+    graph_files.save_graph(parse_graph(example()))
     sid = await _session()
     control = TurnControl()
 
@@ -479,7 +480,7 @@ async def test_a_stop_request_ends_the_graph_and_synthesizes(graphs):
 async def test_a_start_without_plan_hands_the_request_straight_to_the_first_node(graphs):
     data = example()
     data["nodes"][0]["plan"] = False
-    graph_store.save_graph(parse_graph(data))
+    graph_files.save_graph(parse_graph(data))
     sid = await _session()
     llm = GraphLLM(gate_answers=['{"decision": "yes", "reason": "ok"}'])
     await OrchestratorEngine(agent_pool=_pool(), llm_caller=llm).run_turn(session_id=sid, user_prompt="캐시")

@@ -65,7 +65,7 @@ from app.agents.pool import get_agent_pool
 from app.config import DEFAULT_CONFIG_PATH, DEFAULT_SUB_DEBATE_ROUNDS, PROJECT_ROOT, get_config
 from app.database.models import SessionAgentModel, SessionModel, ToolCallRecordModel, TurnModel
 from app.database.session import get_engine, get_session_factory, init_db
-from app.graph_store import load_graph
+from app.orchestration.graph_files import load_graph
 from app.headless import HeadlessError, create_session, turn_result
 from app.mcp.pool import get_runtime_pool
 from app.orchestration import context_memory as memory

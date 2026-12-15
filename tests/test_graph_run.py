@@ -13,7 +13,7 @@ from typing import Any, Dict, List
 
 import pytest
 
-from app import graph_store
+from app.orchestration import graph_files
 from app.orchestration.engine import OrchestratorEngine
 from app.orchestration.graph import parse_graph
 from app.orchestration.graph_run import GraphRunTracker, NodeBadges, last_graph_turn, node_labels
@@ -24,7 +24,7 @@ GATE_NO_THEN_YES = ['{"decision": "no", "reason": "인증 누락"}', '{"decision
 
 
 async def _run_example(gate_answers) -> Dict[str, Any]:
-    graph_store.save_graph(parse_graph(example()))
+    graph_files.save_graph(parse_graph(example()))
     sid = await _session()
     events: List[Dict[str, Any]] = []
 

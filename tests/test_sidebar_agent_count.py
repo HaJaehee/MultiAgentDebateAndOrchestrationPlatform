@@ -13,6 +13,7 @@
 import pytest
 
 from app import graph_store
+from app.orchestration import graph_files
 from app.agents.pool import AgentPool
 from app.config import AgentConfig
 from app.database.models import SessionModel
@@ -29,7 +30,7 @@ FIVE = ["orchestrator", "architect", "coder", "critic", "researcher"]
 def graphs(tmp_path, monkeypatch):
     """architect → coder 두 명만 놓인 그래프 `pair` 가 있는 그래프 폴더."""
     monkeypatch.setattr(graph_store, "graphs_dir", lambda: tmp_path)
-    graph_store.save_graph(graph_from_card_order("pair", "둘이서", ["architect", "coder"]))
+    graph_files.save_graph(graph_from_card_order("pair", "둘이서", ["architect", "coder"]))
     return tmp_path
 
 
@@ -76,7 +77,7 @@ def test_sessions_sharing_a_graph_read_the_file_once(graphs, monkeypatch):
 
     def counting(graph_id):
         reads.append(graph_id)
-        return graph_store.graph_agent_keys(graph_id)
+        return graph_files.graph_agent_keys(graph_id)
 
     monkeypatch.setattr(sidebar, "graph_agent_keys", counting)
     graph_keys = {}
@@ -117,7 +118,7 @@ def test_roster_badge_shows_the_same_number_as_the_card(graphs, monkeypatch):
     assert active_agent_count(SessionModel(active_agents=checked)) == 4
 
     # 그래프 토론으로 바꾸면 둘 다 그래프를 봅니다. 꺼 둔 critic 은 수와 무관합니다.
-    control.state.graph_agent_keys = set(graph_store.graph_agent_keys("pair"))
+    control.state.graph_agent_keys = set(graph_files.graph_agent_keys("pair"))
     control.update_summary_badge()
     assert control.summary_badge.text == "3 Agents Active"
     assert active_agent_count(graph_session("pair", active=checked)) == 3

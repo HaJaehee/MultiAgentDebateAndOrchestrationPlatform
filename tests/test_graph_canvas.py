@@ -11,6 +11,7 @@
 import pytest
 
 from app import graph_store
+from app.orchestration import graph_files
 from app.orchestration.graph import graph_from_card_order, parse_graph, validate_graph
 from app.ui.components.graph_canvas import auto_layout, canvas_to_spec, spec_to_canvas
 from tests.test_graph_debate import AGENTS, example
@@ -150,8 +151,8 @@ def test_a_new_blank_graph_is_valid_and_saved(tmp_path, monkeypatch):
     from app.ui.graph_page import new_blank_graph
 
     monkeypatch.setattr(graph_store, "graphs_dir", lambda: tmp_path)
-    monkeypatch.setattr("app.ui.graph_page.free_graph_id", lambda base: graph_store.free_graph_id(base, tmp_path))
-    monkeypatch.setattr("app.ui.graph_page.save_graph", lambda spec: graph_store.save_graph(spec, tmp_path))
+    monkeypatch.setattr("app.ui.graph_page.free_graph_id", lambda base: graph_files.free_graph_id(base, tmp_path))
+    monkeypatch.setattr("app.ui.graph_page.save_graph", lambda spec: graph_files.save_graph(spec, tmp_path))
     spec = new_blank_graph()
     assert (tmp_path / f"{spec.id}.json").is_file()
     report = validate_graph(spec, AGENTS)

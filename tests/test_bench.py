@@ -16,6 +16,7 @@ import pytest
 from sqlalchemy import select
 
 from app import bench, graph_store
+from app.orchestration import graph_files
 from app.agents.decision import DecisionAnswer, DecisionResponse
 from app.agents.pool import get_agent_pool
 from app.headless import HeadlessError, create_session
@@ -345,7 +346,7 @@ def _one_step_graph() -> dict:
 def graphs(tmp_path, monkeypatch):
     folder = tmp_path / "graphs"
     monkeypatch.setattr(graph_store, "graphs_dir", lambda: folder)
-    graph_store.save_graph(parse_graph(_one_step_graph()))
+    graph_files.save_graph(parse_graph(_one_step_graph()))
     return folder
 
 

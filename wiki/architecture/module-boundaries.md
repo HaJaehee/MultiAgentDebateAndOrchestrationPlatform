@@ -52,13 +52,29 @@ flowchart LR
 The debate never imports a screen. That is what lets a debate finish in the background after the browser
 tab that started it is gone (see [Engine Lifecycle §4](file:///d:/MultiAgentDebateOrchestration/wiki/orchestration/engine-lifecycle.md)).
 
-Small modules at the root of `app/` that everything may use carry no dependencies of their own:
-`events.py` (event names), `routes.py` (page addresses), `timestamps.py` (time formatting),
-`tool_rules.py` (the tool security rule grammar).
+### 1.1. Modules at the root of `app/`
 
-`plugins.py` goes the other way: it sits above `orchestration/` and `agents/` because it registers into both, and
-the engine side may not import it ([Host Tools and Plugins](../agents/host-tools.md)). Strategies and host tools only see
-what was registered.
+Every module directly under `app/` belongs to one of three layers, and a new one must be listed in one of
+them (`test_every_root_module_is_classified`). `app.main` sits above everything and assembles it.
+
+| Layer | Modules | May not import |
+| :--- | :--- | :--- |
+| Leaves | `about`, `code_diff`, `events`, `export_mermaid`, `graph_store`, `mermaid_lint`, `routes`, `timestamps`, `tool_rules` | screens, `app.main`, `orchestration/`, `agents/`, `mcp/`, `database/`, the two layers below |
+| Engine support | `security`, `workspace_files`, `workspace_checkpoint` | screens, `app.main`, `orchestration/`, `agents/`, services |
+| Services above the engine | `api`, `bench`, `code_versions`, `diagnostics`, `export`, `headless`, `mcp_server`, `modelcheck`, `plugins`, `session_fork`, `session_ops` | screens, `app.main` |
+
+The engine side (`orchestration/`, `agents/`, `mcp/`, `database/`, `config/`) may use leaves and engine support,
+never a service. `plugins.py` is one of the services: it registers into `orchestration/` and `agents/`, and the
+engine side only sees what was registered ([Host Tools and Plugins](../agents/host-tools.md)).
+
+These modules stay at the root instead of moving into packages because the MADOWarGame driver imports some of them
+by path (`graph_store`, `session_fork`, `routes`, §5). The rules keep their direction without moving them.
+
+`graph_store.py` holds only `graphs_dir()`, the folder the driver writes graph files into. Reading, writing and
+listing graph files is in [orchestration/graph_files.py](file:///d:/MultiAgentDebateOrchestration/app/orchestration/graph_files.py),
+which looks the folder up through `graph_store.graphs_dir` on every call, so a test that swaps that function still
+moves every read and write. Before this split the graph store imported `orchestration/` and was imported back by
+the graph phase, a cycle hidden behind a function-level import.
 
 ## 2. Inside the Orchestration Package
 
@@ -104,7 +120,7 @@ is fixed but left in the list also fails the test, so the list can only shrink.
   | What a turn returns: `DebateState` (`messages`, `turn_message_start`, `failed_agent_keys`, `tool_records`, `usage.as_meta()`), `DebateMessage` fields, `turns.failed_agents` | `orchestration/state.py`, `turns.py` |
   | Config: `get_config(reload, config_path)`, `RootConfig` (`app`, `agents`, `tool_security.mode`, `tool_loading.enabled`), `AgentConfig.enabled`·`decision_llm`, `DecisionLLMConfig` (`enabled`, `is_live`, `backend`), the connection fields of `config_snapshot_of` | `config/`, `agents/personas.py` |
   | Rows it writes or reads directly: `SessionModel`, `SessionAgentModel`, `MessageModel`, `TurnModel` columns, `TURN_COMPLETED`; strategy names `sequential_debate`, `graph_debate` | `database/models.py`, `orchestration/strategies.py` |
-  | Graph files it writes into `graphs_dir()`, and the behaviour they depend on: `parse_graph`, `validate_graph`, `GraphScheduler`, `GraphRunner.heading_to_end` (ADR-048) | `graph_store.py`, `orchestration/graph.py`, `phases/graph.py` |
+  | Graph files it writes into `graphs_dir()`, and the behaviour they depend on: `parse_graph`, `validate_graph`, `GraphScheduler`, `GraphRunner.heading_to_end` (ADR-048) | `graph_store.py` (folder only), `orchestration/graph.py`, `orchestration/graph_files.py` (reading), `phases/graph.py` |
   | Connection check (ADR-054): `targets_for_agents`, `check_target`, `format_profile`, `save_profile`, `ModelProfile`, `CheckResult` | `agents/model_check.py` |
   | The staff's scale question: `DecisionCaller().evaluate`, `DecisionQuestion`, `DecisionResponse` | `agents/decision.py` |
   | Branch games: `fork_session(db, session_id, turn_id)`, `compare_url` | `session_fork.py`, `routes.py` |

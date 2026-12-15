@@ -26,7 +26,7 @@ from app.config import DEFAULT_SUB_DEBATE_ROUNDS, MAX_SUB_DEBATE_ROUNDS, ORCHEST
 from app.database.models import ArtifactModel, MessageModel, SessionModel, TurnModel
 from app.database.session import get_session_factory
 from app.events import EventType
-from app.graph_store import load_graph
+from app.orchestration.graph_files import load_graph
 from app.orchestration import turns
 from app.orchestration.runner import get_debate_runner
 from app.orchestration.session_title import API_SESSION_TITLE

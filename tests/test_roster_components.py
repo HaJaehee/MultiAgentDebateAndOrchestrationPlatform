@@ -12,6 +12,7 @@ import pytest
 from nicegui import ui
 
 from app import graph_store
+from app.orchestration import graph_files
 from app.agents.pool import AgentPool
 from app.agents.skills import Skill
 from app.config import DEFAULT_SUB_DEBATE_ROUNDS, MAX_SUB_DEBATE_ROUNDS, AgentConfig
@@ -667,7 +668,7 @@ def test_the_adaptive_strategy_needs_no_graph_and_keeps_the_checkboxes(state, tm
 
 def test_a_base_graph_is_named_and_a_missing_one_is_only_a_warning(state, tmp_path, monkeypatch):
     monkeypatch.setattr(graph_store, "graphs_dir", lambda: tmp_path)
-    graph_store.save_graph(graph_from_card_order("base", "기준 줄", ["coder"]))
+    graph_files.save_graph(graph_from_card_order("base", "기준 줄", ["coder"]))
     state.strategy_name = "adaptive_graph"
     state.graph_id = "base"
     row = _graph_row(state)
@@ -681,7 +682,7 @@ def test_a_base_graph_is_named_and_a_missing_one_is_only_a_warning(state, tmp_pa
 
 def test_the_hand_drawn_strategy_still_locks_to_the_graph(state, tmp_path, monkeypatch):
     monkeypatch.setattr(graph_store, "graphs_dir", lambda: tmp_path)
-    graph_store.save_graph(graph_from_card_order("base", "기준 줄", ["coder"]))
+    graph_files.save_graph(graph_from_card_order("base", "기준 줄", ["coder"]))
     state.strategy_name = "graph_debate"
     state.graph_id = "base"
     row = _graph_row(state)

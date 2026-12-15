@@ -18,6 +18,7 @@ import pytest
 from sqlalchemy import select
 
 from app import graph_store
+from app.orchestration import graph_files
 from app.agents.pool import AgentPool
 from app.config import (
     DEFAULT_SUB_DEBATE_ROUNDS,
@@ -532,7 +533,7 @@ def _graph() -> Dict[str, Any]:
 @pytest.mark.asyncio
 async def test_in_a_graph_the_conclusion_reaches_nodes_whatever_their_wires_carry(tmp_path, monkeypatch):
     monkeypatch.setattr(graph_store, "graphs_dir", lambda: tmp_path)
-    graph_store.save_graph(parse_graph(_graph()))
+    graph_files.save_graph(parse_graph(_graph()))
     sid = await _session(strategy="graph_debate", max_rounds=3, graph_id="two-steps")
     llm = IssueLLM()
     state = await _run(llm, sid)
@@ -551,7 +552,7 @@ async def test_in_a_graph_the_conclusion_reaches_nodes_whatever_their_wires_carr
 @pytest.mark.asyncio
 async def test_a_graph_turn_resumes_after_a_crash_inside_a_sub_debate(tmp_path, monkeypatch):
     monkeypatch.setattr(graph_store, "graphs_dir", lambda: tmp_path)
-    graph_store.save_graph(parse_graph(_graph()))
+    graph_files.save_graph(parse_graph(_graph()))
     sid = await _session(strategy="graph_debate", max_rounds=3, graph_id="two-steps")
     with pytest.raises(asyncio.CancelledError):
         await _run(IssueLLM(crash_at_side=2), sid)

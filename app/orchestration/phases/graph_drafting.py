@@ -17,7 +17,7 @@ from app.agents.base import Agent
 from app.agents.llm_types import LLMUnavailableError
 from app.agents.reasoning import strip_reasoning_trace
 from app.events import EventCallback, EventType
-from app.graph_store import load_graph
+from app.orchestration.graph_files import load_graph
 from app.orchestration import graph_draft, turns
 from app.orchestration.graph import GraphSpec, parse_graph
 from app.orchestration.phases.base import PhaseExecutor

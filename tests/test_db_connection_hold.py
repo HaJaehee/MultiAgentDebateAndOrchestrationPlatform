@@ -15,7 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import AsyncAdaptedQueuePool
 
-from app import graph_store
+from app.orchestration import graph_files
 from app.database import session as db_session
 from app.database.models import MessageModel, SessionModel
 from app.orchestration.control import TurnControl
@@ -112,7 +112,7 @@ async def test_a_second_turn_with_memory_and_comments_also_lets_go(engine):
 
 @pytest.mark.asyncio
 async def test_graph_turns_let_go(engine, graphs):
-    graph_store.save_graph(parse_graph(example()))
+    graph_files.save_graph(parse_graph(example()))
     llm = _watching(GraphLLM)(
         engine.pool, gate_answers=['{"decision": "no", "reason": "인증 누락"}', '{"decision": "yes", "reason": "해결됨"}'],
     )

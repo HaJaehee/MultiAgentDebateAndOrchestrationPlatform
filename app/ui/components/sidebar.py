@@ -23,7 +23,7 @@ from app.database.search import SearchHit, search_sessions
 from app.database.session import get_session_factory
 from app.export import build_session_markdown, safe_filename
 from app.timestamps import to_local, as_utc
-from app.graph_store import graph_agent_keys
+from app.orchestration.graph_files import graph_agent_keys
 from app.orchestration.runner import get_debate_runner
 from app.config import ORCHESTRATOR_KEY
 from app.events import TURN_END_EVENTS, EventType

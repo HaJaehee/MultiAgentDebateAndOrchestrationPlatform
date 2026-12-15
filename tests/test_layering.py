@@ -12,6 +12,10 @@
   그래야 브라우저 연결이 끊겨도 토론이 백그라운드에서 완료됩니다.
 - 화면 패키지끼리는 서로 참조하지 않습니다. 함께 쓰는 것은 `app.ui.shared`와
   `app.ui.components`에, 화면이 아닌 것은 아래 계층(`app.agents.draft`·`app.agents.catalog`)에 둡니다.
+- `app/` 바로 아래의 모듈도 세 층 중 하나에 속합니다 (`ROOT_LEAVES`·`ROOT_ENGINE_SUPPORT`·`ROOT_SERVICES`).
+  엔진 측이 부르는 것은 앞의 둘뿐이고, 엔진 위의 서비스는 화면을 모릅니다. 외부 구동기(MADOWarGame)가
+  경로로 import 하는 루트 모듈이 있어 패키지 안으로 옮기지 않고 이 규칙으로 방향만 지킵니다
+  (`tests/test_public_surface.py`).
 
 `KNOWN_VIOLATIONS`는 인지한 상태로 남겨 둔 예외 목록입니다 (현재는 없습니다). 줄이기만 하고 늘리지 않습니다.
 해결되어 사라진 항목이 목록에 남아 있으면 그것도 실패로 알립니다.
@@ -51,6 +55,20 @@ SHARED_UI = (
 )
 ENGINE_SIDE = ("app.orchestration", "app.agents", "app.mcp", "app.database", "app.config")
 
+# `app/` 바로 아래 모듈의 세 층. 새 루트 모듈은 반드시 어느 하나에 분류합니다 (`test_every_root_module_is_classified`).
+# 잎: 다른 `app` 패키지를 거의 모르는 작은 도구 (설정만 읽는 `graph_store` 포함). 누구나 부릅니다.
+ROOT_LEAVES = (
+    "app.about", "app.code_diff", "app.events", "app.export_mermaid", "app.graph_store", "app.mermaid_lint",
+    "app.routes", "app.timestamps", "app.tool_rules",
+)
+# 엔진 보조: 엔진 측(토론·에이전트)이 부르는 작업 공간·보안 도구. 설정과 MCP 까지만 압니다.
+ROOT_ENGINE_SUPPORT = ("app.security", "app.workspace_files", "app.workspace_checkpoint")
+# 엔진 위 서비스: 토론 엔진을 조립해 쓰는 API·헤드리스 실행·분기·내보내기 등. 화면과 `app.main` 은 모릅니다.
+ROOT_SERVICES = (
+    "app.api", "app.bench", "app.code_versions", "app.diagnostics", "app.export", "app.headless",
+    "app.mcp_server", "app.modelcheck", "app.plugins", "app.session_fork", "app.session_ops",
+)
+
 # (호출하는 쪽 접두어, 참조가 금지된 접두어 목록)
 RULES: Tuple[Tuple[str, Tuple[str, ...]], ...] = (
     ("app.orchestration", SCREENS + ("app.main",)),
@@ -79,7 +97,14 @@ RULES: Tuple[Tuple[str, Tuple[str, ...]], ...] = (
     # (`app.agents.draft`·`app.agents.catalog`·`app.ui.components.agent_builder_chat`).
     *((expert, ("app.trial", "app.easy")) for expert in EXPERT_UI),
     # 플러그인 로더는 전략과 호스트 도구 위에 있습니다. 토론 엔진 측은 등록된 결과만 참조합니다.
-    *((engine, ("app.plugins",)) for engine in ENGINE_SIDE),
+    # 엔진 측은 엔진 위 서비스(플러그인 로더 포함)를 부르지 않습니다.
+    *((engine, ROOT_SERVICES) for engine in ENGINE_SIDE),
+    # 루트 모듈의 세 층.
+    *((leaf, SCREENS + ("app.main", "app.orchestration", "app.agents", "app.mcp", "app.database")
+       + ROOT_ENGINE_SUPPORT + ROOT_SERVICES) for leaf in ROOT_LEAVES),
+    *((support, SCREENS + ("app.main", "app.orchestration", "app.agents") + ROOT_SERVICES)
+      for support in ROOT_ENGINE_SUPPORT),
+    *((service, SCREENS + ("app.main",)) for service in ROOT_SERVICES),
 )
 
 # 토론 엔진 측은 NiceGUI를 import하지 않습니다. 로스터의 상태 객체도 UI 없이 동작합니다.
@@ -184,6 +209,14 @@ def test_every_ui_module_is_classified():
         and not any(_under(m, p) for p in EXPERT_UI + SHARED_UI)
     )
     assert not loose, f"EXPERT_UI나 SHARED_UI에 분류해 주세요: {loose}"
+
+
+def test_every_root_module_is_classified():
+    """`app/` 바로 아래 모듈은 잎·엔진 보조·엔진 위 서비스 중 하나입니다. `app.main` 은 모두를 조립하는 맨 위입니다."""
+    packages = {"app." + p.name for p in APP.iterdir() if p.is_dir() and (p / "__init__.py").exists()}
+    roots = {m for m in collect() if m.count(".") == 1 and m not in packages}
+    loose = sorted(roots - set(ROOT_LEAVES + ROOT_ENGINE_SUPPORT + ROOT_SERVICES) - {"app.main"})
+    assert not loose, f"ROOT_LEAVES·ROOT_ENGINE_SUPPORT·ROOT_SERVICES 중 하나에 분류해 주세요: {loose}"
 
 
 def test_components_do_not_import_each_other():

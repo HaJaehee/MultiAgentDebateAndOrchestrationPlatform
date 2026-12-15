@@ -21,6 +21,7 @@ import pytest
 from sqlalchemy import select
 
 from app import graph_store
+from app.orchestration import graph_files
 from app import workspace_checkpoint as wc
 from app.code_diff import ADD, DEL, MAX_ALIGN_LINES, MAX_COMPARE_CHARS, SAME, FileDiff, diff_texts, parse_unified, similarity
 from app.code_versions import CodeVersion, artifact_versions, earlier_versions, speech_code_versions
@@ -490,7 +491,7 @@ class GraphWriter(GraphLLM):
 @pytest.mark.asyncio
 async def test_a_graph_turn_is_read_step_by_step(repo, tmp_path, monkeypatch):
     monkeypatch.setattr(graph_store, "graphs_dir", lambda: tmp_path)
-    graph_store.save_graph(parse_graph(graph_example()))
+    graph_files.save_graph(parse_graph(graph_example()))
     db_url = "sqlite+aiosqlite:///:memory:"
     await init_db(db_url)
     factory = get_session_factory(db_url)

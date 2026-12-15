@@ -25,6 +25,7 @@ from nicegui import ui
 
 from app import api as api_module
 from app import graph_store
+from app.orchestration import graph_files
 from app.agents import llm_fallback, llm_usage, model_status
 from app.agents import pool as pool_module
 from app.agents.base import Agent
@@ -697,7 +698,7 @@ async def test_orchestrator_system1_controls_speaker_selection_sub_debate_and_gr
             {"id": "e5", "from": ["fix", "out"], "to": ["end", "in"]},
         ],
     })
-    graph_store.save_graph(graph_spec)
+    graph_files.save_graph(graph_spec)
 
     sid2 = str(uuid.uuid4())
     async with get_session_factory()() as db:

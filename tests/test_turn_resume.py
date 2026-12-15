@@ -613,10 +613,10 @@ def _graph_llm(**kwargs):
 
 
 async def _graph_session() -> str:
-    from app import graph_store
+    from app.orchestration import graph_files
     from app.orchestration.graph import parse_graph
     from tests.test_graph_debate import example
-    graph_store.save_graph(parse_graph(example()))
+    graph_files.save_graph(parse_graph(example()))
     await init_db(DB_URL)
     sid = f"graph-{uuid.uuid4().hex[:8]}"
     async with get_session_factory(DB_URL)() as db:

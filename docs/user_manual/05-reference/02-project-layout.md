@@ -78,7 +78,7 @@ app/
 ├── session_fork.py                  291   대화 세션 분기(Fork), 비교 데이터 구성 및 결론 평가
 ├── bench.py                         811   전략 벤치마크 하네스 python -m app.bench — 검사·채점·모델 행렬·실행 비교 (ADR-055)
 ├── modelcheck.py                     75   모델 적합성 점검 명령줄 python -m app.modelcheck (ADR-054)
-├── graph_store.py                   105   그래프 토론의 그래프 파일 data/graphs/
+├── graph_store.py                    14   그래프 파일 폴더 위치 data/graphs/ (외부 구동기가 경로로 쓰는 고정 표면)
 │
 ├── config/
 │   ├── __init__.py                  137   공개 API (앱은 app.config 로 가져다 씀)
@@ -154,6 +154,7 @@ app/
 │   ├── artifacts.py                 289   코드 블록·Mermaid 정규화, 로스터 글
 │   ├── strategies.py                401   토론 전략 레지스트리 및 전략 실행 실패 시 우선순위 폴백 메커니즘
 │   ├── graph.py                     541   그래프 모델·검증·스케줄러
+│   ├── graph_files.py               105   그래프 파일 읽기·쓰기·목록
 │   ├── graph_run.py                 304   그래프 실행 표시
 │   ├── graph_draft.py               265   그래프 작성 프롬프트·응답 읽기·허용 범위 (LLM 을 부르지 않음)
 │   ├── skill_draft.py               143   결론 기반 스킬 초안 생성

@@ -27,6 +27,7 @@ from app.orchestration.graph import (
     GraphTurnError,
     validate_graph,
 )
+from app.orchestration.graph_files import load_graph
 from app.orchestration.phases.base import PhaseExecutor
 from app.orchestration.state import DebateMessage, DebateState
 
@@ -82,7 +83,6 @@ class GraphRunner(PhaseExecutor):
         """이 턴에 쓸 그래프를 읽고 검사하고, 고정해 둡니다. 쓸 수 없으면 `GraphTurnError`."""
         from app.agents.personas import frozen_agents
         from app.config import get_config
-        from app.graph_store import load_graph
 
         graph_id = (session_model.graph_id or "").strip()
         if not graph_id:
