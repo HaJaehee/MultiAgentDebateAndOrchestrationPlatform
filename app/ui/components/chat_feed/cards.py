@@ -1,4 +1,6 @@
-"""토론 피드 — 발언 카드 타임라인: 그리기, 스트리밍, 확정, 겉모습, 접기·복사, 도구 기록, 스크롤 따라가기."""
+"""토론 피드 — 발언 카드 타임라인: 그리기, 스트리밍, 확정, 겉모습, 접기·복사, 도구 기록, 스크롤 따라가기.
+
+라운드 묶음은 `rounds.RoundGroups` 가 맡습니다 (카드를 어느 칸에 둘지, 묶음 머리글, 자동 접기)."""
 
 import json
 from typing import Any, Callable, Coroutine, Dict, Iterable, List, Optional, Set, Tuple
@@ -11,7 +13,7 @@ from app.orchestration.graph_run import NodeBadges
 from app.orchestration.speech_comments import commentable
 from app.orchestration.speech_retry import retryable
 from app.orchestration.state import FALLBACK_BADGE, fallback_sentence
-from app.orchestration.turns import in_main_record, kind_of, sub_debate_label
+from app.orchestration.turns import in_main_record, sub_debate_label
 from app.ui.clipboard import copy_to_clipboard
 from app.ui.components.diff_viewer import UNIFIED, change_summary, render_change
 from app.ui.components.chat_feed.common import (
@@ -20,18 +22,15 @@ from app.ui.components.chat_feed.common import (
     OUTCOME_STYLES,
     SCROLL_TO_BOTTOM_PX,
     SPEECH_ATTRIBUTE,
-    JOIN_ONLY_KINDS,
     card_class_string,
     card_time_text,
-    counts_as_speech,
     is_agent_speech,
     is_clampable,
     reveal_js,
-    round_group_header,
-    round_group_key,
     speech_versions,
     version_caption,
 )
+from app.ui.components.chat_feed.rounds import RoundGroups
 from app.ui.math_markdown import MathMarkdown
 
 
@@ -110,20 +109,18 @@ class CardTimeline:
         self.follow_button: Optional[ui.button] = None
         # 그려 둔 코멘트 줄 (코멘트 id → {row, badge, delete}). 전달되면 그 줄만 고칩니다.
         self._comment_rows: Dict[str, Dict[str, Any]] = {}
-        # 라운드 묶음 활성화 여부 (전문가 피드 전용, docs/feature_ui_upgrade.md P3). 묶음 키는 (턴 ID, 라운드 번호)입니다.
-        self.group_rounds = group_rounds
         # 인용 라벨 활성화 여부 (전문가 피드 전용, ADR-052). 카드에 `S14` 칩을 표시하고 본문의 `[S14]` 및 `[I-3]`을 링크로 렌더링합니다.
         self.link_citations = link_citations
         # 발언 번호 매핑 (발언 번호 → 카드 상태). 인용 링크 클릭 시 대상 카드를 탐색하는 데 사용됩니다.
         self._cards_by_speech_no: Dict[int, Dict[str, Any]] = {}
-        self._groups: Dict[Tuple[str, int], Dict[str, Any]] = {}
-        self._card_group: Dict[str, Tuple[str, int]] = {}
-        # 가장 최근에 열린 라운드 묶음 키. 새로운 라운드의 첫 카드가 도착하면 이전 묶음을 자동으로 접습니다.
-        self._latest_group: Optional[Tuple[str, int]] = None
-        # 사용자가 수동으로 펼친 라운드 묶음 목록. 개별 카드를 펼쳤을 때와 마찬가지로 자동 스크롤 고정을 해제합니다.
-        self._user_expanded_groups: Dict[Tuple[str, int], Dict[str, Any]] = {}
-        # 라운드별 결정 장부 상태 변화량 (`ledger_history.round_deltas`). 페이지 레벨에서 전달받아 묶음 헤더에 요약 표시합니다.
-        self._round_summaries: Dict[Tuple[str, int], Dict[str, Any]] = {}
+        # 라운드 묶음 (전문가 피드 전용, docs/feature_ui_upgrade.md P3). 꺼져 있으면 카드를 모두 타임라인 끝에 둡니다.
+        self.rounds = RoundGroups(
+            enabled=group_rounds,
+            following=lambda: self.following,
+            is_streaming=lambda msg_id: msg_id in self._active_streams,
+            scroll_to_bottom=self.scroll_to_bottom,
+            on_user_toggle=self._on_round_toggled,
+        )
 
     @property
     def alive(self) -> bool:
@@ -201,7 +198,7 @@ class CardTimeline:
         # 카드가 사라지므로 펼침 기억도 함께 버립니다. 남겨 두면 다음 대화가
         # 있지도 않은 카드 때문에 자동 스크롤이 꺼진 채로 시작합니다.
         self._user_expanded.clear()
-        self._forget_groups()
+        self.rounds.forget()
         self.release_scroll()
         if not self.alive:
             return
@@ -233,7 +230,7 @@ class CardTimeline:
         self._cards_by_speech_no.clear()
         self._comment_rows.clear()
         self._user_expanded.clear()
-        self._forget_groups()
+        self.rounds.forget()
         self._scroll_detached = False
         self.refresh_follow_button()
         self._placeholder = None
@@ -247,16 +244,13 @@ class CardTimeline:
         for m in messages:
             msg_id = m.get("id", "")
             is_streaming = bool(msg_id) and msg_id in streaming
-            with self._container_for(m, live=False):
+            with self.rounds.container_for(m, self.message_container, live=False):
                 handles = self._render_card(m, streaming=is_streaming)
-            self._join_group(m, handles)
+            self.rounds.join(m, handles)
             if is_streaming:
                 self._active_streams[msg_id] = handles
 
-        # 불러온 화면의 접힘 (끝난 턴은 모두 접고, 진행 중인 턴은 마지막 묶음만 펼칩니다).
-        live_last = next((key for key in reversed(list(self._groups)) if key[0] == live_turn_id), None)
-        for key, group in self._groups.items():
-            self._set_group_open(group, key == live_last or self._group_streaming(group))
+        self.rounds.fold_loaded(live_turn_id)
 
         # 방금 그린 화면입니다. 펼친 카드가 있을 수 없으므로 그냥 맨 아래로.
         self.scroll_to_bottom(force=True)
@@ -275,16 +269,14 @@ class CardTimeline:
             self._restart_card(existing, msg)
             self._active_streams[msg_id] = existing
             # 접힌 묶음 안의 발언을 다시 실행하면, 흐르는 글이 보이게 그 묶음을 폅니다.
-            group = self._groups.get(self._card_group.get(msg_id))
-            if group is not None:
-                self._set_group_open(group, True)
+            self.rounds.open_around(msg_id)
             return
 
         self._drop_placeholder()
-        with self._container_for(msg, live=True):
+        with self.rounds.container_for(msg, self.message_container, live=True):
             handles = self._render_card(msg, streaming=True)
         self._active_streams[msg_id] = handles
-        self._join_group(msg, handles)
+        self.rounds.join(msg, handles)
         self.scroll_to_bottom()
 
     def _restart_card(self, info: Dict[str, Any], msg: Dict[str, Any]) -> None:
@@ -369,9 +361,9 @@ class CardTimeline:
             return
 
         self._drop_placeholder()
-        with self._container_for(msg, live=True):
+        with self.rounds.container_for(msg, self.message_container, live=True):
             handles = self._render_card(msg)
-        self._join_group(msg, handles)
+        self.rounds.join(msg, handles)
         self.scroll_to_bottom()
 
     def _finalize_streaming_message(self, msg: Dict[str, Any]) -> None:
@@ -434,7 +426,7 @@ class CardTimeline:
                 for n, tc in enumerate(tool_calls):
                     self._render_tool_accordion(tc, owner=(info.get("sender_key") or "", msg_id, n))
             info["tools_drawn"] = len(tool_calls)
-        self._count_in_group(msg_id, msg)
+        self.rounds.count(msg_id, msg)
 
         # 발언이 끝났으므로 접습니다. 여기가 이 기능이 실제로 걸리는 자리입니다 —
         # 스트리밍 중에는 확장 렌더링하고, 작성이 완료되면 간략히 축소합니다. 단, 사용자가
@@ -467,7 +459,7 @@ class CardTimeline:
 
         둘 다 아니면 볼 것이 흐름뿐이므로 따라갑니다.
         """
-        return not self._user_expanded and not self._user_expanded_groups and not self._scroll_detached
+        return not self._user_expanded and not self.rounds.user_expanded and not self._scroll_detached
 
     def handle_manual_scroll(self, _event=None) -> None:
         """휠이나 터치로 스크롤을 움직였습니다. 방향은 보지 않습니다.
@@ -523,7 +515,7 @@ class CardTimeline:
         움직여서라면 이 버튼이 풀어 줍니다. 곁의 "카드 모두 접기"도 같은 목록을 보므로
         여기서 함께 맞춥니다.
         """
-        expanded = len(self._user_expanded) + len(self._user_expanded_groups)
+        expanded = len(self._user_expanded) + len(self.rounds.user_expanded)
         collapse_all = self.collapse_all_button
         if collapse_all is not None and not collapse_all.is_deleted:
             collapse_all.set_visibility(expanded > 0)
@@ -953,9 +945,7 @@ class CardTimeline:
         if card is None or card.is_deleted:
             return False
         # 접힌 라운드 묶음 안의 카드면 묶음부터 폅니다. 검색, 다시 실행, 인용 링크가 모두 이 길을 씁니다.
-        group = self._groups.get(self._card_group.get(message_id))
-        if group is not None:
-            self._set_group_open(group, True)
+        self.rounds.open_around(message_id)
         if info.get("collapsed"):
             self._toggle_card(info)
         # 사용자가 선택한 발언 카드로 이동합니다. 신규 발언 스트리밍 시에도 뷰포트가 최하단으로 강제 스크롤되지 않도록 자동 추적을 일시 해제합니다.
@@ -974,11 +964,9 @@ class CardTimeline:
 
     def reveal_round(self, turn_id: str, round_number: int) -> bool:
         """해당 라운드 묶음을 펼치고 헤더가 보이도록 스크롤합니다 (결정 장부 요약 띠의 라운드 칩 클릭 시 호출). 묶음이 없으면 False를 반환합니다."""
-        group = self._groups.get((turn_id, int(round_number)))
-        expansion = group.get("expansion") if group else None
-        if expansion is None or expansion.is_deleted:
+        expansion = self.rounds.open_round(turn_id, int(round_number))
+        if expansion is None:
             return False
-        self._set_group_open(group, True)
         self._scroll_detached = True
         self.refresh_follow_button()
         ui.run_javascript(reveal_js(expansion.id, "start"))
@@ -986,131 +974,10 @@ class CardTimeline:
 
     def set_round_summaries(self, summaries: Dict[Tuple[str, int], Dict[str, Any]]) -> None:
         """라운드마다의 장부 변화량 (`ledger_history.round_deltas`). 타임라인은 DB를 모르므로 화면에서 전달합니다."""
-        self._round_summaries = dict(summaries or {})
-        for key in self._groups:
-            self._refresh_group_header(key)
+        self.rounds.set_summaries(summaries)
 
-    # ------------------------------------------------------------ 라운드 묶음 (P3)
-
-    def _forget_groups(self) -> None:
-        self._groups.clear()
-        self._card_group.clear()
-        self._user_expanded_groups.clear()
-        self._latest_group = None
-
-    def _container_for(self, msg: Dict[str, Any], *, live: bool) -> ui.element:
-        """이 카드를 놓을 자리. 묶지 않는 카드는 타임라인 끝, 묶는 카드는 그 묶음의 본문입니다.
-
-        묶음은 그 열쇠의 첫 카드(스트리밍 시작이든 완성된 기록이든)가 올 때 타임라인 끝에 만듭니다. 그래서 묶음과 묶지
-        않는 카드가 도착 순서대로 놓이고, 지난 묶음에 늦게 온 카드(라운드가 끝난 뒤 적힌 메모 등)는 그 묶음에 들어갑니다.
-        """
-        key = round_group_key(msg) if self.group_rounds else None
-        if key is None:
-            return self.message_container
-        group = self._groups.get(key)
-        if group is None:
-            if kind_of(msg) in JOIN_ONLY_KINDS:
-                return self.message_container
-            group = self._open_group(key, msg, live=live)
-        return group["body"]
-
-    def _open_group(self, key: Tuple[str, int], msg: Dict[str, Any], *, live: bool) -> Dict[str, Any]:
-        """새 묶음을 늘 펼친 채로 만듭니다. 방금 시작한 발언이 접힌 칸 안에서 흐르는 일이 없게 하려는 것입니다.
-
-        실시간이면 직전 묶음을 접습니다. 다만 피드를 따라가는 중이고, 사용자가 그 묶음을 직접 펴지 않았고, 그 안에
-        생성 중인 카드가 없을 때만입니다. 읽고 있는 글이 위로 사라지지 않게 하려는 것입니다. 접으면 피드 높이가 크게
-        줄어 브라우저가 스크롤을 새 바닥으로 당기지만, `scroll_to_bottom`으로 배치가 끝난 뒤 한 번 더 맞춥니다.
-        """
-        collapsed_previous = False
-        previous = self._groups.get(self._latest_group) if live and self._latest_group != key else None
-        if (
-            previous is not None and self.following and not previous.get("user_expanded")
-            and not self._group_streaming(previous)
-        ):
-            self._set_group_open(previous, False)
-            collapsed_previous = True
-
-        word = "Step" if msg.get("graph_node_id") else "Round"
-        with self.message_container:
-            # 펼침 애니메이션은 끕니다 (duration=0). 약 300ms 동안 높이가 바뀌는 사이에 스크롤하면 목표 위치가 아직
-            # 없고, 카드 수십 장이 든 묶음의 높이를 프레임마다 바꾸면 스트리밍 중에 배치 계산이 계속 일어납니다.
-            expansion = ui.expansion(value=True).props("dense").classes(
-                "round-group w-full rounded-xl border border-slate-800 bg-slate-950/30"
-            )
-            # 문자열 "0"이 아닌 숫자 0으로 전달합니다 (Quasar QExpansionItem의 `duration` 속성은 Number 타입입니다).
-            expansion.props["duration"] = 0
-            with expansion.add_slot("header"):
-                with ui.row().classes("items-center gap-2 flex-nowrap min-w-0 w-full"):
-                    header = ui.label("").classes("text-xs font-semibold text-slate-300 truncate min-w-0")
-            with expansion:
-                body = ui.column().classes("w-full gap-3 px-2 pb-2")
-        group: Dict[str, Any] = {
-            "key": key, "expansion": expansion, "header": header, "body": body, "word": word,
-            "cards": set(), "speeches": {}, "tools": {}, "user_expanded": False, "programmatic": False,
-        }
-        expansion.on_value_change(lambda e, g=group: self._on_group_toggled(g, bool(e.value)))
-        self._groups[key] = group
-        self._latest_group = key
-        self._refresh_group_header(key)
-        if collapsed_previous:
-            self.scroll_to_bottom()
-        return group
-
-    def _join_group(self, msg: Dict[str, Any], info: Dict[str, Any]) -> None:
-        """생성된 카드를 해당 라운드 묶음의 발언 및 도구 집계에 반영합니다. 속한 묶음이 없으면(비대상 카드 또는 묶음을 생성하지 않는 이벤트) 무시합니다."""
-        key = round_group_key(msg) if self.group_rounds else None
-        group = self._groups.get(key) if key else None
-        msg_id = info.get("id") or ""
-        if group is None or not msg_id:
-            return
-        group["cards"].add(msg_id)
-        self._card_group[msg_id] = key
-        self._count_in_group(msg_id, msg)
-
-    def _count_in_group(self, msg_id: str, msg: Dict[str, Any]) -> None:
-        key = self._card_group.get(msg_id)
-        group = self._groups.get(key) if key else None
-        if group is None:
-            return
-        group["speeches"][msg_id] = counts_as_speech(msg)
-        group["tools"][msg_id] = len(msg.get("tool_calls") or [])
-        self._refresh_group_header(key)
-
-    def _refresh_group_header(self, key: Tuple[str, int]) -> None:
-        group = self._groups.get(key)
-        header = group.get("header") if group else None
-        if header is None or header.is_deleted:
-            return
-        header.set_text(round_group_header(
-            group["word"], key[1], sum(group["speeches"].values()), sum(group["tools"].values()),
-            self._round_summaries.get(key),
-        ))
-
-    def _group_streaming(self, group: Dict[str, Any]) -> bool:
-        """현재 스트리밍 생성 중인 카드가 포함된 묶음은 자동으로 접히지 않도록 보호합니다 (이전 라운드 발언 재생성 포함)."""
-        return any(msg_id in self._active_streams for msg_id in group["cards"])
-
-    def _set_group_open(self, group: Dict[str, Any], value: bool) -> None:
-        """프로그래밍 방식으로 라운드 묶음을 열거나 닫습니다. 사용자 인터랙션에 의한 수동 조작으로 기록되지 않습니다 (`_on_group_toggled`)."""
-        expansion = group.get("expansion")
-        if expansion is None or expansion.is_deleted or bool(expansion.value) == value:
-            return
-        group["programmatic"] = True
-        try:
-            expansion.set_value(value)
-        finally:
-            group["programmatic"] = False
-
-    def _on_group_toggled(self, group: Dict[str, Any], opened: bool) -> None:
-        """사용자가 수동으로 라운드 묶음을 열거나 닫았을 때의 핸들러입니다. 묶음을 펼치면 개별 카드를 펼칠 때와 마찬가지로 자동 스크롤 고정을 해제합니다."""
-        if group.get("programmatic"):
-            return
-        key = group["key"]
-        group["user_expanded"] = opened
-        if opened:
-            self._user_expanded_groups[key] = group
-        else:
-            self._user_expanded_groups.pop(key, None)
+    def _on_round_toggled(self, opened: bool) -> None:
+        """사용자가 라운드 묶음을 직접 폈거나 접었습니다. 편 묶음은 펼친 카드처럼 자동 스크롤을 멈춥니다."""
         self.refresh_follow_button()
         if not opened and self.following and self._active_streams:
             self.scroll_to_bottom()
@@ -1250,10 +1117,7 @@ class CardTimeline:
             self._apply_clamp(info, collapsed=True)
         self._user_expanded.clear()
         # 사용자가 수동으로 펼친 라운드 묶음도 다시 접습니다. 현재 스트리밍 중인 카드가 포함된 묶음은 열린 상태를 유지합니다.
-        for group in list(self._user_expanded_groups.values()):
-            if not self._group_streaming(group):
-                self._set_group_open(group, False)
-        self._user_expanded_groups.clear()
+        self.rounds.fold_user_expanded()
         self.refresh_follow_button()
         if self.following and self._active_streams:
             self.scroll_to_bottom()

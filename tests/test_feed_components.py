@@ -744,7 +744,7 @@ def _grouped_timeline() -> CardTimeline:
 def _top_level(timeline: CardTimeline) -> List[str]:
     """타임라인 직하위 요소 구성: 일반 카드는 발언 ID, 라운드 그룹은 "group:턴:라운드" 식별자를 사용합니다."""
     by_card = {id(info["card"]): mid for mid, info in timeline._cards_by_id.items()}
-    by_group = {id(g["expansion"]): f"group:{k[0]}:{k[1]}" for k, g in timeline._groups.items()}
+    by_group = {id(g["expansion"]): f"group:{k[0]}:{k[1]}" for k, g in timeline.rounds.groups.items()}
     out = []
     for child in timeline.message_container.default_slot.children:
         out.append(by_card.get(id(child)) or by_group.get(id(child)) or type(child).__name__)
@@ -756,7 +756,7 @@ def test_without_grouping_the_timeline_stays_flat():
     timeline.build_status_buttons()
     timeline.build_area()
     timeline.render_all([_gm("a", 1), _gm("b", 2)])
-    assert timeline._groups == {} and _top_level(timeline) == ["a", "b"]
+    assert timeline.rounds.groups == {} and _top_level(timeline) == ["a", "b"]
 
 
 def test_cards_go_into_round_groups_and_turn_boundaries_stay_outside():
@@ -771,9 +771,9 @@ def test_cards_go_into_round_groups_and_turn_boundaries_stay_outside():
         _gm("old", 1, None, turn=None),                                   # 턴 ID가 없는 레거시 기록
     ])
     assert _top_level(timeline) == ["req", "plan", "group:t1:1", "group:t1:2", "syn", "old"]
-    assert timeline._groups[("t1", 1)]["cards"] == {"nom1", "a1", "c1"}
-    assert timeline._groups[("t1", 1)]["header"].text == "Round 1 · 발언 2 · 도구 3회"
-    assert timeline._groups[("t1", 2)]["header"].text == "Round 2 · 발언 1", "실패한 발언은 발언 카운트에 포함하지 않습니다"
+    assert timeline.rounds.groups[("t1", 1)]["cards"] == {"nom1", "a1", "c1"}
+    assert timeline.rounds.groups[("t1", 1)]["header"].text == "Round 1 · 발언 2 · 도구 3회"
+    assert timeline.rounds.groups[("t1", 2)]["header"].text == "Round 2 · 발언 1", "실패한 발언은 발언 카운트에 포함하지 않습니다"
 
 
 def test_an_interjection_joins_an_open_group_but_never_opens_one():
@@ -781,22 +781,22 @@ def test_an_interjection_joins_an_open_group_but_never_opens_one():
     timeline.render_all([_gm("a1", 1)])
     timeline.append_message(_gm("u1", 1, turn_kinds.KIND_INTERJECTION, sender="user", msg_type="user"))
     timeline.append_message(_gm("late", 4, turn_kinds.KIND_INTERJECTION, sender="user", msg_type="user"))
-    assert "u1" in timeline._groups[("t1", 1)]["cards"]
-    assert ("t1", 4) not in timeline._groups and _top_level(timeline)[-1] == "late", \
+    assert "u1" in timeline.rounds.groups[("t1", 1)]["cards"]
+    assert ("t1", 4) not in timeline.rounds.groups and _top_level(timeline)[-1] == "late", \
         "합성 이후로 지연된 유저 개입 카드가 발언 없는 빈 라운드 그룹을 생성하지 않습니다"
 
 
 def test_a_new_group_opens_expanded_without_animation_and_folds_the_previous_one():
     timeline = _grouped_timeline()
     timeline.start_streaming_message(_gm("a1", 1))
-    first = timeline._groups[("t1", 1)]["expansion"]
+    first = timeline.rounds.groups[("t1", 1)]["expansion"]
     assert first.value is True and first._props.get("duration") == 0
     timeline.append_message(_gm("a1", 1))
     timeline._scroll_settle_pending = False
 
     timeline.start_streaming_message(_gm("a2", 2))
 
-    assert timeline._groups[("t1", 2)]["expansion"].value is True, "새로 시작된 발언이 접힌 그룹 내에서 숨겨진 채 스트리밍되지 않도록 그룹을 자동 전개합니다"
+    assert timeline.rounds.groups[("t1", 2)]["expansion"].value is True, "새로 시작된 발언이 접힌 그룹 내에서 숨겨진 채 스트리밍되지 않도록 그룹을 자동 전개합니다"
     assert first.value is False, "자동 스크롤(following) 상태에서는 직전 라운드 그룹을 접습니다"
     assert timeline._scroll_settle_pending is True, "그룹을 접은 후 하단 스크롤 위치를 재조정합니다"
 
@@ -806,35 +806,35 @@ def test_the_previous_group_stays_open_when_the_reader_is_elsewhere():
     timeline.append_message(_gm("a1", 1))
     timeline.handle_manual_scroll()           # 사용자가 위로 스크롤하여 이전 내용을 읽는 중
     timeline.append_message(_gm("a2", 2))
-    assert timeline._groups[("t1", 1)]["expansion"].value is True
+    assert timeline.rounds.groups[("t1", 1)]["expansion"].value is True
 
     timeline.release_scroll()
-    timeline._groups[("t1", 2)]["expansion"].set_value(False)   # 사용자가 수동으로 접었다가
-    timeline._groups[("t1", 2)]["expansion"].set_value(True)    # 다시 펼침
+    timeline.rounds.groups[("t1", 2)]["expansion"].set_value(False)   # 사용자가 수동으로 접었다가
+    timeline.rounds.groups[("t1", 2)]["expansion"].set_value(True)    # 다시 펼침
     assert timeline.following is False, "사용자가 수동으로 펼친 그룹은 개별 카드 전개와 마찬가지로 자동 스크롤을 비활성화합니다"
     timeline.release_scroll()
     timeline.append_message(_gm("a3", 3))
-    assert timeline._groups[("t1", 2)]["expansion"].value is True, "사용자가 수동으로 펼친 그룹은 자동 접기 대상에서 제외합니다"
+    assert timeline.rounds.groups[("t1", 2)]["expansion"].value is True, "사용자가 수동으로 펼친 그룹은 자동 접기 대상에서 제외합니다"
 
 
 def test_a_group_with_a_streaming_card_is_never_folded():
     timeline = _grouped_timeline()
     timeline.start_streaming_message(_gm("a1", 1))       # 스트리밍 진행 중
     timeline.append_message(_gm("c2", 2))
-    assert timeline._groups[("t1", 1)]["expansion"].value is True
+    assert timeline.rounds.groups[("t1", 1)]["expansion"].value is True
 
     timeline.render_all([_gm("a1", 1), _gm("a2", 2)], streaming_ids=["a1"])
-    assert timeline._groups[("t1", 1)]["expansion"].value is True, "전체 기록 로드 시에도 스트리밍 중인 카드가 포함된 라운드 그룹은 펼친 상태를 유지합니다"
+    assert timeline.rounds.groups[("t1", 1)]["expansion"].value is True, "전체 기록 로드 시에도 스트리밍 중인 카드가 포함된 라운드 그룹은 펼친 상태를 유지합니다"
 
 
 def test_loading_folds_finished_turns_and_keeps_the_live_turns_last_group_open():
     timeline = _grouped_timeline()
     messages = [_gm("a1", 1, turn="t1"), _gm("a2", 2, turn="t1"), _gm("b1", 1, turn="t2"), _gm("b2", 2, turn="t2")]
     timeline.render_all(messages)
-    assert [g["expansion"].value for g in timeline._groups.values()] == [False, False, False, False]
+    assert [g["expansion"].value for g in timeline.rounds.groups.values()] == [False, False, False, False]
 
     timeline.render_all(messages, live_turn_id="t2")
-    assert [g["expansion"].value for g in timeline._groups.values()] == [False, False, False, True]
+    assert [g["expansion"].value for g in timeline.rounds.groups.values()] == [False, False, False, True]
     assert timeline.following is True, "기록 로드 시 자동 접힘은 사용자가 수동 조작한 것이 아니므로 자동 스크롤 상태를 유지합니다"
 
 
@@ -842,8 +842,8 @@ def test_a_late_card_goes_into_its_own_round_and_keeps_its_fold():
     timeline = _grouped_timeline()
     timeline.render_all([_gm("a1", 1), _gm("a2", 2)])
     timeline.append_message(_gm("late1", 1, turn_kinds.KIND_STAGNATION, sender="orchestrator", msg_type="orchestrator"))
-    assert "late1" in timeline._groups[("t1", 1)]["cards"] and _top_level(timeline) == ["group:t1:1", "group:t1:2"]
-    assert timeline._groups[("t1", 1)]["expansion"].value is False
+    assert "late1" in timeline.rounds.groups[("t1", 1)]["cards"] and _top_level(timeline) == ["group:t1:1", "group:t1:2"]
+    assert timeline.rounds.groups[("t1", 1)]["expansion"].value is False
 
 
 def test_headers_carry_the_ledger_change_of_their_round():
@@ -853,9 +853,9 @@ def test_headers_carry_the_ledger_change_of_their_round():
         ("t1", 1): {"decided": 1, "closed": [3], "opened": [5, 6, 7, 8], "final": False},
         ("t1", 2): {"decided": 0, "closed": [], "opened": [], "final": True},
     })
-    assert timeline._groups[("t1", 1)]["header"].text == "Round 1 · 발언 1 · 결정 +1 · 닫힘 I-3 · 새 I-5, I-6, I-7 외 1"
-    assert timeline._groups[("t1", 2)]["header"].text == "Round 2 · 발언 1 (최종 합성 반영)"
-    assert timeline._groups[("g", 1)]["header"].text.startswith("Step 1"), "그래프 토론에서는 'Round' 대신 'Step' 단위를 사용합니다"
+    assert timeline.rounds.groups[("t1", 1)]["header"].text == "Round 1 · 발언 1 · 결정 +1 · 닫힘 I-3 · 새 I-5, I-6, I-7 외 1"
+    assert timeline.rounds.groups[("t1", 2)]["header"].text == "Round 2 · 발언 1 (최종 합성 반영)"
+    assert timeline.rounds.groups[("g", 1)]["header"].text.startswith("Step 1"), "그래프 토론에서는 'Round' 대신 'Step' 단위를 사용합니다"
 
 
 def test_revealing_a_card_in_a_folded_group_opens_it_first_and_waits_for_layout(monkeypatch):
@@ -863,36 +863,36 @@ def test_revealing_a_card_in_a_folded_group_opens_it_first_and_waits_for_layout(
     monkeypatch.setattr(ui, "run_javascript", lambda code, *a, **k: scripts.append(code))
     timeline = _grouped_timeline()
     timeline.render_all([_gm("a1", 1), _gm("a2", 2)])
-    assert timeline._groups[("t1", 1)]["expansion"].value is False
+    assert timeline.rounds.groups[("t1", 1)]["expansion"].value is False
 
     assert timeline.reveal_message("a1") is True
 
-    assert timeline._groups[("t1", 1)]["expansion"].value is True
+    assert timeline.rounds.groups[("t1", 1)]["expansion"].value is True
     assert "still >= 2" in scripts[-1] and "scrollIntoView" in scripts[-1]
 
-    assert timeline.reveal_round("t1", 2) is True and timeline._groups[("t1", 2)]["expansion"].value is True
-    assert f"getHtmlElement({timeline._groups[('t1', 2)]['expansion'].id})" in scripts[-1]
+    assert timeline.reveal_round("t1", 2) is True and timeline.rounds.groups[("t1", 2)]["expansion"].value is True
+    assert f"getHtmlElement({timeline.rounds.groups[('t1', 2)]['expansion'].id})" in scripts[-1]
     assert timeline.reveal_round("t1", 9) is False
 
 
 def test_collapse_all_also_folds_groups_the_person_opened():
     timeline = _grouped_timeline()
     timeline.render_all([_gm("a1", 1), _gm("a2", 2)])
-    timeline._groups[("t1", 1)]["expansion"].set_value(True)        # 사용자가 수동으로 펼침
+    timeline.rounds.groups[("t1", 1)]["expansion"].set_value(True)        # 사용자가 수동으로 펼침
     assert timeline.collapse_all_button.visible is True
 
     timeline.collapse_all_cards()
 
-    assert timeline._groups[("t1", 1)]["expansion"].value is False and timeline.following is True
+    assert timeline.rounds.groups[("t1", 1)]["expansion"].value is False and timeline.following is True
 
 
 def test_retrying_a_speech_in_a_folded_group_opens_that_group():
     timeline = _grouped_timeline()
     timeline.render_all([_gm("a1", 1), _gm("a2", 2)])
     timeline.start_streaming_message(_gm("a1", 1))
-    assert timeline._groups[("t1", 1)]["expansion"].value is True
+    assert timeline.rounds.groups[("t1", 1)]["expansion"].value is True
     timeline.append_message(_gm("a2b", 2))
-    assert timeline._groups[("t1", 1)]["expansion"].value is True, "발언 재실행이 진행 중인 라운드 그룹은 자동으로 접지 않습니다"
+    assert timeline.rounds.groups[("t1", 1)]["expansion"].value is True, "발언 재실행이 진행 중인 라운드 그룹은 자동으로 접지 않습니다"
 
 
 def test_the_feed_wires_round_chips_to_its_groups():
@@ -903,4 +903,4 @@ def test_the_feed_wires_round_chips_to_its_groups():
     feed.render_all([_gm("a1", 1)])
     feed.add_ledger_revision({"id": "r1", "turn_id": "t1", "round": 1, "kind": "round",
                               "open": [{"no": 1, "text": "x"}], "decided": 2, "rejected": 0})
-    assert feed.timeline._groups[("t1", 1)]["header"].text == "Round 1 · 발언 1 · 결정 +2 · 새 I-1"
+    assert feed.timeline.rounds.groups[("t1", 1)]["header"].text == "Round 1 · 발언 1 · 결정 +2 · 새 I-1"

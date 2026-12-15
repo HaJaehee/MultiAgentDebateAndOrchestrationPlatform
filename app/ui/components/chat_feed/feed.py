@@ -608,7 +608,7 @@ class ChatFeed:
 
     def _refresh_round_summaries(self) -> None:
         """라운드 묶음 헤더에 표시할 결정 장부 상태 변화량입니다. 요약 띠가 보유한 개정 이력을 바탕으로 산출하여 타임라인에 전달합니다."""
-        if self.ledger_strip is not None and self.timeline.group_rounds:
+        if self.ledger_strip is not None and self.timeline.rounds.enabled:
             self.timeline.set_round_summaries(ledger_history.round_deltas(self.ledger_strip.revisions))
 
     def set_ledger_synthesizing(self, turn_id: Optional[str]) -> None:

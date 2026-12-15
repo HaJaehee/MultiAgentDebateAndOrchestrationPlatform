@@ -961,8 +961,11 @@ the roster's scroll box; at strip widths of 540px and below the trend was hidden
 
 With more than two agents and rounds, the feed used to be one flat column of cards, each with a `Round N` badge and
 each folding on its own. On the expert page (`ChatFeed(group_rounds=True)`) a turn's cards now sit in one collapsible
-group per round ([cards.py](file:///d:/MultiAgentDebateOrchestration/app/ui/components/chat_feed/cards.py),
-`CardTimeline._container_for`). The plan is `docs/feature_ui_upgrade.md` §4.
+group per round ([rounds.py](file:///d:/MultiAgentDebateOrchestration/app/ui/components/chat_feed/rounds.py),
+`RoundGroups.container_for`). The plan is `docs/feature_ui_upgrade.md` §4. `RoundGroups` decides which box a card goes
+in, the header and when a box folds; `CardTimeline` draws the cards, owns scrolling and hands the groups what they ask
+(`following`, whether a card is streaming) as functions. It is the one feed part other parts may import besides
+`common` (`tests/test_layering.py`).
 
 ```
 ▸ Round 2 · 발언 3 · 결정 +1 · 닫힘 I-3 · 새 I-5 · 도구 4회

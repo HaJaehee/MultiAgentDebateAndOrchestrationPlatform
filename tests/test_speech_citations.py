@@ -279,7 +279,7 @@ def test_following_a_citation_reveals_the_card_or_the_issue_or_says_it_is_missin
     feed.render_all([_card_msg("m1", 3, 1), _card_msg("m2", 4, 2)])
     feed.add_ledger_revision({"id": "r1", "turn_id": "t1", "round": 2, "kind": "round",
                               "open": [{"no": 5, "text": "만료"}], "decided": 0, "rejected": 0})
-    group_one = feed.timeline._groups[("t1", 1)]["expansion"]
+    group_one = feed.timeline.rounds.groups[("t1", 1)]["expansion"]
     assert group_one.value is False
 
     assert feed.follow_citation("S3") is True
