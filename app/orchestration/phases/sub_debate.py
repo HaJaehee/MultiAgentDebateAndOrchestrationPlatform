@@ -104,15 +104,11 @@ class SubDebateRunner(PhaseExecutor):
             if setup.orchestrator.decision_llm.enabled and decision_caller is not None:
                 selector = self.conversation.tool_less(setup.orchestrator)
                 issues = memory.ledger_items(state.decision_ledger, "미해결 쟁점") or []
-                recent = [
-                    f"{m.speaker_label}: {self.conversation.snippet(m, 300)}"
-                    for m in state.messages if m.msg_type != "error" and turns.in_main_record(m)
-                ][-8:]
                 state_parts = [
                     f"[목표]\n{state.user_prompt}",
                     self.conversation.routing_record(state, selector).strip(),
                     "[미해결 쟁점]\n" + "\n".join(f"- {item}" for item in issues),
-                    "[지금까지의 토론]\n" + ("\n".join(recent) or "(아직 없음)"),
+                    f"[지금까지의 토론]\n{self.recent_record(state, numbered=True)}",
                 ]
                 if state.decision_ledger:
                     state_parts.append(f"[결정 장부]\n{state.decision_ledger}")
@@ -159,17 +155,13 @@ class SubDebateRunner(PhaseExecutor):
         """도구 없는 오케스트레이터에게 서브 토론을 열지 묻습니다."""
         selector = self.conversation.tool_less(setup.orchestrator)
         issues = memory.ledger_items(state.decision_ledger, "미해결 쟁점") or []
-        recent = [
-            f"{m.speaker_label}: {self.conversation.snippet(m, 300)}"
-            for m in state.messages if m.msg_type != "error" and turns.in_main_record(m)
-        ][-8:]
-        prompt = [{"role": "user", "content": (
+        return await self.ask_tool_less(selector, (
             f"{SUB_DEBATE_PROMPT_MARKER} 결정 장부에 미해결 쟁점이 있습니다. 그대로 다음 차례로 넘길지, 전문가 "
             f"두 명을 따로 붙여 결론을 낼지 정합니다.\n\n"
             f"[목표]\n{state.user_prompt}\n\n"
             + self.conversation.routing_record(state, selector) +
             "[미해결 쟁점]\n" + "\n".join(f"- {item}" for item in issues) + "\n\n"
-            "[지금까지의 토론]\n" + ("\n".join(recent) or "(아직 없음)") + "\n\n"
+            f"[지금까지의 토론]\n{self.recent_record(state, numbered=True)}\n\n"
             f"[부를 수 있는 전문가]\n{self.roster(candidates, state, with_keys=True)}\n\n"
             "두 전문가의 의견이 실제로 부딪히거나, 두 분야를 함께 봐야 풀리는 **구체적인 쟁점 하나**가 있을 때만 "
             "여세요. 다음 차례에 자연히 다룰 일, 한 사람이 혼자 답할 수 있는 일, 유저에게 물어야 풀리는 일에는 "
@@ -178,17 +170,7 @@ class SubDebateRunner(PhaseExecutor):
             "빼세요:\n"
             '{"open": true, "issue_id": "I-3", "issue": "쟁점 한 문장", "agents": ["에이전트키", "에이전트키"], '
             '"reason": "한두 문장으로 연 이유"} 또는 {"open": false}'
-        )}]
-        content, _ = await self.ctx.llm_caller.call_agent(
-            selector,
-            prompt,
-            setup.custom_instructions,
-            session_id=state.session_id,
-            mcp=self.ctx.mcp_for(state),
-            tool_gate=self.ctx.gate_for(state),
-            ledger=state.decision_ledger,
-        )
-        return content
+        ), state, setup.custom_instructions)
 
     async def run(
         self,

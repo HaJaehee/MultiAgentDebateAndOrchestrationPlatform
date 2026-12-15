@@ -290,15 +290,11 @@ class ParallelRoundRunner(PhaseExecutor):
         planner = self.conversation.tool_less(orchestrator)
 
         roster = self.roster(candidates, state, with_keys=True)
-        recent = [
-            f"{m.speaker}: {self.conversation.snippet(m, 300)}"
-            for m in state.messages if m.msg_type != "error" and turns.in_main_record(m)
-        ][-8:]
 
-        prompt = [{"role": "user", "content": (
+        content = await self.ask_tool_less(planner, (
             f"[목표]\n{state.user_prompt}\n\n"
             + self.conversation.routing_record(state, planner) +
-            "[지금까지의 토론]\n" + ("\n".join(recent) or "(아직 없음)") + "\n\n"
+            f"[지금까지의 토론]\n{self.recent_record(state)}\n\n"
             f"[태스크를 맡길 수 있는 에이전트]\n{roster}\n\n"
             f"지금은 Round {round_num}/{state.max_rounds} 이고, 지목된 에이전트는 "
             f"**동시에 각자의 태스크를 수행합니다**. 서로의 이번 라운드 결과를 볼 수 없으므로 "
@@ -310,17 +306,7 @@ class ParallelRoundRunner(PhaseExecutor):
             f"다음 JSON 형식으로만 답하세요:\n"
             '{"assignments": [{"agent": "에이전트키", "task": "이 라운드에 맡길 구체적 태스크"}], '
             '"reason": "한두 문장으로 분배 사유"}'
-        )}]
-
-        content, _ = await self.ctx.llm_caller.call_agent(
-            planner,
-            prompt,
-            custom_instructions,
-            session_id=state.session_id,
-            mcp=self.ctx.mcp_for(state),
-            tool_gate=self.ctx.gate_for(state),
-            ledger=state.decision_ledger,
-        )
+        ), state, custom_instructions)
         return parse_assignments(content, candidates)
 
     @staticmethod

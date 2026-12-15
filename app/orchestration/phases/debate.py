@@ -585,17 +585,14 @@ class DebatePhaseExecutor(PhaseExecutor):
         selector = self.conversation.tool_less(orchestrator)
 
         roster = self.roster(candidates, state, with_keys=True)
-        recent = [
-            f"{m.speaker}: {self.conversation.snippet(m, 300)}"
-            for m in state.messages if m.msg_type != "error" and turns.in_main_record(m)
-        ][-8:]
+        recent = self.recent_record(state)
 
         decision_caller = getattr(self.ctx.llm_caller, "decision_caller", None)
         if orchestrator.decision_llm.enabled and decision_caller is not None:
             state_parts = [
                 f"[목표]\n{state.user_prompt}",
                 self.conversation.routing_record(state, selector).strip(),
-                "[지금까지의 토론]\n" + ("\n".join(recent) or "(아직 없음)"),
+                f"[지금까지의 토론]\n{recent}",
             ]
             if state.decision_ledger:
                 state_parts.append(f"[결정 장부]\n{state.decision_ledger}")
@@ -609,26 +606,16 @@ class DebatePhaseExecutor(PhaseExecutor):
                 state.max_rounds,
             )
 
-        prompt = [{"role": "user", "content": (
+        content = await self.ask_tool_less(selector, (
             f"[목표]\n{state.user_prompt}\n\n"
             + self.conversation.routing_record(state, selector) +
-            "[지금까지의 토론]\n" + ("\n".join(recent) or "(아직 없음)") + "\n\n"
+            f"[지금까지의 토론]\n{recent}\n\n"
             f"[이번 라운드에 부를 수 있는 에이전트]\n{roster}\n\n"
             f"지금은 Round {round_num}/{state.max_rounds} 입니다. 논의를 진전시키기 위해 "
             f"이번 라운드에 **꼭 필요한 에이전트만** 골라 발언 순서를 정하세요. 전원을 부를 "
             f"필요는 없고, 한 명만 불러도 됩니다.\n\n"
             f"다음 JSON 형식으로만 답하세요:\n"
             f'{{"speakers": ["에이전트키", ...], "reason": "한두 문장으로 지명 사유"}}'
-        )}]
-
-        content, _ = await self.ctx.llm_caller.call_agent(
-            selector,
-            prompt,
-            custom_instructions,
-            session_id=state.session_id,
-            mcp=self.ctx.mcp_for(state),
-            tool_gate=self.ctx.gate_for(state),
-            ledger=state.decision_ledger,
-        )
+        ), state, custom_instructions)
         return parse_speaker_selection(content, candidates)
 
