@@ -236,7 +236,11 @@ and the key (System 1); see [§7.1](#71-re-reading-env).
 The **⚡ System 1** box of the card's **모델** dialog and the add dialog's **결정 LLM** section use a second picker,
 [app/ui/components/decision_picker.py](file:///d:/MultiAgentDebateOrchestration/app/ui/components/decision_picker.py).
 Jev and Laya are not LiteLLM connections (they answer `/v1/systemone`), so there is no connection list; the rules are
-the same as §3.2.
+the same as §3.2. Both pickers inherit the parts they share from `ListedModelPicker` in
+[app/ui/components/model_choice.py](file:///d:/MultiAgentDebateOrchestration/app/ui/components/model_choice.py): the
+model row (server list or `✎ 모델 직접 입력`, the current model pinned even when the list lacks it), list loading that
+drops a late answer from an earlier request, the `.env 다시 읽기` button and the `연결 확인` result line. Each picker
+keeps its own backend and key rows, what it asks the server for, and the wording after `목록 출처`.
 
 - **Backend**: `✎ 백엔드 직접 입력` first, then Jev and Laya. A typed name (lowercase letter first, then letters,
   digits, `_`, `-`, at most 32; not starting with `mado`) is saved lowercased and called like Jev: `POST

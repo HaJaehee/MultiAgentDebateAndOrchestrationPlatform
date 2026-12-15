@@ -12,20 +12,20 @@ System 2의 `ModelPicker`와 동일한 원칙을 따릅니다(ADR-060).
   `set_env_reloader`가 연결된 경우에만 버튼이 표시되며 `rescan_env`로 목록을 재구성합니다).
 
 `result()`는 변경된 항목만 반환하므로, 창을 열고 변경 없이 저장하면 `${DECISION_MODEL}` 같은 기존 참조가 그대로 보존됩니다.
+
+모델 줄·목록 불러오기·`.env 다시 읽기`·연결 확인의 공통 동작은 `model_choice.ListedModelPicker` 에 있습니다.
 """
 
 from __future__ import annotations
 
-import asyncio
 import logging
 import os
 import re
 from dataclasses import dataclass, field
-from typing import Any, Awaitable, Callable, Dict, List, Mapping, Optional
+from typing import Any, Awaitable, Dict, List, Mapping, Optional
 
 from nicegui import ui
 
-from app.agents.connection import STATE_INFO
 from app.agents.model_catalog import (
     LOCAL,
     NO_KEY,
@@ -35,7 +35,7 @@ from app.agents.model_catalog import (
     env_ref_name,
     list_decision_models,
 )
-from app.agents.model_status import ModelStatus, ModelTarget, probe
+from app.agents.model_status import ModelTarget
 from app.config import (
     DECISION_BACKENDS,
     DecisionLLMConfig,
@@ -45,17 +45,16 @@ from app.config import (
     resolve_env_vars,
 )
 from app.config.schema import is_blank
+from app.ui.components.model_choice import CUSTOM_MODEL, CUSTOM_MODEL_LABEL, ListedModelPicker, Lister, Prober
 
 logger = logging.getLogger(__name__)
 
 CUSTOM_BACKEND = "__custom_backend__"
-CUSTOM_MODEL = "__custom_model__"
 DEFAULT_MODEL = "__default_model__"
 KEY_DEFAULT = "__default_key__"
 KEY_PLAIN = "__plain_key__"
 KEY_CUSTOM = "__custom_key__"
 CUSTOM_BACKEND_LABEL = "✎ 백엔드 직접 입력"
-CUSTOM_MODEL_LABEL = "✎ 모델 직접 입력"
 CUSTOM_KEY_LABEL = "✎ 변수 이름 직접 입력"
 
 BACKENDS = {
@@ -64,18 +63,6 @@ BACKENDS = {
 }
 
 _VAR_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
-
-_TONE_CLASS = {
-    "good": "text-emerald-400",
-    "warn": "text-amber-400",
-    "bad": "text-rose-400",
-    "idle": "text-slate-400",
-}
-
-Lister = Callable[..., Awaitable[ModelListing]]
-Prober = Callable[[ModelTarget], Awaitable[ModelStatus]]
-# `.env 다시 읽기` 버튼이 호출하는 콜백(`ModelPicker`와 동일한 시그니처).
-EnvReloader = Callable[[], Awaitable[None]]
 
 
 @dataclass
@@ -95,8 +82,12 @@ def _raw_text(raw: Mapping[str, Any], *names: str) -> str:
     return ""
 
 
-class DecisionPicker:
+class DecisionPicker(ListedModelPicker):
     """결정 LLM 선택기 컴포넌트. 생성 시 현재 컨텍스트 슬롯에 즉시 렌더링됩니다."""
+
+    DEFAULT_VALUE = DEFAULT_MODEL
+    FALLBACK_TO_DEFAULT = True
+    LIST_TASK_NAME = "decision-picker-list"
 
     def __init__(
         self,
@@ -108,11 +99,10 @@ class DecisionPicker:
         lister: Optional[Lister] = None,
         prober: Optional[Prober] = None,
     ) -> None:
+        super().__init__(prober=prober)
         self._env: Mapping[str, str] = os.environ if environ is None else environ
         self._global = global_dl
-        self._env_reloader: Optional[EnvReloader] = None
-        self._lister = lister or (lambda cfg, force=False: list_decision_models(cfg, force=force))
-        self._prober = prober or (lambda target: probe(target))
+        self._lister: Lister = lister or (lambda cfg, force=False: list_decision_models(cfg, force=force))
         raw = dict(raw_dl or {})
         try:
             self.init_backend = check_decision_backend(backend or "jev")
@@ -129,13 +119,7 @@ class DecisionPicker:
             self.init_key = KEY_PLAIN
         else:
             self.init_key = self._raw_key  # `${VAR}` 참조 (기본값 구문도 원본 그대로 유지)
-        # 현재 설정된 모델은 실시간 목록 응답 전이나 목록 미포함 상태에서도 선택할 수 있도록 고정 포함합니다(환경 변수 참조는 직접 입력란으로 표시).
         self._pinned = self.init_model if self.init_model and "${" not in self.init_model else ""
-        self._listing: Optional[ModelListing] = None
-        self._load_serial = 0
-        self._task: Optional[asyncio.Task] = None
-        self._custom_model = False
-        self._syncing = False
 
         self._build()
         self._apply_initial()
@@ -171,11 +155,7 @@ class DecisionPicker:
                 ).props("outlined dense dark").classes("w-56 text-xs")
                 self.key_input.on("blur", lambda _: self._reload(force=False))
                 self.key_input.tooltip("conf.json에는 ${변수} 참조로 저장됩니다. 실제 API 키 값은 .env에 설정하세요")
-                self.env_button = ui.button(
-                    ".env 다시 읽기", icon="key", on_click=lambda: self._reload_env(),
-                ).props("flat dense no-caps size=sm color=teal-3")
-                self.env_button.tooltip(".env를 다시 읽어 새로 추가한 키를 후보 목록에 반영합니다 (conf.json도 함께 갱신)")
-                self.env_button.set_visibility(False)  # set_env_reloader가 연결되면 표시됩니다
+                self._build_env_button(".env를 다시 읽어 새로 추가한 키를 후보 목록에 반영합니다 (conf.json도 함께 갱신)")
 
             with ui.row().classes("w-full gap-2 flex-wrap"):
                 self.base_input = ui.input(
@@ -188,26 +168,12 @@ class DecisionPicker:
                 ).props("outlined dense dark").classes("flex-grow min-w-[180px] text-xs")
                 self.path_input.on("blur", lambda _: self._refresh_hint())
 
-            with ui.row().classes("w-full items-center gap-2 no-wrap"):
-                self.model_select = ui.select(
-                    {}, label="결정 모델", with_input=True, on_change=lambda _: self._on_model_change(),
-                ).props("outlined dense dark options-dense").classes("flex-grow min-w-0 text-xs")
-                self.model_input = ui.input(
-                    "결정 모델 (직접 입력)", placeholder="예: jev-1.13.0 · laya-latest · ${DECISION_MODEL}",
-                ).props("outlined dense dark").classes("flex-grow min-w-0 text-xs")
-                self.model_input.on("blur", lambda _: self._refresh_hint())
-                self.back_button = ui.button(
-                    "목록에서 선택", on_click=lambda: self._leave_custom_model(),
-                ).props("flat dense no-caps size=sm color=cyan-3")
-
-            with ui.row().classes("w-full items-center gap-2 no-wrap"):
-                self.listing_label = ui.label("").classes("text-[11px] text-slate-400 flex-grow leading-snug")
-                self.probe_button = ui.button(
-                    "연결 확인", icon="network_check", on_click=lambda: self._probe(),
-                ).props("flat dense no-caps size=sm color=teal-3")
-                self.probe_button.tooltip("선택한 백엔드·키·모델로 테스트 판정 질문 1건을 전송해 응답을 확인합니다")
-            self.hint_label = ui.label("").classes("text-[11px] text-slate-500 leading-snug -mt-1")
-            self.probe_label = ui.label("").classes("text-[11px] leading-snug")
+            self._build_model_row(
+                label="결정 모델", input_label="결정 모델 (직접 입력)",
+                placeholder="예: jev-1.13.0 · laya-latest · ${DECISION_MODEL}", back_color="cyan-3",
+            )
+            self.model_input.on("blur", lambda _: self._refresh_hint())
+            self._build_status_rows(probe_tooltip="선택한 백엔드·키·모델로 테스트 판정 질문 1건을 전송해 응답을 확인합니다")
 
     def _apply_initial(self) -> None:
         self._syncing = True
@@ -242,15 +208,6 @@ class DecisionPicker:
             options[self.init_backend] = f"{self.init_backend} (직접 입력한 백엔드 · /v1/systemone HTTP)"
         return options
 
-    def selected_model(self) -> str:
-        """저장할 모델 문자열을 반환합니다. 빈 문자열은 기본값(전역 설정 → `.env` → 백엔드 기본값) 사용을 뜻합니다."""
-        if self._custom_model:
-            return (self.model_input.value or "").strip()
-        value = self.model_select.value
-        if value in (None, DEFAULT_MODEL, CUSTOM_MODEL):
-            return ""
-        return str(value).strip()
-
     def selected_key_ref(self) -> Optional[str]:
         """저장할 키 참조를 반환합니다. None은 conf.json 미기록(기본 키 사용), `KEY_PLAIN`은 기존 평문 키 유지를 뜻합니다."""
         choice = self.key_select.value or KEY_DEFAULT
@@ -267,6 +224,9 @@ class DecisionPicker:
 
     def _resolve(self, raw: str) -> str:
         return str(resolve_env_vars(raw, self._env)).strip() if raw else ""
+
+    def _resolve_typed(self, typed: str) -> str:
+        return self._resolve(typed)
 
     def effective_config(self) -> DecisionLLMConfig:
         """현재 선택한 값으로 실제 호출에 적용될 설정(전역 결정 LLM 설정 상속 및 환경 변수 치환 완료)을 반환합니다."""
@@ -368,59 +328,6 @@ class DecisionPicker:
         self.probe_label.set_text("")
         self._reload(force=False)
 
-    def _on_model_change(self) -> None:
-        if self._syncing:
-            return
-        self.probe_label.set_text("")
-        if self.model_select.value == CUSTOM_MODEL:
-            self._custom_model = True
-            self._syncing = True
-            try:
-                self.model_input.value = ""
-            finally:
-                self._syncing = False
-            self._refresh_visibility()
-        self._refresh_hint()
-
-    def _leave_custom_model(self) -> None:
-        """모델 목록 선택 모드로 전환합니다. 입력한 값(또는 치환값)이 목록에 있으면 선택하고, 없으면 선택을 비웁니다."""
-        typed = (self.model_input.value or "").strip()
-        resolved = self._resolve(typed)
-        options = self._model_options()
-        if typed in options:
-            pick: Optional[str] = typed
-        elif resolved in options:
-            pick = resolved
-        elif not typed:
-            pick = DEFAULT_MODEL
-        else:
-            pick = None
-        self._custom_model = False
-        self._syncing = True
-        try:
-            self.model_select.set_options(options, value=pick)
-        finally:
-            self._syncing = False
-        self._refresh_visibility()
-
-    def _set_model_value(self, value: str, *, unknown_as_custom: bool = True) -> None:
-        options = self._model_options()
-        if value and value in options and "${" not in value:
-            self._custom_model = False
-        elif unknown_as_custom and value and value != DEFAULT_MODEL:
-            self._custom_model = True
-        else:
-            self._custom_model = False
-            value = value if value in options else DEFAULT_MODEL
-        self._syncing = True
-        try:
-            self.model_select.set_options(options, value=None if self._custom_model else value)
-            if self._custom_model:
-                self.model_input.value = value
-        finally:
-            self._syncing = False
-        self._refresh_visibility()
-
     def _default_model_name(self) -> str:
         data = {
             k: v for k, v in self._global.model_dump(include={"model"}).items() if not is_blank(v)
@@ -460,21 +367,6 @@ class DecisionPicker:
         options[KEY_CUSTOM] = CUSTOM_KEY_LABEL
         return options
 
-    async def _reload_env(self) -> None:
-        if self._env_reloader is None:
-            return
-        self.env_button.disable()
-        try:
-            await self._env_reloader()
-        finally:
-            if not self.env_button.is_deleted:
-                self.env_button.enable()
-
-    def set_env_reloader(self, reloader: Optional[EnvReloader]) -> None:
-        """`.env 다시 읽기` 버튼이 호출할 콜백을 설정합니다. 콜백이 전달되면 버튼을 표시합니다."""
-        self._env_reloader = reloader
-        self.env_button.set_visibility(reloader is not None)
-
     def rescan_env(self, llm: LLMConfig) -> None:
         """재로드된 `.env` 및 전역 설정을 반영해 키 후보 목록을 갱신합니다. 이미 선택한 키 변수는 값이 삭제되어도 유지합니다."""
         if self.key_select.is_deleted:
@@ -494,60 +386,25 @@ class DecisionPicker:
         self._refresh_visibility()
         self._reload(force=True)
 
-    def _reload(self, *, force: bool) -> None:
-        self._load_serial += 1
-        serial = self._load_serial
-        self.listing_label.set_text("모델 목록을 불러오는 중…")
-        self._set_tone(self.listing_label, "idle")
+    def _list_request(self, force: bool) -> Optional[Awaitable[ModelListing]]:
         try:
             cfg = self.effective_config()
         except Exception as exc:  # noqa: BLE001 - 잘못된 주소 등이 입력된 경우 목록 조회를 생략합니다
             self.listing_label.set_text(f"설정을 읽지 못해 모델 목록을 조회하지 않았습니다 ({type(exc).__name__})")
             self._set_tone(self.listing_label, "warn")
-            return
-        coro = self._load(serial, cfg, force)
-        try:
-            loop = asyncio.get_running_loop()
-        except RuntimeError:  # 이벤트 루프 외부(동기 테스트 환경)에서는 목록 조회를 생략합니다
-            coro.close()
-            return
-        self._task = loop.create_task(coro, name="decision-picker-list")
+            return None
+        return self._lister(cfg, force=force)
 
-    async def _load(self, serial: int, cfg: DecisionLLMConfig, force: bool) -> None:
-        try:
-            listing: Optional[ModelListing] = await self._lister(cfg, force=force)
-        except Exception as exc:  # noqa: BLE001 - 목록 조회에 실패해도 직접 입력은 가능합니다
-            logger.warning("Decision model list failed: %s", type(exc).__name__)
-            listing = None
-        if serial != self._load_serial or self.model_select.is_deleted:
-            return
-        self._listing = listing
-        if self._custom_model:
-            self._syncing = True
-            try:
-                self.model_select.set_options(self._model_options(), value=None)
-            finally:
-                self._syncing = False
-        else:
-            self._set_model_value(self.model_select.value or "", unknown_as_custom=False)
-        if listing is None:
-            self.listing_label.set_text("모델 목록을 불러오지 못했습니다 · 직접 입력할 수 있습니다")
-            self._set_tone(self.listing_label, "warn")
-        else:
-            detail = f" ({listing.detail})" if listing.detail else ""
-            if listing.state == LOCAL and self.backend != "laya":
-                tail = " · 주소가 없어 목록을 조회하지 않았습니다. 결정 API URL을 입력하세요"
-            elif listing.state == LOCAL:
-                tail = " · 모델은 경로로 결정됩니다. 모델명 지정이 필요하면 ✎ 모델 직접 입력"
-            elif listing.state == NO_KEY:
-                tail = " · API 키를 선택하면 서버 목록을 불러옵니다"
-            elif not listing.models:
-                tail = " · 선택 가능한 목록이 없습니다 — ✎ 모델 직접 입력"
-            else:
-                tail = f" · {len(listing.models)}개"
-            self.listing_label.set_text(f"목록 출처: {listing.label}{detail}{tail}")
-            self._set_tone(self.listing_label, listing.tone)
-        self._refresh_hint()
+    def _listing_tail(self, listing: ModelListing) -> str:
+        if listing.state == LOCAL and self.backend != "laya":
+            return " · 주소가 없어 목록을 조회하지 않았습니다. 결정 API URL을 입력하세요"
+        if listing.state == LOCAL:
+            return " · 모델은 경로로 결정됩니다. 모델명 지정이 필요하면 ✎ 모델 직접 입력"
+        if listing.state == NO_KEY:
+            return " · API 키를 선택하면 서버 목록을 불러옵니다"
+        if not listing.models:
+            return " · 선택 가능한 목록이 없습니다 — ✎ 모델 직접 입력"
+        return f" · {len(listing.models)}개"
 
     async def _probe(self) -> None:
         try:
@@ -561,21 +418,7 @@ class DecisionPicker:
             api_version=None, provider=None, extra_headers=(), extra_body="{}", users=(),
             is_live=cfg.is_live, decision_cfg=cfg,
         )
-        self.probe_button.disable()
-        self.probe_label.set_text(f"{target.model}에 판정 질문을 전송하는 중…")
-        self._set_tone(self.probe_label, "idle")
-        try:
-            status = await self._prober(target)
-        finally:
-            if not self.probe_button.is_deleted:
-                self.probe_button.enable()
-        if self.probe_label.is_deleted:
-            return
-        title, tone, explain = STATE_INFO.get(status.state, (status.state, "idle", ""))
-        latency = f" · {status.latency_ms}ms" if status.latency_ms is not None else ""
-        detail = f" — {status.detail}" if status.detail else ""
-        self.probe_label.set_text(f"{title}{latency}: {explain}{detail}")
-        self._set_tone(self.probe_label, tone)
+        await self._run_probe(target, f"{target.model}에 판정 질문을 전송하는 중…")
 
     # ------------------------------------------------------------------ 표시
 
@@ -615,9 +458,3 @@ class DecisionPicker:
             parts.append("서버 목록에 없는 모델 이름입니다. 저장은 가능하지만 [연결 확인]으로 응답 여부를 점검하세요")
         self.hint_label.set_text(" · ".join(parts))
         self.hint_label.set_visibility(bool(parts))
-
-    @staticmethod
-    def _set_tone(label: ui.label, tone: str) -> None:
-        for cls in _TONE_CLASS.values():
-            label.classes(remove=cls)
-        label.classes(add=_TONE_CLASS.get(tone, _TONE_CLASS["idle"]))
