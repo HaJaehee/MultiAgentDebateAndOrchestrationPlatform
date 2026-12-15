@@ -15,6 +15,7 @@ import socket
 import threading
 import time
 import uuid
+from dataclasses import fields
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Dict, List, Optional
 
@@ -213,7 +214,8 @@ class Scripted(LLMCaller):
         # False 로 두면 "LLM 호출이 아닌 곳에서 난 예외" 를 흉내 냅니다.
         self.llm_call_failed = True
 
-    async def _call_agent_once(self, agent, messages, custom_instructions="", **kwargs):
+    async def _call_agent_once(self, agent, messages, custom_instructions="", *, options):
+        kwargs = {f.name: getattr(options, f.name) for f in fields(options)}
         self.calls.append(agent.model)
         step = self.script[agent.model]
         if callable(step):

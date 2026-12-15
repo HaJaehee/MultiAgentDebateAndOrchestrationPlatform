@@ -3,9 +3,13 @@
 `LLMUnavailableError` — 호출이 실패했다는 사실. 대신 답을 지어내지 않고, 부른 쪽이 실패 발언으로 기록합니다.
 """
 
-from typing import Any, Awaitable, Callable, Dict, Optional
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any, Awaitable, Callable, Dict, Optional, Sequence
 
 from app.agents.base import Agent
+
+if TYPE_CHECKING:
+    from app.mcp.manager import MCPManager
 
 
 class LLMUnavailableError(RuntimeError):
@@ -58,3 +62,28 @@ ContextArbiter = Callable[[Dict[str, Any]], Awaitable[Dict[str, Any]]]
 # 발언 초안 저장 (ADR-025). 도구 루프가 한 판을 마칠 때마다 이어 갈 수 있는 상태를 넘깁니다.
 # 받는 쪽(`SpeechRunner.speak`)이 DB 에 남기고, 서버가 다시 뜨면 그 상태로 이어 갑니다.
 SpeechCheckpoint = Callable[[Dict[str, Any]], Awaitable[None]]
+
+
+@dataclass(frozen=True)
+class SpeechOptions:
+    """발언 한 번에 딸린 선택 사항 묶음.
+
+    `LLMCaller.call_agent` 는 이것들을 키워드로 받고(부르는 쪽이 많아 그 모양은 그대로 둡니다), 그 아래
+    단계(`_call_agent_once` → `_run_litellm_loop`)에는 이 묶음 하나로 넘깁니다. 항목을 더할 때 세 함수의
+    인자 목록을 같이 고칠 필요가 없습니다. 각 항목의 뜻은 `LLMCaller.call_agent` 의 설명에 있습니다.
+    """
+
+    on_tool_call: Optional[Callable[[Dict[str, Any]], Any]] = None
+    on_chunk: Optional[Callable[[str], Any]] = None
+    session_id: Optional[str] = None
+    budget_arbiter: Optional[BudgetArbiter] = None
+    context_arbiter: Optional[ContextArbiter] = None
+    on_context_trim: Optional[Callable[[int], Any]] = None
+    mcp: Optional["MCPManager"] = None
+    ledger: str = ""
+    tool_gate: Optional[Any] = None
+    checkpoint: Optional[SpeechCheckpoint] = None
+    resume_state: Optional[Dict[str, Any]] = None
+    preload_skills: Sequence[str] = ()
+    attachments: Sequence[Dict[str, Any]] = ()
+    project_instructions: str = ""

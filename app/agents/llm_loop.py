@@ -41,7 +41,7 @@ from app.agents.llm_recovery import (
     leaked_tool_call_notice,
 )
 from app.agents.llm_tools import memory_search_tool, memory_write_tool
-from app.agents.llm_types import BudgetArbiter, ContextArbiter, SpeechCheckpoint
+from app.agents.llm_types import BudgetArbiter, ContextArbiter, SpeechCheckpoint, SpeechOptions
 from app.agents.media import (
     MODALITY_LABELS,
     TOOL_MEDIA_HEADER,
@@ -305,19 +305,10 @@ class ToolLoopMixin:
         agent: Agent,
         messages: List[Dict[str, Any]],
         tools: List[Dict[str, Any]],
-        on_tool_call: Optional[Callable[[Dict[str, Any]], Any]] = None,
+        options: SpeechOptions = SpeechOptions(),
+        *,
         max_tool_iterations: Optional[int] = None,
-        on_chunk: Optional[Callable[[str], Any]] = None,
-        session_id: Optional[str] = None,
-        budget_arbiter: Optional[BudgetArbiter] = None,
-        context_arbiter: Optional[ContextArbiter] = None,
-        on_context_trim: Optional[Callable[[int], Any]] = None,
-        mcp: Optional[MCPManager] = None,
         turn_anchor: str = "",
-        tool_gate: Optional[Any] = None,
-        checkpoint: Optional[SpeechCheckpoint] = None,
-        resume_state: Optional[Dict[str, Any]] = None,
-        preload_skills: Sequence[str] = (),
         shelf: Optional[ToolShelf] = None,
     ) -> Tuple[str, List[Dict[str, Any]]]:
         """도구 루프. 상한은 두 겹의 안전장치와 함께 돕니다.
@@ -325,7 +316,7 @@ class ToolLoopMixin:
         1. **미리 고지** — 매 판이 시작되기 전에 남은 호출 횟수를 에이전트에게
            알립니다. 한계에 가까워질수록 촘촘해집니다 (`tool_budget_notice`).
            남은 예산을 알아야 모델이 결론을 쓸 자리를 스스로 남겨 둡니다.
-        2. **소진해도 버리지 않음** — 다 쓰면 `budget_arbiter` 로 사람에게 상한
+        2. **소진해도 버리지 않음** — 다 쓰면 `options.budget_arbiter` 로 사람에게 상한
            확장을 묻고, 확장을 받으면 이어서 돕니다. 못 받으면 도구를 떼고
            "지금까지 얻은 것으로 즉시 결론을 내라" 고 한 판 더 부릅니다. 어느
            쪽이든 그때까지의 발언과 도구 기록은 그대로 살아남습니다.
@@ -344,9 +335,9 @@ class ToolLoopMixin:
         # 오염 상태를 승계합니다. 이를 차단하지 않으면 오염된 발언이 도구 권한을 가진 동료에게 코드 실행을 위임하여 우회할 수 있습니다.
         consulting = current_consultation_scope()
         loop = ToolLoop(
-            agent=agent, tools=tools, on_chunk=on_chunk, on_tool_call=on_tool_call,
-            on_context_trim=on_context_trim, session_id=session_id, mcp=mcp, tool_gate=tool_gate,
-            checkpoint=checkpoint, turn_anchor=turn_anchor, shelf=shelf,
+            agent=agent, tools=tools, on_chunk=options.on_chunk, on_tool_call=options.on_tool_call,
+            on_context_trim=options.on_context_trim, session_id=options.session_id, mcp=options.mcp,
+            tool_gate=options.tool_gate, checkpoint=options.checkpoint, turn_anchor=turn_anchor, shelf=shelf,
             messages=list(messages), limit=max_tool_iterations or agent.max_tool_iterations,
             window=agent.max_context_window,
             tainted_by=list(consulting.tainted_by) if consulting is not None else [],
@@ -354,28 +345,28 @@ class ToolLoopMixin:
 
         # 끊긴 발언을 이어 가면 판 단위로 남긴 상태에서 시작합니다 (ADR-025). 끊긴 순간 실행 중이던
         # 도구에는 "결과 모름" 을 채우고, 이어진다는 사실을 모델에게 알립니다.
-        if resume_state is not None:
-            loop.restore(resume_state)
-            self._append_budget_notice(loop.messages, await self._close_cut_speech(loop, resume_state))
+        if options.resume_state is not None:
+            loop.restore(options.resume_state)
+            self._append_budget_notice(loop.messages, await self._close_cut_speech(loop, options.resume_state))
 
         # 유저가 지정한 스킬을 첫 판 전에 불러 둡니다. 이어 가는 발언은 이미 들어 있습니다.
-        if resume_state is None and preload_skills:
+        if options.resume_state is None and options.preload_skills:
             if await self._preload_skills(
-                agent, preload_skills, loop.messages, loop.tool_logs, tools,
-                on_tool_call=on_tool_call, session_id=session_id, mcp=mcp,
+                agent, options.preload_skills, loop.messages, loop.tool_logs, tools,
+                on_tool_call=options.on_tool_call, session_id=options.session_id, mcp=options.mcp,
             ):
                 await self._save_loop_progress(loop)
 
         while True:
             while loop.used < loop.limit:
-                wrapped = await self._fit_loop_context(loop, context_arbiter)
+                wrapped = await self._fit_loop_context(loop, options.context_arbiter)
                 if wrapped is not None:
                     return wrapped
                 self._announce_loop_limits(loop)
 
                 try:
                     message, finish_reason = await self._complete_once(
-                        agent, loop.messages, loop.tools, on_chunk
+                        agent, loop.messages, loop.tools, options.on_chunk
                     )
                 except Exception as exc:
                     if await self._drop_rejected_attachments(loop, exc):
@@ -395,9 +386,9 @@ class ToolLoopMixin:
                     return answer
                 await self._run_tool_round(loop, message, tool_calls, finish_reason)
 
-            if not await self._extend_tool_budget(loop, budget_arbiter):
+            if not await self._extend_tool_budget(loop, options.budget_arbiter):
                 return await self._wrap_up_without_tools(
-                    agent, loop.messages, loop.segments, loop.tool_logs, loop.limit, on_chunk, tools=loop.tools
+                    agent, loop.messages, loop.segments, loop.tool_logs, loop.limit, options.on_chunk, tools=loop.tools
                 )
 
     @staticmethod

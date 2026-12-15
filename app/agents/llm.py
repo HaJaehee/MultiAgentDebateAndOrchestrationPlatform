@@ -14,7 +14,7 @@ import asyncio
 import contextvars
 import logging
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Awaitable, Callable, Dict, List, Optional, Sequence, Tuple
 
 import litellm
@@ -33,7 +33,9 @@ from app.agents.llm_recovery import AnswerRecoveryMixin
 from app.agents.llm_request import RequestBuilderMixin
 from app.agents.llm_tool_calls import ToolCallMixin
 from app.agents.llm_tools import memory_search_tool
-from app.agents.llm_types import BudgetArbiter, ContextArbiter, LLMUnavailableError, SpeechCheckpoint
+from app.agents.llm_types import (
+    BudgetArbiter, ContextArbiter, LLMUnavailableError, SpeechCheckpoint, SpeechOptions,
+)
 from app.agents.media import (
     fit_attachments, materialize_attachments, note_sent, with_attachments, without_attachments,
 )
@@ -163,7 +165,14 @@ class LLMCaller(RequestBuilderMixin, AnswerRecoveryMixin, ToolCallMixin, ToolLoo
         도구를 목록에서 제외하고, 호출마다 허용·승인 요청·거부를 판정합니다. 전달하지 않으면 판정 없이
         실행하며, 매니저의 고정 보호 규칙만 적용됩니다.
         """
-        # 순환 import 방지: 폴백 → 모델 연결 상태 → 이 모듈
+        options = SpeechOptions(
+            on_tool_call=on_tool_call, on_chunk=on_chunk, session_id=session_id,
+            budget_arbiter=budget_arbiter, context_arbiter=context_arbiter,
+            on_context_trim=on_context_trim, mcp=mcp, ledger=ledger, tool_gate=tool_gate,
+            checkpoint=checkpoint, resume_state=resume_state, preload_skills=preload_skills,
+            attachments=attachments, project_instructions=project_instructions,
+        )
+
         async def run(
             target: Agent,
             tool_call_callback: Optional[Callable[[Dict[str, Any]], Any]],
@@ -171,11 +180,7 @@ class LLMCaller(RequestBuilderMixin, AnswerRecoveryMixin, ToolCallMixin, ToolLoo
         ) -> Tuple[str, List[Dict[str, Any]]]:
             return await self._call_agent_once(
                 target, messages, custom_instructions,
-                on_tool_call=tool_call_callback, on_chunk=on_chunk, session_id=session_id,
-                budget_arbiter=budget_arbiter, context_arbiter=context_arbiter,
-                on_context_trim=trim_callback, mcp=mcp, ledger=ledger, tool_gate=tool_gate,
-                checkpoint=checkpoint, resume_state=resume_state, preload_skills=preload_skills,
-                attachments=attachments, project_instructions=project_instructions,
+                options=replace(options, on_tool_call=tool_call_callback, on_context_trim=trim_callback),
             )
 
         route = llm_fallback.route_for(agent)
@@ -314,20 +319,8 @@ class LLMCaller(RequestBuilderMixin, AnswerRecoveryMixin, ToolCallMixin, ToolLoo
         agent: Agent,
         messages: List[Dict[str, Any]],
         custom_instructions: str = "",
-        on_tool_call: Optional[Callable[[Dict[str, Any]], Any]] = None,
-        on_chunk: Optional[Callable[[str], Any]] = None,
-        session_id: Optional[str] = None,
-        budget_arbiter: Optional[BudgetArbiter] = None,
-        context_arbiter: Optional[ContextArbiter] = None,
-        on_context_trim: Optional[Callable[[int], Any]] = None,
-        mcp: Optional[MCPManager] = None,
-        ledger: str = "",
-        tool_gate: Optional[Any] = None,
-        checkpoint: Optional[SpeechCheckpoint] = None,
-        resume_state: Optional[Dict[str, Any]] = None,
-        preload_skills: Sequence[str] = (),
-        attachments: Sequence[Dict[str, Any]] = (),
-        project_instructions: str = "",
+        *,
+        options: SpeechOptions = SpeechOptions(),
     ) -> Tuple[str, List[Dict[str, Any]]]:
         """`agent`의 고유 연결로 단일 발언을 실행합니다 (폴백 전환 여부는 상위 `call_agent`에서 결정합니다)."""
         # System 1 결정 LLM(Jev / Laya 등) 옵션이 켜진 전문가 에이전트는 도구 루프 없이
@@ -336,8 +329,9 @@ class LLMCaller(RequestBuilderMixin, AnswerRecoveryMixin, ToolCallMixin, ToolLoo
         if agent.decision_llm.enabled and agent.key != ORCHESTRATOR_KEY:
             return await self._call_decision_specialist_once(
                 agent, messages, custom_instructions,
-                on_chunk=on_chunk, on_context_trim=on_context_trim,
-                ledger=ledger, resume_state=resume_state, project_instructions=project_instructions,
+                on_chunk=options.on_chunk, on_context_trim=options.on_context_trim,
+                ledger=options.ledger, resume_state=options.resume_state,
+                project_instructions=options.project_instructions,
             )
 
         # Retrieve available tools for this agent
@@ -348,30 +342,30 @@ class LLMCaller(RequestBuilderMixin, AnswerRecoveryMixin, ToolCallMixin, ToolLoo
         # 컨텍스트 절삭보다도 먼저 수행합니다. 생략 안내 문구에 메모리 그래프 조회 도구를 안내하려면
         # 에이전트가 해당 도구를 실제로 보유하고 있는지 먼저 확인해야 합니다(서버가 비활성화되었거나
         # 연결에 실패한 경우 존재하지 않는 도구를 안내하지 않도록 함).
-        mcp = mcp or self.mcp_manager
+        mcp = options.mcp or self.mcp_manager
         tools = mcp.get_openai_tools_for_servers(self.resolve_tool_servers(agent))
         # 호스트 도구는 발언 턴마다 새로 조회합니다 (스킬 폴더 스캔 및 활성화 상태가 실시간 반영되며, 플러그인 도구는 보안 판정을 거칩니다).
         # MCP 도구는 자주 사용하는 핵심 도구 스키마만 선별 주입하고 나머지는 지연 로딩 목록으로 안내합니다 (`app/agents/tool_loading.py`).
         host_tools = host_tools_for(agent)
-        if tool_gate is not None:
-            tools = tool_gate.filter_tools(agent.key, tools, mcp)
-            host_tools = tool_gate.filter_tools(agent.key, host_tools, mcp)
-        shelf = plan_shelf(agent, tools, host_tools, session_id=session_id)
+        if options.tool_gate is not None:
+            tools = options.tool_gate.filter_tools(agent.key, tools, mcp)
+            host_tools = options.tool_gate.filter_tools(agent.key, host_tools, mcp)
+        shelf = plan_shelf(agent, tools, host_tools, session_id=options.session_id)
         tools = shelf.offered()
 
-        if resume_state is not None:
+        if options.resume_state is not None:
             # 중단된 발언을 재개합니다. 모델이 직전에 보던 메시지 목록을 그대로 사용합니다 — 프롬프트를 새로 조립하면
             # 그사이 변경된 장부나 요약이 섞여 기존 문맥과 달라지기 때문입니다.
-            formatted_messages = [dict(m) for m in resume_state.get("messages") or []]
-            turn_anchor = str(resume_state.get("turn_anchor") or "")
+            formatted_messages = [dict(m) for m in options.resume_state.get("messages") or []]
+            turn_anchor = str(options.resume_state.get("turn_anchor") or "")
         else:
             formatted_messages = [
                 {"role": "system",
-                 "content": self.build_system_prompt(agent, custom_instructions, tools, project_instructions)}
+                 "content": self.build_system_prompt(agent, custom_instructions, tools, options.project_instructions)}
             ]
-            prompt = place_ledger_last(messages, ledger)
+            prompt = place_ledger_last(messages, options.ledger)
             formatted_messages.extend(with_attachments(
-                prompt, fit_attachments(list(attachments), context_budget(agent, tools=tools)),
+                prompt, fit_attachments(list(options.attachments), context_budget(agent, tools=tools)),
             ))
             # 발언 시작 시점의 마지막 사용자 메시지(결정 장부 + 현재 턴 지시문)입니다. 도구 루프 도중 컨텍스트 초과로
             # 잘려 나가더라도 다시 복원할 수 있도록 보관합니다(`fit_tool_loop_context`의 `keep`).
@@ -387,8 +381,8 @@ class LLMCaller(RequestBuilderMixin, AnswerRecoveryMixin, ToolCallMixin, ToolLoo
             formatted_messages, trimmed = fit_context_window(
                 agent, formatted_messages, memory_search_tool(tools), tools=tools,
             )
-            if trimmed and on_context_trim:
-                on_context_trim(trimmed)
+            if trimmed and options.on_context_trim:
+                options.on_context_trim(trimmed)
             formatted_messages = merge_consecutive_roles(mark_goal(agent, formatted_messages))
 
         # Real endpoint if an API URL, an API key, or a keyless local runtime is configured
@@ -401,12 +395,8 @@ class LLMCaller(RequestBuilderMixin, AnswerRecoveryMixin, ToolCallMixin, ToolLoo
 
         try:
             content, logs = await self._run_litellm_loop(
-                agent, formatted_messages, tools, on_tool_call, on_chunk=on_chunk,
-                session_id=session_id, budget_arbiter=budget_arbiter,
-                context_arbiter=context_arbiter, on_context_trim=on_context_trim,
-                mcp=mcp, turn_anchor=turn_anchor, tool_gate=tool_gate,
-                checkpoint=checkpoint, resume_state=resume_state, preload_skills=preload_skills,
-                shelf=shelf,
+                agent, formatted_messages, tools, replace(options, mcp=mcp),
+                turn_anchor=turn_anchor, shelf=shelf,
             )
         except LLMUnavailableError:
             raise

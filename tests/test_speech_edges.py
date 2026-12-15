@@ -27,6 +27,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from app.agents.base import Agent
 from app.agents.llm import LLMCaller
 from app.agents.llm_loop import CONTEXT_WIDENED_INSTRUCTION
+from app.agents.llm_types import SpeechOptions
 from app.agents.pool import AgentPool
 from app.config import AgentConfig
 from app.database.models import Base, MessageModel, SessionModel, SpeechDraftModel, ToolCallRecordModel, TurnModel
@@ -100,7 +101,7 @@ async def test_a_checkpoint_that_cannot_be_saved_does_not_stop_the_speech():
         raise OSError("disk full")
 
     content, logs = await caller._run_litellm_loop(
-        _coder(), [{"role": "user", "content": "고쳐 주세요"}], [READ], checkpoint=checkpoint,
+        _coder(), [{"role": "user", "content": "고쳐 주세요"}], [READ], SpeechOptions(checkpoint=checkpoint),
     )
 
     assert content == "읽겠습니다.\n\n끝." and len(logs) == 1
@@ -118,7 +119,9 @@ async def test_a_widened_context_window_is_used_and_announced():
 
     content, _ = await caller._run_litellm_loop(
         _coder(max_context_window=9000, max_tokens=1000), [dict(m) for m in LONG_HISTORY], [READ],
-        context_arbiter=context_arbiter, on_context_trim=lambda n: pytest.fail("넓혔으면 덜어내지 않습니다"),
+        SpeechOptions(
+            context_arbiter=context_arbiter, on_context_trim=lambda n: pytest.fail("넓혔으면 덜어내지 않습니다"),
+        ),
     )
 
     assert content == "넓은 창으로 답합니다." and len(asked) == 1
@@ -138,7 +141,7 @@ async def test_wrapping_up_at_the_context_limit_fits_first_and_drops_the_tools()
 
     content, logs = await caller._run_litellm_loop(
         _coder(max_context_window=9000, max_tokens=1000), [dict(m) for m in LONG_HISTORY], [READ],
-        context_arbiter=context_arbiter, on_context_trim=trims.append,
+        SpeechOptions(context_arbiter=context_arbiter, on_context_trim=trims.append),
     )
 
     assert "여기서 접습니다." in content and logs == []
@@ -156,7 +159,7 @@ async def test_a_broken_budget_arbiter_ends_in_a_wrap_up_instead_of_an_error():
 
     content, logs = await caller._run_litellm_loop(
         _coder(), [{"role": "user", "content": "고쳐 주세요"}], [READ],
-        max_tool_iterations=1, budget_arbiter=budget_arbiter,
+        SpeechOptions(budget_arbiter=budget_arbiter), max_tool_iterations=1,
     )
 
     assert "마무리합니다." in content and len(logs) == 1
