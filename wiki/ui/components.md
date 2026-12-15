@@ -734,6 +734,11 @@ CRLF into LF, and the "screens sent back" count included clients without a conne
 encryption). One token is one owner; there are no per-user accounts or per-session ownership. An already open
 websocket is not re-checked when a cookie reaches its 7-day expiry; the next reconnect or page load is.
 
+**Proxies on the same PC (v2.3).** A loopback request carrying a proxy header (`X-Forwarded-For`,
+`Forwarded`, `Tailscale-User-Login`, …) is handled as remote and needs the token, and the "only at the
+server PC" checks use `client_is_local()` instead of the bare address. See
+[Phone Pages §2](mobile.md#2-proxy-guard-appsecuritypy).
+
 ### 1.3.7. Math (v1.1.2)
 
 Models write LaTeX — `$O(n \times m)$`, `$A \leftarrow B$`, `$$\frac{1}{n}\sum t_i$$`, `\(p \cdot q\)`. NiceGUI's
