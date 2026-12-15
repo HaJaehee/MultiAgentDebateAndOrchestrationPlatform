@@ -42,7 +42,7 @@ from app.mcp.policy import OUTCOME_LABELS, tool_outcome
 from app.orchestration.runner import get_debate_runner
 from app.orchestration.turns import unfinished_turn
 from app.routes import EASY_HOME
-from app.security import is_loopback
+from app.security import client_is_local
 from app.ui.attention import WaitingTabTitle
 from app.ui.clipboard import copy_to_clipboard
 from app.ui.components.chat_feed.feed import ChatFeed
@@ -361,7 +361,7 @@ class EasySessionScreen:
 
     def viewer_is_local(self) -> bool:
         try:
-            return is_loopback(self.client.ip)
+            return client_is_local(self.client)
         except Exception:  # noqa: BLE001 - 판별 실패 시 원격으로 간주합니다
             return False
 

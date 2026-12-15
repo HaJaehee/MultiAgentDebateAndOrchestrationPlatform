@@ -27,7 +27,7 @@ from app.orchestration.runner import get_debate_runner
 from app.orchestration.session_title import DEFAULT_SESSION_TITLE
 from app.orchestration.strategies import get_strategy, resolve_strategy_name
 from app.orchestration.turns import EARLY_END_CONVERGED, KIND_EARLY_END, closing_message, kind_of, unfinished_turn
-from app.security import is_loopback
+from app.security import client_is_local
 from app.session_fork import ForkError, fork_session
 from app.code_versions import CodeVersion
 from app.session_ops import discard_turn, reviewable_changes, session_code_versions
@@ -52,6 +52,7 @@ from app.ui.focus.page import open_focus_window
 from app.ui.mention_input import MENTION_JS
 from app.ui.mermaid_export import MERMAID_EXPORT_JS, MERMAID_IMAGE_JS
 from app.ui.run_binding import RunBinding
+from app.routes import MOBILE_PAGE
 from app.ui.theme import CUSTOM_CSS, FAVICON_SVG
 from app.workspace_files import (
     MentionReport,
@@ -186,6 +187,10 @@ class ExpertPage:
         )
 
         build_header(drawer, build_about_dialog(), self.viewer_is_local)
+        # 폰처럼 좁은 화면에서만 보이는 '휴대폰 화면으로' 단추 (theme.py 의 `.mado-mobile-hint`).
+        with ui.link(target=MOBILE_PAGE).classes("mado-mobile-hint"):
+            ui.icon("smartphone", size="xs")
+            ui.label("휴대폰 화면으로")
 
         # Main Splitter Workspace (58% Debate Feed / 42% Artifact Viewer)
         # 드래그하는 동안 서버가 값을 되돌려 보내지 않는 스플리터 (`QuietSplitter`).
@@ -455,7 +460,7 @@ class ExpertPage:
         앞의 사용자만 허용합니다.
         """
         try:
-            return is_loopback(self.client.ip)
+            return client_is_local(self.client)
         except Exception:  # noqa: BLE001
             return False
 

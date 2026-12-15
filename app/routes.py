@@ -34,6 +34,14 @@ def changes_url(session_id: str, agent_keys: list, call: str = "") -> str:
     url = f"{CHANGES_PAGE}/{session_id}?agents=" + ",".join(agent_keys)
     return url + (f"&call={call}" if call else "")
 
+# 휴대폰 화면 경로 (`app/ui/mobile/page.py`). `/mobile` 은 대화 목록, `/mobile/{session_id}` 는 대화 하나입니다.
+MOBILE_PAGE = "/mobile"
+
+
+def mobile_url(session_id: str = "") -> str:
+    """휴대폰 화면 URL. 대화 ID 를 주면 그 대화를, 없으면 대화 목록을 엽니다."""
+    return f"{MOBILE_PAGE}/{session_id}" if session_id else MOBILE_PAGE
+
 # 에이전트 라이브러리 관리 페이지 경로 (`app/ui/library_page.py`).
 LIBRARY_PAGE = "/agent-library"
 

@@ -26,3 +26,9 @@ def test_the_header_no_longer_carries_the_stack_badges():
     assert "TECH_STACK_BADGES" not in header
     # 버전 배지는 머리 줄에 그대로 둡니다.
     assert "ui.badge(APP_VERSION_LABEL" in header
+
+
+def test_the_mobile_page_link_sits_left_of_the_easy_page_link():
+    header = inspect.getsource(chrome.build_header)
+    assert 'ui.button("모바일 화면", icon="smartphone", on_click=lambda: ui.navigate.to(MOBILE_PAGE))' in header
+    assert header.index('"모바일 화면"') < header.index('"쉬운 화면"')

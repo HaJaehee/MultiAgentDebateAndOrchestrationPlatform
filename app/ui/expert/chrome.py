@@ -16,7 +16,7 @@ from app.about import (
     AUTHOR_EMAIL,
     LICENSE_NAME,
 )
-from app.routes import EASY_HOME
+from app.routes import EASY_HOME, MOBILE_PAGE
 from app.ui.attention import DesktopAlertButton
 from app.ui.clipboard import copy_to_clipboard
 from app.ui.components.access_token import build_access_buttons
@@ -98,7 +98,7 @@ def build_about_dialog() -> ui.dialog:
 def build_header(
     drawer: ui.left_drawer, about_dialog: ui.dialog, viewer_is_local: Optional[Callable[[], bool]] = None,
 ) -> None:
-    """상단 헤더 영역: 사이드바 토글, 이름·버전, 쉬운 화면·모델 연결 상태·정보·접속 버튼.
+    """상단 헤더 영역: 사이드바 토글, 이름·버전, 모바일 화면·쉬운 화면·모델 연결 상태·정보·접속 버튼.
 
     `viewer_is_local`은 이 화면을 서버 PC에서 열었는지 여부를 반환합니다. 모델 적합성 점검의 권고를 conf.json에
     반영하는 `적용` 버튼은 로컬 접속일 때만 표시됩니다.
@@ -114,6 +114,10 @@ def build_header(
                 ui.label(APP_TAGLINE).classes("text-[11px] text-slate-400")
 
         with ui.row().classes("items-center gap-2"):
+            # 휴대폰 화면 (app/ui/mobile, ADR-068). 넓은 화면에서도 미리 보거나 주소를 확인할 수 있게 둡니다.
+            ui.button("모바일 화면", icon="smartphone", on_click=lambda: ui.navigate.to(MOBILE_PAGE)).props(
+                "flat dense no-caps color=indigo-3"
+            ).tooltip("휴대폰 브라우저용 화면 — 대화 목록, 실시간 발언, 산출물 (읽기 전용)")
             # 비엔지니어 화면 (app/easy, ADR-029). 같은 탭에서 엽니다 — 토론은 러너가 굴리므로
             # 이 화면을 떠나도 끊기지 않습니다.
             ui.button("쉬운 화면", icon="eco", on_click=lambda: ui.navigate.to(EASY_HOME)).props(

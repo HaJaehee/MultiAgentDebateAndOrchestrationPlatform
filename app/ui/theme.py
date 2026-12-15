@@ -609,6 +609,32 @@ div.mado-math-fallback {
     }
 }
 
+/* 전문가 화면을 폰처럼 좁은 화면에서 열면 휴대폰 화면(`/mobile`)으로 가는 단추를 띄웁니다.
+   자동으로 옮기지는 않습니다 — 좁은 창에서 일부러 전문가 화면을 쓰는 사람도 있습니다. */
+.mado-mobile-hint {
+    display: none !important;
+}
+@media (max-width: 767px) {
+    .mado-mobile-hint {
+        display: inline-flex !important;
+        position: fixed;
+        left: 50%;
+        bottom: 16px;
+        transform: translateX(-50%);
+        z-index: 6000;
+        align-items: center;
+        gap: 6px;
+        padding: 8px 16px;
+        border-radius: 9999px;
+        background: #4338ca;
+        color: #fff;
+        font-size: 13px;
+        font-weight: 600;
+        text-decoration: none;
+        box-shadow: 0 6px 20px rgba(0, 0, 0, .45);
+    }
+}
+
 /* 애니메이션을 줄이도록 설정한 환경에서는 움직임을 멈춥니다. 상태는 글자로도
    전해지므로 (경과 시간·문구) 정보가 사라지지는 않습니다. */
 @media (prefers-reduced-motion: reduce) {

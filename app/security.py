@@ -34,7 +34,11 @@ MCP 서버 실행 명령을 바꾸고, 샌드박스로 코드를 실행하고, �
   있습니다 (주인의 결정: 지금은 HTTPS 를 쓰지 않음). 암호화가 필요하면 SSH 터널로 붙으세요 —
   터널로 들어온 접속은 루프백입니다.
 * **리버스 프록시 뒤에 두면 안 됩니다.** 모든 접속이 프록시의 루프백 주소로 보여 전원이 주인이
-  됩니다. `X-Forwarded-For` 는 믿지 않습니다.
+  됩니다. `X-Forwarded-For` 는 믿지 않습니다. 대신 루프백으로 온 요청에 프록시 헤더
+  (`PROXY_HEADERS`)가 **있으면** 원격으로 보고 토큰을 요구합니다 — 실수로 Tailscale Funnel 이나
+  cloudflared 를 켜도 토큰 없는 공개 서버가 되지 않게 하는 안전장치입니다. 헤더를 붙이지 않는
+  프록시는 가려낼 수 없으므로 원칙은 그대로입니다. 폰·다른 PC 에서는 Tailscale 주소로 **직접**
+  붙으세요 (원격 IP 로 보여 토큰 로그인을 거칩니다).
 * 토큰 하나 = 주인 하나입니다. 토큰을 나눠 주면 모든 대화를 나눠 주는 것입니다.
 
 ## 방문자 (체험 서버)
@@ -120,6 +124,40 @@ def viewer_role(scope: Any) -> str:
     state = (scope or {}).get("state") if isinstance(scope, dict) else None
     role = state.get(VIEWER_STATE_KEY) if isinstance(state, dict) else None
     return role if role in (VIEWER_OWNER, VIEWER_GUEST) else VIEWER_GUEST
+
+
+# 프록시·터널이 중계한 요청에 붙는 헤더. 같은 PC 에서 도는 프록시(Tailscale Serve·Funnel, cloudflared,
+# ngrok, nginx 등)는 `127.0.0.1` 로 접속하므로, 이 헤더 없이는 바깥 사람이 서버 PC 앞의 주인처럼 보입니다.
+# 값은 읽지 않고 **있는지만** 봅니다 (값을 믿고 접속 주소로 쓰는 것이 아닙니다). SSH 터널은 이런 헤더를
+# 붙이지 않으므로 지금처럼 루프백입니다. 헤더를 붙이지 않게 설정한 프록시는 가려낼 수 없습니다.
+PROXY_HEADERS = (
+    "forwarded", "x-forwarded-for", "x-forwarded-host", "x-forwarded-proto", "x-real-ip", "via",
+    "cf-connecting-ip", "true-client-ip", "tailscale-user-login",
+)
+# 루프백이지만 프록시를 거쳐 온 요청 (`scope["state"]` 의 키). 화면의 "서버 PC 앞" 판정이 읽습니다.
+VIA_PROXY_STATE_KEY = "mado_via_proxy"
+
+
+def via_proxy(headers: Dict[str, str]) -> bool:
+    """요청에 프록시가 중계한 흔적(헤더)이 있는가."""
+    return any(name in headers for name in PROXY_HEADERS)
+
+
+def client_is_local(client: Any) -> bool:
+    """이 화면이 서버 PC 앞에서 열렸는가 (NiceGUI `Client`). 알 수 없으면 원격으로 봅니다.
+
+    루프백 주소라도 미들웨어가 프록시를 거쳐 왔다고 적어 둔 화면은 원격입니다. 토큰 교체처럼
+    서버 PC 앞의 사람에게만 허락한 버튼이 터널 너머로 열리면 안 됩니다.
+    """
+    try:
+        request = client.request
+        host = request.client.host if request.client is not None else ""
+        state = request.scope.get("state")
+    except Exception:  # noqa: BLE001 - 알 수 없으면 원격으로 봅니다
+        return False
+    if isinstance(state, dict) and state.get(VIA_PROXY_STATE_KEY):
+        return False
+    return is_loopback(host)
 
 
 # ---------------------------------------------------------------------------
@@ -618,7 +656,16 @@ class AccessMiddleware:
             await self._deny(scope, send, 403, "cross-origin request refused")
             return
 
-        if is_loopback(ip):
+        # 같은 PC 의 프록시·터널을 거쳐 온 요청은 루프백 주소여도 원격으로 다룹니다 (토큰 필요).
+        proxied = is_loopback(ip) and via_proxy(headers)
+        if proxied:
+            state = scope.get("state")
+            if not isinstance(state, dict):
+                state = {}
+                scope["state"] = state
+            state[VIA_PROXY_STATE_KEY] = True
+
+        if is_loopback(ip) and not proxied:
             if _hostname(host_header) not in allowed_loopback_hosts():
                 # 루프백으로 왔는데 이름이 낯섭니다: DNS 리바인딩.
                 await self._deny(scope, send, 403, "unexpected Host for a loopback connection")
@@ -762,7 +809,7 @@ async def disconnect_remote_clients() -> int:
     count = 0
     for client in list(Client.instances.values()):
         # 연결이 없는 화면(이미 떠난 탭 등)은 세지 않습니다.
-        if is_loopback(client.ip) or not client.has_socket_connection:
+        if client_is_local(client) or not client.has_socket_connection:
             continue
         count += 1
         try:
@@ -772,7 +819,7 @@ async def disconnect_remote_clients() -> int:
     if count:
         await asyncio.sleep(1.0)
         for client in list(Client.instances.values()):
-            if is_loopback(client.ip):
+            if client_is_local(client):
                 continue
             for sid in list(getattr(client, "_socket_to_document_id", {}).keys()):
                 try:

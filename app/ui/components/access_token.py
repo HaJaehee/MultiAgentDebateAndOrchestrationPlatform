@@ -32,6 +32,7 @@ from app.security import (
     TOKEN_ENV,
     TOKEN_LENGTH,
     AccessControl,
+    client_is_local,
     disconnect_remote_clients,
     generate_token,
     get_access_control,
@@ -56,7 +57,7 @@ def status_text(control: AccessControl) -> str:
 
 def _caller_is_loopback() -> bool:
     try:
-        return is_loopback(ui.context.client.ip)
+        return client_is_local(ui.context.client)
     except Exception:  # noqa: BLE001 - 알 수 없으면 원격으로 봅니다
         return False
 

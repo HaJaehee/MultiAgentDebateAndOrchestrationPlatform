@@ -190,6 +190,85 @@ def test_a_cross_origin_websocket_to_loopback_is_refused():
     assert run(_ws(control, LOCAL, {"host": "127.0.0.1:8000", "origin": "http://127.0.0.1:8000"}))[0] == "websocket.accept"
 
 
+# ------------------------------------------------------------------ 같은 PC 의 프록시·터널
+
+
+@pytest.mark.parametrize("header", [
+    "X-Forwarded-For", "Forwarded", "X-Forwarded-Host", "X-Forwarded-Proto", "X-Real-IP", "Via",
+    "CF-Connecting-IP", "True-Client-IP", "Tailscale-User-Login",
+])
+def test_loopback_through_a_proxy_needs_the_token(header):
+    """Tailscale Funnel·cloudflared 같은 프록시는 127.0.0.1 로 붙습니다. 헤더가 있으면 원격으로 다룹니다."""
+    async def go():
+        async with _client(AccessControl(TOKEN), LOCAL) as c:
+            page = await c.get("/", headers={"accept": "text/html", header: "203.0.113.7"})
+            api = await c.get("/api/agents", headers={header: "203.0.113.7"})
+            plain = await c.get("/api/agents")
+            return page.status_code, page.headers.get("location"), api.status_code, plain.status_code
+    assert run(go()) == (303, "/login?next=/", 401, 200)
+    assert run(_ws(AccessControl(TOKEN), LOCAL, {"host": "127.0.0.1:8000", header: "x"})) == ("websocket.close", 1008)
+
+
+def test_proxied_loopback_with_the_tunnel_host_name_gets_the_login_not_the_rebinding_refusal():
+    async def go():
+        async with _client(AccessControl(TOKEN), LOCAL, host="mypc.tail1234.ts.net") as c:
+            r = await c.get("/", headers={"accept": "text/html", "x-forwarded-for": "100.64.0.9"})
+            return r.status_code, r.headers.get("location")
+    assert run(go()) == (303, "/login?next=/")
+
+
+def test_proxied_loopback_logs_in_like_a_remote_client_and_is_marked():
+    seen = []
+
+    async def recording_app(scope, receive, send):
+        seen.append(dict(scope.get("state") or {}))
+        await inner_app(scope, receive, send)
+
+    async def go():
+        transport = httpx.ASGITransport(app=AccessMiddleware(recording_app, AccessControl(TOKEN)), client=LOCAL)
+        async with httpx.AsyncClient(transport=transport, base_url="http://localhost:8000") as c:
+            proxy = {"x-forwarded-for": "100.64.0.9"}
+            login = await c.post("/login", data={"token": TOKEN}, headers=proxy)
+            value = login.headers["set-cookie"].split(";")[0].split("=", 1)[1]
+            after = await c.get("/api/agents", headers={**proxy, "cookie": f"{COOKIE_NAME}={value}"})
+            plain = await c.get("/api/agents")
+            return login.status_code, after.status_code
+    assert run(go()) == (303, 200)
+    proxied, plain = seen
+    assert proxied.get("mado_via_proxy") is True and proxied.get("mado_viewer") == "owner"
+    assert "mado_via_proxy" not in plain, "프록시 없이 온 루프백은 표시하지 않습니다"
+
+
+class _FakeRequest:
+    def __init__(self, host, state=None):
+        self.client = type("Addr", (), {"host": host})() if host is not None else None
+        self.scope = {"state": state} if state is not None else {}
+
+
+class _FakeClient:
+    def __init__(self, host, state=None):
+        self.request = _FakeRequest(host, state)
+
+
+def test_client_is_local_only_for_loopback_screens_that_did_not_come_through_a_proxy():
+    from app.security import VIA_PROXY_STATE_KEY, client_is_local
+
+    assert client_is_local(_FakeClient("127.0.0.1"))
+    assert client_is_local(_FakeClient("::1", {"mado_viewer": "owner"}))
+    assert not client_is_local(_FakeClient("127.0.0.1", {VIA_PROXY_STATE_KEY: True}))
+    assert not client_is_local(_FakeClient("10.0.0.5"))
+    assert not client_is_local(_FakeClient(None))
+    assert not client_is_local(object()), "알 수 없으면 원격"
+
+
+def test_screens_decide_server_pc_buttons_with_client_is_local():
+    """토큰 교체·'항상 허용' 같은 서버 PC 전용 버튼이 프록시 너머에서 열리지 않게, 화면은 주소만 보지 않습니다."""
+    for path in ("app/ui/components/access_token.py", "app/ui/expert/page.py", "app/easy/pages/session.py"):
+        src = (ROOT / path).read_text(encoding="utf-8")
+        assert "client_is_local(" in src, path
+        assert "is_loopback(self.client.ip)" not in src and "is_loopback(ui.context.client.ip)" not in src, path
+
+
 # ------------------------------------------------------------------ 원격
 
 
