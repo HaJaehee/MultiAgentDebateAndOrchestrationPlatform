@@ -92,10 +92,27 @@ is fixed but left in the list also fails the test, so the list can only shrink.
 
 ## 5. Related Contract Tests
 
-- [tests/test_public_surface.py](file:///d:/MultiAgentDebateOrchestration/tests/test_public_surface.py) — the
-  names and signatures that code outside this repository relies on (the MADOWarGame driver subclasses
-  `LLMCaller` and overrides `_complete_unthrottled`, swaps `engine.llm_caller`, opens `engine.session_factory`).
-  They change only together with that driver.
+- [tests/test_public_surface.py](file:///d:/MultiAgentDebateOrchestration/tests/test_public_surface.py) — what
+  code outside this repository relies on. The MADOWarGame driver (`wargame/driver/mado_bridge.py`, `fake_brain.py`,
+  `mado_host.py`, `whatif.py`, and its tests `test_mado_profile.py`, `test_precheck.py`) uses MADO without changing
+  it. It changes only together with that driver. Checked against MADOWarGame commit `9e4ecf5` (2026-12-03).
+
+  | What the driver relies on | Where in MADO |
+  | :--- | :--- |
+  | Subclassing `LLMCaller` at `_complete_unthrottled` and `_emit_chunk`; the ledger and summary prompt markers | `agents/llm.py`, `orchestration/context_memory.py` |
+  | Building the engine, swapping `engine.llm_caller`, `engine.session_factory`, `run_turn`, the runner's `start` and `TurnRun` (`task`, `status`, `error`, `user_prompt`, `messages`) | `orchestration/engine.py`, `runner.py`, `turn_run.py` |
+  | What a turn returns: `DebateState` (`messages`, `turn_message_start`, `failed_agent_keys`, `tool_records`, `usage.as_meta()`), `DebateMessage` fields, `turns.failed_agents` | `orchestration/state.py`, `turns.py` |
+  | Config: `get_config(reload, config_path)`, `RootConfig` (`app`, `agents`, `tool_security.mode`, `tool_loading.enabled`), `AgentConfig.enabled`·`decision_llm`, `DecisionLLMConfig` (`enabled`, `is_live`, `backend`), the connection fields of `config_snapshot_of` | `config/`, `agents/personas.py` |
+  | Rows it writes or reads directly: `SessionModel`, `SessionAgentModel`, `MessageModel`, `TurnModel` columns, `TURN_COMPLETED`; strategy names `sequential_debate`, `graph_debate` | `database/models.py`, `orchestration/strategies.py` |
+  | Graph files it writes into `graphs_dir()`, and the behaviour they depend on: `parse_graph`, `validate_graph`, `GraphScheduler`, `GraphRunner.heading_to_end` (ADR-048) | `graph_store.py`, `orchestration/graph.py`, `phases/graph.py` |
+  | Connection check (ADR-054): `targets_for_agents`, `check_target`, `format_profile`, `save_profile`, `ModelProfile`, `CheckResult` | `agents/model_check.py` |
+  | The staff's scale question: `DecisionCaller().evaluate`, `DecisionQuestion`, `DecisionResponse` | `agents/decision.py` |
+  | Branch games: `fork_session(db, session_id, turn_id)`, `compare_url` | `session_fork.py`, `routes.py` |
+  | Starting MADO: `app.main.server` and its lifespan, `start()` with `--config --host --port --no-reload`; the event name `message_added` | `main.py`, `events.py` |
+  | **Text and screen shape**: the synthesis prompt contains "최종 합의 보고서" (the fake LLM recognises the synthesis step by it); the selected sidebar card is a `ui.card` with `border-indigo-400` around a `ui.label` holding the title (`HostedMado._follow` clicks it, and stops following without an error if it is not found) | `phases/synthesis.py`, `ui/components/sidebar.py` |
+
+  The module paths in this table stay where they are when the code is restructured (6.2), even when a module would
+  otherwise move to another layer.
 - [tests/test_events.py](file:///d:/MultiAgentDebateOrchestration/tests/test_events.py) — event names are
   written only as `EventType` members, every member is sent somewhere, and the snapshot reducers handle only
   known events.
