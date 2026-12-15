@@ -757,8 +757,8 @@ def test_the_card_shows_a_badge_from_the_record_while_streaming_and_after():
     from app.ui.components.chat_feed.cards import CardTimeline
     from app.ui.components.chat_feed.feed import ChatFeed
 
-    render = inspect.getsource(CardTimeline._render_card)
-    assert "FALLBACK_BADGE" in render and 'self._set_fallback(info, msg.get("llm_meta"))' in render
+    assert "FALLBACK_BADGE" in inspect.getsource(CardTimeline._card_identity)
+    assert 'self._set_fallback(info, msg.get("llm_meta"))' in inspect.getsource(CardTimeline._render_card)
     assert 'self._set_fallback(info, msg.get("llm_meta"))' in inspect.getsource(CardTimeline._finalize_streaming_message)
     assert callable(getattr(ChatFeed, "mark_fallback", None))
     # 세 화면이 흘러나오는 카드에 붙입니다.

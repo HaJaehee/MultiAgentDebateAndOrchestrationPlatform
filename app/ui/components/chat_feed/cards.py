@@ -574,19 +574,13 @@ class CardTimeline:
         핵심인데, 쓰이는 도중에 접어 버리면 세 줄만 계속 갈아 끼우는 꼴이 됩니다.
         """
         sender_key = msg.get("sender_key", "agent")
-        sender_name = msg.get("sender_name", "Agent")
-        sender_role = msg.get("sender_role", "")
-        content = msg.get("content", "")
         msg_type = msg.get("msg_type", "agent")
-        round_num = msg.get("round_number", 0)
+        content = msg.get("content", "")
         tool_calls = msg.get("tool_calls", [])
-        # 기록 순서대로 불려야 방문 횟수가 맞습니다 — 카드는 늘 그 순서로 그려집니다.
-        node_badge = self._node_badges.observe(msg)
-
         style = self.style_for(sender_key)
 
-        # 버튼 핸들러가 이 딕셔너리를 통해 카드 상태를 봅니다. 카드를 다 그린 뒤에
-        # 채우지만, 핸들러는 클릭될 때 읽으므로 지금 비어 있어도 됩니다.
+        # 버튼 핸들러가 이 딕셔너리를 통해 카드 상태를 봅니다. 그리는 동안 위젯을 하나씩
+        # 채우지만, 핸들러는 클릭될 때 읽으므로 아직 비어 있어도 됩니다.
         info: Dict[str, Any] = {}
 
         card = ui.card().classes(card_class_string(msg_type, sender_key))
@@ -597,193 +591,22 @@ class CardTimeline:
         # 서브 토론 안의 발언은 한 칸 들여 그립니다. 본 토론에서 갈라져 나왔다는 것이 눈에 보여야 합니다.
         if not in_main_record(msg):
             card.style("width: calc(100% - 2rem); margin-left: 2rem")
-        side_label = sub_debate_label(msg)
 
         with card:
             with ui.row().classes("w-full items-center justify-between mb-1.5 no-wrap"):
-                with ui.row().classes("items-center gap-2 min-w-0"):
-                    ui.avatar(style["avatar"], color=style["color"], text_color="white", size="sm")
-                    with ui.column().classes("gap-0"):
-                        with ui.row().classes("items-center gap-2"):
-                            ui.label(sender_name).classes("text-sm font-bold text-slate-100")
-                            if sender_role:
-                                ui.badge(sender_role, color=style["color"]).props("dense text-[12px]")
-                            failed_badge = ui.badge("응답 없음", color="red-9").props("dense text-[12px]")
-                            failed_badge.set_visibility(msg_type == "error")
-                            # 이 에이전트의 모델이 아니라 전역 기본 모델이 대신 답한 발언 (ADR-030).
-                            # 숨겨 둔 채로 만들어 두고, 스트리밍 중에 전환되면 그때 보입니다.
-                            fallback_badge = ui.badge(FALLBACK_BADGE, color="amber-9").props(
-                                "dense text-[12px]"
-                            )
-                            with fallback_badge:
-                                fallback_tip = ui.tooltip("")
-                        # 발언 시작·종료 시각. 이름 밑에 작게 둡니다 — 오른쪽 버튼 줄에
-                        # 넣으면 좁은 화면에서 라운드 배지와 버튼을 밀어냅니다.
-                        time_text, time_full = card_time_text(msg)
-                        time_label = ui.label(time_text).classes(
-                            "text-[12px] font-mono text-slate-400 leading-tight"
-                        )
-                        with time_label:
-                            time_tip = ui.tooltip(time_full)
-                        time_label.set_visibility(bool(time_text))
-
-                with ui.row().classes("items-center gap-1 no-wrap flex-shrink-0"):
-                    if self.on_focus_agent is not None and is_agent_speech(msg_type, sender_key):
-                        ui.button(
-                            icon="open_in_new", on_click=lambda k=sender_key: self.on_focus_agent(k),
-                        ).props("flat dense round size=11px color=slate-5").tooltip(
-                            f"{sender_name}의 발언만 새 창에 모아 봅니다 (진행 중이면 실시간으로 표시됩니다)"
-                        )
-                    if node_badge:
-                        ui.badge(node_badge, color="teal-10").props("dense text-[12px]").classes(
-                            "text-teal-100"
-                        ).tooltip("그래프 토론에서 해당 발언을 생성한 노드입니다.")
-                    if side_label:
-                        ui.badge(side_label, color="indigo-10").props("dense text-[12px]").classes(
-                            "text-indigo-100"
-                        ).tooltip(
-                            "전문가 두 명이 쟁점 하나를 따로 다룬 기록입니다. 다른 전문가에게는 결론만 전달됩니다."
-                        )
-                    # 이 턴이 작업 공간에서 바꾼 파일 (결론 카드에만, `set_turn_actions` 가 보이게 합니다).
-                    changes_btn = ui.button(
-                        icon="folder_open", on_click=lambda: self._open_turn_changes(info),
-                    ).props("flat dense no-caps size=12px color=teal-4")
-                    with changes_btn:
-                        changes_tip = ui.tooltip("")
-                    changes_btn.set_visibility(False)
-                    # 이 턴까지로 갈라 다른 전략·참여자로 다시 돌려 봅니다 (결론 카드에만).
-                    fork_btn = ui.button(
-                        icon="call_split", on_click=lambda: self._fork_turn(info),
-                    ).props("flat dense round size=12px color=amber-4")
-                    fork_btn.tooltip("현재 턴까지의 상태를 새 세션으로 분기(Fork)합니다 — 전략, 참여자, 모델을 변경하여 재실행 및 비교 가능")
-                    fork_btn.set_visibility(False)
-                    # 이 턴에서 정한 규칙을 스킬로 저장합니다 (결론 카드에만).
-                    skill_btn = ui.button(
-                        icon="auto_stories", on_click=lambda: self._draft_skill(info),
-                    ).props("flat dense round size=12px color=teal-4")
-                    skill_btn.tooltip("이 턴에서 도출된 결론을 스킬로 저장합니다 — 초안을 검토·수정한 후 비활성화 상태로 저장")
-                    skill_btn.set_visibility(False)
-                    # 서브 토론은 라운드(단계) 사이에 있어 번호를 붙이지 않습니다. 자리가 곧 그 경계입니다.
-                    if round_num > 0 and not side_label:
-                        # 그래프 토론의 라운드는 단계입니다 (상태 줄의 "N단계" 와 같은 수).
-                        round_word = "Step" if msg.get("graph_node_id") else "Round"
-                        ui.badge(f"{round_word} {round_num}", color="slate-700").props("dense text-[12px]")
-                    # 발언 번호 (ADR-052). 다른 발언이 본문에서 `[S14]`로 이 발언을 가리킵니다.
-                    if self.link_citations and msg.get("speech_no"):
-                        ui.badge(f"S{msg['speech_no']}", color="blue-grey-9").props(
-                            "dense text-[12px]"
-                        ).classes("font-mono text-slate-200").tooltip(
-                            f"발언 번호 — 다른 발언에서 [S{msg['speech_no']}]로 이 발언을 인용할 수 있습니다"
-                        )
-                    # 다시 실행한 발언의 버전 넘기기 (`_show_version`). 지난 버전이 있을 때만 보입니다.
-                    versions = speech_versions(msg)
-                    with ui.row().classes("items-center gap-0 no-wrap") as version_box:
-                        ui.button(
-                            icon="chevron_left", on_click=lambda: self._step_version(info, -1),
-                        ).props("flat dense round size=10px color=slate-4")
-                        version_label = ui.label("").classes("text-[12px] font-mono text-slate-300 px-0.5")
-                        ui.button(
-                            icon="chevron_right", on_click=lambda: self._step_version(info, 1),
-                        ).props("flat dense round size=10px color=slate-4")
-                    version_box.set_visibility(bool(versions))
-                    # 이 발언만 다시 실행합니다 (전문가 발언에만, ADR-036).
-                    retry_btn = ui.button(
-                        icon="replay", on_click=lambda: self._request_retry(info),
-                    ).props("flat dense round size=12px color=indigo-3")
-                    retry_btn.tooltip("이 발언만 다시 실행합니다 — 모델과 지침을 바꿀 수 있고, 다른 발언은 그대로 둡니다.")
-                    retry_btn.set_visibility(self._can_retry(msg) and not streaming)
-                    ui.button(
-                        icon="content_copy", on_click=lambda: self._copy_card(info)
-                    ).props("flat dense round size=12px color=slate-4").tooltip(
-                        "해당 발언을 클립보드에 복사합니다."
-                    )
-                    expand_btn = ui.button(
-                        icon="unfold_more", on_click=lambda: self._toggle_card(info)
-                    ).props("flat dense round size=12px color=slate-4")
-                    # 툴팁은 여기서 한 번만 만들고 이후에는 문구만 갈아 끼웁니다.
-                    # 접힘 상태가 바뀔 때마다 `tooltip()` 을 부르면 그때의 슬롯에
-                    # 새 q-tooltip 이 쌓입니다.
-                    with expand_btn:
-                        expand_tip = ui.tooltip("")
-
-            # 지난 버전을 보고 있을 때 어느 버전인지 적고 되돌릴 길을 둡니다.
-            with ui.row().classes(
-                "w-full items-center gap-2 px-2 py-1 mb-1 rounded bg-indigo-950/60 border border-indigo-800/70 no-wrap"
-            ) as version_banner:
-                version_text = ui.label("").classes("text-xs text-indigo-100 min-w-0 flex-grow")
-                restore_btn = ui.button(
-                    "이 버전으로 되돌리기", icon="restore", on_click=lambda: self._request_restore(info),
-                ).props("flat dense no-caps size=12px color=indigo-2").classes("flex-shrink-0")
-            version_banner.set_visibility(False)
-
-            body = ui.column().classes(
-                "w-full prose prose-invert max-w-none text-sm text-slate-200"
-            )
-            with body:
-                # 수식(`$…$`, `\(…\)` 등)은 MathML 로 그립니다 (`app/ui/math_markdown.py`).
-                md = MathMarkdown(content, extras=FEED_MARKDOWN_EXTRAS, link_refs=self.link_citations)
-                md.on_rendered = self.scroll_to_bottom
-
-            tool_container = ui.column().classes("w-full mt-2 gap-1")
-            if tool_calls:
-                with tool_container:
-                    for n, tc in enumerate(tool_calls):
-                        self._render_tool_accordion(tc, owner=(sender_key, msg.get("id") or "", n))
-
-            # 해당 턴의 토큰·소요 시간 분석 패널 컨테이너 (결론 카드에만 표시되며, `set_turn_actions`에서 렌더링). 접힌 카드에서도 요약 정보가 표시됩니다.
-            usage_box = ui.column().classes("w-full mt-2 gap-0")
-            usage_box.set_visibility(False)
-
-            # 이 발언에 달린 인라인 코멘트 (ADR-036). 접힌 카드에서도 보입니다 — 전달을 기다리는 말이 있다는 표시입니다.
-            comment_box = ui.column().classes("w-full mt-1 gap-1")
-            for comment in msg.get("comments") or []:
-                with comment_box:
-                    self._render_comment(comment)
-            comment_box.set_visibility(bool(msg.get("comments")))
-
-            # 펼친 긴 카드의 끝에도 복사·접기를 둡니다. 다 읽은 자리는 카드의 끝인데 버튼이
-            # 머리에만 있어, 접거나 복사하려면 긴 글을 다시 거슬러 올라가야 했습니다.
-            # 보이는 때는 `_apply_clamp` 가 정합니다 — 접을 수 있는 카드가 펼쳐져 있을 때만.
-            footer = ui.row().classes("w-full justify-end items-center gap-1 mt-1 no-wrap")
-            with footer:
-                ui.button(
-                    icon="content_copy", on_click=lambda: self._copy_card(info)
-                ).props("flat dense round size=12px color=slate-4").tooltip(
-                    "해당 발언을 클립보드에 복사합니다."
-                )
-                ui.button(
-                    icon="unfold_less", on_click=lambda: self._collapse_from_footer(info)
-                ).props("flat dense round size=12px color=slate-4").tooltip(f"{CLAMP_LINES}줄만 보기")
+                self._card_identity(info, msg, style)
+                # 기록 순서대로 불려야 방문 횟수가 맞습니다 — 카드는 늘 그 순서로 그려집니다.
+                versions = self._card_actions(info, msg, self._node_badges.observe(msg), streaming)
+            self._card_version_banner(info)
+            self._card_body(info, msg, content, tool_calls)
+            self._card_footer(info)
 
         info.update({
             # 펼쳐 둔 카드를 세려면 카드마다 이름표가 있어야 합니다.
             "id": msg.get("id", ""),
             "card": card,
-            "markdown": md,
             "content": content,
-            "body": body,
-            "expand_btn": expand_btn,
-            "expand_tip": expand_tip,
-            "tool_container": tool_container,
             "tools_drawn": len(tool_calls),
-            "usage_box": usage_box,
-            "footer": footer,
-            "failed_badge": failed_badge,
-            "fallback_badge": fallback_badge,
-            "fallback_tip": fallback_tip,
-            "time_label": time_label,
-            "time_tip": time_tip,
-            "changes_btn": changes_btn,
-            "changes_tip": changes_tip,
-            "fork_btn": fork_btn,
-            "skill_btn": skill_btn,
-            "retry_btn": retry_btn,
-            "version_box": version_box,
-            "version_label": version_label,
-            "version_banner": version_banner,
-            "version_text": version_text,
-            "restore_btn": restore_btn,
-            "comment_box": comment_box,
             "started_at": msg.get("started_at"),
             "msg_type": msg_type,
             "sender_key": sender_key,
@@ -804,6 +627,198 @@ class CardTimeline:
         if msg.get("speech_no"):
             self._cards_by_speech_no[int(msg["speech_no"])] = info
         return info
+
+    def _card_identity(self, info: Dict[str, Any], msg: Dict[str, Any], style: Dict[str, Any]) -> None:
+        """머리 줄 왼쪽 — 아바타, 이름, 역할·실패·대체 모델 뱃지, 발언 시각."""
+        sender_name = msg.get("sender_name", "Agent")
+        sender_role = msg.get("sender_role", "")
+        with ui.row().classes("items-center gap-2 min-w-0"):
+            ui.avatar(style["avatar"], color=style["color"], text_color="white", size="sm")
+            with ui.column().classes("gap-0"):
+                with ui.row().classes("items-center gap-2"):
+                    ui.label(sender_name).classes("text-sm font-bold text-slate-100")
+                    if sender_role:
+                        ui.badge(sender_role, color=style["color"]).props("dense text-[12px]")
+                    info["failed_badge"] = ui.badge("응답 없음", color="red-9").props("dense text-[12px]")
+                    info["failed_badge"].set_visibility(msg.get("msg_type", "agent") == "error")
+                    # 이 에이전트의 모델이 아니라 전역 기본 모델이 대신 답한 발언 (ADR-030).
+                    # 숨겨 둔 채로 만들어 두고, 스트리밍 중에 전환되면 그때 보입니다.
+                    info["fallback_badge"] = ui.badge(FALLBACK_BADGE, color="amber-9").props(
+                        "dense text-[12px]"
+                    )
+                    with info["fallback_badge"]:
+                        info["fallback_tip"] = ui.tooltip("")
+                # 발언 시작·종료 시각. 이름 밑에 작게 둡니다 — 오른쪽 버튼 줄에
+                # 넣으면 좁은 화면에서 라운드 배지와 버튼을 밀어냅니다.
+                time_text, time_full = card_time_text(msg)
+                time_label = ui.label(time_text).classes(
+                    "text-[12px] font-mono text-slate-400 leading-tight"
+                )
+                with time_label:
+                    info["time_tip"] = ui.tooltip(time_full)
+                time_label.set_visibility(bool(time_text))
+                info["time_label"] = time_label
+
+    def _card_actions(
+        self, info: Dict[str, Any], msg: Dict[str, Any], node_badge: str, streaming: bool,
+    ) -> List[Dict[str, Any]]:
+        """머리 줄 오른쪽 — 모아 보기, 노드·서브 토론·라운드·발언 번호 뱃지, 결론 카드 버튼, 버전 넘기기,
+        다시 실행, 복사, 펼치기. 이 발언의 지난 버전 목록을 돌려줍니다."""
+        sender_key = msg.get("sender_key", "agent")
+        sender_name = msg.get("sender_name", "Agent")
+        msg_type = msg.get("msg_type", "agent")
+        round_num = msg.get("round_number", 0)
+        side_label = sub_debate_label(msg)
+        with ui.row().classes("items-center gap-1 no-wrap flex-shrink-0"):
+            if self.on_focus_agent is not None and is_agent_speech(msg_type, sender_key):
+                ui.button(
+                    icon="open_in_new", on_click=lambda k=sender_key: self.on_focus_agent(k),
+                ).props("flat dense round size=11px color=slate-5").tooltip(
+                    f"{sender_name}의 발언만 새 창에 모아 봅니다 (진행 중이면 실시간으로 표시됩니다)"
+                )
+            if node_badge:
+                ui.badge(node_badge, color="teal-10").props("dense text-[12px]").classes(
+                    "text-teal-100"
+                ).tooltip("그래프 토론에서 해당 발언을 생성한 노드입니다.")
+            if side_label:
+                ui.badge(side_label, color="indigo-10").props("dense text-[12px]").classes(
+                    "text-indigo-100"
+                ).tooltip(
+                    "전문가 두 명이 쟁점 하나를 따로 다룬 기록입니다. 다른 전문가에게는 결론만 전달됩니다."
+                )
+            self._turn_action_buttons(info)
+            # 서브 토론은 라운드(단계) 사이에 있어 번호를 붙이지 않습니다. 자리가 곧 그 경계입니다.
+            if round_num > 0 and not side_label:
+                # 그래프 토론의 라운드는 단계입니다 (상태 줄의 "N단계" 와 같은 수).
+                round_word = "Step" if msg.get("graph_node_id") else "Round"
+                ui.badge(f"{round_word} {round_num}", color="slate-700").props("dense text-[12px]")
+            # 발언 번호 (ADR-052). 다른 발언이 본문에서 `[S14]`로 이 발언을 가리킵니다.
+            if self.link_citations and msg.get("speech_no"):
+                ui.badge(f"S{msg['speech_no']}", color="blue-grey-9").props(
+                    "dense text-[12px]"
+                ).classes("font-mono text-slate-200").tooltip(
+                    f"발언 번호 — 다른 발언에서 [S{msg['speech_no']}]로 이 발언을 인용할 수 있습니다"
+                )
+            # 다시 실행한 발언의 버전 넘기기 (`_show_version`). 지난 버전이 있을 때만 보입니다.
+            versions = speech_versions(msg)
+            with ui.row().classes("items-center gap-0 no-wrap") as version_box:
+                ui.button(
+                    icon="chevron_left", on_click=lambda: self._step_version(info, -1),
+                ).props("flat dense round size=10px color=slate-4")
+                info["version_label"] = ui.label("").classes("text-[12px] font-mono text-slate-300 px-0.5")
+                ui.button(
+                    icon="chevron_right", on_click=lambda: self._step_version(info, 1),
+                ).props("flat dense round size=10px color=slate-4")
+            version_box.set_visibility(bool(versions))
+            info["version_box"] = version_box
+            # 이 발언만 다시 실행합니다 (전문가 발언에만, ADR-036).
+            retry_btn = ui.button(
+                icon="replay", on_click=lambda: self._request_retry(info),
+            ).props("flat dense round size=12px color=indigo-3")
+            retry_btn.tooltip("이 발언만 다시 실행합니다 — 모델과 지침을 바꿀 수 있고, 다른 발언은 그대로 둡니다.")
+            retry_btn.set_visibility(self._can_retry(msg) and not streaming)
+            info["retry_btn"] = retry_btn
+            ui.button(
+                icon="content_copy", on_click=lambda: self._copy_card(info)
+            ).props("flat dense round size=12px color=slate-4").tooltip(
+                "해당 발언을 클립보드에 복사합니다."
+            )
+            info["expand_btn"] = ui.button(
+                icon="unfold_more", on_click=lambda: self._toggle_card(info)
+            ).props("flat dense round size=12px color=slate-4")
+            # 툴팁은 여기서 한 번만 만들고 이후에는 문구만 갈아 끼웁니다.
+            # 접힘 상태가 바뀔 때마다 `tooltip()` 을 부르면 그때의 슬롯에
+            # 새 q-tooltip 이 쌓입니다.
+            with info["expand_btn"]:
+                info["expand_tip"] = ui.tooltip("")
+        return versions
+
+    def _turn_action_buttons(self, info: Dict[str, Any]) -> None:
+        """결론 카드에만 보이는 버튼 셋 — 바꾼 파일, 분기, 스킬로 저장. `set_turn_actions` 가 보이게 합니다."""
+        # 이 턴이 작업 공간에서 바꾼 파일.
+        changes_btn = ui.button(
+            icon="folder_open", on_click=lambda: self._open_turn_changes(info),
+        ).props("flat dense no-caps size=12px color=teal-4")
+        with changes_btn:
+            info["changes_tip"] = ui.tooltip("")
+        changes_btn.set_visibility(False)
+        info["changes_btn"] = changes_btn
+        # 이 턴까지로 갈라 다른 전략·참여자로 다시 돌려 봅니다.
+        fork_btn = ui.button(
+            icon="call_split", on_click=lambda: self._fork_turn(info),
+        ).props("flat dense round size=12px color=amber-4")
+        fork_btn.tooltip("현재 턴까지의 상태를 새 세션으로 분기(Fork)합니다 — 전략, 참여자, 모델을 변경하여 재실행 및 비교 가능")
+        fork_btn.set_visibility(False)
+        info["fork_btn"] = fork_btn
+        # 이 턴에서 정한 규칙을 스킬로 저장합니다.
+        skill_btn = ui.button(
+            icon="auto_stories", on_click=lambda: self._draft_skill(info),
+        ).props("flat dense round size=12px color=teal-4")
+        skill_btn.tooltip("이 턴에서 도출된 결론을 스킬로 저장합니다 — 초안을 검토·수정한 후 비활성화 상태로 저장")
+        skill_btn.set_visibility(False)
+        info["skill_btn"] = skill_btn
+
+    def _card_version_banner(self, info: Dict[str, Any]) -> None:
+        """지난 버전을 보고 있을 때 어느 버전인지 적고 되돌릴 길을 둡니다."""
+        with ui.row().classes(
+            "w-full items-center gap-2 px-2 py-1 mb-1 rounded bg-indigo-950/60 border border-indigo-800/70 no-wrap"
+        ) as version_banner:
+            info["version_text"] = ui.label("").classes("text-xs text-indigo-100 min-w-0 flex-grow")
+            info["restore_btn"] = ui.button(
+                "이 버전으로 되돌리기", icon="restore", on_click=lambda: self._request_restore(info),
+            ).props("flat dense no-caps size=12px color=indigo-2").classes("flex-shrink-0")
+        version_banner.set_visibility(False)
+        info["version_banner"] = version_banner
+
+    def _card_body(
+        self, info: Dict[str, Any], msg: Dict[str, Any], content: str, tool_calls: List[Dict[str, Any]],
+    ) -> None:
+        """본문, 도구 아코디언, 턴 사용량 자리, 인라인 코멘트."""
+        body = ui.column().classes(
+            "w-full prose prose-invert max-w-none text-sm text-slate-200"
+        )
+        with body:
+            # 수식(`$…$`, `\(…\)` 등)은 MathML 로 그립니다 (`app/ui/math_markdown.py`).
+            md = MathMarkdown(content, extras=FEED_MARKDOWN_EXTRAS, link_refs=self.link_citations)
+            md.on_rendered = self.scroll_to_bottom
+        info["body"], info["markdown"] = body, md
+
+        tool_container = ui.column().classes("w-full mt-2 gap-1")
+        if tool_calls:
+            sender_key = msg.get("sender_key", "agent")
+            with tool_container:
+                for n, tc in enumerate(tool_calls):
+                    self._render_tool_accordion(tc, owner=(sender_key, msg.get("id") or "", n))
+        info["tool_container"] = tool_container
+
+        # 해당 턴의 토큰·소요 시간 분석 패널 컨테이너 (결론 카드에만 표시되며, `set_turn_actions`에서 렌더링). 접힌 카드에서도 요약 정보가 표시됩니다.
+        usage_box = ui.column().classes("w-full mt-2 gap-0")
+        usage_box.set_visibility(False)
+        info["usage_box"] = usage_box
+
+        # 이 발언에 달린 인라인 코멘트 (ADR-036). 접힌 카드에서도 보입니다 — 전달을 기다리는 말이 있다는 표시입니다.
+        comment_box = ui.column().classes("w-full mt-1 gap-1")
+        for comment in msg.get("comments") or []:
+            with comment_box:
+                self._render_comment(comment)
+        comment_box.set_visibility(bool(msg.get("comments")))
+        info["comment_box"] = comment_box
+
+    def _card_footer(self, info: Dict[str, Any]) -> None:
+        """펼친 긴 카드의 끝에도 복사·접기를 둡니다."""
+        # 다 읽은 자리는 카드의 끝인데 버튼이 머리에만 있어, 접거나 복사하려면 긴 글을 다시
+        # 거슬러 올라가야 했습니다. 보이는 때는 `_apply_clamp` 가 정합니다 — 접을 수 있는 카드가 펼쳐져 있을 때만.
+        footer = ui.row().classes("w-full justify-end items-center gap-1 mt-1 no-wrap")
+        with footer:
+            ui.button(
+                icon="content_copy", on_click=lambda: self._copy_card(info)
+            ).props("flat dense round size=12px color=slate-4").tooltip(
+                "해당 발언을 클립보드에 복사합니다."
+            )
+            ui.button(
+                icon="unfold_less", on_click=lambda: self._collapse_from_footer(info)
+            ).props("flat dense round size=12px color=slate-4").tooltip(f"{CLAMP_LINES}줄만 보기")
+        info["footer"] = footer
 
     # ------------------------------------------------------------ 다시 실행과 버전 (ADR-036)
 
