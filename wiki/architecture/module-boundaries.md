@@ -363,3 +363,38 @@ Steps:
 
 Not done yet: one handler for the screens and one for the REST/MCP API that map a category to a notice or an HTTP
 status (then `HeadlessError.status` goes away), and a ratchet test for broad `except Exception`.
+
+### 6.11. Five complex functions above the engine, split (2026-12-16)
+
+The v1.4.1 work tidied the engine's parts; the services above it and the config editors kept a few long,
+branchy functions. Five were split into named steps with behaviour unchanged, one commit each.
+"CC" counts branches (`if`, loops, `except`, `with`, comprehensions, boolean operators) plus one.
+
+| Function | Before | Steps now | Largest step |
+| :--- | :--- | :--- | :--- |
+| `session_fork.fork_session` | 169 lines, CC 58 | `_plan_fork` (a `_ForkPlan`: kept rows, id map, boundary), `_fork_workspace`, `_forked_session`, one `_copy_*` per row kind, in the old `db.add` order | CC 16 |
+| `export.build_session_markdown` | 146 lines, CC 60 | `_settings_table`, `_debate_section` → `_speech_block` (`_speech_header`, `_speech_notes`), `_orphan_tool_section`, `_artifact_section` | CC 14 |
+| `config.editors.set_agent_model_settings_in_conf_file` | 98 lines, CC 45 | `_require_known`, `_apply_system2`, `_apply_decision_llm` (`_merged_decision_values`, `_drop_new_default_numbers`, `_has_custom_decision`) | CC 8 |
+| `OrchestratorEngine._resume_turn` | 161 lines, CC 38 | `_rebuild_turn`, `_reopen_turn`, `_take_resume_drafts`, `_continue_debate` | CC 11 |
+| `SynthesisPhaseExecutor.conclude` | 193 lines | `_enter_synthesis`, `_write_synthesis`, `_record_artifacts`, `_finish_turn` (`_judge_outcome`, `_turn_completed_event`) | CC 8 |
+
+How the absence of a behaviour change was checked — a golden master per function, recorded before and after
+and compared byte for byte (ids, times and temporary paths normalised):
+
+- **fork** — a source conversation with every row kind (four turns, notes between turns, revert notes, tool
+  rows, comments, ledger revisions including a retry after the boundary, artifacts, personas), forked at each
+  turn and at missing ids; every row of the new conversation.
+- **export** — 96 inputs: six strategies (parallel, graph, drawn graph, an old name, none) × graph ×
+  speeches × tool records × artifacts.
+- **model settings** — 2,738 inputs over the file's `decision_llm`, the global switch, the form values,
+  key clearing and System 2 fields; the resulting agent block or the exception.
+- **resume and conclude** — a pytest plugin wrapped the method and recorded every event and the final state
+  while the test files that reach it ran (52 resumes in 14 files, 402 conclusions in 72 files).
+
+The model-settings recording found 195 inputs where a non-number or a failed agent validation still left the
+editor as a bare `ValueError` or `ValidationError`; they now raise `ConfigEditError` (§6.10, its own commit).
+
+Still long or branchy: `export_mermaid._convert_class_diagram` (CC 55), the trial pages' `build_start` /
+`build_edit` (CC 41–44), `graph.validate_graph` (42), `diagnostic_loop.collect_round_attempts` (42),
+`approvals.set_plan_approval` (41), `agent_dialogs.open_model_settings` (192 lines, CC 40),
+`synthesis.build_synthesis_prompt` (CC 35), `editors._new_agent_block` (CC 32).
