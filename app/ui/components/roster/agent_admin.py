@@ -48,7 +48,8 @@ class AgentAdminComponent:
         # 표시되지 않으므로 화면에서 다시 활성화할 수 있도록 별도 행에 렌더링합니다.
         self.disabled_row: Optional[ui.row] = None
 
-    def build_buttons(self) -> None:
+    def build_add_button(self) -> None:
+        """'에이전트 추가'. '라이브러리에서 추가' 바로 왼쪽에 놓입니다 (`AgentRosterControl`)."""
         self.add_agent_btn = (
             ui.button("에이전트 추가", icon="person_add",
                       on_click=self.open_add_dialog)
@@ -58,6 +59,9 @@ class AgentAdminComponent:
         # 페르소나 버튼과 동일하게 툴팁 엘리먼트는 초기화 시 한 번만 생성합니다.
         with self.add_agent_btn:
             self.add_agent_tooltip = ui.tooltip("")
+
+    def build_buttons(self) -> None:
+        """설정 갱신 · conf.json 다시 읽기 · .env 다시 읽기."""
         # 이미 시작되어 구성이 잠긴 세션에서만 표시됩니다. 게이트웨이 주소나 API 키가 변경된 뒤
         # 기존 대화를 이어 가야 할 때 스냅샷을 최신 conf.json으로 동기화합니다.
         self.resync_btn = (

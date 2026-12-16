@@ -112,6 +112,15 @@ def roster(monkeypatch):
     return control, runner, manager
 
 
+def test_add_agent_sits_right_before_add_from_library(roster):
+    """'에이전트 추가' 는 같은 줄에서 '라이브러리에서 추가' 바로 왼쪽입니다."""
+    control, _, _ = roster
+    row = control.library.button.parent_slot.parent
+    buttons = [child for child in row.default_slot.children if child.__class__.__name__ == "Button"]
+    at = buttons.index(control.library.button)
+    assert buttons[at - 1] is control.admin.add_agent_btn
+
+
 def test_controls_are_open_when_nothing_is_running(roster):
     control, _, _ = roster
     assert control.state.mcp_locked is False

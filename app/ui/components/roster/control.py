@@ -167,6 +167,7 @@ class AgentRosterControl:
                         ).tooltip("참여에서 뺀 에이전트와 꺼 둔 에이전트를 감춥니다")
                     with ui.row().classes("items-center gap-2"):
                         self.admin.build_buttons()
+                        self.admin.build_add_button()
                         self.library.build_button()
                         ui.button(
                             "발언 모아 보기", icon="record_voice_over", on_click=self._open_focus_picker,
