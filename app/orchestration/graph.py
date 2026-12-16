@@ -339,89 +339,137 @@ def validate_graph(
     오류가 있으면 턴을 시작하지 않습니다. 경고는 보여 주되 진행합니다.
     """
     report = GraphReport()
-    names = {n.id: n.display for n in spec.nodes}
+    names = _NodeNames(spec)
+    report.errors.extend(_node_errors(spec, agents, names))
+    report.errors.extend(_edge_errors(spec, names))
+    if report.errors:
+        return report
 
-    def name(node_id: str) -> str:
-        return f"“{names.get(node_id, node_id)}”"
+    start = spec.start
+    assert start is not None  # 위의 검사가 시작 노드가 꼭 하나임을 보장합니다.
+    ends = [n.id for n in spec.nodes if n.type == "end"]
+    from_start = _reachable(spec, [start.id])
+    report.errors.extend(_path_errors(spec, names, from_start, ends))
+    report.warnings.extend(
+        _reach_warnings(spec, names, from_start, _reachable(spec, ends, forward=False))
+    )
+    report.max_calls = _max_calls(spec, start, from_start, default_max_visits)
+    return report
 
+
+class _NodeNames:
+    """오류 문장에 넣을 노드 이름 — 라벨(없으면 에이전트·종류)을 따옴표로 감쌉니다."""
+
+    def __init__(self, spec: GraphSpec) -> None:
+        self._names = {n.id: n.display for n in spec.nodes}
+
+    def __call__(self, node_id: str) -> str:
+        return f"“{self._names.get(node_id, node_id)}”"
+
+
+def _node_errors(spec: GraphSpec, agents: Dict[str, bool], name: _NodeNames) -> List[str]:
+    """노드 id 중복, 시작·최종 합성 노드 개수, 노드마다 빠진 값."""
+    errors: List[str] = []
     seen: Set[str] = set()
     for node in spec.nodes:
         if node.id in seen:
-            report.errors.append(f"노드 id {node.id} 가 두 번 쓰였습니다")
+            errors.append(f"노드 id {node.id} 가 두 번 쓰였습니다")
         seen.add(node.id)
 
-    starts = [n for n in spec.nodes if n.type == "start"]
-    ends = [n for n in spec.nodes if n.type == "end"]
-    if len(starts) != 1:
-        report.errors.append(
-            "시작 노드가 없습니다" if not starts else f"시작 노드는 하나여야 합니다 (지금 {len(starts)}개)"
-        )
-    if not ends:
-        report.errors.append("최종 합성 노드가 없습니다")
+    starts = sum(1 for n in spec.nodes if n.type == "start")
+    if starts != 1:
+        errors.append("시작 노드가 없습니다" if not starts else f"시작 노드는 하나여야 합니다 (지금 {starts}개)")
+    if not any(n.type == "end" for n in spec.nodes):
+        errors.append("최종 합성 노드가 없습니다")
 
     for node in spec.nodes:
         if node.type == "agent":
-            if not node.agent:
-                report.errors.append(f"{name(node.id)} 노드에 에이전트를 고르세요")
-            elif node.agent == ORCHESTRATOR_KEY:
-                report.errors.append(
-                    f"{name(node.id)}: 오케스트레이터는 에이전트 노드가 될 수 없습니다 — 취합·판정 노드를 쓰세요"
-                )
-            elif node.agent not in agents:
-                report.errors.append(f"{name(node.id)} 노드의 에이전트 {node.agent} 가 없습니다")
-            elif not agents[node.agent]:
-                report.errors.append(f"{name(node.id)} 노드의 에이전트 {node.agent} 가 꺼져 있습니다")
+            problem = _agent_problem(node.agent, agents)
+            if problem:
+                errors.append(f"{name(node.id)}{problem}")
         if node.type == "gate" and not node.question.strip():
-            report.errors.append(f"{name(node.id)} 판정 노드에 질문을 적으세요")
+            errors.append(f"{name(node.id)} 판정 노드에 질문을 적으세요")
+    return errors
 
+
+def _agent_problem(agent: Optional[str], agents: Dict[str, bool]) -> str:
+    """에이전트 노드의 에이전트가 쓸 수 없는 까닭 (노드 이름 뒤에 붙는 말). 쓸 수 있으면 빈 문자열."""
+    if not agent:
+        return " 노드에 에이전트를 고르세요"
+    if agent == ORCHESTRATOR_KEY:
+        return ": 오케스트레이터는 에이전트 노드가 될 수 없습니다 — 취합·판정 노드를 쓰세요"
+    if agent not in agents:
+        return f" 노드의 에이전트 {agent} 가 없습니다"
+    if not agents[agent]:
+        return f" 노드의 에이전트 {agent} 가 꺼져 있습니다"
+    return ""
+
+
+def _edge_errors(spec: GraphSpec, name: _NodeNames) -> List[str]:
+    """선 id 중복, 없는 노드를 잇는 선, 노드 종류에 없는 핀."""
+    errors: List[str] = []
     edge_ids: Set[str] = set()
     node_types = {n.id: n.type for n in spec.nodes}
     for edge in spec.edges:
         if edge.id in edge_ids:
-            report.errors.append(f"선 id {edge.id} 가 두 번 쓰였습니다")
+            errors.append(f"선 id {edge.id} 가 두 번 쓰였습니다")
         edge_ids.add(edge.id)
         (src, src_port), (dst, dst_port) = edge.source, edge.target
         if src not in node_types or dst not in node_types:
-            report.errors.append(f"선 {edge.id} 가 없는 노드를 잇습니다")
+            errors.append(f"선 {edge.id} 가 없는 노드를 잇습니다")
             continue
         if src_port not in OUTPUT_PORTS[node_types[src]]:
-            report.errors.append(f"선 {edge.id}: {name(src)} 에는 출력 핀 {src_port} 가 없습니다")
+            errors.append(f"선 {edge.id}: {name(src)} 에는 출력 핀 {src_port} 가 없습니다")
         if dst_port not in INPUT_PORTS[node_types[dst]]:
-            report.errors.append(f"선 {edge.id}: {name(dst)} 에는 입력 핀 {dst_port} 가 없습니다")
+            errors.append(f"선 {edge.id}: {name(dst)} 에는 입력 핀 {dst_port} 가 없습니다")
+    return errors
 
-    if report.errors:
-        return report
 
-    start = starts[0]
-    from_start = _reachable(spec, [start.id])
-    to_end = _reachable(spec, [e.id for e in ends], forward=False)
-    if not any(e.id in from_start for e in ends):
-        report.errors.append("시작에서 최종 합성에 닿는 길이 없습니다")
+def _path_errors(
+    spec: GraphSpec, name: _NodeNames, from_start: Set[str], ends: List[str]
+) -> List[str]:
+    """시작에서 최종 합성에 닿지 못하거나, 판정 노드 없이 도는 루프."""
+    errors: List[str] = []
+    if not any(end in from_start for end in ends):
+        errors.append("시작에서 최종 합성에 닿는 길이 없습니다")
     for loop in _cycles_without_gate(spec):
-        report.errors.append(
+        errors.append(
             f"{' → '.join(name(n) for n in loop)} 루프는 멈출 조건이 없습니다 — 판정 노드를 넣으세요"
         )
+    return errors
 
+
+def _reach_warnings(
+    spec: GraphSpec, name: _NodeNames, from_start: Set[str], to_end: Set[str]
+) -> List[str]:
+    """불리지 않는 노드, 최종 합성으로 이어지지 않는 노드, 비어 있는 판정 갈래."""
+    warnings: List[str] = []
     for node in spec.nodes:
         if node.type == "start":
             continue
         if node.id not in from_start:
-            report.warnings.append(f"{name(node.id)} 은(는) 시작에서 닿지 않아 불리지 않습니다")
+            warnings.append(f"{name(node.id)} 은(는) 시작에서 닿지 않아 불리지 않습니다")
         elif node.type != "end" and node.id not in to_end:
-            report.warnings.append(f"{name(node.id)} 에서 최종 합성으로 가는 길이 없습니다")
+            warnings.append(f"{name(node.id)} 에서 최종 합성으로 가는 길이 없습니다")
         if node.type == "gate":
             for port, label in (("yes", "예"), ("no", "아니오")):
                 if not spec.out_edges(node.id, port):
-                    report.warnings.append(f"{name(node.id)} 의 “{label}” 갈래가 비어 있어 거기서 멈춥니다")
+                    warnings.append(f"{name(node.id)} 의 “{label}” 갈래가 비어 있어 거기서 멈춥니다")
+    return warnings
 
-    calls = 0
-    for node in spec.nodes:
-        if node.type in ("agent", "merge", "gate") and node.id in from_start:
-            calls += visit_cap(node, default_max_visits)
+
+def _max_calls(
+    spec: GraphSpec, start: GraphNode, from_start: Set[str], default_max_visits: int
+) -> int:
+    """한 턴에 LLM 을 부르는 최대 횟수: 닿는 노드의 방문 상한 합 + 계획 + 최종 합성."""
+    calls = sum(
+        visit_cap(node, default_max_visits)
+        for node in spec.nodes
+        if node.type in ("agent", "merge", "gate") and node.id in from_start
+    )
     if start.plan:
         calls += 1
-    report.max_calls = calls + 1  # 최종 합성
-    return report
+    return calls + 1  # 최종 합성
 
 
 def parse_graph(data: Any) -> GraphSpec:
