@@ -395,80 +395,109 @@ def collect_round_attempts(
     """턴 메시지 목록에서 라운드별 수정 파일·실행 검증·진단 결과를 결정적으로 추출합니다."""
     stances = dict(stances_by_key or {})
     ledgers = dict(ledger_by_round or {})
-    by_round: Dict[int, List[Any]] = {}
+    by_round = _messages_by_round(messages, up_to_round)
 
+    attempts: List[RoundAttempt] = []
+    for r in sorted(by_round):
+        scan = _RoundScan(RoundAttempt(round_number=r))
+        for msg in by_round[r]:
+            scan.add(msg, stances)
+        _add_failure_signatures(scan.attempt, scan.active_failures())
+        _add_open_issues(scan.attempt, ledgers.get(r) or "", diag_ran=scan.diag_ran)
+        attempts.append(scan.attempt)
+    return attempts
+
+
+def _messages_by_round(messages: Sequence[Any], up_to_round: Optional[int]) -> Dict[int, List[Any]]:
+    """본 토론의 발언·취합 메시지를 라운드별로 (오류 메시지, 0 이하 라운드, `up_to_round` 이후는 뺍니다)."""
+    by_round: Dict[int, List[Any]] = {}
     for msg in messages:
         if field_of(msg, "msg_type") == "error" or not turns.in_main_record(msg):
             continue
-        kind = turns.kind_of(msg)
-        if kind not in (turns.KIND_SPEECH, turns.KIND_MERGE):
+        if turns.kind_of(msg) not in (turns.KIND_SPEECH, turns.KIND_MERGE):
             continue
         r = int(field_of(msg, "round_number") or 0)
         if r <= 0 or (up_to_round is not None and r > up_to_round):
             continue
         by_round.setdefault(r, []).append(msg)
+    return by_round
 
-    attempts: List[RoundAttempt] = []
-    for r in sorted(by_round):
-        attempt = RoundAttempt(round_number=r)
-        diag_ran = False
-        diag_failures: List[ExecutionObservation] = []
-        impl_failures: List[ExecutionObservation] = []
 
-        for msg in by_round[r]:
-            speaker = str(field_of(msg, "sender_name") or field_of(msg, "sender_key") or "agent")
-            tool_calls = field_of(msg, "tool_calls") or []
-            is_diag = _is_diagnostician_msg(msg, stances)
+@dataclass
+class _RoundScan:
+    """한 라운드의 메시지를 차례로 읽으며 `RoundAttempt` 와 실행 실패 후보를 모읍니다."""
 
-            for path in memory._written_paths(tool_calls):
-                if path not in attempt.modified_files:
-                    attempt.modified_files.append(path)
-                attempt.writers[path] = speaker
+    attempt: RoundAttempt
+    diag_ran: bool = False
+    diag_failures: List[ExecutionObservation] = field(default_factory=list)
+    impl_failures: List[ExecutionObservation] = field(default_factory=list)
 
-            exec_calls = executed_verification_calls(tool_calls)
-            speech_obs = [parse_execution_call(c) for c in exec_calls]
-            for obs in speech_obs:
-                attempt.verifications.append((speaker, is_diag, obs))
+    def add(self, msg: Any, stances: Mapping[str, str]) -> None:
+        attempt = self.attempt
+        speaker = str(field_of(msg, "sender_name") or field_of(msg, "sender_key") or "agent")
+        tool_calls = field_of(msg, "tool_calls") or []
+        is_diag = _is_diagnostician_msg(msg, stances)
 
-            if is_diag:
-                # 검증 여부는 해당 발언 버전의 실제 도구 실행 기록으로만 판정합니다 — 재실행하더라도 기록이 왜곡되지 않습니다.
-                note = _short_diagnostic_note(str(field_of(msg, "content") or ""))
-                if note:
-                    attempt.diagnostic_notes.append((speaker, bool(exec_calls), note))
-                if speech_obs:
-                    diag_ran = True
-                    diag_failures.extend(obs for obs in speech_obs if obs.failed)
-            elif speech_obs and speech_obs[-1].failed:
-                # 구현 에이전트가 발언 내 마지막 검증에서도 해결하지 못한 실행 실패만 남깁니다.
-                impl_failures.append(speech_obs[-1])
+        for path in memory._written_paths(tool_calls):
+            if path not in attempt.modified_files:
+                attempt.modified_files.append(path)
+            attempt.writers[path] = speaker
 
-        active_obs = diag_failures if diag_ran else impl_failures
-        for obs in active_obs:
-            if obs.signature and obs.signature not in attempt.active_failure_signatures:
-                attempt.active_failure_signatures.append(obs.signature)
-                attempt.active_failure_summaries.append(obs.summary)
+        exec_calls = executed_verification_calls(tool_calls)
+        speech_obs = [parse_execution_call(c) for c in exec_calls]
+        for obs in speech_obs:
+            attempt.verifications.append((speaker, is_diag, obs))
 
-        ledger_text = ledgers.get(r) or ""
-        issues = memory.ledger_items(ledger_text, "미해결 쟁점") if ledger_text else None
-        if issues:
-            attempt.open_issues = list(issues)
-            # 실행 도구를 쓰지 않고 같은 파일만 반복 패치하며 동일한 미해결 쟁점이 남는 정체도 포착합니다.
-            if not attempt.active_failure_signatures and attempt.modified_files and not diag_ran:
-                files_key = ",".join(sorted(os.path.basename(p).lower() for p in attempt.modified_files[:3]))
-                for issue in issues[:3]:
-                    # 쟁점에 고정 번호가 부여되어 있다면 번호를 서명 키로 활용합니다 (ADR-051). 장부 재생성 시 문장 표현이 바뀌더라도 동일한 쟁점으로 정확히 인식합니다.
-                    no, text = ledger_history.split_issue_tag(issue)
-                    norm = ledger_history.issue_label(no) if no is not None else ledger_history.normalize_issue(text)
-                    if norm:
-                        sig = f"patch:{files_key}|issue:{norm}"
-                        if sig not in attempt.active_failure_signatures:
-                            attempt.active_failure_signatures.append(sig)
-                            attempt.active_failure_summaries.append(
-                                f"파일 수정({', '.join(attempt.modified_files[:3])}) 후 미해결 쟁점 지속: {issue}"
-                            )
+        if is_diag:
+            # 검증 여부는 해당 발언 버전의 실제 도구 실행 기록으로만 판정합니다 — 재실행하더라도 기록이 왜곡되지 않습니다.
+            note = _short_diagnostic_note(str(field_of(msg, "content") or ""))
+            if note:
+                attempt.diagnostic_notes.append((speaker, bool(exec_calls), note))
+            if speech_obs:
+                self.diag_ran = True
+                self.diag_failures.extend(obs for obs in speech_obs if obs.failed)
+        elif speech_obs and speech_obs[-1].failed:
+            # 구현 에이전트가 발언 내 마지막 검증에서도 해결하지 못한 실행 실패만 남깁니다.
+            self.impl_failures.append(speech_obs[-1])
 
-        attempts.append(attempt)
-    return attempts
+    def active_failures(self) -> List[ExecutionObservation]:
+        """진단자가 실행했으면 진단자가 본 실패, 아니면 구현자가 끝내 풀지 못한 실패."""
+        return self.diag_failures if self.diag_ran else self.impl_failures
+
+
+def _add_failure_signatures(attempt: RoundAttempt, failures: Iterable[ExecutionObservation]) -> None:
+    for obs in failures:
+        if obs.signature and obs.signature not in attempt.active_failure_signatures:
+            attempt.active_failure_signatures.append(obs.signature)
+            attempt.active_failure_summaries.append(obs.summary)
+
+
+def _add_open_issues(attempt: RoundAttempt, ledger_text: str, *, diag_ran: bool) -> None:
+    """라운드 장부의 미해결 쟁점을 붙이고, 실행 없이 고치기만 반복한 정체면 서명도 남깁니다."""
+    issues = memory.ledger_items(ledger_text, "미해결 쟁점") if ledger_text else None
+    if not issues:
+        return
+    attempt.open_issues = list(issues)
+    # 실행 도구를 쓰지 않고 같은 파일만 반복 패치하며 동일한 미해결 쟁점이 남는 정체도 포착합니다.
+    if not attempt.active_failure_signatures and attempt.modified_files and not diag_ran:
+        _add_patch_signatures(attempt, issues)
+
+
+def _add_patch_signatures(attempt: RoundAttempt, issues: Sequence[str]) -> None:
+    """실행 없이 파일만 고친 라운드: (고친 파일, 미해결 쟁점) 짝을 정체 서명으로 남깁니다."""
+    files_key = ",".join(sorted(os.path.basename(p).lower() for p in attempt.modified_files[:3]))
+    for issue in issues[:3]:
+        # 쟁점에 고정 번호가 부여되어 있다면 번호를 서명 키로 활용합니다 (ADR-051). 장부 재생성 시 문장 표현이 바뀌더라도 동일한 쟁점으로 정확히 인식합니다.
+        no, text = ledger_history.split_issue_tag(issue)
+        norm = ledger_history.issue_label(no) if no is not None else ledger_history.normalize_issue(text)
+        if not norm:
+            continue
+        sig = f"patch:{files_key}|issue:{norm}"
+        if sig not in attempt.active_failure_signatures:
+            attempt.active_failure_signatures.append(sig)
+            attempt.active_failure_summaries.append(
+                f"파일 수정({', '.join(attempt.modified_files[:3])}) 후 미해결 쟁점 지속: {issue}"
+            )
 
 
 def format_attempt_history(
