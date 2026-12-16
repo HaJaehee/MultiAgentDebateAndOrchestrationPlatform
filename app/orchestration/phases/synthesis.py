@@ -58,6 +58,8 @@ class SynthesisPhaseExecutor(PhaseExecutor):
     ) -> None:
         """최종 합성 보고서 작성, 산출물 추출, 결정 장부 갱신 및 턴 완료 처리를 수행합니다.
 
+        차례: 합성 단계로 들어가기(`_enter_synthesis`) → 보고서 쓰기(`_write_synthesis`) → 산출물 기록
+        (`_record_artifacts`) → 장부·개입·기억을 정리하고 턴 닫기(`_finish_turn`).
         오케스트레이터가 없는 턴(단일 에이전트 채팅, ADR-067)은 합성·산출물·장부 없이 닫습니다 (`close_without_synthesis`).
         """
         if not state.orchestrated:
@@ -65,10 +67,27 @@ class SynthesisPhaseExecutor(PhaseExecutor):
                 db, state, setup, stopped_early=stopped_early, control=control, on_event=on_event,
             )
             return
-        session_id = state.session_id
-        orchestrator_agent = setup.orchestrator
-        custom_instructions = setup.custom_instructions
+        await self._enter_synthesis(db, state, setup, stopped_early=stopped_early, control=control, on_event=on_event)
+        synth_message, failure_reason = await self._write_synthesis(
+            db, state, setup, turn_started_at=turn_started_at, on_event=on_event,
+        )
+        synthesis_failed = bool(failure_reason)
+        await self._record_artifacts(
+            db, state, synth_message, failure_reason, turn_started_at=turn_started_at, on_event=on_event,
+        )
+        await self._finish_turn(db, state, setup, synthesis_failed, control=control, on_event=on_event)
 
+    async def _enter_synthesis(
+        self,
+        db: Any,
+        state: DebateState,
+        setup: "TurnSetup",
+        *,
+        stopped_early: bool,
+        control: Optional[TurnControl],
+        on_event: Optional[EventCallback],
+    ) -> None:
+        """남은 개입을 반영하고, 턴을 '합성 중' 으로 적고 알립니다."""
         await self.recorder.apply_interjections(
             db=db,
             state=state,
@@ -79,20 +98,33 @@ class SynthesisPhaseExecutor(PhaseExecutor):
         state.stopped_early = stopped_early
         if stopped_early:
             logger.info(
-                f"Debate for session {session_id} "
+                f"Debate for session {state.session_id} "
                 + ("was interrupted by a restart" if state.interrupted else "stopped early by the user")
                 + f" at round {state.current_round}/{setup.max_rounds}; synthesizing what we have."
             )
 
         state.status = "synthesizing"
-        state.current_speaker = orchestrator_agent.name
+        state.current_speaker = setup.orchestrator.name
         await self.recorder.set_turn(db, state, phase="synthesizing", stopped_early=stopped_early)
         if on_event:
             await on_event({
                 "type": EventType.STATUS_CHANGED,
                 "status": "synthesizing",
-                "speaker": orchestrator_agent.name,
+                "speaker": setup.orchestrator.name,
             })
+
+    async def _write_synthesis(
+        self,
+        db: Any,
+        state: DebateState,
+        setup: "TurnSetup",
+        *,
+        turn_started_at: Optional[datetime],
+        on_event: Optional[EventCallback],
+    ) -> Tuple[DebateMessage, str]:
+        """오케스트레이터가 최종 보고서를 씁니다. `(발언, 실패 이유)` — 성공이면 이유는 빈 문자열입니다."""
+        orchestrator_agent = setup.orchestrator
+        custom_instructions = setup.custom_instructions
 
         async def _fix_diagrams(text: str) -> str:
             return await self.repair_mermaid_blocks(
@@ -118,21 +150,33 @@ class SynthesisPhaseExecutor(PhaseExecutor):
             turn_started_at=turn_started_at,
             kind=turns.KIND_SYNTHESIS,
         )
-        synthesis_failed = synth_message.msg_type == "error"
-        failure_reason = "LLM 연결 끊김" if synthesis_failed else ""
-        if not synthesis_failed and not synthesis_has_content(synth_message.content):
-            synthesis_failed = True
-            failure_reason = "빈 응답"
+        if synth_message.msg_type == "error":
+            return synth_message, "LLM 연결 끊김"
+        if not synthesis_has_content(synth_message.content):
             logger.error(
-                f"Synthesis for session {session_id} came back empty; "
+                f"Synthesis for session {state.session_id} came back empty; "
                 f"keeping each specialist's latest speech as the report instead"
             )
+            return synth_message, "빈 응답"
+        return synth_message, ""
 
+    async def _record_artifacts(
+        self,
+        db: Any,
+        state: DebateState,
+        synth_message: DebateMessage,
+        failure_reason: str,
+        *,
+        turn_started_at: Optional[datetime],
+        on_event: Optional[EventCallback],
+    ) -> None:
+        """보고서에서 산출물을 뽑아 상태와 DB 에 기록하고 알립니다. 결론이 실패했으면 전문가별 마지막 발언이 산출물입니다."""
+        session_id = state.session_id
         artifacts = self.extract_artifacts_from_synthesis(
             session_id,
             synth_message.content,
             state,
-            synthesis_failed=synthesis_failed,
+            synthesis_failed=bool(failure_reason),
             failure_reason=failure_reason,
             completed_at=synth_message.finished_at,
             turn_started_at=turn_started_at,
@@ -175,10 +219,21 @@ class SynthesisPhaseExecutor(PhaseExecutor):
                 "artifacts": [a.model_dump() for a in state.artifacts],
             })
 
+    async def _finish_turn(
+        self,
+        db: Any,
+        state: DebateState,
+        setup: "TurnSetup",
+        synthesis_failed: bool,
+        *,
+        control: Optional[TurnControl],
+        on_event: Optional[EventCallback],
+    ) -> None:
+        """장부를 마지막으로 고치고, 늦게 온 개입은 다음 턴으로 넘기고, 기억을 저장한 뒤 턴을 완료로 닫습니다."""
         await self.conversation.update_ledger(
             db=db,
             state=state,
-            orchestrator=orchestrator_agent,
+            orchestrator=setup.orchestrator,
             on_event=on_event,
             reason="최종 합성",
             kind=ledger_history.KIND_FINAL,
@@ -201,8 +256,17 @@ class SynthesisPhaseExecutor(PhaseExecutor):
         await self.recorder.set_turn(
             db, state, status=TURN_COMPLETED, phase="completed", finished_at=utc_now(),
         )
-        # 합의 판정: 모든 에이전트가 정상 발언했고, 중단되지 않았으며, 결론이 도출되었고, 마지막 결정 장부에 미해결 쟁점이 없는 경우.
-        # 장부 형식이 올바르지 않아 파싱에 실패하면 합의로 판정하지 않습니다.
+        self._judge_outcome(state, synthesis_failed)
+        if on_event:
+            await on_event(self._turn_completed_event(state))
+
+    @staticmethod
+    def _judge_outcome(state: DebateState, synthesis_failed: bool) -> None:
+        """합의 여부와 오류 문구를 정합니다.
+
+        합의 판정: 모든 에이전트가 정상 발언했고, 중단되지 않았으며, 결론이 도출되었고, 마지막 결정 장부에 미해결 쟁점이
+        없는 경우. 장부 형식이 올바르지 않아 파싱에 실패하면 합의로 판정하지 않습니다.
+        """
         state.is_consensus_reached = (
             not state.failed_agent_keys and not state.stopped_early and not synthesis_failed
             and memory.open_issue_count(state.decision_ledger) == 0
@@ -218,26 +282,27 @@ class SynthesisPhaseExecutor(PhaseExecutor):
                 "산출물로 남겼습니다."
             )
 
-        if on_event:
-            await on_event({
-                "type": EventType.TURN_COMPLETED,
-                "status": "completed",
-                "turn_id": state.turn_id,
-                "failed_agents": list(state.failed_agent_keys),
-                "fallback_agents": list(state.fallback_agent_keys),
-                "error_message": state.error_message,
-                "stopped_early": state.stopped_early,
-                "interrupted": state.interrupted,
-                "rounds_completed": state.current_round,
-                "max_rounds": state.max_rounds,
-                "usage": state.usage.as_meta(),
-                "converged_round": state.converged_round,
-                "synthesis_id": next(
-                    (m.id for m in reversed(state.messages) if turns.kind_of(m) == turns.KIND_SYNTHESIS), None
-                ),
-                "budget_stopped": state.budget_stopped,
-                "consensus": state.is_consensus_reached,
-            })
+    @staticmethod
+    def _turn_completed_event(state: DebateState) -> Dict[str, Any]:
+        return {
+            "type": EventType.TURN_COMPLETED,
+            "status": "completed",
+            "turn_id": state.turn_id,
+            "failed_agents": list(state.failed_agent_keys),
+            "fallback_agents": list(state.fallback_agent_keys),
+            "error_message": state.error_message,
+            "stopped_early": state.stopped_early,
+            "interrupted": state.interrupted,
+            "rounds_completed": state.current_round,
+            "max_rounds": state.max_rounds,
+            "usage": state.usage.as_meta(),
+            "converged_round": state.converged_round,
+            "synthesis_id": next(
+                (m.id for m in reversed(state.messages) if turns.kind_of(m) == turns.KIND_SYNTHESIS), None
+            ),
+            "budget_stopped": state.budget_stopped,
+            "consensus": state.is_consensus_reached,
+        }
 
     async def close_without_synthesis(
         self,
