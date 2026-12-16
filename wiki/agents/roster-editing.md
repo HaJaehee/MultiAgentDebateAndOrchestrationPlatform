@@ -62,7 +62,7 @@ Half of `conf.json` is prose — notes explaining what each server does and why 
 off. JSON has no comment syntax, so those notes live as **keys beginning with `//`**, which
 [`strip_comment_keys()`](file:///d:/MultiAgentDebateOrchestration/app/config/loader.py) removes before validation.
 They are ordinary data, which is what makes the writers simple. Every writer in
-[app/config/editors.py](file:///d:/MultiAgentDebateOrchestration/app/config/editors.py) is the same four steps:
+the [app/config/editors/](file:///d:/MultiAgentDebateOrchestration/app/config/editors/) package is the same four steps:
 
 1. **Validate the input first.** Agent keys and server names must match `BARE_KEY_PATTERN` (letters, digits, `_`, `-`; not starting with a digit or `-`), stances
    must be one of `DEBATE_STANCES`, and unknown override fields are rejected. Nothing has been
@@ -78,7 +78,7 @@ They are ordinary data, which is what makes the writers simple. Every writer in
    a truncated config — that state stops the app from booting at all.
 
 Steps 2–4 and the reload of the running app's config live in one place, the `_editing(path)` context manager
-in `editors.py`: the writer edits `edit.data` inside the block, and the file is rewritten (then
+in `editors/_base.py`: the writer edits `edit.data` inside the block, and the file is rewritten (then
 `reload_config_if_active`) only when the block ends normally. An exception inside the block writes nothing; a writer
 that finds nothing to change (a rule already present, a rule not found) calls `edit.discard()` and returns.
 
@@ -99,13 +99,13 @@ Adding then deleting an agent restores the file **byte for byte**; that round-tr
 
 The add dialog prefills the LLM tuning fields — temperature, context window, response tokens, timeout,
 retries, tool-loop limit, `api_version` — from
-[`agent_defaults_from_llm()`](file:///d:/MultiAgentDebateOrchestration/app/config/editors.py), which resolves the
+[`agent_defaults_from_llm()`](file:///d:/MultiAgentDebateOrchestration/app/config/editors/new_agents.py), which resolves the
 effective default (the `llm` value if set, otherwise the `AgentConfig` default). The connection itself (model,
 API URL, API key, provider) is chosen with the model picker (§3.2) and starts on "the global connection, the
 global model".
 
 **Fields left untouched are not written to the file.**
-[`prune_agent_overrides()`](file:///d:/MultiAgentDebateOrchestration/app/config/editors.py) drops anything equal to
+[`prune_agent_overrides()`](file:///d:/MultiAgentDebateOrchestration/app/config/editors/new_agents.py) drops anything equal to
 the prefilled default, and only the remainder lands in the section:
 
 ```json
@@ -304,7 +304,7 @@ The orchestrator can be neither disabled nor deleted; it runs planning and synth
 ## 5. Speaking order by drag
 
 Card order **is** speaking order. Dropping a card rewrites `debate_priority` as `10, 20, 30, …`
-([`set_agent_debate_order_in_conf_file()`](file:///d:/MultiAgentDebateOrchestration/app/config/editors.py)); the gaps
+([`set_agent_debate_order_in_conf_file()`](file:///d:/MultiAgentDebateOrchestration/app/config/editors/agent_entries.py)); the gaps
 leave room to insert one agent between two others later without rewriting the rest.
 
 ### 5.1. The drop position must follow the cursor

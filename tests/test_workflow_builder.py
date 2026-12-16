@@ -30,7 +30,7 @@ from app.config import (
     read_conf_file,
     write_conf_file,
 )
-from app.config import editors as editors_module
+from app.config.editors import _base as editors_base
 from app.config import loader as config_module
 from app.errors import UserInputError
 from app.orchestration.graph_files import load_graph
@@ -426,8 +426,8 @@ async def test_a_question_without_blocks_is_not_retried(monkeypatch):
 def test_save_registers_every_new_agent_in_one_write_and_saves_the_graph(live_conf, tmp_path, monkeypatch):
     graphs = tmp_path / "graphs"
     writes = []
-    real_write = editors_module.write_conf_file
-    monkeypatch.setattr(editors_module, "write_conf_file", lambda p, d: (writes.append(p), real_write(p, d)))
+    real_write = editors_base.write_conf_file
+    monkeypatch.setattr(editors_base, "write_conf_file", lambda p, d: (writes.append(p), real_write(p, d)))
 
     ctx = wb.builder_context(SERVERS, [])
     helper = dict(AUDITOR, key="report_writer", name="보고서 작성자")

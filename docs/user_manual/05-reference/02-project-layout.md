@@ -86,7 +86,12 @@ app/
 │   ├── paths.py                     124   프로젝트 루트·데이터 폴더·작업 공간·아이콘 저장소
 │   ├── schema.py                    742   Pydantic 모델과 기본값
 │   ├── loader.py                    101   conf.json 읽기·쓰기, get_config 싱글턴
-│   └── editors.py                   680   UI 수정값을 conf.json에 반영
+│   └── editors/                           UI 수정값을 conf.json에 반영 (주제별 모듈)
+│       ├── _base.py                 206   읽기 → 고치기 → 쓰기 → 다시 읽기 틀, ConfigEditError, 이름·값 규칙
+│       ├── sections.py              252   MCP 서버·도구 보안 규칙·도구 지연 로딩·스킬 켜기
+│       ├── agent_entries.py         293   기존 에이전트 고치기·삭제·순서·진영·허용 도구
+│       ├── new_agents.py            274   새 에이전트 블록·라이브러리 복사·상속 기본값
+│       └── model_settings.py        224   System 2 연결 항목·System 1 결정 LLM
 │
 ├── agents/
 │   ├── base.py                      215   Agent 모델, 카드 색·아이콘
@@ -225,7 +230,7 @@ app/
 
 | 하고 싶은 것 | 파일 |
 | :--- | :--- |
-| 설정 항목 추가 | `config/schema.py` (Pydantic 모델) · 화면에서 고치려면 `config/editors.py` |
+| 설정 항목 추가 | `config/schema.py` (Pydantic 모델) · 화면에서 고치려면 `config/editors/` (주제별 모듈) |
 | 새 토론 전략 확장 | 코드를 수정하지 않고 프로젝트 루트의 `strategies/` 디렉터리 또는 `mado.strategies` 엔트리포인트를 통해 플러그인으로 등록 ([플러그인 가이드](../03-core/11-plugins.md)) · 예제: `docs/examples/plugins/`, 기반 클래스: `orchestration/strategies.py` |
 | 새 호스트 도구 확장 | 코드를 수정하지 않고 프로젝트 루트의 `host_tools/` 디렉터리 또는 `mado.host_tools` 엔트리포인트를 통해 플러그인으로 등록 ([플러그인 가이드](../03-core/11-plugins.md)) · 예제: `docs/examples/plugins/`, 기반 클래스 및 레지스트리: `agents/host_tools.py` |
 | 토론 흐름 변경 | `orchestration/phases/` (계획·토론·합성) · 턴 수명은 `orchestration/engine.py` |

@@ -326,7 +326,7 @@ UI 없이 테스트할 수 있도록 `app/orchestration/workflow_builder.py`에 
 | :---: | :--- | :--- | :--- |
 | **Phase 1** | **공용 부품 정리** | `app/orchestration/graph_draft.py`<br>`app/ui/components/graph_canvas.py`<br>`app/ui/components/agent_builder_chat.py` | - `parse_draft`를 `spec_from_draft`로 분리 (적응형 그래프 동작은 그대로)<br>- 노드·선 규격 문장을 상수로 떼어 두 프롬프트가 함께 사용<br>- `auto_layout`을 최장 경로 열 배치로 개선<br>- `BuilderChat`의 요청·분해·병합을 훅으로 분리 |
 | **Phase 2** | **빌더 코어** | `app/orchestration/workflow_builder.py` | - `CompositeDraft`, `workflow_builder_prompt`<br>- `split_composite_reply`, `streaming_text` 일반화<br>- `with_composite_draft` (최근 메시지에만 첨부)<br>- `check_composite` (`draft_report` + 새 키 충돌 검사), 자가 교정 |
-| **Phase 3** | **저장** | `app/config/editors.py`<br>`app/orchestration/workflow_builder.py` | - `add_agents_to_conf_file` (한 번에 쓰기)<br>- `save_workflow` (잠금 → 키 확정·노드 치환 → 최종 검사 → conf → 그래프) |
+| **Phase 3** | **저장** | `app/config/editors/new_agents.py`<br>`app/orchestration/workflow_builder.py` | - `add_agents_to_conf_file` (한 번에 쓰기)<br>- `save_workflow` (잠금 → 키 확정·노드 치환 → 최종 검사 → conf → 그래프) |
 | **Phase 4** | **UI 컴포넌트** | `app/ui/components/graph_builder_dialog.py`<br>`app/ui/components/graph_canvas.js` | - 대화창, 신규 에이전트 랙과 편집 팝업<br>- 읽기 전용 미리보기 (`show` 뒤에 그리기), `gnode-draft` 점선 표시<br>- 자가 교정·비용·검증 결과 표시 |
 | **Phase 5** | **진입 연결** | `app/ui/components/roster/graph_row.py`<br>`app/ui/graph_page.py` | - `GraphRow` 버튼과 이 대화에 연결<br>- 편집기 버튼: `getGraph()`로 시작, `replaceGraph`로 적용, 팔레트 다시 그리기 |
 | **Phase 6** | **테스트 및 문서** | `tests/test_workflow_builder.py`<br>`tests/test_graph_canvas.py`<br>`lectures/05-adr/ADR-050-build-workflows-by-conversation.md` | - 8장의 테스트<br>- 결정 기록 ADR-050 (범위, 저장 원칙, 편집기 경로의 소유권) |

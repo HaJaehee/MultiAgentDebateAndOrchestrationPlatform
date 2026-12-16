@@ -24,7 +24,6 @@ LIMIT = 1000
 OVERSIZED: Dict[str, int] = {
     "app/export_mermaid.py": 1651,
     "app/config/schema.py": 1135,
-    "app/config/editors.py": 1132,
     "app/mcp/policy.py": 1063,
     "app/orchestration/speech.py": 1024,
 }

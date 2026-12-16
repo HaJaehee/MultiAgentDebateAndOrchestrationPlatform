@@ -255,7 +255,7 @@ def test_a_typed_backend_reads_its_own_env_prefix_and_needs_an_address(monkeypat
 
 
 def test_the_conf_editor_accepts_a_typed_backend_and_refuses_a_bad_name():
-    from app.config.editors import _normalize_decision_llm_dict
+    from app.config.editors.model_settings import _normalize_decision_llm_dict
 
     assert _normalize_decision_llm_dict({"backend": "My-Judge"}) == {"backend": "my-judge"}
     with pytest.raises(UserInputError, match="mado"):

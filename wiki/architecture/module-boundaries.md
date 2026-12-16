@@ -203,13 +203,13 @@ Listed on 2026-12-16:
 
 | File | Lines | Why it is still whole |
 | :--- | ---: | :--- |
-| `export_mermaid.py` | 1,645 | Converts Mermaid to StarUML and standalone HTML. Imports only the standard library and is used from one place, the artifact viewer. |
+| `export_mermaid.py` | 1,651 | Converts Mermaid to StarUML and standalone HTML. Imports only the standard library and is used from one place, the artifact viewer. |
 | `config/schema.py` | 1,135 | The Pydantic models of `conf.json`. Grew past the limit after v1.4.1; not yet reviewed for a split (by section is the obvious cut). |
-| `config/editors.py` | 1,124 | The named `conf.json` writes. Grew past the limit after v1.4.1; not yet reviewed. Raised from 1,070 for `ConfigEditError` and the rule check that raises it (§6.10), then to 1,111 when `set_agent_model_settings_in_conf_file` was split into named steps, and to 1,124 for the checks that turn a non-number or a failed agent validation into `ConfigEditError`. |
 | `mcp/policy.py` | 1,063 | A pure judgement module: everything it decides on comes in as arguments. Only the rule grammar moved out (6.5). |
 | `orchestration/speech.py` | 1,024 | `SpeechRunner` after the split of 6.8. Grew past the limit afterwards; not yet reviewed. |
 
 `ui/components/chat_feed/cards.py` (1,070 lines) was split the same day instead of being listed (§6.9).
+`config/editors.py` was listed at 1,132 lines and split into a package later the same day (§6.13).
 `security.py` and `mermaid_lint.py` were under 1,000 lines and in no import cycle, so the v1.4.1 restructuring left them out.
 
 ### 6.7. Planned but not done
@@ -446,3 +446,25 @@ LLM:
   On the edit page we checked participant limits at 6 and 2, the stance field for the for/against debate,
   a failed save with an empty title, save and start, and delete cancel and confirm. The server log showed
   no errors.
+
+### 6.13. `config/editors.py` split by subject (2026-12-16)
+
+`editors.py` held every named `conf.json` write. It started at 680 lines when the config package was split
+(2026-10-24) and reached 1,132 lines, one writer per screen setting: the System 1 decision LLM (+222), global
+tool rules, the workflow builder, connection limits and the agent library. Each writer was already short, so
+the file was long only because every subject lived in one place. It is now a package with one module per
+subject, and the code moved line for line:
+
+| Module | Lines | What it holds |
+| :--- | ---: | :--- |
+| `_base.py` | 206 | `_editing` (read → edit → write → reload), `_editing_agent`, `ConfigEditError`, key and skill name rules, value conversion |
+| `sections.py` | 252 | Sections outside `agents`: MCP servers, tool security rules, tool loading, skills on/off |
+| `agent_entries.py` | 293 | Existing `agents.<key>` blocks: persona, appearance, enable, remove, order, stance, allowed servers/skills/modalities, peer consultation, limits, raw read |
+| `new_agents.py` | 274 | New agent blocks (one or several), library block copies, the `llm` defaults and pruning |
+| `model_settings.py` | 224 | System 2 connection fields and the System 1 `decision_llm`, including the check `new_agents` uses for a new block |
+
+Dependencies run one way: every module imports `_base`, and `new_agents` imports `model_settings`. The
+package `__init__` exports the same 30 names as before, and `app.config` imports them from there. MADOWarGame
+uses only `app.config.get_config` and `AgentConfig` and none of the writers. Two tests reach inside: the
+workflow builder's single-write test now patches `editors._base.write_conf_file`, and the decision backend test
+imports `_normalize_decision_llm_dict` from `editors.model_settings`. The file left `OVERSIZED`.

@@ -101,7 +101,7 @@ flowchart TD
 - `paths.py` — project root, data folder, workspace (always absolute), agent icon store.
 - `schema.py` — the Pydantic models (`RootConfig`, `AppConfig`, `LLMConfig`, `AgentConfig`, `MCPServerConfig`, …) and their defaults; binds global `llm` settings onto agents unless overridden.
 - `loader.py` — reads and writes `conf.json` with the standard-library `json` module, strips `//` documentation keys, owns the `get_config()` singleton.
-- `editors.py` — the writers the roster panel uses (add/remove/order agents, MCP servers, skills, tool security rules). They validate before touching the file.
+- `editors/` — the writers the roster panel uses, one module per subject: `_base` (the read → edit → write → reload frame and `ConfigEditError`), `sections` (MCP servers, tool security rules, tool loading, skills), `agent_entries` (edit, remove, order and allow on existing agents), `new_agents` (new agent blocks, library copies, inherited defaults), `model_settings` (System 2 connection and System 1 decision LLM). They validate before touching the file.
 - The package's `__init__` lists the public names; the rest of the app imports from `app.config`.
 - The tool security rule grammar (`read(path)`, `net(host)`, …) lives in [app/tool_rules.py](file:///d:/MultiAgentDebateOrchestration/app/tool_rules.py) so that configuration validation and the policy share it without importing each other.
 
