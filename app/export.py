@@ -109,12 +109,25 @@ def build_session_markdown(
     기록이 남지 않은 항목만 문서 끝에 따로 모읍니다 — 발언에 붙은 것을 여기서
     또 보여주면 같은 내용이 두 번 나옵니다.
     """
-    artifacts = artifacts or []
-    title = session.get("title") or "Untitled Debate"
+    strategy = get_strategy(session.get("strategy"))
+    # 그래프 토론은 마지막 턴에 실제로 돈 그래프를 적습니다. 발언 제목의 노드 이름도 이 그래프에서 옵니다
+    # (지난 턴이 다른 그래프였다면 그 턴의 노드는 id 로 적힙니다).
+    graph = session.get("graph_snapshot") if strategy.runs_graph else None
 
-    out: List[str] = [f"# {title}", ""]
+    out: List[str] = [f"# {session.get('title') or 'Untitled Debate'}", ""]
+    out += _settings_table(session, strategy, graph)
+    instructions = (session.get("custom_instructions") or "").strip()
+    if instructions:
+        out += ["## 세션 전용 지침", "", instructions, ""]
+    out += _debate_section(messages, NodeBadges(node_labels(graph)))
+    out += _orphan_tool_section(messages, tool_calls or [])
+    out += _artifact_section(artifacts or [])
+    out += ["---", "", f"_MADO: Multi-Agent Debate & Orchestration Platform 에서 내보냄 "
+            f"({datetime.now().strftime('%Y-%m-%d %H:%M')})_", ""]
+    return "\n".join(out)
 
-    # --- 설정 요약 -----------------------------------------------------
+
+def _settings_table(session: Dict[str, Any], strategy: Any, graph: Optional[Dict[str, Any]]) -> List[str]:
     agents = session.get("active_agents") or []
     meta = [
         ("생성", _fmt_time(session.get("created_at"))),
@@ -122,7 +135,7 @@ def build_session_markdown(
         # 저장된 키가 아니라 **지금 이 대화가 실제로 도는 전략**의 이름을 적습니다.
         # 예전 이름으로 저장된 대화는 이어서 진행하면 지금 전략으로 돌아가므로,
         # 문서에 없어진 키를 남겨 두면 그 문서가 거짓말을 하게 됩니다.
-        ("토론 전략", get_strategy(session.get("strategy")).display_name),
+        ("토론 전략", strategy.display_name),
         ("최대 라운드", str(session.get("max_rounds") or "")),
         ("참여 에이전트", ", ".join(agents) if agents else "-"),
         ("작업 공간", str(session.get("workspace_dir") or "(기본값)")),
@@ -133,110 +146,115 @@ def build_session_markdown(
         meta.append(("LLM 사용량 (누적)", used))
     # 동시 실행 상한은 병렬 지시 전략에서만 읽히는 값입니다. 순차로 돈 대화에
     # 적어 두면 문서가 있지도 않은 설정을 있는 것처럼 말하게 됩니다.
-    strategy = get_strategy(session.get("strategy"))
     if strategy.orchestrator_dispatches_parallel or strategy.runs_graph:
         meta.append(("동시 실행 상한", str(session.get("parallel_limit") or 3)))
-    # 그래프 토론은 마지막 턴에 실제로 돈 그래프를 적습니다. 발언 제목의 노드 이름도 이 그래프에서 옵니다
-    # (지난 턴이 다른 그래프였다면 그 턴의 노드는 id 로 적힙니다).
-    graph = session.get("graph_snapshot") if strategy.runs_graph else None
     if graph:
         where = "오케스트레이터가 그림" if strategy.draws_graph else f"data/graphs/{graph.get('id')}.json"
         meta.append(("그래프", f"{graph.get('name') or graph.get('id')} ({where})"))
-    badges = NodeBadges(node_labels(graph))
+    return ["| 항목 | 값 |", "| --- | --- |", *(f"| {key} | {value or '-'} |" for key, value in meta), ""]
 
-    out.append("| 항목 | 값 |")
-    out.append("| --- | --- |")
-    out.extend(f"| {key} | {value or '-'} |" for key, value in meta)
-    out.append("")
 
-    instructions = (session.get("custom_instructions") or "").strip()
-    if instructions:
-        out += ["## 세션 전용 지침", "", instructions, ""]
-
-    # --- 발언 ----------------------------------------------------------
-    out += ["## 토론 기록", ""]
+def _debate_section(messages: List[Dict[str, Any]], badges: NodeBadges) -> List[str]:
+    out = ["## 토론 기록", ""]
     if not messages:
         out += ["_아직 오간 발언이 없습니다._", ""]
-
     current_round: Optional[int] = None
     for msg in messages:
         round_number = msg.get("round_number") or 0
         if round_number != current_round:
             current_round = round_number
-            heading = "준비 및 계획" if round_number == 0 else (
-                # 그래프 토론의 라운드는 단계입니다.
-                f"{round_number}단계" if msg.get("graph_node_id") else f"Round {round_number}"
-            )
-            out += [f"### {heading}", ""]
+            out += [f"### {_round_heading(round_number, msg)}", ""]
+        out += _speech_block(msg, badges)
+    return out
 
-        label = TYPE_LABEL.get(msg.get("msg_type", "agent"), "🤖 에이전트")
-        name = msg.get("sender_name") or msg.get("sender_key") or "unknown"
-        role = msg.get("sender_role") or ""
-        # 시작·종료·소요 시간. 옛 기록은 `created_at` 한 시각으로 물러섭니다
-        # (`speech_timing` 의 `legacy` 참고).
-        stamp = speech_time_text(msg)
-        header = f"#### {label} · {name}"
-        if role:
-            header += f" ({role})"
-        # 발언 번호 (ADR-052). 내보낸 마크다운 문서에서도 본문의 `[S14]` 인용 대상 발언을 즉시 식별할 수 있도록 헤더에 표기합니다.
-        if msg.get("speech_no"):
-            header += f" · S{msg['speech_no']}"
-        node_badge = badges.observe(msg)
-        if node_badge:
-            header += f" — 노드 “{node_badge}”"
-        side_label = sub_debate_label(msg)
-        if side_label:
-            header += f" — {side_label}"
-        out.append(header)
-        # 개별 발언의 소모 토큰 및 LLM 소요 시간 (`llm_meta.usage`). 타임스탬프 라인 뒤에 병기합니다.
-        used = usage_line((msg.get("llm_meta") or {}).get("usage")) if isinstance(msg.get("llm_meta"), dict) else ""
-        if stamp or used:
-            out += ["", f"*{' · '.join(part for part in (stamp, used) if part)}*"]
-        # 이 에이전트의 모델이 아니라 전역 기본 모델이 대신 쓴 발언이면 그 사실을 본문 앞에 적습니다 (ADR-030).
-        answered_by = fallback_sentence(msg.get("llm_meta"))
-        if answered_by:
-            out += ["", f"> ⚠️ **{FALLBACK_BADGE}** — {answered_by}"]
-        retried = (msg.get("llm_meta") or {}).get("retry") if isinstance(msg.get("llm_meta"), dict) else None
-        if isinstance(retried, dict):
-            # 유저가 이 발언만 다시 실행한 경우입니다 (ADR-036). 뒤의 발언은 이전 버전을 보고 쓰였습니다.
-            how = f" (지침: {retried['instruction']})" if retried.get("instruction") else ""
-            out += ["", f"> 🔁 **다시 실행한 발언** — 모델 `{retried.get('model')}`{how}"]
-        out += ["", (msg.get("content") or "").strip(), ""]
 
-        for call in msg.get("tool_calls") or []:
-            out += _tool_call_block(call)
-            out.append("")
+def _round_heading(round_number: int, msg: Dict[str, Any]) -> str:
+    if round_number == 0:
+        return "준비 및 계획"
+    # 그래프 토론의 라운드는 단계입니다.
+    return f"{round_number}단계" if msg.get("graph_node_id") else f"Round {round_number}"
 
-    # --- 발언에 붙지 못한 도구 실행 기록 ---------------------------------
+
+def _speech_header(msg: Dict[str, Any], badges: NodeBadges) -> str:
+    label = TYPE_LABEL.get(msg.get("msg_type", "agent"), "🤖 에이전트")
+    name = msg.get("sender_name") or msg.get("sender_key") or "unknown"
+    header = f"#### {label} · {name}"
+    role = msg.get("sender_role") or ""
+    if role:
+        header += f" ({role})"
+    # 발언 번호 (ADR-052). 내보낸 마크다운 문서에서도 본문의 `[S14]` 인용 대상 발언을 즉시 식별할 수 있도록 헤더에 표기합니다.
+    if msg.get("speech_no"):
+        header += f" · S{msg['speech_no']}"
+    node_badge = badges.observe(msg)
+    if node_badge:
+        header += f" — 노드 “{node_badge}”"
+    side_label = sub_debate_label(msg)
+    if side_label:
+        header += f" — {side_label}"
+    return header
+
+
+def _speech_notes(msg: Dict[str, Any]) -> List[str]:
+    """제목 아래, 본문 앞의 줄: 시각·사용량, 기본 모델로 대신 답한 경우, 다시 실행한 발언."""
+    meta = msg.get("llm_meta") if isinstance(msg.get("llm_meta"), dict) else {}
+    out: List[str] = []
+    # 시작·종료·소요 시간. 옛 기록은 `created_at` 한 시각으로 물러섭니다 (`speech_timing` 의 `legacy` 참고).
+    stamp = speech_time_text(msg)
+    # 개별 발언의 소모 토큰 및 LLM 소요 시간 (`llm_meta.usage`). 타임스탬프 라인 뒤에 병기합니다.
+    used = usage_line(meta.get("usage")) if meta else ""
+    if stamp or used:
+        out += ["", f"*{' · '.join(part for part in (stamp, used) if part)}*"]
+    # 이 에이전트의 모델이 아니라 전역 기본 모델이 대신 쓴 발언이면 그 사실을 본문 앞에 적습니다 (ADR-030).
+    answered_by = fallback_sentence(msg.get("llm_meta"))
+    if answered_by:
+        out += ["", f"> ⚠️ **{FALLBACK_BADGE}** — {answered_by}"]
+    retried = meta.get("retry")
+    if isinstance(retried, dict):
+        # 유저가 이 발언만 다시 실행한 경우입니다 (ADR-036). 뒤의 발언은 이전 버전을 보고 쓰였습니다.
+        how = f" (지침: {retried['instruction']})" if retried.get("instruction") else ""
+        out += ["", f"> 🔁 **다시 실행한 발언** — 모델 `{retried.get('model')}`{how}"]
+    return out
+
+
+def _speech_block(msg: Dict[str, Any], badges: NodeBadges) -> List[str]:
+    out = [_speech_header(msg, badges), *_speech_notes(msg), "", (msg.get("content") or "").strip(), ""]
+    for call in msg.get("tool_calls") or []:
+        out += _tool_call_block(call)
+        out.append("")
+    return out
+
+
+def _orphan_tool_section(messages: List[Dict[str, Any]], tool_calls: List[Dict[str, Any]]) -> List[str]:
+    """발언에 붙지 못한 도구 실행 기록."""
     known_ids = {msg.get("id") for msg in messages if msg.get("id")}
     orphan_calls = [
-        call for call in (tool_calls or [])
+        call for call in tool_calls
         if not call.get("message_id") or call.get("message_id") not in known_ids
     ]
-    if orphan_calls:
-        out += ["## 도구 실행 기록", ""]
-        for call in orphan_calls:
-            stamp = _fmt_time(call.get("created_at"))
-            agent = call.get("agent_key") or "unknown"
-            out.append(f"**{agent}**" + (f" · {stamp}" if stamp else ""))
-            out.append("")
-            out += _tool_call_block(call)
-            out.append("")
+    if not orphan_calls:
+        return []
+    out = ["## 도구 실행 기록", ""]
+    for call in orphan_calls:
+        stamp = _fmt_time(call.get("created_at"))
+        agent = call.get("agent_key") or "unknown"
+        out.append(f"**{agent}**" + (f" · {stamp}" if stamp else ""))
+        out.append("")
+        out += _tool_call_block(call)
+        out.append("")
+    return out
 
-    # --- 산출물 --------------------------------------------------------
-    if artifacts:
-        out += ["## 최종 산출물", ""]
-        for art in artifacts:
-            art_title = art.get("title") or "Artifact"
-            art_type = art.get("artifact_type", "markdown")
-            language = art.get("language") or art_type
-            out += [f"### {art_title}", "", f"`{art_type.upper()}`", ""]
-            if art_type == "markdown":
-                # 이미 마크다운입니다. 울타리로 감싸면 렌더링되지 않습니다.
-                out += [(art.get("content") or "").strip(), ""]
-            else:
-                out += [_fence(art.get("content") or "", language), ""]
 
-    out += ["---", "", f"_MADO: Multi-Agent Debate & Orchestration Platform 에서 내보냄 "
-            f"({datetime.now().strftime('%Y-%m-%d %H:%M')})_", ""]
-    return "\n".join(out)
+def _artifact_section(artifacts: List[Dict[str, Any]]) -> List[str]:
+    if not artifacts:
+        return []
+    out = ["## 최종 산출물", ""]
+    for art in artifacts:
+        art_type = art.get("artifact_type", "markdown")
+        language = art.get("language") or art_type
+        out += [f"### {art.get('title') or 'Artifact'}", "", f"`{art_type.upper()}`", ""]
+        if art_type == "markdown":
+            # 이미 마크다운입니다. 울타리로 감싸면 렌더링되지 않습니다.
+            out += [(art.get("content") or "").strip(), ""]
+        else:
+            out += [_fence(art.get("content") or "", language), ""]
+    return out
