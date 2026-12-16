@@ -531,7 +531,9 @@ def test_the_reserved_prefix_is_refused_when_adding_a_server(tmp_path):
         json.dumps({"agents": {"orchestrator": {"name": "O", "role": "R", "model": "openai/gpt-4o"}}}),
         encoding="utf-8",
     )
-    with pytest.raises(ValueError, match="예약"):
+    from app.errors import UserInputError
+
+    with pytest.raises(UserInputError, match="예약"):
         add_mcp_server_to_conf_file("tools", "node", [], {}, True, conf)
 
 

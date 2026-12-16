@@ -13,6 +13,7 @@ from app.agents.library import LibraryError
 from app.agents.llm_types import LLMUnavailableError
 from app.agents.personas import PersonasLockedError
 from app.agents.skills import SkillError
+from app.config import ConfigEditError
 from app.errors import ConfigError, ExternalServiceError, MadoError, StateConflictError, UserInputError
 from app.headless import HeadlessError
 from app.mcp.client import MCPToolError
@@ -27,6 +28,7 @@ from app.trial.templates import TemplateError
 from app.workspace_files import WorkspaceDownloadError, WorkspacePathError
 
 CLASSIFIED = [
+    (ConfigEditError, UserInputError),
     (LibraryError, UserInputError),
     (SkillError, UserInputError),
     (TemplateError, UserInputError),

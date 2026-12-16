@@ -184,7 +184,9 @@ def test_the_prefix_is_refused_when_adding_a_server_from_the_screen(tmp_path, no
     conf = tmp_path / "conf.json"
     write_conf_file(conf, BASE)
 
-    with pytest.raises(ValueError, match="사내 용어집 도구"):
+    from app.errors import UserInputError
+
+    with pytest.raises(UserInputError, match="사내 용어집 도구"):
         add_mcp_server_to_conf_file("glossary", "node", [], {}, True, conf)
 
 

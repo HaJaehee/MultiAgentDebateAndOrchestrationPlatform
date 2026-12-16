@@ -26,6 +26,7 @@ from app.config import (
     load_config,
     read_conf_file,
 )
+from app.errors import UserInputError
 from app.mcp.client import MCPClientConnection
 
 
@@ -180,7 +181,7 @@ def test_comments_survive_adding_a_remote_server(conf: Path):
 def test_a_bad_remote_server_is_refused_before_the_file_is_touched(conf: Path, kwargs, message):
     before = conf.read_text(encoding="utf-8")
 
-    with pytest.raises(ValueError, match=message):
+    with pytest.raises(UserInputError, match=message):
         add_mcp_server_to_conf_file("broken", config_path=conf, **kwargs)
 
     assert conf.read_text(encoding="utf-8") == before
