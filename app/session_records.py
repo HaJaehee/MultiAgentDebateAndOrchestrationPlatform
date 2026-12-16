@@ -14,6 +14,7 @@ from typing import Any, Dict, List, Optional, Set
 
 from sqlalchemy import delete, desc, func, select
 
+from app.database.message_view import message_fields, tool_security
 from app.database.models import (
     TURN_UNFINISHED,
     ArtifactModel,
@@ -148,13 +149,6 @@ class SessionExport:
     tool_calls: List[Dict[str, Any]] = field(default_factory=list)
 
 
-def _security_of(tc: ToolCallRecordModel) -> Dict[str, str]:
-    return {
-        "decision": tc.decision or "", "risk": tc.risk or "",
-        "rule": tc.rule or "", "approver": tc.approver or "",
-    }
-
-
 async def load_session_export(db, session_id: str) -> Optional[SessionExport]:
     """대화 하나의 설정·발언·도구 실행·산출물. 대화가 없으면 None.
 
@@ -187,29 +181,14 @@ async def load_session_export(db, session_id: str) -> Optional[SessionExport]:
     )
     messages = [
         {
-            "id": m.id,
-            "sender_key": m.sender_key,
-            "sender_name": m.sender_name,
-            "sender_role": m.sender_role,
-            "content": m.content,
-            "round_number": m.round_number,
-            "msg_type": m.msg_type,
-            "created_at": m.created_at,
-            "started_at": m.started_at,
-            "finished_at": m.finished_at,
-            "turn_started_at": m.turn_started_at,
-            "graph_node_id": m.graph_node_id,
-            "graph_port": m.graph_port,
-            "turn_meta": m.turn_meta,
-            "llm_meta": m.llm_meta,
-            "speech_no": m.speech_no,
+            **message_fields(m),
             "tool_calls": [
                 {
                     "tool_name": tc.tool_name,
                     "arguments": tc.arguments,
                     "output": tc.output,
                     "status": tc.status,
-                    "security": _security_of(tc),
+                    "security": tool_security(tc),
                     "created_at": tc.created_at,
                 }
                 for tc in (m.tool_calls or [])
@@ -231,7 +210,7 @@ async def load_session_export(db, session_id: str) -> Optional[SessionExport]:
             "arguments": tc.arguments,
             "output": tc.output,
             "status": tc.status,
-            "security": _security_of(tc),
+            "security": tool_security(tc),
             "created_at": tc.created_at,
         }
         for tc in res_t.scalars().all()

@@ -11,6 +11,7 @@ from typing import Any, Dict, List, Sequence, Set, Tuple
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.database.message_view import message_fields, tool_security
 from app.database.models import MessageModel
 from app.orchestration import speech_comments, speech_retry
 from app.ui.components.chat_feed.common import clip_reloaded_output
@@ -37,28 +38,7 @@ def _card_message(
     m: MessageModel, revisions: Dict[str, Any], comments: Dict[str, List[Dict[str, Any]]]
 ) -> Dict[str, Any]:
     return {
-        "id": m.id,
-        "sender_key": m.sender_key,
-        "sender_name": m.sender_name,
-        "sender_role": m.sender_role,
-        "content": m.content,
-        "round_number": m.round_number,
-        "msg_type": m.msg_type,
-        # 카드에 시작·종료 시각을 표시합니다. `created_at`은 정렬 키이므로
-        # 시각 용도로 쓰지는 않지만, 두 컬럼이 도입되기 전의 발언에는 그것밖에
-        # 없으므로 함께 넘깁니다 (`app.timestamps.speech_timing`).
-        "created_at": m.created_at,
-        "started_at": m.started_at,
-        "finished_at": m.finished_at,
-        "turn_started_at": m.turn_started_at,
-        "graph_node_id": m.graph_node_id,
-        "graph_port": m.graph_port,
-        # 라운드 묶음 식별 키 (턴 ID, 라운드 번호).
-        "turn_id": m.turn_id,
-        # 발언 번호 (ADR-052). 카드의 `S14` 칩 렌더링 및 본문 인용 링크 연결에 사용됩니다.
-        "speech_no": m.speech_no,
-        "turn_meta": m.turn_meta,
-        "llm_meta": m.llm_meta,
+        **message_fields(m),
         "revisions": revisions.get(m.id),
         "comments": comments.get(m.id, []),
         "tool_calls": [
@@ -67,12 +47,7 @@ def _card_message(
                 "arguments": tc.arguments,
                 "output": clip_reloaded_output(tc.output),
                 "status": tc.status,
-                "security": {
-                    "decision": tc.decision or "",
-                    "risk": tc.risk or "",
-                    "rule": tc.rule or "",
-                    "approver": tc.approver or "",
-                },
+                "security": tool_security(tc),
                 "file_change": tc.file_change,
             }
             for tc in m.tool_calls

@@ -33,6 +33,7 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Set
 from sqlalchemy import delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.database.message_view import message_fields
 from app.database.models import (
     ArtifactModel,
     LedgerRevisionModel,
@@ -597,15 +598,4 @@ async def load_feed_messages(db: AsyncSession, session_id: str) -> List[Dict[str
     rows = (await db.execute(
         select(MessageModel).where(MessageModel.session_id == session_id).order_by(MessageModel.created_at)
     )).scalars().all()
-    return [
-        {
-            "id": m.id, "sender_key": m.sender_key, "sender_name": m.sender_name,
-            "sender_role": m.sender_role, "content": m.content, "round_number": m.round_number,
-            "msg_type": m.msg_type, "created_at": m.created_at, "started_at": m.started_at,
-            "finished_at": m.finished_at, "turn_started_at": m.turn_started_at,
-            "graph_node_id": m.graph_node_id, "graph_port": m.graph_port, "turn_meta": m.turn_meta,
-            "llm_meta": m.llm_meta,
-            "tool_calls": [],
-        }
-        for m in rows
-    ]
+    return [{**message_fields(m), "tool_calls": []} for m in rows]
