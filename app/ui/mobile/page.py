@@ -213,17 +213,6 @@ class MobileTimeline(CardTimeline):
             ui.label("아직 발언이 없습니다.").classes("text-sm font-bold text-slate-400")
             ui.label("PC 화면에서 요청을 보내면 토론이 여기에 이어서 나타납니다.").classes("text-xs max-w-xs")
 
-    def show_top(self) -> None:
-        """맨 위를 보여 주고 자동 스크롤을 멈춥니다 (이전 턴을 더 불러온 직후).
-
-        다시 그리면 `render_all` 이 맨 아래로 한 번 더 내려가도록 예약해 두므로, 그 예약을 거둡니다.
-        """
-        self._scroll_settle_pending = False
-        self._scroll_settle_forced = False
-        self.handle_manual_scroll()
-        if self.scroll_area is not None and not self.scroll_area.is_deleted:
-            self.scroll_area.scroll_to(percent=0)
-
 
 class MobileSessionPage(LiveSessionWindow):
     """대화 하나를 보는 화면. 아래쪽 탭으로 '토론'(발언 피드)과 '결과'(산출물)를 오갑니다."""
@@ -275,7 +264,7 @@ class MobileSessionPage(LiveSessionWindow):
             self._build_tab_bar()
 
         ui.timer(STREAM_RENDER_INTERVAL, self.timeline.flush_streams)
-        ui.timer(0.2, self.timeline.settle_scroll)
+        ui.timer(0.2, self.timeline.scroll.settle)
         ui.timer(RUN_WATCH_INTERVAL, self._watch_run)
         await self.load()
 
@@ -322,7 +311,7 @@ class MobileSessionPage(LiveSessionWindow):
         self.result_pane.set_visibility(key == "result")
         self._paint_tabs(key)
         if key == "feed":
-            self.timeline.scroll_to_bottom()
+            self.timeline.scroll.scroll_to_bottom()
 
     def _paint_tabs(self, active: str) -> None:
         for key, button in self.tab_buttons.items():
@@ -377,7 +366,7 @@ class MobileSessionPage(LiveSessionWindow):
         self.keep_turns += MORE_TURNS
         await self.load()
         # 더 불러온 쪽은 위입니다. 맨 아래로 끌려가지 않게 맨 위를 보여 줍니다.
-        self.timeline.show_top()
+        self.timeline.scroll.show_top()
 
     def _set_result_count(self, count: int) -> None:
         button = self.tab_buttons.get("result")

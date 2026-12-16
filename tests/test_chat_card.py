@@ -91,7 +91,7 @@ def _card(msg_id: str, content: str = LONG_ENOUGH, collapsed: bool = True):
 
 
 def test_a_fresh_feed_follows_the_stream():
-    assert _feed().following is True
+    assert _feed().scroll.following is True
 
 
 def test_expanding_a_card_stops_the_feed_from_following():
@@ -101,7 +101,7 @@ def test_expanding_a_card_stops_the_feed_from_following():
     feed._toggle_card(card)
 
     assert card["collapsed"] is False
-    assert feed.following is False
+    assert feed.scroll.following is False
 
 
 def test_collapsing_it_again_resumes_following():
@@ -111,7 +111,7 @@ def test_collapsing_it_again_resumes_following():
     feed._toggle_card(card)
     feed._toggle_card(card)
 
-    assert feed.following is True
+    assert feed.scroll.following is True
 
 
 def test_following_resumes_only_when_every_card_is_collapsed():
@@ -123,9 +123,9 @@ def test_following_resumes_only_when_every_card_is_collapsed():
     feed._toggle_card(second)
     feed._toggle_card(first)
 
-    assert feed.following is False
+    assert feed.scroll.following is False
     feed._toggle_card(second)
-    assert feed.following is True
+    assert feed.scroll.following is True
 
 
 def test_a_card_drawn_open_does_not_pause_the_feed():
@@ -142,7 +142,7 @@ def test_a_card_drawn_open_does_not_pause_the_feed():
 
     assert card["collapsed"] is False
     assert feed._user_expanded == {}
-    assert feed.following is True
+    assert feed.scroll.following is True
 
 
 def test_a_short_card_never_pauses_the_feed():
@@ -151,7 +151,7 @@ def test_a_short_card_never_pauses_the_feed():
 
     feed._toggle_card(_card("m1", content="이견 없습니다."))
 
-    assert feed.following is True
+    assert feed.scroll.following is True
 
 
 def test_switching_sessions_forgets_the_expanded_cards():
@@ -159,11 +159,11 @@ def test_switching_sessions_forgets_the_expanded_cards():
     자동 스크롤이 꺼진 채로 시작합니다."""
     feed = _feed()
     feed._toggle_card(_card("m1"))
-    assert feed.following is False
+    assert feed.scroll.following is False
 
     feed.clear()
 
-    assert feed.following is True
+    assert feed.scroll.following is True
 
 
 # --------------------------------------------------------------- 카드 끝의 복사·접기
@@ -230,7 +230,7 @@ def test_collapsing_from_the_footer_brings_the_card_back_into_view(scripts):
 
     assert card["collapsed"] is True
     assert card["footer"].visible is False
-    assert feed.following is True
+    assert feed.scroll.following is True
     assert scripts == ["getHtmlElement(7)?.scrollIntoView({block: 'nearest'})"]
 
 
@@ -244,7 +244,7 @@ def test_collapsing_the_last_open_card_mid_debate_follows_the_stream_instead(scr
     feed._collapse_from_footer(card)
 
     assert card["collapsed"] is True
-    assert feed.following is True
+    assert feed.scroll.following is True
     assert scripts == []
 
 
@@ -258,7 +258,7 @@ def test_collapse_all_closes_every_card_the_reader_opened():
 
     assert first["collapsed"] is True and second["collapsed"] is True
     assert feed._user_expanded == {}
-    assert feed.following is True
+    assert feed.scroll.following is True
 
 
 def test_collapse_all_leaves_a_card_being_written_open():
@@ -278,27 +278,27 @@ def test_collapse_all_does_not_undo_a_manual_scroll():
     """카드를 접었다고 사람이 올려 둔 화면을 끌어내리지 않습니다 (하나씩 접을 때와 같습니다)."""
     feed = _feed()
     feed._toggle_card(_card("m1"))
-    feed.handle_manual_scroll()
+    feed.scroll.detach()
 
     feed.collapse_all_cards()
 
-    assert feed.following is False
+    assert feed.scroll.following is False
 
 
 def test_the_collapse_all_button_shows_only_while_cards_are_open():
     feed = _feed()
-    feed.collapse_all_button = _Shown()
+    feed.scroll.collapse_all_button = _Shown()
     card = _card("m1")
 
     feed._toggle_card(card)
-    assert feed.collapse_all_button.visible is True
+    assert feed.scroll.collapse_all_button.visible is True
 
     feed._toggle_card(card)
-    assert feed.collapse_all_button.visible is False
+    assert feed.scroll.collapse_all_button.visible is False
 
     feed._toggle_card(card)
     feed.collapse_all_cards()
-    assert feed.collapse_all_button.visible is False
+    assert feed.scroll.collapse_all_button.visible is False
 
 
 def test_the_footer_never_unfolds_a_card(scripts):
@@ -309,7 +309,7 @@ def test_the_footer_never_unfolds_a_card(scripts):
     feed._collapse_from_footer(card)
 
     assert card["collapsed"] is True
-    assert feed.following is True
+    assert feed.scroll.following is True
     assert scripts == []
 
 
@@ -323,9 +323,9 @@ def test_the_footer_never_unfolds_a_card(scripts):
 def test_moving_the_wheel_detaches_the_feed():
     feed = _feed()
 
-    feed.handle_manual_scroll()
+    feed.scroll.detach()
 
-    assert feed.following is False
+    assert feed.scroll.following is False
 
 
 def test_the_direction_of_the_wheel_does_not_matter():
@@ -333,30 +333,30 @@ def test_the_direction_of_the_wheel_does_not_matter():
     다시 붙이면 맨 아래 근처에서 붙었다 떨어졌다 합니다."""
     feed = _feed()
 
-    feed.handle_manual_scroll({"deltaY": -120})
-    feed.handle_manual_scroll({"deltaY": 120})
+    feed.scroll.detach({"deltaY": -120})
+    feed.scroll.detach({"deltaY": 120})
 
-    assert feed.following is False
+    assert feed.scroll.following is False
 
 
 def test_the_jump_button_resumes_following_after_a_manual_scroll():
     feed = _feed()
-    feed.handle_manual_scroll()
+    feed.scroll.detach()
 
-    feed.handle_follow()
+    feed.scroll.follow()
 
-    assert feed.following is True
+    assert feed.scroll.following is True
 
 
 def test_the_jump_button_does_not_unfold_what_the_reader_opened():
     """펼친 카드까지 풀어 버리면, 읽으려던 글이 그대로 흘러가 버립니다."""
     feed = _feed()
     feed._toggle_card(_card("m1"))
-    feed.handle_manual_scroll()
+    feed.scroll.detach()
 
-    feed.handle_follow()
+    feed.scroll.follow()
 
-    assert feed.following is False, "카드가 아직 펼쳐져 있습니다"
+    assert feed.scroll.following is False, "카드가 아직 펼쳐져 있습니다"
 
 
 def test_collapsing_a_card_does_not_undo_a_manual_scroll():
@@ -364,11 +364,11 @@ def test_collapsing_a_card_does_not_undo_a_manual_scroll():
     feed = _feed()
     card = _card("m1")
     feed._toggle_card(card)
-    feed.handle_manual_scroll()
+    feed.scroll.detach()
 
     feed._toggle_card(card)
 
-    assert feed.following is False
+    assert feed.scroll.following is False
 
 
 @pytest.mark.asyncio
@@ -382,12 +382,12 @@ async def test_sending_something_means_watching_the_result():
     feed = ChatFeed(record, on_interject=record, on_stop=record)
     # 화면 없이 입력칸만 흉내 냅니다 (`alive` 가 False 라 나머지는 그냥 지나갑니다).
     feed.input_field = SimpleNamespace(value="다음 라운드도 부탁합니다")
-    feed.timeline.handle_manual_scroll()
+    feed.timeline.scroll.detach()
 
     await feed._handle_send()
 
     assert sent == ["다음 라운드도 부탁합니다"]
-    assert feed.timeline.following is True
+    assert feed.timeline.scroll.following is True
 
 
 @pytest.mark.asyncio
@@ -402,16 +402,16 @@ async def test_sending_does_not_close_the_card_being_read():
 
     await feed._handle_send()
 
-    assert feed.timeline.following is False
+    assert feed.timeline.scroll.following is False
 
 
 def test_switching_sessions_also_forgets_a_manual_scroll():
     feed = _feed()
-    feed.handle_manual_scroll()
+    feed.scroll.detach()
 
     feed.clear()
 
-    assert feed.following is True
+    assert feed.scroll.following is True
 
 
 # --------------------------------------------------------------- 보내기 / 줄바꿈

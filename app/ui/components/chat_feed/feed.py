@@ -240,10 +240,10 @@ class ChatFeed:
             # 동안에는 서버에서 아무 이벤트도 오지 않기 때문입니다.
             ui.timer(1.0, self._tick_elapsed)
             # 바닥 재조정. 예약이 없으면 아무것도 하지 않습니다.
-            ui.timer(0.2, self.timeline.settle_scroll)
+            ui.timer(0.2, self.timeline.scroll.settle)
             # 스트리밍 카드 렌더링. 청크마다 다시 그리지 않고 주기적으로 모아 그립니다.
             # 청크 수신부는 백그라운드 태스크이므로 이벤트 루프 타이머가 정상 동작하도록
-            # (`CardTimeline.scroll_to_bottom` 주석 참고), UI 빌드 시점에 등록한 타이머가 플래그를 보고 일괄 처리합니다.
+            # (`ScrollFollow.scroll_to_bottom` 주석 참고), UI 빌드 시점에 등록한 타이머가 플래그를 보고 일괄 처리합니다.
             ui.timer(STREAM_RENDER_INTERVAL, self.timeline.flush_streams)
 
             # 되돌릴 수 없는 삭제라 한 번 묻습니다. 정지(합성까지 진행)와 헷갈리기
@@ -313,7 +313,7 @@ class ChatFeed:
         # 무언가를 보냈다는 것은 그 결과를 보겠다는 뜻입니다. 앞서 스크롤을 잡아
         # 두었더라도 여기서 놓아 줍니다 (펼쳐 둔 카드는 그대로 둡니다 — 그건
         # 사용자가 수동으로 축소하기 전까지 열람 상태를 유지합니다).
-        self.timeline.release_scroll()
+        self.timeline.scroll.reattach()
 
         if self.is_busy:
             if self.on_interject is None or self._single_speech:
@@ -441,7 +441,7 @@ class ChatFeed:
             self.live_label.set_text(self._status_text or "응답을 기다리는 중...")
 
         self._tick_elapsed()
-        self.timeline.refresh_follow_button()
+        self.timeline.scroll.refresh_buttons()
 
     def _tick_elapsed(self) -> None:
         """경과 시간을 1초마다 갱신합니다.
@@ -590,7 +590,7 @@ class ChatFeed:
         self.timeline.set_graph_labels(labels)
 
     def mark_comments_delivered(self, comment_ids: Iterable[str], agent_name: str = "") -> None:
-        self.timeline.mark_comments_delivered(comment_ids, agent_name)
+        self.timeline.comments.mark_delivered(comment_ids, agent_name)
 
     # ------------------------------------------------------------ 결정 장부 요약 띠 (띠를 켠 화면만)
 

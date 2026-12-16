@@ -1,6 +1,7 @@
-"""토론 피드 — 발언 카드 타임라인: 그리기, 스트리밍, 확정, 겉모습, 접기·복사, 도구 기록, 스크롤 따라가기.
+"""토론 피드 — 발언 카드 타임라인: 그리기, 스트리밍, 확정, 겉모습, 접기·복사, 도구 기록.
 
-라운드 묶음은 `rounds.RoundGroups` 가 맡습니다 (카드를 어느 칸에 둘지, 묶음 머리글, 자동 접기)."""
+라운드 묶음은 `rounds.RoundGroups` 가 맡습니다 (카드를 어느 칸에 둘지, 묶음 머리글, 자동 접기).
+스크롤 따라가기는 `scroll.ScrollFollow`, 카드의 인라인 코멘트 줄은 `comments.CommentRows` 가 맡습니다."""
 
 import json
 from typing import Any, Callable, Coroutine, Dict, Iterable, List, Optional, Set, Tuple
@@ -20,7 +21,6 @@ from app.ui.components.chat_feed.common import (
     CLAMP_LINES,
     FEED_MARKDOWN_EXTRAS,
     OUTCOME_STYLES,
-    SCROLL_TO_BOTTOM_PX,
     SPEECH_ATTRIBUTE,
     card_class_string,
     card_time_text,
@@ -30,7 +30,9 @@ from app.ui.components.chat_feed.common import (
     speech_versions,
     version_caption,
 )
+from app.ui.components.chat_feed.comments import CommentRows
 from app.ui.components.chat_feed.rounds import RoundGroups
+from app.ui.components.chat_feed.scroll import ScrollFollow
 from app.ui.math_markdown import MathMarkdown
 
 
@@ -66,8 +68,6 @@ class CardTimeline:
         self.on_retry_speech = on_retry_speech
         # 지난 버전으로 되돌리는 콜백 (발언 ID, 버전 번호).
         self.on_restore_version = on_restore_version
-        # 아직 전달되지 않은 인라인 코멘트를 지우는 콜백 (코멘트 ID). 삭제했으면 True.
-        self.on_delete_comment = on_delete_comment
         # 턴별 작업 공간 파일 변경 조회 및 되돌리기 콜백 (턴 ID). 미지정 시 결론 카드에
         # 파일 칩이 표시되지 않습니다 (`set_turn_actions`).
         self.on_open_turn_changes = on_open_turn_changes
@@ -77,7 +77,6 @@ class CardTimeline:
         self.on_draft_skill = on_draft_skill
         # 렌더링된 카드 캐시 (message id → `_render_card`의 카드 상태).
         self._cards_by_id: Dict[str, Dict[str, Any]] = {}
-        self.scroll_area: Optional[ui.scroll_area] = None
         self.message_container: Optional[ui.column] = None
         # 이 대화의 에이전트별 색상·아이콘. 잠긴 대화는 conf.json이 아니라 잠금 시점에
         # 고정된 스냅샷의 스타일로 그려야, 이후에 색을 바꿔도 지난 기록이 그대로
@@ -94,21 +93,16 @@ class CardTimeline:
         self._user_expanded: Dict[str, Dict[str, Any]] = {}
         # 그래프 토론 발언에 붙는 노드 배지 ("구현 · 2회차"). 이름은 화면이 해당 대화의 그래프에서 전달합니다.
         self._node_badges = NodeBadges()
-        # 사용자가 뷰포트 스크롤을 수동 조작했는지 여부. 카드를 축소한 후에도 실시간 출력을
-        # 거슬러 탐색할 수 있도록 보장합니다 — 카드 상태와 관계없이 휠 스크롤 조작은
-        # 사용자의 수동 탐색 의도로 취급합니다.
-        self._scroll_detached: bool = False
-        # 최하단 스크롤 재조정 작업의 예약 여부 및 사용자 명시적 조작에 의한 트리거 여부
-        # (`scroll_to_bottom` docstring 참조).
-        self._scroll_settle_pending: bool = False
+        # 인라인 코멘트 줄 (ADR-036). 전달되면 그 줄만 고칩니다.
+        self.comments = CommentRows(on_delete=on_delete_comment, alive=lambda: self.alive)
+        # 자동 스크롤과 상태 줄의 두 버튼. 펼친 카드·묶음이 있거나 스크롤을 직접 움직였으면 따라가지 않습니다.
+        self.scroll = ScrollFollow(
+            expanded_count=lambda: len(self._user_expanded) + len(self.rounds.user_expanded),
+            alive=lambda: self.alive,
+        )
         # 다시 그려야 할 스트리밍 카드가 있는지 여부. 청크는 내용에 덧붙이기만 하고,
         # 실제 렌더링은 UI 타이머(`flush_streams`)가 주기적으로 일괄 처리합니다.
         self._stream_dirty: bool = False
-        self._scroll_settle_forced: bool = False
-        self.collapse_all_button: Optional[ui.button] = None
-        self.follow_button: Optional[ui.button] = None
-        # 그려 둔 코멘트 줄 (코멘트 id → {row, badge, delete}). 전달되면 그 줄만 고칩니다.
-        self._comment_rows: Dict[str, Dict[str, Any]] = {}
         # 인용 라벨 활성화 여부 (전문가 피드 전용, ADR-052). 카드에 `S14` 칩을 표시하고 본문의 `[S14]` 및 `[I-3]`을 링크로 렌더링합니다.
         self.link_citations = link_citations
         # 발언 번호 매핑 (발언 번호 → 카드 상태). 인용 링크 클릭 시 대상 카드를 탐색하는 데 사용됩니다.
@@ -116,9 +110,9 @@ class CardTimeline:
         # 라운드 묶음 (전문가 피드 전용, docs/feature_ui_upgrade.md P3). 꺼져 있으면 카드를 모두 타임라인 끝에 둡니다.
         self.rounds = RoundGroups(
             enabled=group_rounds,
-            following=lambda: self.following,
+            following=lambda: self.scroll.following,
             is_streaming=lambda msg_id: msg_id in self._active_streams,
-            scroll_to_bottom=self.scroll_to_bottom,
+            scroll_to_bottom=self.scroll.scroll_to_bottom,
             on_user_toggle=self._on_round_toggled,
         )
 
@@ -135,16 +129,16 @@ class CardTimeline:
         """상태 줄에 놓이는 "카드 모두 접기" 와 "맨 아래로"."""
         # 펼쳐 둔 카드가 있을 때만 보입니다. 여러 개를 펼쳐 읽은 뒤 하나씩 찾아가
         # 접지 않아도 되게 — 다 접히면 자동 스크롤도 함께 풀립니다.
-        self.collapse_all_button = (
+        collapse_all = (
             ui.button("카드 모두 접기", icon="unfold_less",
                       on_click=self.collapse_all_cards)
             .props("flat dense no-caps color=slate-4 size=12px")
             .tooltip("직접 펼쳐 두신 카드를 모두 세 줄로 접습니다. 생성 중인 발언은 그대로 둡니다.")
         )
-        self.collapse_all_button.set_visibility(False)
-        self.follow_button = (
+        collapse_all.set_visibility(False)
+        follow = (
             ui.button("맨 아래로", icon="vertical_align_bottom",
-                      on_click=self.handle_follow)
+                      on_click=self.scroll.follow)
             .props("flat dense no-caps color=amber-4 size=12px")
             .tooltip(
                 "새 발언 자동 스크롤이 비활성화된 상태입니다. 스크롤을 직접 이동하셨다면 "
@@ -152,38 +146,24 @@ class CardTimeline:
                 "두셨다면 해당 카드를 접으면 다시 자동 스크롤됩니다."
             )
         )
-        self.follow_button.set_visibility(False)
+        follow.set_visibility(False)
+        self.scroll.collapse_all_button = collapse_all
+        self.scroll.follow_button = follow
 
     def build_area(self) -> None:
         """남은 세로 칸을 다 쓰는 타임라인."""
         # 2. Scrollable Messages Timeline (Fills all remaining vertical space)
-        with ui.scroll_area().classes("debate-feed w-full flex-grow my-2 pr-2 min-h-0") as self.scroll_area:
+        with ui.scroll_area().classes("debate-feed w-full flex-grow my-2 pr-2 min-h-0") as area:
             self.message_container = ui.column().classes("w-full gap-3 debate-timeline")
             with self.message_container:
                 self.render_empty_placeholder()
-
-        # 사용자가 스크롤을 직접 조작하는 즉시 자동 추적을 해제합니다.
-        #
-        # 스크롤 위치 변화가 아닌 실제 **마우스 휠 및 터치 제스처 이벤트**를 감지합니다. 위치만으로
-        # 판단할 경우 시스템에 의한 자동 스크롤과 사용자 입력을 분별할 수 없어
-        # 스트리밍 청크마다 추적 상태가 불안정해지는 것을 방지합니다.
-        #
-        # throttle 은 이벤트 수를 줄이려는 것입니다 (휠 한 번에 수십 개가
-        # 옵니다). `leading_events` 가 기본값이라 첫 틱은 그대로 도착하므로
-        # 반응이 늦지 않습니다.
-        for event in ("wheel", "touchmove"):
-            self.scroll_area.on(event, self.handle_manual_scroll, throttle=0.3)
+        self.scroll.watch(area)
 
     def render_empty_placeholder(self) -> None:
         with ui.column().classes("w-full items-center justify-center py-16 text-center text-slate-500") as self._placeholder:
             ui.icon("forum", size="xl").classes("text-slate-700 mb-2")
             ui.label("새로운 토론을 시작해 보십시오.").classes("text-base font-bold text-slate-400")
             ui.label("요청을 입력하시면 Master Orchestrator가 목표를 분석하고 전문가 토론을 진행합니다.").classes("text-xs max-w-md")
-
-    def release_scroll(self) -> None:
-        """직접 움직인 스크롤을 놓아 줍니다 (펼쳐 둔 카드는 그대로 둡니다)."""
-        self._scroll_detached = False
-        self.refresh_follow_button()
 
     def set_graph_labels(self, labels: Dict[str, str]) -> None:
         """노드 배지에 쓸 {노드 id: 이름}. 대화를 열 때와 그래프가 돌기 시작할 때 받습니다."""
@@ -194,12 +174,12 @@ class CardTimeline:
         self._active_streams.clear()
         self._cards_by_id.clear()
         self._cards_by_speech_no.clear()
-        self._comment_rows.clear()
+        self.comments.forget()
         # 카드가 사라지므로 펼침 기억도 함께 버립니다. 남겨 두면 다음 대화가
         # 있지도 않은 카드 때문에 자동 스크롤이 꺼진 채로 시작합니다.
         self._user_expanded.clear()
         self.rounds.forget()
-        self.release_scroll()
+        self.scroll.reattach()
         if not self.alive:
             return
         self._placeholder = None
@@ -228,11 +208,10 @@ class CardTimeline:
         self._active_streams.clear()
         self._cards_by_id.clear()
         self._cards_by_speech_no.clear()
-        self._comment_rows.clear()
+        self.comments.forget()
         self._user_expanded.clear()
         self.rounds.forget()
-        self._scroll_detached = False
-        self.refresh_follow_button()
+        self.scroll.reattach()
         self._placeholder = None
         self.message_container.clear()
 
@@ -253,7 +232,7 @@ class CardTimeline:
         self.rounds.fold_loaded(live_turn_id)
 
         # 방금 그린 화면입니다. 펼친 카드가 있을 수 없으므로 그냥 맨 아래로.
-        self.scroll_to_bottom(force=True)
+        self.scroll.scroll_to_bottom(force=True)
 
     def start_streaming_message(self, msg: Dict[str, Any]) -> None:
         """Starts a streaming message card in the feed."""
@@ -277,7 +256,7 @@ class CardTimeline:
             handles = self._render_card(msg, streaming=True)
         self._active_streams[msg_id] = handles
         self.rounds.join(msg, handles)
-        self.scroll_to_bottom()
+        self.scroll.scroll_to_bottom()
 
     def _restart_card(self, info: Dict[str, Any], msg: Dict[str, Any]) -> None:
         """이미 그려진 카드를 다시 스트리밍 상태로 돌립니다. 끝나면 화면이 기록에서 다시 그립니다."""
@@ -329,7 +308,7 @@ class CardTimeline:
         with container:
             self._render_tool_accordion(tool_call, owner=(info.get("sender_key") or "", msg_id, n))
         info["tools_drawn"] = n + 1
-        self.scroll_to_bottom()
+        self.scroll.scroll_to_bottom()
 
     def flush_streams(self) -> None:
         """바뀐 스트리밍 카드만 한 번씩 다시 그리고, 스크롤도 한 번만 합니다."""
@@ -349,7 +328,7 @@ class CardTimeline:
             markdown.set_content(info["content"])
             drew = True
         if drew:
-            self.scroll_to_bottom()
+            self.scroll.scroll_to_bottom()
 
     def append_message(self, msg: Dict[str, Any]) -> None:
         if not self.alive:
@@ -364,7 +343,7 @@ class CardTimeline:
         with self.rounds.container_for(msg, self.message_container, live=True):
             handles = self._render_card(msg)
         self.rounds.join(msg, handles)
-        self.scroll_to_bottom()
+        self.scroll.scroll_to_bottom()
 
     def _finalize_streaming_message(self, msg: Dict[str, Any]) -> None:
         """스트리밍 카드를 최종 내용으로 확정합니다.
@@ -434,7 +413,7 @@ class CardTimeline:
         # 사용성 저하를 방지하기 위함입니다.
         if self.collapse_finished and (info.get("id") or "") not in self._user_expanded:
             self._apply_clamp(info, collapsed=True)
-        self.scroll_to_bottom()
+        self.scroll.scroll_to_bottom()
 
     def _drop_placeholder(self) -> None:
         """빈 상태 안내가 떠 있으면 치웁니다."""
@@ -444,99 +423,6 @@ class CardTimeline:
             return
         self.message_container.remove(placeholder)
         self._placeholder = None
-
-    @property
-    def following(self) -> bool:
-        """새 발언을 따라 아래로 내려갈지. 둘 중 하나라도 걸리면 따라가지 않습니다.
-
-        **펼쳐 둔 카드** — 카드를 편 이유는 그것을 읽기 위해서인데, 그동안에도 다른
-        에이전트의 글자는 계속 도착합니다. 매 청크마다 맨 아래로 끌려가면 읽던
-        자리를 잃습니다.
-
-        **직접 움직인 스크롤** — 카드를 다 접은 뒤에도 지나간 발언을 거슬러 올라가
-        볼 수 있어야 합니다. 펼침만 보던 때는 카드를 접는 순간 스크롤이 다시
-        묶여서, 출력이 쏟아지는 동안에는 위로 올라갈 방법이 아예 없었습니다.
-
-        둘 다 아니면 볼 것이 흐름뿐이므로 따라갑니다.
-        """
-        return not self._user_expanded and not self.rounds.user_expanded and not self._scroll_detached
-
-    def handle_manual_scroll(self, _event=None) -> None:
-        """휠이나 터치로 스크롤을 움직였습니다. 방향은 보지 않습니다.
-
-        아래로 굴린 것도 "내가 볼 곳은 내가 정한다" 입니다. 여기서 방향을 따져
-        아래쪽만 다시 붙이면, 맨 아래 근처에서 조금씩 굴릴 때마다 붙었다 떨어졌다
-        합니다.
-        """
-        if self._scroll_detached:
-            return
-        self._scroll_detached = True
-        self.refresh_follow_button()
-
-    def scroll_to_bottom(self, force: bool = False) -> None:
-        """스크롤을 최하단으로 이동합니다. `force`는 사용자의 명시적 요청 또는 뷰 강제 리렌더링 시 설정됩니다.
-
-        두 번 부릅니다. 브라우저는 이번 갱신에서 늘어난 내용을 **아직 배치하기
-        전에** 스크롤 명령을 실행하므로, 한 번만 부르면 늘 방금 도착한 만큼 뒤에
-        섭니다. 청크가 계속 오는 동안에는 그 차이가 카드 하나 높이까지 벌어지고,
-        마지막 발언이 끝난 뒤에도 그대로 남아 새 카드가 화면 밖에 있습니다.
-        """
-        if not force and not self.following:
-            return
-        if self.scroll_area is None or self.scroll_area.is_deleted:
-            return
-        self.scroll_area.scroll_to(pixels=SCROLL_TO_BOTTOM_PX)
-        # 배치가 끝난 뒤 한 번 더 — 실행은 `build_ui()`에서 등록한 타이머가 처리합니다.
-        # 여기서 `ui.timer(..., once=True)`를 만들면 **동작하지 않습니다**: 이 코드는
-        # 스트리밍 이벤트를 처리하는 백그라운드 태스크에서 호출되고, 거기서 만든
-        # 타이머는 조용히 사라집니다. 따라서 예약은 플래그로 남기는 편이 안전합니다.
-        self._scroll_settle_pending = True
-        self._scroll_settle_forced = self._scroll_settle_forced or force
-
-    def settle_scroll(self) -> None:
-        """늘어난 내용까지 반영해 스크롤 최하단을 다시 맞춥니다 (UI 타이머가 호출합니다)."""
-        if not self._scroll_settle_pending:
-            return
-        forced = self._scroll_settle_forced
-        self._scroll_settle_pending = False
-        self._scroll_settle_forced = False
-        if not self.alive or self.scroll_area is None or self.scroll_area.is_deleted:
-            return
-        # 지연 타이머 대기 중 사용자가 스크롤을 수동 조작하거나 카드를 조작한 경우 사용자 상태를 보존합니다.
-        if not forced and not self.following:
-            return
-        self.scroll_area.scroll_to(pixels=SCROLL_TO_BOTTOM_PX)
-
-    def refresh_follow_button(self) -> None:
-        """자동 스크롤이 멈춰 있다는 사실과 되돌아갈 방법을 함께 보여줍니다.
-
-        말없이 멈추면 "스크롤이 고장 났다"고 오해할 수 있습니다. 멈춘 이유를 문구에
-        적는 것도 그래서입니다 — 펼친 카드 때문이라면 접으면 풀리고, 스크롤을
-        움직여서라면 이 버튼이 풀어 줍니다. 곁의 "카드 모두 접기"도 같은 목록을 보므로
-        여기서 함께 맞춥니다.
-        """
-        expanded = len(self._user_expanded) + len(self.rounds.user_expanded)
-        collapse_all = self.collapse_all_button
-        if collapse_all is not None and not collapse_all.is_deleted:
-            collapse_all.set_visibility(expanded > 0)
-        if self.follow_button is None or self.follow_button.is_deleted:
-            return
-        self.follow_button.set_visibility(not self.following)
-        if expanded:
-            self.follow_button.set_text(f"맨 아래로 ({expanded}개 펼침)")
-        elif self._scroll_detached:
-            self.follow_button.set_text("맨 아래로 · 따라가기 재개")
-
-    def handle_follow(self) -> None:
-        """맨 아래로 내려가고, 풀 수 있는 만큼 따라가기를 되살립니다.
-
-        수동 스크롤 조작 상태를 해제하고 최하단으로 이동합니다. 사용자가 수동으로
-        확장한 카드는 상태를 보존합니다. 열람 중이던 내용이 임의 축소되는 사용성 저하를
-        방지하기 위함입니다.
-        """
-        self._scroll_detached = False
-        self.refresh_follow_button()
-        self.scroll_to_bottom(force=True)
 
     def set_agent_styles(self, agents: Optional[List[Any]]) -> None:
         """이 대화의 에이전트 목록으로 카드 스타일을 맞춥니다.
@@ -772,7 +658,7 @@ class CardTimeline:
         with body:
             # 수식(`$…$`, `\(…\)` 등)은 MathML 로 그립니다 (`app/ui/math_markdown.py`).
             md = MathMarkdown(content, extras=FEED_MARKDOWN_EXTRAS, link_refs=self.link_citations)
-            md.on_rendered = self.scroll_to_bottom
+            md.on_rendered = self.scroll.scroll_to_bottom
         info["body"], info["markdown"] = body, md
 
         tool_container = ui.column().classes("w-full mt-2 gap-1")
@@ -792,7 +678,7 @@ class CardTimeline:
         comment_box = ui.column().classes("w-full mt-1 gap-1")
         for comment in msg.get("comments") or []:
             with comment_box:
-                self._render_comment(comment)
+                self.comments.render(comment)
         comment_box.set_visibility(bool(msg.get("comments")))
         info["comment_box"] = comment_box
 
@@ -888,55 +774,8 @@ class CardTimeline:
         if box is None or box.is_deleted:
             return
         with box:
-            self._render_comment(comment)
+            self.comments.render(comment)
         box.set_visibility(True)
-
-    def mark_comments_delivered(self, comment_ids: Iterable[str], agent_name: str = "") -> None:
-        """코멘트가 에이전트의 발언에 실렸습니다. 그 줄의 표시만 바꿉니다."""
-        if not self.alive:
-            return
-        for comment_id in comment_ids:
-            row = self._comment_rows.get(comment_id)
-            if row is None or row["row"].is_deleted:
-                continue
-            row["badge"].set_text("전달됨")
-            row["badge"].props("color=teal-8")
-            row["badge"].tooltip(f"{agent_name}의 발언에 전달했습니다." if agent_name else "에이전트의 발언에 전달했습니다.")
-            row["delete"].set_visibility(False)
-
-    def _render_comment(self, comment: Dict[str, Any]) -> None:
-        """코멘트 한 줄 — 집은 문장, 의견, 전달 상태."""
-        comment_id = comment.get("id", "")
-        delivered = comment.get("status") == "delivered"
-        with ui.row().classes(
-            "w-full items-start gap-2 px-2 py-1 rounded bg-amber-950/30 border-l-2 border-amber-600 no-wrap"
-        ) as row:
-            ui.icon("comment", size="xs").classes("text-amber-300 flex-shrink-0 mt-0.5")
-            with ui.column().classes("gap-0 min-w-0 flex-grow"):
-                if comment.get("quote"):
-                    ui.label(comment["quote"]).classes(
-                        "text-[12px] italic text-slate-400 truncate w-full"
-                    ).tooltip(comment["quote"])
-                ui.label(comment.get("comment", "")).classes("text-xs text-slate-200 whitespace-pre-wrap break-words")
-            badge = ui.badge("전달됨" if delivered else "전달 대기", color="teal-8" if delivered else "amber-9").props(
-                "dense text-[12px]"
-            ).classes("flex-shrink-0")
-            badge.tooltip(
-                "이 에이전트의 발언에 전달했습니다." if delivered
-                else "이 에이전트의 다음 발언에 전달됩니다. 이번 턴에 다시 말하지 않으면 다음 턴까지 기다립니다."
-            )
-            delete_btn = ui.button(
-                icon="close", on_click=lambda: self._delete_comment(comment_id),
-            ).props("flat dense round size=10px color=slate-4").classes("flex-shrink-0").tooltip("코멘트 지우기")
-            delete_btn.set_visibility(not delivered and self.on_delete_comment is not None)
-        self._comment_rows[comment_id] = {"row": row, "badge": badge, "delete": delete_btn}
-
-    async def _delete_comment(self, comment_id: str) -> None:
-        if self.on_delete_comment is None or not await self.on_delete_comment(comment_id):
-            return
-        row = self._comment_rows.pop(comment_id, None)
-        if row is not None and not row["row"].is_deleted:
-            row["row"].delete()
 
     def reveal_message(self, message_id: str) -> bool:
         """대상 발언 카드를 펼치고 화면 중앙으로 스크롤한 뒤 하이라이트 테두리를 표시합니다 (검색 결과 이동 시)."""
@@ -949,8 +788,7 @@ class CardTimeline:
         if info.get("collapsed"):
             self._toggle_card(info)
         # 사용자가 선택한 발언 카드로 이동합니다. 신규 발언 스트리밍 시에도 뷰포트가 최하단으로 강제 스크롤되지 않도록 자동 추적을 일시 해제합니다.
-        self._scroll_detached = True
-        self.refresh_follow_button()
+        self.scroll.detach()
         card.classes(add="ring-2 ring-amber-400")
         # 막 편 묶음은 Vue가 DOM을 고치기 전이라 아직 보이지 않습니다. 레이아웃이 안정화된 뒤 스크롤합니다 (`reveal_js`).
         ui.run_javascript(reveal_js(card.id, "center"))
@@ -967,8 +805,7 @@ class CardTimeline:
         expansion = self.rounds.open_round(turn_id, int(round_number))
         if expansion is None:
             return False
-        self._scroll_detached = True
-        self.refresh_follow_button()
+        self.scroll.detach()
         ui.run_javascript(reveal_js(expansion.id, "start"))
         return True
 
@@ -978,9 +815,9 @@ class CardTimeline:
 
     def _on_round_toggled(self, opened: bool) -> None:
         """사용자가 라운드 묶음을 직접 폈거나 접었습니다. 편 묶음은 펼친 카드처럼 자동 스크롤을 멈춥니다."""
-        self.refresh_follow_button()
-        if not opened and self.following and self._active_streams:
-            self.scroll_to_bottom()
+        self.scroll.refresh_buttons()
+        if not opened and self.scroll.following and self._active_streams:
+            self.scroll.scroll_to_bottom()
 
     def set_turn_actions(self, message_id: Optional[str], turn_id: str, changed: Optional[int] = None) -> None:
         """결론 카드에 해당 턴의 액션을 연결합니다 (세션 분기, 스킬 생성, 작업 공간 변경 파일 칩, 토큰·시간 패널)."""
@@ -1100,11 +937,11 @@ class CardTimeline:
         else:
             self._user_expanded[msg_id] = info
 
-        self.refresh_follow_button()
+        self.scroll.refresh_buttons()
         # 마지막 펼침을 접었다면 다시 흐름을 따라가겠다는 뜻입니다. 생성 중일
         # 때만 곧바로 내려갑니다 — 멈춰 있는 화면을 임의로 움직이지 않습니다.
-        if self.following and self._active_streams:
-            self.scroll_to_bottom()
+        if self.scroll.following and self._active_streams:
+            self.scroll.scroll_to_bottom()
 
     def collapse_all_cards(self) -> None:
         """사용자가 수동으로 확장한 모든 카드를 일괄 축소합니다 (상태 표시줄의 "카드 모두 접기" 액션).
@@ -1118,9 +955,9 @@ class CardTimeline:
         self._user_expanded.clear()
         # 사용자가 수동으로 펼친 라운드 묶음도 다시 접습니다. 현재 스트리밍 중인 카드가 포함된 묶음은 열린 상태를 유지합니다.
         self.rounds.fold_user_expanded()
-        self.refresh_follow_button()
-        if self.following and self._active_streams:
-            self.scroll_to_bottom()
+        self.scroll.refresh_buttons()
+        if self.scroll.following and self._active_streams:
+            self.scroll.scroll_to_bottom()
 
     def _collapse_from_footer(self, info: Dict[str, Any]) -> None:
         """카드 끝의 접기. 접은 뒤 카드 머리가 화면에 보이게 합니다.
@@ -1132,7 +969,7 @@ class CardTimeline:
         if info.get("collapsed"):
             return
         self._toggle_card(info)
-        if self.following and self._active_streams:
+        if self.scroll.following and self._active_streams:
             return
         card = info.get("card")
         if card is None or card.is_deleted:

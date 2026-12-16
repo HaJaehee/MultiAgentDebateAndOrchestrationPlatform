@@ -308,7 +308,7 @@ def test_the_server_warms_up_off_the_loop_before_it_serves():
 def test_the_feed_scrolls_again_after_a_long_card_is_drawn():
     """높이는 그린 내용이 들어갈 때 바뀝니다. 그 전에 내린 스크롤은 바닥에 닿지 못합니다."""
     source = io.open(ROOT / "app/ui/components/chat_feed/cards.py", encoding="utf-8").read()
-    assert "md.on_rendered = self.scroll_to_bottom" in source
+    assert "md.on_rendered = self.scroll.scroll_to_bottom" in source
 
 
 @pytest.mark.asyncio

@@ -792,27 +792,27 @@ def test_a_new_group_opens_expanded_without_animation_and_folds_the_previous_one
     first = timeline.rounds.groups[("t1", 1)]["expansion"]
     assert first.value is True and first._props.get("duration") == 0
     timeline.append_message(_gm("a1", 1))
-    timeline._scroll_settle_pending = False
+    timeline.scroll.settle_pending = False
 
     timeline.start_streaming_message(_gm("a2", 2))
 
     assert timeline.rounds.groups[("t1", 2)]["expansion"].value is True, "새로 시작된 발언이 접힌 그룹 내에서 숨겨진 채 스트리밍되지 않도록 그룹을 자동 전개합니다"
     assert first.value is False, "자동 스크롤(following) 상태에서는 직전 라운드 그룹을 접습니다"
-    assert timeline._scroll_settle_pending is True, "그룹을 접은 후 하단 스크롤 위치를 재조정합니다"
+    assert timeline.scroll.settle_pending is True, "그룹을 접은 후 하단 스크롤 위치를 재조정합니다"
 
 
 def test_the_previous_group_stays_open_when_the_reader_is_elsewhere():
     timeline = _grouped_timeline()
     timeline.append_message(_gm("a1", 1))
-    timeline.handle_manual_scroll()           # 사용자가 위로 스크롤하여 이전 내용을 읽는 중
+    timeline.scroll.detach()           # 사용자가 위로 스크롤하여 이전 내용을 읽는 중
     timeline.append_message(_gm("a2", 2))
     assert timeline.rounds.groups[("t1", 1)]["expansion"].value is True
 
-    timeline.release_scroll()
+    timeline.scroll.reattach()
     timeline.rounds.groups[("t1", 2)]["expansion"].set_value(False)   # 사용자가 수동으로 접었다가
     timeline.rounds.groups[("t1", 2)]["expansion"].set_value(True)    # 다시 펼침
-    assert timeline.following is False, "사용자가 수동으로 펼친 그룹은 개별 카드 전개와 마찬가지로 자동 스크롤을 비활성화합니다"
-    timeline.release_scroll()
+    assert timeline.scroll.following is False, "사용자가 수동으로 펼친 그룹은 개별 카드 전개와 마찬가지로 자동 스크롤을 비활성화합니다"
+    timeline.scroll.reattach()
     timeline.append_message(_gm("a3", 3))
     assert timeline.rounds.groups[("t1", 2)]["expansion"].value is True, "사용자가 수동으로 펼친 그룹은 자동 접기 대상에서 제외합니다"
 
@@ -835,7 +835,7 @@ def test_loading_folds_finished_turns_and_keeps_the_live_turns_last_group_open()
 
     timeline.render_all(messages, live_turn_id="t2")
     assert [g["expansion"].value for g in timeline.rounds.groups.values()] == [False, False, False, True]
-    assert timeline.following is True, "기록 로드 시 자동 접힘은 사용자가 수동 조작한 것이 아니므로 자동 스크롤 상태를 유지합니다"
+    assert timeline.scroll.following is True, "기록 로드 시 자동 접힘은 사용자가 수동 조작한 것이 아니므로 자동 스크롤 상태를 유지합니다"
 
 
 def test_a_late_card_goes_into_its_own_round_and_keeps_its_fold():
@@ -879,11 +879,11 @@ def test_collapse_all_also_folds_groups_the_person_opened():
     timeline = _grouped_timeline()
     timeline.render_all([_gm("a1", 1), _gm("a2", 2)])
     timeline.rounds.groups[("t1", 1)]["expansion"].set_value(True)        # 사용자가 수동으로 펼침
-    assert timeline.collapse_all_button.visible is True
+    assert timeline.scroll.collapse_all_button.visible is True
 
     timeline.collapse_all_cards()
 
-    assert timeline.rounds.groups[("t1", 1)]["expansion"].value is False and timeline.following is True
+    assert timeline.rounds.groups[("t1", 1)]["expansion"].value is False and timeline.scroll.following is True
 
 
 def test_retrying_a_speech_in_a_folded_group_opens_that_group():

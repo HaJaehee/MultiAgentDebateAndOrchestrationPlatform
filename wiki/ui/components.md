@@ -303,14 +303,14 @@ the persona editor — because two copies would drift on how a value is picked o
   lives *outside* the scroll area: inside it, it would scroll out of view the moment a card is
   expanded, which is when it is needed most. Each phase restarts the counter, so it reads "how
   long has this speaker been going", not "how long since the turn started".
-- **Auto-scroll while streaming**: the feed follows new output only while `CardTimeline.following`
+- **Auto-scroll while streaming**: the feed follows new output only while `ScrollFollow.following` (`chat_feed/scroll.py`, the timeline's `scroll`)
   holds, which two things can revoke.
   - **An expanded card.** Expanding is how a reader says "I am reading this", and chunks keep
     arriving from other agents meanwhile. Cards drawn open by the renderer — a speech being
     streamed — do not count: only `_toggle_card()` (a real click) records into
     `_user_expanded`, otherwise following would be off for the whole debate. Finalising a
     stream leaves a user-expanded card open, and the jump button never collapses one.
-  - **A wheel or touch gesture** on the scroll area (`handle_manual_scroll`, bound with
+  - **A wheel or touch gesture** on the scroll area (`ScrollFollow.detach`, bound with
     `throttle=0.3`). Direction is deliberately ignored: judging it would re-attach every time
     the reader nudged downward near the bottom. Watching the scroll *position* instead would
     not work at all — our own auto-scroll moves it, so the feed would detach from itself on
@@ -404,7 +404,7 @@ Three changes, each closing a different link:
 
 | Where | Change |
 | :--- | :--- |
-| `ChatFeed` | A chunk only appends and raises a flag. `flush_streams()`, on a `STREAM_RENDER_INTERVAL` (0.25 s) timer created in `build_ui`, redraws each changed card once and scrolls once. (A timer created from the background consumer never runs — the same reason `settle_scroll` uses a flag.) The final `message_added` still draws immediately. |
+| `ChatFeed` | A chunk only appends and raises a flag. `flush_streams()`, on a `STREAM_RENDER_INTERVAL` (0.25 s) timer created in `build_ui`, redraws each changed card once and scrolls once. (A timer created from the background consumer never runs — the same reason `ScrollFollow.settle` uses a flag.) The final `message_added` still draws immediately. |
 | `SpeechRunner.speak` | Chunk events are coalesced to one per `STREAM_EVENT_INTERVAL` (0.1 s), so a briefly slow page no longer overflows its subscriber queue and gets silently dropped mid-stream. A short delayed flush is armed on the first pending chunk — "send when the next chunk arrives" would hide the line written before a 30-second tool call — and it is drained or cancelled on every exit path, so no chunk lands after the message is final (the runner's snapshot would append it to the final text a second time). |
 | `app/main.py` | `reconnect_timeout=30.0`: a few seconds of busyness, a monitor switching off, or waking from sleep resumes the page instead of rebuilding it. |
 
@@ -869,7 +869,7 @@ The rules live in [Retrying One Speech and Inline Comments](../orchestration/spe
 - **Retry button** (`replay`, `CardTimeline._can_retry`): on finished specialist speeches, including failed ones. A streamed card starts without it, and `_finalize_streaming_message` shows it when the speech ends. It opens `SpeechActions`' dialog: model, an optional instruction, the count of comments that go along, and what will and will not re-run.
 - **While it runs**: `start_streaming_message` rewrites the existing card (`_restart_card`) instead of adding one. `ChatFeed.set_single_speech(True)` hides `정지`, locks the input and relabels `긴급 종료` as `다시 실행 취소`, which skips the confirmation because nothing is deleted. When the run ends, the page rebuilds from the database and returns to the card (`reveal_message`).
 - **Versions** (`speech_versions`, `version_caption`): `‹ 2/3 ›` in the card header appears once a past version exists. Stepping changes only what this card shows: body, time line, tool records and failure styling. A banner names the version shown and offers `이 버전으로 되돌리기`, except for a failed attempt.
-- **Inline comments**: cards that can take one carry `data-mado-speech`. The selection script in `speech_actions.py` floats a `코멘트` button over the selected text and sends the id and quote through the global `mado_speech_comment` event. `CardTimeline.can_comment` refuses streaming cards and failure notices. Comments are lines under the card, visible even when the card is collapsed, with `전달 대기` (deletable) or `전달됨`.
+- **Inline comments**: cards that can take one carry `data-mado-speech`. The selection script in `speech_actions.py` floats a `코멘트` button over the selected text and sends the id and quote through the global `mado_speech_comment` event. `CardTimeline.can_comment` refuses streaming cards and failure notices. Comments are lines under the card (`CommentRows`, `chat_feed/comments.py`), visible even when the card is collapsed, with `전달 대기` (deletable) or `전달됨`.
 
 ### 1.3.11. Telling people who are looking elsewhere (ADR-037)
 
@@ -989,7 +989,7 @@ in, the header and when a box folds; `CardTimeline` draws the cards, owns scroll
 - **Folding.** A new group always opens expanded, so a speech never streams inside a folded one. When the first card of a
   new round arrives, the previous group folds, but only while the feed is following, the person has not opened that
   group themselves, and no card in it is streaming (a retried earlier speech counts too, and its folded group opens
-  when the retry starts). After folding, `scroll_to_bottom()` asks `settle_scroll` for one more pass; tracking is not
+  when the retry starts). After folding, `scroll_to_bottom()` asks `ScrollFollow.settle` for one more pass; tracking is not
   released, because that is decided by wheel and touch events only. On load, finished turns are folded and a running
   turn keeps its last group open (`render_all(live_turn_id=...)`). Opening a group by hand stops auto-scroll like an
   expanded card, and `카드 모두 접기` folds those groups too.

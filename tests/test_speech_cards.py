@@ -181,11 +181,11 @@ def test_comments_are_drawn_from_the_record_and_updated_on_delivery():
         {"id": "c1", "quote": "그 문장", "comment": "고치세요", "status": "pending"},
         {"id": "c2", "quote": "", "comment": "이미 전달됨", "status": "delivered"},
     ]))
-    rows = timeline._comment_rows
+    rows = timeline.comments.rows
     assert rows["c1"]["badge"].text == "전달 대기" and rows["c1"]["delete"].visible is True
     assert rows["c2"]["badge"].text == "전달됨" and rows["c2"]["delete"].visible is False
 
-    timeline.mark_comments_delivered(["c1", "없는-코멘트"], "Coder")
+    timeline.comments.mark_delivered(["c1", "없는-코멘트"], "Coder")
 
     assert rows["c1"]["badge"].text == "전달됨" and rows["c1"]["delete"].visible is False
 
@@ -198,7 +198,7 @@ def test_a_new_comment_shows_on_a_card_that_had_none():
 
     timeline.add_comment("m1", {"id": "c1", "quote": "그 문장", "comment": "고치세요", "status": "pending"})
 
-    assert info["comment_box"].visible is True and "c1" in timeline._comment_rows
+    assert info["comment_box"].visible is True and "c1" in timeline.comments.rows
 
 
 @pytest.mark.asyncio
@@ -206,12 +206,12 @@ async def test_a_refused_delete_keeps_the_comment(ui_page):
     with ui_page:
         timeline = _timeline(on_delete_comment=_recorder([], "delete", False))
         timeline.append_message(_speech(comments=[{"id": "c1", "quote": "", "comment": "고치세요", "status": "pending"}]))
-        await timeline._delete_comment("c1")
-        assert "c1" in timeline._comment_rows
+        await timeline.comments.delete("c1")
+        assert "c1" in timeline.comments.rows
 
-        timeline.on_delete_comment = _recorder([], "delete", True)
-        await timeline._delete_comment("c1")
-        assert "c1" not in timeline._comment_rows
+        timeline.comments.on_delete = _recorder([], "delete", True)
+        await timeline.comments.delete("c1")
+        assert "c1" not in timeline.comments.rows
 
 
 # ------------------------------------------------------------------ 창

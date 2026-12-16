@@ -120,9 +120,9 @@ class FocusPage(LiveSessionWindow):
             self.timeline.build_area()
 
         # 메인 피드와 동일한 타이머들. 백그라운드 수신 태스크에서 생성한 타이머는 동작하지 않으므로 UI 빌드 시점에 등록합니다
-        # (`CardTimeline.scroll_to_bottom` 주석 참고).
+        # (`ScrollFollow.scroll_to_bottom` 주석 참고).
         ui.timer(STREAM_RENDER_INTERVAL, self.timeline.flush_streams)
-        ui.timer(0.2, self.timeline.settle_scroll)
+        ui.timer(0.2, self.timeline.scroll.settle)
         ui.timer(RUN_WATCH_INTERVAL, self.watch_run)
         await self.load()
 

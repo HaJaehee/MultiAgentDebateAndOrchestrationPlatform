@@ -318,7 +318,7 @@ class _Widget:
 
 def test_finishing_a_streamed_card_replaces_in_progress_with_the_end_time(monkeypatch):
     feed = CardTimeline()
-    monkeypatch.setattr(feed, "scroll_to_bottom", lambda *a, **k: None)
+    monkeypatch.setattr(feed.scroll, "scroll_to_bottom", lambda *a, **k: None)
     monkeypatch.setattr(feed, "_apply_clamp", lambda *a, **k: None)
     label, tip = _Widget(), _Widget()
     label.set_text(card_time_text({"started_at": T0})[0])

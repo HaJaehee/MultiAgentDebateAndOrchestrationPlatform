@@ -118,7 +118,7 @@ COMPONENT_SIBLINGS = {
     "app.ui.components.roster": (
         "control", {"common", "state", "changes", "widgets", "builder_dialog", "add_agent_dialog"},
     ),
-    "app.ui.components.chat_feed": ("feed", {"common", "rounds"}),
+    "app.ui.components.chat_feed": ("feed", {"common", "rounds", "scroll", "comments"}),
 }
 
 # 아직 남은 위반: (호출하는 모듈, 금지된 대상 모듈). 줄이기만 합니다.

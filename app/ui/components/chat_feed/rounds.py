@@ -29,7 +29,7 @@ class RoundGroups:
         on_user_toggle: Callable[[bool], None],
     ):
         self.enabled = enabled
-        # 새 발언을 따라 내려가는 중인지 (`CardTimeline.following`). 읽는 중이면 지난 묶음을 접지 않습니다.
+        # 새 발언을 따라 내려가는 중인지 (`ScrollFollow.following`). 읽는 중이면 지난 묶음을 접지 않습니다.
         self._following = following
         # 이 발언이 지금 흐르는 중인지. 흐르는 카드가 든 묶음은 접지 않습니다.
         self._is_streaming = is_streaming
