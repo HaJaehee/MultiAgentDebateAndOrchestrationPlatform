@@ -477,9 +477,30 @@ code moved line for line:
 
 | Module | Lines | What it holds |
 | :--- | ---: | :--- |
-| `staruml.py` | 939 | `MermaidToStarUMLConverter`, the class-diagram pieces, `convert_mermaid_to_staruml_mdj` |
+| `staruml.py` | 954 | `MermaidToStarUMLConverter`, the class-diagram pieces, `convert_mermaid_to_staruml_mdj` |
 | `standalone_html.py` | 715 | `generate_mermaid_standalone_html` (CSS and JS inside the template), `SVG_SANITIZE_JS` (also used by `ui/mermaid_export.py`) |
 
 The package `__init__` exports the same four names, so `artifact_viewer`, `ui/mermaid_export` and the tests did not
 change. The CSS and JS stay inside the Python template. As separate files they would be read at run time, the bundle
 packager would have to ship them, and the brace escaping of the template would change.
+
+Then the two long converters in `staruml.py` were split the way the class diagram was (§6.12), one commit:
+
+| Method | Before | Steps now | Largest step |
+| :--- | :--- | :--- | :--- |
+| `_convert_flowchart_diagram` | 184 lines, CC 27 | `_parse_flow_lines` (`_flow_node`, `_first_label`), `_layout_flow_nodes`, `_component_element`, `_component_view`, `_dependency_view`, `_flowchart_project_json` | CC 11 |
+| `_convert_sequence_diagram` | 282 lines, CC 20 | `_parse_sequence_lines` (`_new_participant`), `_layout_lifelines`, `_lifeline_element`, `_lifeline_view` (`_name_compartment`), `_message_element`, `_message_view` (`_message_label`, `_message_points`), `_sequence_project_json` | CC 12 |
+
+The regular expressions moved to module constants with their text unchanged. The project wrappers stay one per
+diagram kind. The same golden master checked both commits, using only the public names:
+
+- 3,000 random flowcharts: every node shape, arrow, edge label, chained edges, relabelled and standalone
+  nodes, skipped lines.
+- 3,000 random sequence diagrams: participants and actors with aliases, every arrow, self messages,
+  replies, undeclared participants, skipped lines.
+- The class, empty and comment-only diagrams.
+- 54 standalone HTML documents: titles with quotes and tags, with and without an SVG.
+- `SVG_SANITIZE_JS`.
+
+StarUML ids were numbered by first appearance and the HTML time stamp removed. Before and after matched byte
+for byte.

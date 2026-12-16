@@ -8,7 +8,7 @@ import base64
 import json
 import re
 import uuid
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 
 def _gen_staruml_id() -> str:
@@ -76,163 +76,95 @@ class MermaidToStarUMLConverter:
         return json.dumps(project, indent=2, ensure_ascii=False)
 
     def _convert_flowchart_diagram(self, lines: List[str], raw_code: str) -> str:
-        nodes: Dict[str, Dict[str, Any]] = {}
-        edges: List[Dict[str, Any]] = []
-
-        # 노드 및 연결선 정규식
-        # 예: A[웹 클라이언트] -->|API 요청| B(인증 서비스)
-        edge_pattern = re.compile(
-            r'([A-Za-z0-9_\-]+)\s*(?:\[\"?([^\"]+?)\"?\]|\(\"?([^\"]+?)\"?\)|\{\"?([^\"]+?)\"?\}|\(\(\"?([^\"]+?)\"?\)\)|\[\[\"?([^\"]+?)\"?\]\]|\[\(\"?([^\"]+?)\"?\)\]|\[\/\"?([^\"]+?)\"?\/\])?\s*(-{1,3}>|={1,3}>|-\.->|-{1,3}|-\.-)\s*(?:\|([^\|]+)\|)?\s*([A-Za-z0-9_\-]+)\s*(?:\[\"?([^\"]+?)\"?\]|\(\"?([^\"]+?)\"?\)|\{\"?([^\"]+?)\"?\}|\(\(\"?([^\"]+?)\"?\)\)|\[\[\"?([^\"]+?)\"?\]\]|\[\(\"?([^\"]+?)\"?\)\]|\[\/\"?([^\"]+?)\"?\/\])?'
-        )
-        node_pattern = re.compile(
-            r'([A-Za-z0-9_\-]+)\s*(?:\[\"?([^\"]+?)\"?\]|\(\"?([^\"]+?)\"?\)|\{\"?([^\"]+?)\"?\}|\(\(\"?([^\"]+?)\"?\)\)|\[\[\"?([^\"]+?)\"?\]\]|\[\(\"?([^\"]+?)\"?\)\]|\[\/\"?([^\"]+?)\"?\/\])'
-        )
-
-        for line in lines[1:]:
-            line_str = line.strip()
-            if not line_str or line_str.startswith(("subgraph", "end", "style", "classDef", "click", "linkStyle")):
-                continue
-
-            # 연결선 확인
-            m_edge = edge_pattern.search(line_str)
-            if m_edge:
-                groups = m_edge.groups()
-                u_id = groups[0]
-                u_labels = [g for g in groups[1:8] if g is not None]
-                u_label = u_labels[0].strip("\"'") if u_labels else u_id
-                arrow = groups[8]
-                edge_label = (groups[9] or "").strip()
-                v_id = groups[10]
-                v_labels = [g for g in groups[11:18] if g is not None]
-                v_label = v_labels[0].strip("\"'") if v_labels else v_id
-
-                if u_id not in nodes:
-                    nodes[u_id] = {"id": u_id, "label": u_label, "elem_id": _gen_staruml_id(), "view_id": _gen_staruml_id()}
-                elif u_label != u_id:
-                    nodes[u_id]["label"] = u_label
-
-                if v_id not in nodes:
-                    nodes[v_id] = {"id": v_id, "label": v_label, "elem_id": _gen_staruml_id(), "view_id": _gen_staruml_id()}
-                elif v_label != v_id:
-                    nodes[v_id]["label"] = v_label
-
-                edges.append({
-                    "source": u_id,
-                    "target": v_id,
-                    "label": edge_label,
-                    "elem_id": _gen_staruml_id(),
-                    "view_id": _gen_staruml_id(),
-                    "arrow": arrow,
-                })
-                continue
-
-            # 단독 노드 확인
-            m_node = node_pattern.search(line_str)
-            if m_node:
-                n_id = m_node.group(1)
-                n_labels = [g for g in m_node.groups()[1:] if g is not None]
-                n_label = n_labels[0].strip("\"'") if n_labels else n_id
-                if n_id not in nodes:
-                    nodes[n_id] = {"id": n_id, "label": n_label, "elem_id": _gen_staruml_id(), "view_id": _gen_staruml_id()}
-                else:
-                    nodes[n_id]["label"] = n_label
-
+        nodes, edges = _parse_flow_lines(lines[1:])
         if not nodes:
-            nodes["Node1"] = {"id": "Node1", "label": self.title, "elem_id": _gen_staruml_id(), "view_id": _gen_staruml_id()}
+            nodes["Node1"] = _flow_node("Node1", self.title)
 
-        # 2D 그리드 레이아웃 좌표 계산
         node_list = list(nodes.values())
-        cols = max(1, int(len(node_list) ** 0.5 + 0.5))
-        node_w, node_h = 160, 70
-        spacing_x, spacing_y = 80, 70
-        start_x, start_y = 80, 80
+        _layout_flow_nodes(node_list)
 
-        for idx, node in enumerate(node_list):
-            row = idx // cols
-            col = idx % cols
-            node["x"] = start_x + col * (node_w + spacing_x)
-            node["y"] = start_y + row * (node_h + spacing_y)
-            node["width"] = node_w
-            node["height"] = node_h
-
-        owned_elements = []
-        owned_views = []
-
-        # 모델 요소 (UMLComponent)
-        for node in node_list:
-            comp_elem = {
-                "_type": "UMLComponent",
-                "_id": node["elem_id"],
-                "_parent": {"$ref": self.model_id},
-                "name": node["label"],
-                "documentation": f"Mermaid ID: {node['id']}",
-                "ownedElements": [],
-            }
-
-            # 이 노드에서 출발하는 의존성 관계
-            for edge in [e for e in edges if e["source"] == node["id"]]:
-                target_node = nodes.get(edge["target"])
-                if target_node:
-                    dep_elem = {
-                        "_type": "UMLDependency",
-                        "_id": edge["elem_id"],
-                        "_parent": {"$ref": node["elem_id"]},
-                        "name": edge["label"],
-                        "source": {"$ref": node["elem_id"]},
-                        "target": {"$ref": target_node["elem_id"]},
-                    }
-                    comp_elem["ownedElements"].append(dep_elem)
-
-            owned_elements.append(comp_elem)
-
-            # 다이어그램 뷰 (UMLComponentView)
-            comp_view = {
-                "_type": "UMLComponentView",
-                "_id": node["view_id"],
-                "_parent": {"$ref": self.diagram_id},
-                "model": {"$ref": node["elem_id"]},
-                "left": node["x"],
-                "top": node["y"],
-                "width": node["width"],
-                "height": node["height"],
-                "nameLabel": {
-                    "_type": "LabelView",
-                    "_id": _gen_staruml_id(),
-                    "_parent": {"$ref": node["view_id"]},
-                    "left": node["x"] + 10,
-                    "top": node["y"] + 20,
-                    "width": node["width"] - 20,
-                    "height": 20,
-                    "text": node["label"],
-                },
-            }
-            owned_views.append(comp_view)
-
-        # 연결선 뷰 (UMLDependencyView)
+        owned_elements = [self._component_element(node, nodes, edges) for node in node_list]
+        owned_views = [self._component_view(node) for node in node_list]
         for edge in edges:
             src = nodes.get(edge["source"])
             tgt = nodes.get(edge["target"])
             if src and tgt:
-                dep_view = {
-                    "_type": "UMLDependencyView",
-                    "_id": edge["view_id"],
-                    "_parent": {"$ref": self.diagram_id},
-                    "model": {"$ref": edge["elem_id"]},
-                    "head": {"$ref": tgt["view_id"]},
-                    "tail": {"$ref": src["view_id"]},
-                    "lineStyle": 1,
-                    "points": f"{src['x'] + src['width']//2}:{src['y'] + src['height']//2};{tgt['x'] + tgt['width']//2}:{tgt['y'] + tgt['height']//2}",
-                    "nameLabel": {
-                        "_type": "EdgeLabelView",
-                        "_id": _gen_staruml_id(),
-                        "_parent": {"$ref": edge["view_id"]},
-                        "model": {"$ref": edge["elem_id"]},
-                        "visible": bool(edge["label"]),
-                        "text": edge["label"],
-                    },
-                }
-                owned_views.append(dep_view)
+                owned_views.append(self._dependency_view(edge, src, tgt))
+        return self._flowchart_project_json(owned_views, owned_elements, raw_code)
 
+    def _component_element(
+        self, node: Dict[str, Any], nodes: Dict[str, Dict[str, Any]], edges: List[Dict[str, Any]]
+    ) -> Dict[str, Any]:
+        """UMLComponent 하나와, 이 노드에서 나가는 의존 관계 (StarUML 은 관계를 출발 요소가 가집니다)."""
+        comp_elem = {
+            "_type": "UMLComponent",
+            "_id": node["elem_id"],
+            "_parent": {"$ref": self.model_id},
+            "name": node["label"],
+            "documentation": f"Mermaid ID: {node['id']}",
+            "ownedElements": [],
+        }
+        for edge in [e for e in edges if e["source"] == node["id"]]:
+            target_node = nodes.get(edge["target"])
+            if target_node:
+                comp_elem["ownedElements"].append({
+                    "_type": "UMLDependency",
+                    "_id": edge["elem_id"],
+                    "_parent": {"$ref": node["elem_id"]},
+                    "name": edge["label"],
+                    "source": {"$ref": node["elem_id"]},
+                    "target": {"$ref": target_node["elem_id"]},
+                })
+        return comp_elem
+
+    def _component_view(self, node: Dict[str, Any]) -> Dict[str, Any]:
+        return {
+            "_type": "UMLComponentView",
+            "_id": node["view_id"],
+            "_parent": {"$ref": self.diagram_id},
+            "model": {"$ref": node["elem_id"]},
+            "left": node["x"],
+            "top": node["y"],
+            "width": node["width"],
+            "height": node["height"],
+            "nameLabel": {
+                "_type": "LabelView",
+                "_id": _gen_staruml_id(),
+                "_parent": {"$ref": node["view_id"]},
+                "left": node["x"] + 10,
+                "top": node["y"] + 20,
+                "width": node["width"] - 20,
+                "height": 20,
+                "text": node["label"],
+            },
+        }
+
+    def _dependency_view(
+        self, edge: Dict[str, Any], src: Dict[str, Any], tgt: Dict[str, Any]
+    ) -> Dict[str, Any]:
+        """의존 선 하나. 두 상자의 가운데를 잇고, 라벨은 글이 있을 때만 보입니다."""
+        return {
+            "_type": "UMLDependencyView",
+            "_id": edge["view_id"],
+            "_parent": {"$ref": self.diagram_id},
+            "model": {"$ref": edge["elem_id"]},
+            "head": {"$ref": tgt["view_id"]},
+            "tail": {"$ref": src["view_id"]},
+            "lineStyle": 1,
+            "points": f"{src['x'] + src['width']//2}:{src['y'] + src['height']//2};{tgt['x'] + tgt['width']//2}:{tgt['y'] + tgt['height']//2}",
+            "nameLabel": {
+                "_type": "EdgeLabelView",
+                "_id": _gen_staruml_id(),
+                "_parent": {"$ref": edge["view_id"]},
+                "model": {"$ref": edge["elem_id"]},
+                "visible": bool(edge["label"]),
+                "text": edge["label"],
+            },
+        }
+
+    def _flowchart_project_json(
+        self, owned_views: List[Dict[str, Any]], owned_elements: List[Dict[str, Any]], raw_code: str
+    ) -> str:
         diagram = {
             "_type": "UMLComponentDiagram",
             "_id": self.diagram_id,
@@ -466,248 +398,99 @@ class MermaidToStarUMLConverter:
         return json.dumps(project, indent=2, ensure_ascii=False)
 
     def _convert_sequence_diagram(self, lines: List[str], raw_code: str) -> str:
-        participants: Dict[str, Dict[str, Any]] = {}
-        messages: List[Dict[str, Any]] = []
-
-        part_pattern = re.compile(r'^\s*(?:participant|actor)\s+([A-Za-z0-9_]+)(?:\s+as\s+[\"\']?([^\r\n\"\']+)[\"\']?)?')
-        msg_pattern = re.compile(r'^\s*([A-Za-z0-9_]+)\s*(-->>|->>|-->|->)\s*([A-Za-z0-9_]+)\s*:\s*(.+)')
-
-        for line in lines[1:]:
-            line_str = line.strip()
-            if not line_str or line_str.startswith(("autonumber", "box")) or line_str == "end":
-                continue
-
-            p_m = part_pattern.match(line_str)
-            if p_m and not msg_pattern.match(line_str):
-                p_id, p_alias = p_m.groups()
-                p_label = (p_alias or p_id).strip().strip('"\'')
-                if p_id not in participants:
-                    participants[p_id] = {
-                        "id": p_id,
-                        "name": p_label,
-                        "elem_id": _gen_staruml_id(),
-                        "view_id": _gen_staruml_id(),
-                        "line_part_id": _gen_staruml_id(),
-                    }
-                continue
-
-            m_m = msg_pattern.match(line_str)
-            if m_m:
-                s_id, arrow, t_id, text = m_m.groups()
-                for p in (s_id, t_id):
-                    if p not in participants:
-                        participants[p] = {
-                            "id": p,
-                            "name": p,
-                            "elem_id": _gen_staruml_id(),
-                            "view_id": _gen_staruml_id(),
-                            "line_part_id": _gen_staruml_id(),
-                        }
-                messages.append({
-                    "source": s_id,
-                    "target": t_id,
-                    "text": text.strip(),
-                    "arrow": arrow,
-                    "elem_id": _gen_staruml_id(),
-                    "view_id": _gen_staruml_id(),
-                })
-
+        participants, messages = _parse_sequence_lines(lines[1:])
         if not participants:
-            participants["Participant1"] = {
-                "id": "Participant1",
-                "name": "Actor",
-                "elem_id": _gen_staruml_id(),
-                "view_id": _gen_staruml_id(),
-                "line_part_id": _gen_staruml_id(),
-            }
+            participants["Participant1"] = _new_participant("Participant1", "Actor")
 
         part_list = list(participants.values())
         interaction_id = _gen_staruml_id()
-
-        start_x = 80
-        spacing_x = 220
-        head_height = 40
         line_length = max(450, 160 + len(messages) * 55)
+        _layout_lifelines(part_list, line_length)
 
-        for idx, p in enumerate(part_list):
-            p["x"] = start_x + idx * spacing_x
-            p["y"] = 40
-            p["width"] = 140
-            p["height"] = line_length
-
-        owned_views = []
-        lifelines = []
-
-        for p in part_list:
-            lifeline_elem = {
-                "_type": "UMLLifeline",
-                "_id": p["elem_id"],
-                "_parent": {"$ref": interaction_id},
-                "name": p["name"],
-                "isMultiInstance": False,
-            }
-            lifelines.append(lifeline_elem)
-
-            name_comp_id = _gen_staruml_id()
-            st_label_id = _gen_staruml_id()
-            n_label_id = _gen_staruml_id()
-            ns_label_id = _gen_staruml_id()
-            p_label_id = _gen_staruml_id()
-
-            name_comp_view = {
-                "_type": "UMLNameCompartmentView",
-                "_id": name_comp_id,
-                "_parent": {"$ref": p["view_id"]},
-                "model": {"$ref": p["elem_id"]},
-                "subViews": [
-                    {
-                        "_type": "LabelView",
-                        "_id": st_label_id,
-                        "_parent": {"$ref": name_comp_id},
-                        "visible": False,
-                    },
-                    {
-                        "_type": "LabelView",
-                        "_id": n_label_id,
-                        "_parent": {"$ref": name_comp_id},
-                        "text": p["name"],
-                    },
-                    {
-                        "_type": "LabelView",
-                        "_id": ns_label_id,
-                        "_parent": {"$ref": name_comp_id},
-                        "visible": False,
-                    },
-                    {
-                        "_type": "LabelView",
-                        "_id": p_label_id,
-                        "_parent": {"$ref": name_comp_id},
-                        "visible": False,
-                    },
-                ],
-                "stereotypeLabel": {"$ref": st_label_id},
-                "nameLabel": {"$ref": n_label_id},
-                "namespaceLabel": {"$ref": ns_label_id},
-                "propertyLabel": {"$ref": p_label_id},
-            }
-
-            line_part_view = {
-                "_type": "UMLLinePartView",
-                "_id": p["line_part_id"],
-                "_parent": {"$ref": p["view_id"]},
-                "model": {"$ref": p["elem_id"]},
-                "left": p["x"] + p["width"] // 2,
-                "top": p["y"] + head_height,
-                "width": 1,
-                "height": line_length - head_height,
-            }
-
-            lifeline_view = {
-                "_type": "UMLSeqLifelineView",
-                "_id": p["view_id"],
-                "_parent": {"$ref": self.diagram_id},
-                "model": {"$ref": p["elem_id"]},
-                "subViews": [
-                    name_comp_view,
-                    line_part_view,
-                ],
-                "left": p["x"],
-                "top": p["y"],
-                "width": p["width"],
-                "height": p["height"],
-                "nameCompartment": {"$ref": name_comp_id},
-                "linePart": {"$ref": p["line_part_id"]},
-            }
-            owned_views.append(lifeline_view)
-
+        lifelines = [_lifeline_element(p, interaction_id) for p in part_list]
+        owned_views = [self._lifeline_view(p, line_length) for p in part_list]
         msg_elements = []
-        start_y = 120
-        step_y = 50
-
         for idx, msg in enumerate(messages):
             src = participants.get(msg["source"])
             tgt = participants.get(msg["target"])
             if src and tgt:
-                is_reply = "--" in msg["arrow"]
-                msg_elem = {
-                    "_type": "UMLMessage",
-                    "_id": msg["elem_id"],
-                    "_parent": {"$ref": interaction_id},
-                    "name": msg["text"],
-                    "source": {"$ref": src["elem_id"]},
-                    "target": {"$ref": tgt["elem_id"]},
-                    "messageSort": "reply" if is_reply else "synchCall",
-                }
-                msg_elements.append(msg_elem)
+                msg_elements.append(_message_element(msg, src, tgt, interaction_id))
+                owned_views.append(self._message_view(msg, src, tgt, _SEQ_FIRST_Y + idx * _SEQ_STEP_Y))
+        return self._sequence_project_json(interaction_id, owned_views, lifelines, msg_elements, raw_code)
 
-                src_cx = src["x"] + src["width"] // 2
-                tgt_cx = tgt["x"] + tgt["width"] // 2
-                curr_y = start_y + idx * step_y
+    def _lifeline_view(self, p: Dict[str, Any], line_length: int) -> Dict[str, Any]:
+        """생명선 하나: 이름 칸(라벨 넷 중 이름만 보임)과 그 아래로 내려가는 점선."""
+        name_comp_view = _name_compartment(p)
+        line_part_view = {
+            "_type": "UMLLinePartView",
+            "_id": p["line_part_id"],
+            "_parent": {"$ref": p["view_id"]},
+            "model": {"$ref": p["elem_id"]},
+            "left": p["x"] + p["width"] // 2,
+            "top": p["y"] + _SEQ_HEAD_HEIGHT,
+            "width": 1,
+            "height": line_length - _SEQ_HEAD_HEIGHT,
+        }
+        return {
+            "_type": "UMLSeqLifelineView",
+            "_id": p["view_id"],
+            "_parent": {"$ref": self.diagram_id},
+            "model": {"$ref": p["elem_id"]},
+            "subViews": [
+                name_comp_view,
+                line_part_view,
+            ],
+            "left": p["x"],
+            "top": p["y"],
+            "width": p["width"],
+            "height": p["height"],
+            "nameCompartment": {"$ref": name_comp_view["_id"]},
+            "linePart": {"$ref": p["line_part_id"]},
+        }
 
-                if src["id"] == tgt["id"]:
-                    points_str = f"{src_cx}:{curr_y};{src_cx + 45}:{curr_y};{src_cx + 45}:{curr_y + 25};{src_cx}:{curr_y + 25}"
-                else:
-                    points_str = f"{src_cx}:{curr_y};{tgt_cx}:{curr_y}"
-
-                n_label_id = _gen_staruml_id()
-                st_label_id = _gen_staruml_id()
-                p_label_id = _gen_staruml_id()
-                act_id = _gen_staruml_id()
-
-                msg_view = {
-                    "_type": "UMLSeqMessageView",
-                    "_id": msg["view_id"],
-                    "_parent": {"$ref": self.diagram_id},
+    def _message_view(
+        self, msg: Dict[str, Any], src: Dict[str, Any], tgt: Dict[str, Any], curr_y: int
+    ) -> Dict[str, Any]:
+        """메시지 화살표 하나: 이름·스테레오타입·속성 라벨과 활성 막대 (응답이면 막대를 숨깁니다)."""
+        is_reply = "--" in msg["arrow"]
+        n_label_id = _gen_staruml_id()
+        st_label_id = _gen_staruml_id()
+        p_label_id = _gen_staruml_id()
+        act_id = _gen_staruml_id()
+        return {
+            "_type": "UMLSeqMessageView",
+            "_id": msg["view_id"],
+            "_parent": {"$ref": self.diagram_id},
+            "model": {"$ref": msg["elem_id"]},
+            "subViews": [
+                _message_label(n_label_id, msg, 1.5707963267948966, 10, text=msg["text"]),
+                _message_label(st_label_id, msg, 1.5707963267948966, 25),
+                _message_label(p_label_id, msg, -1.5707963267948966, 10),
+                {
+                    "_type": "UMLActivationView",
+                    "_id": act_id,
+                    "_parent": {"$ref": msg["view_id"]},
                     "model": {"$ref": msg["elem_id"]},
-                    "subViews": [
-                        {
-                            "_type": "EdgeLabelView",
-                            "_id": n_label_id,
-                            "_parent": {"$ref": msg["view_id"]},
-                            "model": {"$ref": msg["elem_id"]},
-                            "text": msg["text"],
-                            "alpha": 1.5707963267948966,
-                            "distance": 10,
-                            "edgePosition": 1,
-                        },
-                        {
-                            "_type": "EdgeLabelView",
-                            "_id": st_label_id,
-                            "_parent": {"$ref": msg["view_id"]},
-                            "model": {"$ref": msg["elem_id"]},
-                            "visible": False,
-                            "alpha": 1.5707963267948966,
-                            "distance": 25,
-                            "edgePosition": 1,
-                        },
-                        {
-                            "_type": "EdgeLabelView",
-                            "_id": p_label_id,
-                            "_parent": {"$ref": msg["view_id"]},
-                            "model": {"$ref": msg["elem_id"]},
-                            "visible": False,
-                            "alpha": -1.5707963267948966,
-                            "distance": 10,
-                            "edgePosition": 1,
-                        },
-                        {
-                            "_type": "UMLActivationView",
-                            "_id": act_id,
-                            "_parent": {"$ref": msg["view_id"]},
-                            "model": {"$ref": msg["elem_id"]},
-                            "visible": not is_reply,
-                        },
-                    ],
-                    "head": {"$ref": tgt["line_part_id"]},
-                    "tail": {"$ref": src["line_part_id"]},
-                    "points": points_str,
-                    "nameLabel": {"$ref": n_label_id},
-                    "stereotypeLabel": {"$ref": st_label_id},
-                    "propertyLabel": {"$ref": p_label_id},
-                    "activation": {"$ref": act_id},
-                }
-                owned_views.append(msg_view)
+                    "visible": not is_reply,
+                },
+            ],
+            "head": {"$ref": tgt["line_part_id"]},
+            "tail": {"$ref": src["line_part_id"]},
+            "points": _message_points(src, tgt, curr_y),
+            "nameLabel": {"$ref": n_label_id},
+            "stereotypeLabel": {"$ref": st_label_id},
+            "propertyLabel": {"$ref": p_label_id},
+            "activation": {"$ref": act_id},
+        }
 
+    def _sequence_project_json(
+        self,
+        interaction_id: str,
+        owned_views: List[Dict[str, Any]],
+        lifelines: List[Dict[str, Any]],
+        msg_elements: List[Dict[str, Any]],
+        raw_code: str,
+    ) -> str:
         diagram = {
             "_type": "UMLSequenceDiagram",
             "_id": self.diagram_id,
@@ -747,6 +530,238 @@ class MermaidToStarUMLConverter:
             ],
         }
         return json.dumps(project, indent=2, ensure_ascii=False)
+
+
+# ------------------------------------------------- 순서도(flowchart·graph 등) 조각
+
+
+# 노드 및 연결선 정규식
+# 예: A[웹 클라이언트] -->|API 요청| B(인증 서비스)
+_FLOW_EDGE_RE = re.compile(
+    r'([A-Za-z0-9_\-]+)\s*(?:\[\"?([^\"]+?)\"?\]|\(\"?([^\"]+?)\"?\)|\{\"?([^\"]+?)\"?\}|\(\(\"?([^\"]+?)\"?\)\)|\[\[\"?([^\"]+?)\"?\]\]|\[\(\"?([^\"]+?)\"?\)\]|\[\/\"?([^\"]+?)\"?\/\])?\s*(-{1,3}>|={1,3}>|-\.->|-{1,3}|-\.-)\s*(?:\|([^\|]+)\|)?\s*([A-Za-z0-9_\-]+)\s*(?:\[\"?([^\"]+?)\"?\]|\(\"?([^\"]+?)\"?\)|\{\"?([^\"]+?)\"?\}|\(\(\"?([^\"]+?)\"?\)\)|\[\[\"?([^\"]+?)\"?\]\]|\[\(\"?([^\"]+?)\"?\)\]|\[\/\"?([^\"]+?)\"?\/\])?'
+)
+_FLOW_NODE_RE = re.compile(
+    r'([A-Za-z0-9_\-]+)\s*(?:\[\"?([^\"]+?)\"?\]|\(\"?([^\"]+?)\"?\)|\{\"?([^\"]+?)\"?\}|\(\(\"?([^\"]+?)\"?\)\)|\[\[\"?([^\"]+?)\"?\]\]|\[\(\"?([^\"]+?)\"?\)\]|\[\/\"?([^\"]+?)\"?\/\])'
+)
+
+# 순서도에서 노드·선으로 읽지 않는 줄 (묶음·꾸밈·동작 지시)
+_FLOW_SKIPPED = ("subgraph", "end", "style", "classDef", "click", "linkStyle")
+
+
+def _flow_node(node_id: str, label: str) -> Dict[str, Any]:
+    return {"id": node_id, "label": label, "elem_id": _gen_staruml_id(), "view_id": _gen_staruml_id()}
+
+
+def _first_label(groups: Sequence[Optional[str]], default: str) -> str:
+    """모양 괄호 중 잡힌 첫 라벨 (따옴표 제거). 없으면 `default` (노드 id)."""
+    labels = [g for g in groups if g is not None]
+    return labels[0].strip("\"'") if labels else default
+
+
+def _parse_flow_lines(lines: List[str]) -> Tuple[Dict[str, Dict[str, Any]], List[Dict[str, Any]]]:
+    """순서도 본문 줄에서 (노드 id → 노드, 선 목록). 한 줄에서 선은 첫 하나만 읽습니다.
+
+    선의 양 끝 노드는 처음 보면 만들고, 이미 있으면 라벨이 붙었을 때만 라벨을 바꿉니다.
+    단독 노드 줄은 언제나 라벨을 바꿉니다.
+    """
+    nodes: Dict[str, Dict[str, Any]] = {}
+    edges: List[Dict[str, Any]] = []
+    for line in lines:
+        line_str = line.strip()
+        if not line_str or line_str.startswith(_FLOW_SKIPPED):
+            continue
+
+        m_edge = _FLOW_EDGE_RE.search(line_str)
+        if m_edge:
+            groups = m_edge.groups()
+            for node_id, label in (
+                (groups[0], _first_label(groups[1:8], groups[0])),
+                (groups[10], _first_label(groups[11:18], groups[10])),
+            ):
+                if node_id not in nodes:
+                    nodes[node_id] = _flow_node(node_id, label)
+                elif label != node_id:
+                    nodes[node_id]["label"] = label
+            edges.append({
+                "source": groups[0],
+                "target": groups[10],
+                "label": (groups[9] or "").strip(),
+                "elem_id": _gen_staruml_id(),
+                "view_id": _gen_staruml_id(),
+                "arrow": groups[8],
+            })
+            continue
+
+        m_node = _FLOW_NODE_RE.search(line_str)
+        if m_node:
+            n_id = m_node.group(1)
+            n_label = _first_label(m_node.groups()[1:], n_id)
+            if n_id not in nodes:
+                nodes[n_id] = _flow_node(n_id, n_label)
+            else:
+                nodes[n_id]["label"] = n_label
+    return nodes, edges
+
+
+def _layout_flow_nodes(node_list: List[Dict[str, Any]]) -> None:
+    """노드를 정사각형에 가까운 격자로 놓습니다 (열 수 ≈ √노드 수)."""
+    cols = max(1, int(len(node_list) ** 0.5 + 0.5))
+    node_w, node_h = 160, 70
+    spacing_x, spacing_y = 80, 70
+    start_x, start_y = 80, 80
+
+    for idx, node in enumerate(node_list):
+        row = idx // cols
+        col = idx % cols
+        node["x"] = start_x + col * (node_w + spacing_x)
+        node["y"] = start_y + row * (node_h + spacing_y)
+        node["width"] = node_w
+        node["height"] = node_h
+
+
+# ------------------------------------------------- 시퀀스 다이어그램 조각
+
+
+_SEQ_PARTICIPANT_RE = re.compile(r'^\s*(?:participant|actor)\s+([A-Za-z0-9_]+)(?:\s+as\s+[\"\']?([^\r\n\"\']+)[\"\']?)?')
+_SEQ_MESSAGE_RE = re.compile(r'^\s*([A-Za-z0-9_]+)\s*(-->>|->>|-->|->)\s*([A-Za-z0-9_]+)\s*:\s*(.+)')
+
+# 생명선 배치: 머리 높이, 첫 메시지의 높이와 메시지 사이 간격
+_SEQ_HEAD_HEIGHT = 40
+_SEQ_FIRST_Y = 120
+_SEQ_STEP_Y = 50
+
+
+def _new_participant(participant_id: str, name: str) -> Dict[str, Any]:
+    return {
+        "id": participant_id,
+        "name": name,
+        "elem_id": _gen_staruml_id(),
+        "view_id": _gen_staruml_id(),
+        "line_part_id": _gen_staruml_id(),
+    }
+
+
+def _parse_sequence_lines(lines: List[str]) -> Tuple[Dict[str, Dict[str, Any]], List[Dict[str, Any]]]:
+    """시퀀스 본문 줄에서 (참여자 id → 참여자, 메시지 목록). 메시지에만 나온 참여자는 id 를 이름으로 만듭니다."""
+    participants: Dict[str, Dict[str, Any]] = {}
+    messages: List[Dict[str, Any]] = []
+    for line in lines:
+        line_str = line.strip()
+        if not line_str or line_str.startswith(("autonumber", "box")) or line_str == "end":
+            continue
+
+        p_m = _SEQ_PARTICIPANT_RE.match(line_str)
+        if p_m and not _SEQ_MESSAGE_RE.match(line_str):
+            p_id, p_alias = p_m.groups()
+            if p_id not in participants:
+                participants[p_id] = _new_participant(p_id, (p_alias or p_id).strip().strip('"\''))
+            continue
+
+        m_m = _SEQ_MESSAGE_RE.match(line_str)
+        if m_m:
+            s_id, arrow, t_id, text = m_m.groups()
+            for p in (s_id, t_id):
+                if p not in participants:
+                    participants[p] = _new_participant(p, p)
+            messages.append({
+                "source": s_id,
+                "target": t_id,
+                "text": text.strip(),
+                "arrow": arrow,
+                "elem_id": _gen_staruml_id(),
+                "view_id": _gen_staruml_id(),
+            })
+    return participants, messages
+
+
+def _layout_lifelines(part_list: List[Dict[str, Any]], line_length: int) -> None:
+    """생명선을 왼쪽부터 같은 간격으로 놓습니다. 높이는 메시지 수에 맞춘 `line_length`."""
+    for idx, p in enumerate(part_list):
+        p["x"] = 80 + idx * 220
+        p["y"] = 40
+        p["width"] = 140
+        p["height"] = line_length
+
+
+def _lifeline_element(p: Dict[str, Any], interaction_id: str) -> Dict[str, Any]:
+    return {
+        "_type": "UMLLifeline",
+        "_id": p["elem_id"],
+        "_parent": {"$ref": interaction_id},
+        "name": p["name"],
+        "isMultiInstance": False,
+    }
+
+
+def _name_compartment(p: Dict[str, Any]) -> Dict[str, Any]:
+    """생명선 머리의 이름 칸. StarUML 이 기대하는 라벨 넷(스테레오타입·이름·이름공간·속성) 중 이름만 보입니다."""
+    name_comp_id = _gen_staruml_id()
+    st_label_id = _gen_staruml_id()
+    n_label_id = _gen_staruml_id()
+    ns_label_id = _gen_staruml_id()
+    p_label_id = _gen_staruml_id()
+
+    def hidden(label_id: str) -> Dict[str, Any]:
+        return {"_type": "LabelView", "_id": label_id, "_parent": {"$ref": name_comp_id}, "visible": False}
+
+    return {
+        "_type": "UMLNameCompartmentView",
+        "_id": name_comp_id,
+        "_parent": {"$ref": p["view_id"]},
+        "model": {"$ref": p["elem_id"]},
+        "subViews": [
+            hidden(st_label_id),
+            {"_type": "LabelView", "_id": n_label_id, "_parent": {"$ref": name_comp_id}, "text": p["name"]},
+            hidden(ns_label_id),
+            hidden(p_label_id),
+        ],
+        "stereotypeLabel": {"$ref": st_label_id},
+        "nameLabel": {"$ref": n_label_id},
+        "namespaceLabel": {"$ref": ns_label_id},
+        "propertyLabel": {"$ref": p_label_id},
+    }
+
+
+def _message_element(
+    msg: Dict[str, Any], src: Dict[str, Any], tgt: Dict[str, Any], interaction_id: str
+) -> Dict[str, Any]:
+    """UMLMessage 하나. 점선 화살표(`--`)는 응답, 나머지는 동기 호출."""
+    return {
+        "_type": "UMLMessage",
+        "_id": msg["elem_id"],
+        "_parent": {"$ref": interaction_id},
+        "name": msg["text"],
+        "source": {"$ref": src["elem_id"]},
+        "target": {"$ref": tgt["elem_id"]},
+        "messageSort": "reply" if "--" in msg["arrow"] else "synchCall",
+    }
+
+
+def _message_points(src: Dict[str, Any], tgt: Dict[str, Any], curr_y: int) -> str:
+    """메시지 선의 꺾은점. 자기 자신에게 보내면 오른쪽으로 나갔다 돌아오는 고리입니다."""
+    src_cx = src["x"] + src["width"] // 2
+    tgt_cx = tgt["x"] + tgt["width"] // 2
+    if src["id"] == tgt["id"]:
+        return f"{src_cx}:{curr_y};{src_cx + 45}:{curr_y};{src_cx + 45}:{curr_y + 25};{src_cx}:{curr_y + 25}"
+    return f"{src_cx}:{curr_y};{tgt_cx}:{curr_y}"
+
+
+def _message_label(
+    label_id: str, msg: Dict[str, Any], alpha: float, distance: int, *, text: Optional[str] = None
+) -> Dict[str, Any]:
+    """메시지 선에 붙는 라벨 하나. `text` 가 있으면 보이는 이름 라벨, 없으면 숨긴 라벨입니다."""
+    label: Dict[str, Any] = {
+        "_type": "EdgeLabelView",
+        "_id": label_id,
+        "_parent": {"$ref": msg["view_id"]},
+        "model": {"$ref": msg["elem_id"]},
+    }
+    if text is None:
+        label["visible"] = False
+    else:
+        label["text"] = text
+    label.update({"alpha": alpha, "distance": distance, "edgePosition": 1})
+    return label
 
 
 # ------------------------------------------------- 클래스 다이어그램 조각
