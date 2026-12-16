@@ -31,6 +31,7 @@ from app.agents.library import (
     update_library_agent,
 )
 from app.config import add_agent_blocks_to_conf_file, load_config, read_conf_file, write_conf_file
+from app.errors import UserInputError
 from app.orchestration.roster_service import Notice, RosterService
 from app.ui import library_page as page_module
 from app.ui.components.agent_library import CopyDialog, LibraryBrowser, copy_notes, key_problem
@@ -305,14 +306,14 @@ def test_copying_writes_every_agent_at_once_and_the_conf_still_loads(conf, view)
 ])
 def test_one_bad_copy_writes_nothing(conf, blocks, message):
     before = conf.read_bytes()
-    with pytest.raises(ValueError, match=message):
+    with pytest.raises(UserInputError, match=message):
         add_agent_blocks_to_conf_file(blocks, conf)
     assert conf.read_bytes() == before
 
 
 def test_a_refused_copy_does_not_reveal_resolved_secrets(conf, monkeypatch):
     monkeypatch.setenv("LIBRARY_TEST_SECRET", "top-secret-value")
-    with pytest.raises(ValueError) as caught:
+    with pytest.raises(UserInputError) as caught:
         add_agent_blocks_to_conf_file({"a": _agent(api_key="${LIBRARY_TEST_SECRET}", temperature="${LIBRARY_TEST_SECRET}")}, conf)
     assert "top-secret-value" not in str(caught.value)
 

@@ -43,6 +43,7 @@ from app.config.schema import (
     is_blank,
     validate_rule_list,
 )
+from app.errors import UserInputError
 
 
 # `ui.number`는 입력값과 관계없이 `float`를 반환하므로, 아래 필드들은 정수로 변환하여
@@ -88,14 +89,32 @@ def _editing(path: Path) -> Iterator[_ConfEdit]:
         reload_config_if_active(path)
 
 
+class ConfigEditError(UserInputError):
+    """conf.json 에 쓰지 않았습니다: 고치려는 값이 규칙에 맞지 않습니다. 문구는 화면에 그대로 나갑니다.
+
+    파일에 없는 항목을 고치려 할 때는 `KeyError` 입니다 (`_entry`).
+    """
+
+
 def _require_key(value: str, label: str) -> str:
     name = (value or "").strip()
     if not BARE_KEY_PATTERN.fullmatch(name):
-        raise ValueError(
+        raise ConfigEditError(
             f"{label} '{value}'은(는) 사용할 수 없습니다. "
             f"영문/숫자/밑줄/하이픈만 사용하고 숫자나 하이픈으로 시작하지 마세요."
         )
     return name
+
+def _valid_rules(rules: Sequence[str]) -> List[str]:
+    """도구 규칙 목록을 검증합니다. 문법이 틀린 규칙은 사람이 고칠 입력이므로 `ConfigEditError` 로 알립니다.
+
+    `validate_rule_list` 는 스키마 검증기도 쓰므로 Pydantic 이 요구하는 `ValueError` 를 올립니다. 여기서 바꿉니다.
+    """
+    try:
+        return validate_rule_list(rules)
+    except ValueError as exc:
+        raise ConfigEditError(str(exc)) from exc
+
 
 def _section(data: Dict[str, Any], name: str) -> Dict[str, Any]:
     """최상위 설정 섹션을 조회하며, 없으면 빈 딕셔너리를 생성해 반환합니다."""
@@ -115,7 +134,7 @@ def _entry(data: Dict[str, Any], section: str, key: str, path: Path) -> Dict[str
 
 @contextmanager
 def _editing_agent(agent_key: str, config_path: str | Path) -> Iterator[Dict[str, Any]]:
-    """`agents.<key>` 블록 하나를 고칩니다. 키 모양이 틀리면 ValueError, 파일에 없으면 KeyError.
+    """`agents.<key>` 블록 하나를 고칩니다. 키 모양이 틀리면 ConfigEditError, 파일에 없으면 KeyError.
 
     블록이 끝나면 파일을 다시 씁니다 (`_editing`).
     """
@@ -153,7 +172,7 @@ def _scalar_value(field: str, value: Any) -> Any:
         return [str(v) for v in value]
     if isinstance(value, dict):
         return {str(k): str(v) for k, v in value.items()}
-    raise ValueError(f"설정 파일에 기록할 수 없는 값입니다: {value!r}")
+    raise ConfigEditError(f"설정 파일에 기록할 수 없는 값입니다: {value!r}")
 
 def update_agent_persona_in_conf_file(
     agent_key: str,
@@ -247,7 +266,7 @@ def add_mcp_server_to_conf_file(
     """
     name = _require_key(server_name, "MCP 서버 이름")
     if name in RESERVED_SERVER_NAMES:
-        raise ValueError(
+        raise ConfigEditError(
             f"'{name}'은(는) {RESERVED_SERVER_NAMES[name]}으로 예약되어 있으므로 "
             f"MCP 서버 이름으로 사용할 수 없습니다."
         )
@@ -256,27 +275,27 @@ def add_mcp_server_to_conf_file(
     command = (command or "").strip()
     url = (url or "").strip()
     if command and url:
-        raise ValueError("실행 명령(command)과 주소(url)는 함께 지정할 수 없습니다.")
+        raise ConfigEditError("실행 명령(command)과 주소(url)는 함께 지정할 수 없습니다.")
     if not command and not url:
-        raise ValueError("실행 명령(command) 또는 주소(url) 중 하나는 있어야 합니다.")
+        raise ConfigEditError("실행 명령(command) 또는 주소(url) 중 하나는 있어야 합니다.")
     if url and not url.lower().startswith(("http://", "https://")):
-        raise ValueError("원격 서버 주소는 http:// 또는 https://로 시작해야 합니다.")
+        raise ConfigEditError("원격 서버 주소는 http:// 또는 https://로 시작해야 합니다.")
 
     args = [a for a in (args or []) if a.strip() != ""]
     env = env or {}
     for key in env:
         if not BARE_KEY_PATTERN.fullmatch(key):
-            raise ValueError(f"환경변수 이름 '{key}'은(는) 사용할 수 없습니다.")
+            raise ConfigEditError(f"환경변수 이름 '{key}'은(는) 사용할 수 없습니다.")
     headers = headers or {}
     for key in headers:
         if not key.strip() or any(c in key for c in " \t\r\n:"):
-            raise ValueError(f"HTTP 헤더 이름 '{key}'은(는) 사용할 수 없습니다.")
+            raise ConfigEditError(f"HTTP 헤더 이름 '{key}'은(는) 사용할 수 없습니다.")
 
     with _editing(path) as edit:
         data = edit.data
         servers = _section(data, "mcp_servers")
         if name in servers:
-            raise ValueError(f"'{name}' 서버가 이미 {path.name}에 있습니다.")
+            raise ConfigEditError(f"'{name}' 서버가 이미 {path.name}에 있습니다.")
 
         block: Dict[str, Any] = {}
         if url:
@@ -323,7 +342,7 @@ def add_tool_security_rules_to_conf_file(
     단, `deny`는 파일에 명시하는 순간 내장 기본 차단 목록(민감 파일·유출용 수신 서비스)을 **대체**하므로,
     `deny`가 아직 파일에 없을 때는 내장 기본 목록을 먼저 복사한 뒤 새 규칙을 추가합니다.
     """
-    wanted = validate_rule_list(rules)
+    wanted = _valid_rules(rules)
     if not wanted:
         return []
     path = Path(config_path)
@@ -345,15 +364,15 @@ def _tool_rule_list(data: Dict[str, Any], effect: str, path: Path) -> List[str]:
     규칙 수정 시 기본 보안 보호 조치가 유실되지 않도록 보장합니다.
     """
     if effect not in ("deny", "ask", "allow"):
-        raise ValueError(f"'{effect}'은(는) 유효한 규칙 종류가 아닙니다 (deny · ask · allow).")
+        raise ConfigEditError(f"'{effect}'은(는) 유효한 규칙 종류가 아닙니다 (deny · ask · allow).")
     section = data.get("tool_security")
     section = section if isinstance(section, dict) else {}
     if effect not in section:
         return list(DEFAULT_TOOL_DENY_RULES) if effect == "deny" else []
     current = section[effect]
     if current is not None and not isinstance(current, (list, str)):
-        raise ValueError(f"{path.name}의 tool_security.{effect} 항목이 목록 형태가 아닙니다.")
-    return validate_rule_list(current)
+        raise ConfigEditError(f"{path.name}의 tool_security.{effect} 항목이 목록 형태가 아닙니다.")
+    return _valid_rules(current)
 
 def remove_tool_security_rule_from_conf_file(
     effect: str,
@@ -385,12 +404,12 @@ def replace_tool_security_rule_in_conf_file(
 ) -> bool:
     """`tool_security.<effect>` 목록의 특정 규칙을 인플레이스(In-place)로 수정합니다. 수정 성공 시 True를 반환합니다.
 
-    새 규칙의 유효성 검증 실패 시 ValueError를 발생시키며 기존 파일은 보존됩니다.
+    새 규칙의 유효성 검증 실패 시 ConfigEditError를 발생시키며 기존 파일은 보존됩니다.
     대상 규칙이 없으면 False를 반환합니다. 신규 규칙이 이미 존재하는 경우 중복을 방지하기 위해 기존 항목만 정리합니다.
     """
-    wanted = validate_rule_list([new_rule])
+    wanted = _valid_rules([new_rule])
     if not wanted:
-        raise ValueError("규칙을 비워 둘 수 없습니다. 지우려면 삭제 버튼을 쓰세요.")
+        raise ConfigEditError("규칙을 비워 둘 수 없습니다. 지우려면 삭제 버튼을 쓰세요.")
     path = Path(config_path)
     target = str(old_rule or "").strip()
 
@@ -435,10 +454,10 @@ def set_agent_peer_consultation_in_conf_file(
     if targets is not None:
         targets = list(dict.fromkeys(_require_key(t, "자문 대상 에이전트 키") for t in targets))
         if key in targets:
-            raise ValueError("자기 자신은 자문 대상이 될 수 없습니다.")
+            raise ConfigEditError("자기 자신은 자문 대상이 될 수 없습니다.")
     limit = int(max_tool_iterations)
     if not 0 <= limit <= TOOL_ITERATION_CEILING:
-        raise ValueError(f"자문 도구 상한은 0~{TOOL_ITERATION_CEILING} 사이여야 합니다.")
+        raise ConfigEditError(f"자문 도구 상한은 0~{TOOL_ITERATION_CEILING} 사이여야 합니다.")
 
     with _editing_agent(key, config_path) as agent:
         block: Dict[str, Any] = {}
@@ -454,7 +473,7 @@ SKILL_NAME_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 def require_skill_name(value: str) -> str:
     name = (value or "").strip()
     if not SKILL_NAME_PATTERN.fullmatch(name):
-        raise ValueError(
+        raise ConfigEditError(
             f"스킬 이름 '{value}'은 사용할 수 없습니다. 영문, 숫자, 밑줄(_), 하이픈(-)으로 64자 이내로 구성해야 하며 "
             f"영문이나 숫자로 시작해야 합니다."
         )
@@ -480,7 +499,7 @@ def set_skill_enabled_in_conf_file(
         if current is None:
             current = []
         elif not isinstance(current, list):
-            raise ValueError(f"{path.name} 파일의 skills.disabled 항목이 목록 형태가 아닙니다.")
+            raise ConfigEditError(f"{path.name} 파일의 skills.disabled 항목이 목록 형태가 아닙니다.")
         names = [n for n in current if n != name]
         if not enabled:
             names.append(name)
@@ -512,7 +531,7 @@ def set_agent_allowed_modalities_in_conf_file(
     """
     unknown = [m for m in modalities if m not in INPUT_MODALITIES]
     if unknown:
-        raise ValueError(
+        raise ConfigEditError(
             f"지원하지 않는 입력 형식입니다: {', '.join(map(str, unknown))}. "
             f"{' | '.join(INPUT_MODALITIES)} 중에서 선택하세요."
         )
@@ -535,7 +554,7 @@ def set_agent_limits_in_conf_file(
     values = {"max_tokens": max_tokens, "max_context_window": max_context_window}
     for name, value in values.items():
         if value is not None and (isinstance(value, bool) or int(value) <= 0):
-            raise ValueError(f"{name}는 양의 정수여야 합니다: {value!r}")
+            raise ConfigEditError(f"{name}는 양의 정수여야 합니다: {value!r}")
 
     with _editing_agent(agent_key, config_path) as agent:
         for name, value in values.items():
@@ -641,7 +660,7 @@ def _normalize_decision_llm_dict(raw: Optional[Dict[str, Any]]) -> Dict[str, Any
         return {}
     unknown = [k for k in raw if k not in DECISION_LLM_FIELDS]
     if unknown:
-        raise ValueError(f"알 수 없는 결정 LLM 항목입니다: {', '.join(sorted(unknown))}")
+        raise ConfigEditError(f"알 수 없는 결정 LLM 항목입니다: {', '.join(sorted(unknown))}")
     cleaned: Dict[str, Any] = {}
     for field in DECISION_LLM_FIELDS:
         if field not in raw:
@@ -652,18 +671,21 @@ def _normalize_decision_llm_dict(raw: Optional[Dict[str, Any]]) -> Dict[str, Any
                 cleaned["enabled"] = bool(value)
         elif field == "backend":
             if not is_blank(value):
-                cleaned["backend"] = check_decision_backend(str(value))
+                try:
+                    cleaned["backend"] = check_decision_backend(str(value))
+                except ValueError as exc:
+                    raise ConfigEditError(str(exc)) from exc
         elif field == "threshold":
             if not is_blank(value):
                 threshold = float(value)
                 if not 0.0 <= threshold <= 1.0:
-                    raise ValueError("결정 LLM threshold는 0.0~1.0 사이여야 합니다.")
+                    raise ConfigEditError("결정 LLM threshold는 0.0~1.0 사이여야 합니다.")
                 cleaned["threshold"] = threshold
         elif field == "timeout":
             if not is_blank(value):
                 timeout = float(value)
                 if timeout <= 0:
-                    raise ValueError("결정 LLM timeout은 0보다 커야 합니다.")
+                    raise ConfigEditError("결정 LLM timeout은 0보다 커야 합니다.")
                 cleaned["timeout"] = int(timeout) if timeout.is_integer() else timeout
         else:
             if not is_blank(value):
@@ -704,7 +726,7 @@ def add_agent_to_conf_file(
         data = edit.data
         agents = _section(data, "agents")
         if key in agents:
-            raise ValueError(f"'{key}' 에이전트가 이미 {path.name}에 있습니다.")
+            raise ConfigEditError(f"'{key}' 에이전트가 이미 {path.name}에 있습니다.")
         agents[key] = block
 
 def add_agents_to_conf_file(
@@ -722,7 +744,7 @@ def add_agents_to_conf_file(
     keys = [key for key, _ in blocks]
     repeated = sorted({key for key in keys if keys.count(key) > 1})
     if repeated:
-        raise ValueError(f"동일한 키가 두 번 이상 포함되어 있습니다: {', '.join(repeated)}")
+        raise ConfigEditError(f"동일한 키가 두 번 이상 포함되어 있습니다: {', '.join(repeated)}")
     if not blocks:
         return []
     path = Path(config_path)
@@ -732,7 +754,7 @@ def add_agents_to_conf_file(
         agents = _section(data, "agents")
         taken = [key for key in keys if key in agents]
         if taken:
-            raise ValueError(f"이미 {path.name}에 등록되어 있는 에이전트 키입니다: {', '.join(taken)}")
+            raise ConfigEditError(f"이미 {path.name}에 등록되어 있는 에이전트 키입니다: {', '.join(taken)}")
         for key, block in blocks:
             agents[key] = block
     return keys
@@ -751,7 +773,7 @@ def add_agent_blocks_to_conf_file(
     if not keys:
         return []
     if ORCHESTRATOR_KEY in keys:
-        raise ValueError("오케스트레이터는 하나만 존재해야 하므로 추가할 수 없습니다.")
+        raise ConfigEditError("오케스트레이터는 하나만 존재해야 하므로 추가할 수 없습니다.")
     path = Path(config_path)
 
     with _editing(path) as edit:
@@ -759,7 +781,7 @@ def add_agent_blocks_to_conf_file(
         agents = _section(data, "agents")
         taken = [key for key in keys if key in agents]
         if taken:
-            raise ValueError(f"이미 {path.name}에 등록되어 있는 에이전트 키입니다: {', '.join(taken)}")
+            raise ConfigEditError(f"이미 {path.name}에 등록되어 있는 에이전트 키입니다: {', '.join(taken)}")
         for key, block in blocks.items():
             agents[key] = copy.deepcopy(dict(block))
         try:
@@ -768,7 +790,7 @@ def add_agent_blocks_to_conf_file(
             # 전체 오류에는 환경변수가 풀린 입력값(API 키 등)이 들어갈 수 있어, 위치와 이유만 전합니다.
             error = exc.errors(include_input=False)[0]
             where = ".".join(str(part) for part in error.get("loc", ()))
-            raise ValueError(f"추가 후 전체 설정이 올바르지 않습니다 ({where}): {error.get('msg')}") from None
+            raise ConfigEditError(f"추가 후 전체 설정이 올바르지 않습니다 ({where}): {error.get('msg')}") from None
     return keys
 
 def _new_agent_block(
@@ -792,9 +814,9 @@ def _new_agent_block(
     name = (name or "").strip()
     role = (role or "").strip()
     if not name:
-        raise ValueError("에이전트 이름은 비워 둘 수 없습니다.")
+        raise ConfigEditError("에이전트 이름은 비워 둘 수 없습니다.")
     if not role:
-        raise ValueError("에이전트 역할은 비워 둘 수 없습니다.")
+        raise ConfigEditError("에이전트 역할은 비워 둘 수 없습니다.")
 
     servers = [
         _require_key(s, "MCP 서버 이름")
@@ -808,17 +830,17 @@ def _new_agent_block(
     overrides = dict(overrides or {})
     unknown = [k for k in overrides if k not in AGENT_OVERRIDE_FIELDS]
     if unknown:
-        raise ValueError(f"모르는 설정 항목입니다: {', '.join(sorted(unknown))}")
+        raise ConfigEditError(f"모르는 설정 항목입니다: {', '.join(sorted(unknown))}")
 
     thinking = dict(sequential_thinking or {})
     unknown_st = [k for k in thinking if k not in SEQUENTIAL_THINKING_FIELDS]
     if unknown_st:
-        raise ValueError(f"모르는 단계적 사고 항목입니다: {', '.join(sorted(unknown_st))}")
+        raise ConfigEditError(f"모르는 단계적 사고 항목입니다: {', '.join(sorted(unknown_st))}")
 
     decision = _normalize_decision_llm_dict(decision_llm)
 
     if debate_stance not in DEBATE_STANCES:
-        raise ValueError(
+        raise ConfigEditError(
             f"'{debate_stance}'은(는) 사용할 수 없는 진영입니다. "
             f"{' | '.join(DEBATE_STANCES)} 중에서 선택하세요."
         )
@@ -865,7 +887,7 @@ def set_agent_enabled_in_conf_file(
     설정과 시스템 프롬프트가 파일에 그대로 보존되어 언제든 다시 활성화할 수 있습니다.
     """
     if agent_key == ORCHESTRATOR_KEY and not enabled:
-        raise ValueError(
+        raise ConfigEditError(
             "오케스트레이터는 비활성화할 수 없습니다. 토론 진행과 최종 합성을 담당합니다."
         )
     with _editing_agent(agent_key, config_path) as agent:
@@ -880,7 +902,7 @@ def remove_agent_from_conf_file(
     상단의 `//` 주석 키는 보존합니다(MCP 서버 삭제와 동일한 규칙).
     """
     if agent_key == ORCHESTRATOR_KEY:
-        raise ValueError(
+        raise ConfigEditError(
             "오케스트레이터는 삭제할 수 없습니다. 토론 진행과 최종 합성을 담당합니다."
         )
     key = _require_key(agent_key, "에이전트 키")
@@ -921,7 +943,7 @@ def set_agent_debate_stance_in_conf_file(
 ) -> None:
     """`agents.<key>.debate_stance` 값을 변경합니다(디베이트 전략의 진영 설정)."""
     if stance not in DEBATE_STANCES:
-        raise ValueError(
+        raise ConfigEditError(
             f"'{stance}'은(는) 사용할 수 없는 진영입니다. {' | '.join(DEBATE_STANCES)} 중에서 선택하세요."
         )
     with _editing_agent(agent_key, config_path) as agent:
@@ -992,12 +1014,12 @@ def set_agent_model_settings_in_conf_file(
     overrides = dict(system2_overrides or {})
     unknown_s2 = [k for k in overrides if k not in SYSTEM2_SWITCHABLE_FIELDS]
     if unknown_s2:
-        raise ValueError(f"알 수 없는 LLM 설정 항목입니다: {', '.join(sorted(unknown_s2))}")
+        raise ConfigEditError(f"알 수 없는 LLM 설정 항목입니다: {', '.join(sorted(unknown_s2))}")
 
     clears_s2 = list(clear_system2_fields or [])
     unknown_clear = [k for k in clears_s2 if k not in SYSTEM2_SWITCHABLE_FIELDS]
     if unknown_clear:
-        raise ValueError(f"알 수 없는 LLM 초기화 항목입니다: {', '.join(sorted(unknown_clear))}")
+        raise ConfigEditError(f"알 수 없는 LLM 초기화 항목입니다: {', '.join(sorted(unknown_clear))}")
 
     raw_dl_input = dict(decision_llm) if decision_llm is not None else None
     normalized_dl = _normalize_decision_llm_dict(raw_dl_input)

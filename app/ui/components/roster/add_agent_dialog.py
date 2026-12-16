@@ -15,6 +15,7 @@ from app.agents.catalog import server_options, skill_options
 from app.agents.draft import AgentDraft, agent_key_for
 from app.agents.host_tools import assignable_plugin_tools
 from app.config import BARE_KEY_PATTERN, DEBATE_STANCES, agent_defaults_from_llm, prune_agent_overrides
+from app.errors import UserInputError
 from app.orchestration.roster_service import RosterService
 from app.ui.components.agent_appearance import AgentAppearanceEditor
 from app.ui.components.decision_picker import DecisionChoice, DecisionPicker
@@ -317,7 +318,7 @@ class AddAgentDialog:
         return ""
 
     def _llm_overrides(self) -> Dict[str, Any]:
-        """입력값 중 기본값과 다른 LLM 항목만. 모델 선택기가 거절하면 ValueError."""
+        """입력값 중 기본값과 다른 LLM 항목만. 모델 선택기가 거절하면 UserInputError."""
         raw: Dict[str, Any] = {"drop_params": bool(self.drop_in.value)}
         for field, element in self.text_fields.items():
             raw[field] = (element.value or "").strip()
@@ -342,7 +343,7 @@ class AddAgentDialog:
         try:
             overrides = self._llm_overrides()
             dl_choice = self.dl_picker.result()
-        except ValueError as e:
+        except UserInputError as e:
             ui.notify(str(e), type="warning", position="bottom-right")
             return
         thinking = thinking_overrides(

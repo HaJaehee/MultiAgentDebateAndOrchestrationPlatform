@@ -33,6 +33,7 @@ from app.config import (
     write_conf_file,
 )
 from app.database.models import Base, SessionModel
+from app.errors import UserInputError
 
 # --------------------------------------------------------------- 공통
 
@@ -173,9 +174,9 @@ def test_the_choice_is_written_and_defaults_leave_no_trace(conf: Path):
 
 
 def test_the_writer_rejects_self_and_out_of_range(conf: Path):
-    with pytest.raises(ValueError, match="자기 자신"):
+    with pytest.raises(UserInputError, match="자기 자신"):
         set_agent_peer_consultation_in_conf_file("architect", ["architect"], 3, conf)
-    with pytest.raises(ValueError, match="상한"):
+    with pytest.raises(UserInputError, match="상한"):
         set_agent_peer_consultation_in_conf_file("architect", None, -1, conf)
 
 

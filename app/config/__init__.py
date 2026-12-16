@@ -79,6 +79,7 @@ from app.config.loader import (
 )
 from app.config.editors import (
     DECISION_LLM_FIELDS,
+    ConfigEditError,
     SKILL_NAME_PATTERN,
     SYSTEM2_SWITCHABLE_FIELDS,
     add_agent_blocks_to_conf_file,
@@ -111,6 +112,7 @@ from app.config.editors import (
 
 __all__ = [
     "BARE_KEY_PATTERN",
+    "ConfigEditError",
     "DATA_DIR",
     "DEBATE_STANCES",
     "DECISION_BACKENDS",

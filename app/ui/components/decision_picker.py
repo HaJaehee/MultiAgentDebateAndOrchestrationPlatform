@@ -45,6 +45,7 @@ from app.config import (
     resolve_env_vars,
 )
 from app.config.schema import is_blank
+from app.errors import UserInputError
 from app.ui.components.model_choice import CUSTOM_MODEL, CUSTOM_MODEL_LABEL, ListedModelPicker, Lister, Prober
 
 logger = logging.getLogger(__name__)
@@ -236,7 +237,7 @@ class DecisionPicker(ListedModelPicker):
         }
         backend = self.backend
         if not backend:  # 빈 값으로 전달하면 스키마에서 기본값 'jev'로 대체되므로 사전에 차단합니다
-            raise ValueError("결정 모델 백엔드 이름이 비어 있거나 사용할 수 없는 형식입니다.")
+            raise UserInputError("결정 모델 백엔드 이름이 비어 있거나 사용할 수 없는 형식입니다.")
         data.update({"enabled": True, "backend": backend})
         for name, raw in (
             ("model", self.selected_model()),
@@ -258,12 +259,15 @@ class DecisionPicker(ListedModelPicker):
         return DecisionLLMConfig.model_validate(data)
 
     def result(self) -> DecisionChoice:
-        """변경된 항목만 담아 반환하며, 유효하지 않은 입력이면 화면 표시용 `ValueError`를 발생시킵니다."""
+        """변경된 항목만 담아 반환하며, 유효하지 않은 입력이면 화면 표시용 `UserInputError`를 발생시킵니다."""
         if self.backend_select.value == CUSTOM_BACKEND:
             typed = (self.backend_input.value or "").strip()
             if not typed:
-                raise ValueError("결정 모델 백엔드 이름을 입력하거나 목록에서 선택해 주세요.")
-            check_decision_backend(typed)
+                raise UserInputError("결정 모델 백엔드 이름을 입력하거나 목록에서 선택해 주세요.")
+            try:
+                check_decision_backend(typed)
+            except ValueError as exc:  # 스키마 검증기와 같은 함수라 ValueError 를 올립니다
+                raise UserInputError(str(exc)) from exc
         choice = DecisionChoice(backend=self.backend)
         for name, now, before in (
             ("model", self.selected_model(), self.init_model),
@@ -278,9 +282,9 @@ class DecisionPicker(ListedModelPicker):
             text = (self.key_input.value or "").strip()
             name = env_ref_name(text) if text.startswith("${") else text
             if not text:
-                raise ValueError("API 키 환경변수 이름을 입력하거나 다른 키를 선택해 주세요.")
+                raise UserInputError("API 키 환경변수 이름을 입력하거나 다른 키를 선택해 주세요.")
             if not name or not _VAR_NAME.match(name):
-                raise ValueError("API 키 입력란에는 실제 키 값이 아니라 .env의 변수 이름(예: MY_JEV_KEY)을 입력해야 합니다.")
+                raise UserInputError("API 키 입력란에는 실제 키 값이 아니라 .env의 변수 이름(예: MY_JEV_KEY)을 입력해야 합니다.")
         if key_choice != self.init_key or key_choice == KEY_CUSTOM:
             key_ref = self.selected_key_ref()
             if key_ref is None:

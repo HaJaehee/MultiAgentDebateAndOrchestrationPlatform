@@ -26,6 +26,7 @@ from app.config import (
     set_agent_allowed_mcp_servers_in_conf_file,
     write_conf_file,
 )
+from app.errors import UserInputError
 from app.ui.components.roster.common import peers_chip_tooltip, peers_users, unknown_tool_servers
 
 SAMPLE = {
@@ -92,9 +93,9 @@ def test_tooltip_states_the_limits_the_code_enforces():
 
 
 def test_an_mcp_server_cannot_be_named_peers(conf: Path):
-    with pytest.raises(ValueError, match="동료 자문 도구"):
+    with pytest.raises(UserInputError, match="동료 자문 도구"):
         add_mcp_server_to_conf_file(PEERS_TOOL_PREFIX, "node", [], {}, True, conf)
-    with pytest.raises(ValueError, match="스킬 도구"):
+    with pytest.raises(UserInputError, match="스킬 도구"):
         add_mcp_server_to_conf_file("skills", "node", [], {}, True, conf)
 
 

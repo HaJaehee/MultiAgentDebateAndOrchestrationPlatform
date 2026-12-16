@@ -25,6 +25,7 @@ from app.config import (
     strip_comment_keys,
     write_conf_file,
 )
+from app.errors import UserInputError
 from app.mcp.manager import MCPManager
 
 FIXTURE_SERVER = str(Path(__file__).parent / "fixtures" / "stateful_mcp_server.py")
@@ -136,13 +137,13 @@ def test_added_server_lands_in_the_mcp_group_with_placeholders_intact(conf: Path
 
 
 def test_add_rejects_duplicates_and_bad_input(conf: Path):
-    with pytest.raises(ValueError):
+    with pytest.raises(UserInputError):
         add_mcp_server_to_conf_file("filesystem", "node", [], {}, True, conf)
-    with pytest.raises(ValueError):
+    with pytest.raises(UserInputError):
         add_mcp_server_to_conf_file("has space", "node", [], {}, True, conf)
-    with pytest.raises(ValueError):
+    with pytest.raises(UserInputError):
         add_mcp_server_to_conf_file("ok_name", "   ", [], {}, True, conf)
-    with pytest.raises(ValueError):
+    with pytest.raises(UserInputError):
         add_mcp_server_to_conf_file("ok_name", "node", [], {"bad key": "v"}, True, conf)
     # 실패한 시도가 파일을 건드리지 않았습니다.
     assert _load(conf)["mcp_servers"].keys() == {"filesystem", "fetch"}
@@ -234,7 +235,7 @@ def test_broken_json_says_where_it_broke(tmp_path: Path):
 def test_a_write_that_fails_validation_never_touches_the_file(conf: Path):
     """검증이 쓰기보다 앞에 있어야 반쪽짜리 설정 파일이 생기지 않습니다."""
     before = conf.read_text(encoding="utf-8")
-    with pytest.raises(ValueError):
+    with pytest.raises(UserInputError):
         add_mcp_server_to_conf_file("bad name", "node", [], {}, True, conf)
     assert conf.read_text(encoding="utf-8") == before
 
@@ -351,7 +352,7 @@ def test_agent_tools_can_be_emptied(conf: Path):
 def test_agent_tools_reject_junk(conf: Path):
     with pytest.raises(KeyError):
         set_agent_allowed_mcp_servers_in_conf_file("nobody", ["filesystem"], conf)
-    with pytest.raises(ValueError):
+    with pytest.raises(UserInputError):
         set_agent_allowed_mcp_servers_in_conf_file("orchestrator", ["has space"], conf)
     # 실패한 시도가 파일을 건드리지 않았습니다.
     assert _load(conf)["agents"]["orchestrator"]["allowed_mcp_servers"] == ["filesystem"]

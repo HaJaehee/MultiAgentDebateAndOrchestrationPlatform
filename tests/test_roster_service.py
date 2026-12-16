@@ -13,7 +13,7 @@ from typing import List
 import pytest
 
 from app.agents import pool as pool_module
-from app.config import get_config, read_conf_file
+from app.config import ConfigEditError, get_config, read_conf_file
 from app.orchestration import roster_service
 from app.orchestration.roster_service import Notice, RosterService, agent_admin_lock_reason
 
@@ -295,3 +295,18 @@ def test_broken_skill_folder_is_an_empty_list(monkeypatch):
 
     monkeypatch.setattr(roster_service, "scan_skills", broken)
     assert RosterService.skills_view() == ([], None)
+
+
+def test_a_refused_edit_is_a_warning_and_a_failed_write_is_an_error():
+    """사람이 고칠 값(`ConfigEditError`)은 경고, 그 밖의 실패는 오류로 알립니다 (wiki module-boundaries §6.10)."""
+    def refused():
+        raise ConfigEditError("자기 자신은 자문 대상이 될 수 없습니다.")
+
+    def broken():
+        raise OSError("disk full")
+
+    notice = RosterService.write_conf(refused)
+    assert notice.level == "warning" and "자기 자신" in notice.message
+    notice = RosterService.write_conf(broken)
+    assert notice.level == "negative" and "disk full" in notice.message
+    assert RosterService.write_conf(lambda: None) is None

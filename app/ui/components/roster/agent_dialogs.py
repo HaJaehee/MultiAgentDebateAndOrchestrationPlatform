@@ -20,6 +20,7 @@ from app.config import (
     PEERS_TOOL_PREFIX,
     TOOL_ITERATION_CEILING,
 )
+from app.errors import UserInputError
 from app.orchestration.roster_service import RosterService
 from app.ui.components.decision_picker import DecisionPicker
 from app.ui.components.model_picker import ModelPicker
@@ -499,7 +500,7 @@ class AgentDialogs:
                 enable_s1 = mode_radio.value == "system1"
                 try:
                     dl_choice = dl_picker.result()
-                except ValueError as e:
+                except UserInputError as e:
                     ui.notify(str(e), type="warning", position="bottom-right")
                     return
                 backend_val = dl_choice.backend
@@ -530,7 +531,7 @@ class AgentDialogs:
 
                 try:
                     picked = picker.result()
-                except ValueError as e:
+                except UserInputError as e:
                     ui.notify(str(e), type="warning", position="bottom-right")
                     return
                 s2_overrides: Dict[str, Any] = {}

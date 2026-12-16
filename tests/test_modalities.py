@@ -35,6 +35,7 @@ from app.agents.llm_recovery import AnswerRecoveryMixin
 from app.config import AgentConfig, read_conf_file, set_agent_allowed_modalities_in_conf_file, write_conf_file
 from app.database.models import TurnModel
 from app.database.session import get_session_factory
+from app.errors import UserInputError
 from app.mcp.client import MCPClientConnection, ToolMedia, ToolOutput
 from app.orchestration.control import TurnControl
 from app.workspace_files import MentionAgent, expand_mentions
@@ -124,7 +125,7 @@ def test_the_setting_is_written_in_a_fixed_order_and_removed_when_empty(tmp_path
     set_agent_allowed_modalities_in_conf_file("coder", [], path)
     assert "allowed_modalities" not in read_conf_file(path)["agents"]["coder"]
 
-    with pytest.raises(ValueError):
+    with pytest.raises(UserInputError):
         set_agent_allowed_modalities_in_conf_file("coder", ["hologram"], path)
 
 

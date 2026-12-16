@@ -205,7 +205,7 @@ Listed on 2026-12-16:
 | :--- | ---: | :--- |
 | `export_mermaid.py` | 1,645 | Converts Mermaid to StarUML and standalone HTML. Imports only the standard library and is used from one place, the artifact viewer. |
 | `config/schema.py` | 1,135 | The Pydantic models of `conf.json`. Grew past the limit after v1.4.1; not yet reviewed for a split (by section is the obvious cut). |
-| `config/editors.py` | 1,070 | The named `conf.json` writes. Grew past the limit after v1.4.1; not yet reviewed. |
+| `config/editors.py` | 1,092 | The named `conf.json` writes. Grew past the limit after v1.4.1; not yet reviewed. Raised from 1,070 for `ConfigEditError` and the rule check that raises it (§6.10). |
 | `mcp/policy.py` | 1,063 | A pure judgement module: everything it decides on comes in as arguments. Only the rule grammar moved out (6.5). |
 | `orchestration/speech.py` | 1,024 | `SpeechRunner` after the split of 6.8. Grew past the limit afterwards; not yet reviewed. |
 
@@ -347,8 +347,11 @@ Steps:
 
 1. The categories, and the existing classes moved under them. Before the move, every `except ValueError` /
    `except RuntimeError` in `app/` was checked for a call that could raise one of these classes; there was none.
-2. `config/editors.py` raises `ConfigEditError` (a `UserInputError`) instead of `ValueError`, and the screens that
-   showed its message catch `UserInputError`.
+2. `config/editors.py` raises `ConfigEditError` (a `UserInputError`) instead of `ValueError`; a rule or decision backend
+   that fails the schema's own check (which must raise `ValueError` for Pydantic) is turned into one there. The model
+   and decision pickers raise `UserInputError`, and the dialogs that showed their message catch it.
+   `RosterService.write_conf` shows a `UserInputError` as a warning without a stack trace; any other failure stays an
+   error with the trace in the log.
 3. `ConfigError` from the config loader; `RosterService` catches it instead of `Exception` where it only guarded
    against a broken `conf.json`.
 

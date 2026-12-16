@@ -48,6 +48,7 @@ from app.config import (
     add_agents_to_conf_file,
     get_config,
 )
+from app.errors import UserInputError
 from app.orchestration.graph_files import free_graph_id, save_graph
 from app.orchestration.artifacts import format_roster
 from app.orchestration.graph import GraphNode, GraphSpec
@@ -594,7 +595,7 @@ def save_workflow(
         path = config_path or active_config_path() or DEFAULT_CONFIG_PATH
         try:
             keys = add_agents_to_conf_file([_conf_entry(key, agent) for key, agent in agents], path)
-        except (OSError, ValueError) as exc:
+        except (OSError, ValueError, UserInputError) as exc:  # ValueError: 추가 후 다시 읽은 설정의 검증 오류
             raise SaveRefused(f"conf.json 에 에이전트를 추가하지 못했습니다: {exc}") from exc
         reload_agent_pool()
 

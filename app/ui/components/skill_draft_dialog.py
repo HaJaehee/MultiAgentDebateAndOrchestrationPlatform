@@ -14,7 +14,7 @@ from typing import Any, Callable, Optional
 
 from nicegui import ui
 
-from app.agents.skills import SkillError
+from app.errors import UserInputError
 from app.orchestration.skill_draft import SkillDraft, draft_skill, save_draft
 
 logger = logging.getLogger(__name__)
@@ -84,7 +84,7 @@ class SkillDraftDialog:
             edited = SkillDraft(name=(name.value or "").strip(), description=description.value or "", body=body.value or "")
             try:
                 path = save_draft(edited)
-            except (SkillError, ValueError, OSError) as exc:
+            except (UserInputError, OSError) as exc:
                 ui.notify(f"스킬 저장에 실패했습니다: {exc}", type="warning", position="bottom-right", multi_line=True)
                 return
             dialog.close()

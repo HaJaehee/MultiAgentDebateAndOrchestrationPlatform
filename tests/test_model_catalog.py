@@ -15,6 +15,7 @@ from nicegui import ui
 from app.agents import model_catalog as mc
 from app.agents.model_status import ModelStatus
 from app.config import LLMConfig
+from app.errors import UserInputError
 from app.ui.components import model_picker as mp
 
 GEMINI_SECRET = "AIza-gemini-secret-value-0001"
@@ -339,7 +340,7 @@ async def test_choosing_a_connection_and_a_listed_model_writes_a_key_reference(u
         await _settle()
         assert mp.INHERIT_MODEL not in picker.model_select.options, "전역 모델 상속은 전역 연결에만 있습니다"
         assert list(picker.model_select.options)[0] == mp.CUSTOM_MODEL, "'모델 직접 입력' 은 늘 맨 위입니다"
-        with pytest.raises(ValueError):
+        with pytest.raises(UserInputError):
             picker.result()
 
         picker.model_select.value = "anthropic/claude-y"

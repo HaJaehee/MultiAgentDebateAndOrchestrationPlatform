@@ -27,6 +27,7 @@ from app.config import (
 )
 from app.config import loader
 from app.database.models import Base, SessionModel, ToolCallRecordModel
+from app.errors import UserInputError
 from app.orchestration import roster_service
 from app.orchestration.recording import TurnRecorder
 from app.orchestration.roster_service import RosterService
@@ -142,7 +143,7 @@ def test_replacing_a_rule_that_is_gone_writes_nothing(conf):
 @pytest.mark.parametrize("bad", ["nonsense(", "", "   "])
 def test_a_bad_rule_never_reaches_the_file(conf, bad):
     before = conf.read_bytes()
-    with pytest.raises(ValueError):
+    with pytest.raises(UserInputError):
         replace_tool_security_rule_in_conf_file("allow", "net(a.com)", bad, conf)
     assert conf.read_bytes() == before
 
@@ -153,7 +154,7 @@ def test_a_rule_list_written_as_one_string_can_be_edited(tmp_path):
     path.write_text(json.dumps({"tool_security": {"allow": "  net(a.com) "}}), encoding="utf-8")
     assert remove_tool_security_rule_from_conf_file("allow", "net(a.com)", path) is True
     assert _rules(path, "allow") == []
-    with pytest.raises(ValueError):
+    with pytest.raises(UserInputError):
         remove_tool_security_rule_from_conf_file("mode", "x", path)
 
 

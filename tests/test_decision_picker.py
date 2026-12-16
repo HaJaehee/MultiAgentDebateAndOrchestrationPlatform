@@ -17,6 +17,7 @@ from nicegui import ui
 from app.agents import model_catalog as mc
 from app.agents.model_status import ModelStatus
 from app.config import DecisionLLMConfig
+from app.errors import UserInputError
 from app.ui.components import decision_picker as dp
 
 JEV_SECRET = "jev-secret-value-0001"
@@ -190,7 +191,7 @@ async def test_back_to_the_default_key_clears_and_a_typed_value_is_refused(ui_pa
 
         picker.key_select.value = dp.KEY_CUSTOM
         picker.key_input.value = "sk-live-0123"
-        with pytest.raises(ValueError):
+        with pytest.raises(UserInputError):
             picker.result()
         picker.key_input.value = "MY_JEV_KEY"
         assert picker.result().fields["api_key"] == "${MY_JEV_KEY}"
@@ -257,7 +258,7 @@ def test_the_conf_editor_accepts_a_typed_backend_and_refuses_a_bad_name():
     from app.config.editors import _normalize_decision_llm_dict
 
     assert _normalize_decision_llm_dict({"backend": "My-Judge"}) == {"backend": "my-judge"}
-    with pytest.raises(ValueError, match="mado"):
+    with pytest.raises(UserInputError, match="mado"):
         _normalize_decision_llm_dict({"backend": "mado"})
 
 
@@ -290,10 +291,10 @@ async def test_backend_direct_input_is_on_top_and_saves_the_typed_name(ui_page, 
 
         picker.backend_select.value = dp.CUSTOM_BACKEND
         assert picker.backend_input.visible
-        with pytest.raises(ValueError):
+        with pytest.raises(UserInputError):
             picker.result()
         picker.backend_input.value = "my judge"
-        with pytest.raises(ValueError):
+        with pytest.raises(UserInputError):
             picker.result()
 
         picker.backend_input.value = "My-Judge"

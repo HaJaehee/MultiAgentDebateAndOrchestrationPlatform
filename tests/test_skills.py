@@ -45,6 +45,7 @@ from app.config import (
     set_skill_enabled_in_conf_file,
     write_conf_file,
 )
+from app.errors import UserInputError
 from app.orchestration.conversation import ConversationMemory
 
 
@@ -449,7 +450,7 @@ def test_an_mcp_server_cannot_take_the_skill_prefix(tmp_path: Path):
         })
     path = tmp_path / "conf.json"
     write_conf_file(path, {"agents": {"orchestrator": {"name": "O", "role": "R"}}})
-    with pytest.raises(ValueError, match="스킬 도구"):
+    with pytest.raises(UserInputError, match="스킬 도구"):
         add_mcp_server_to_conf_file("skills", command="node", config_path=path)
 
 
@@ -468,7 +469,7 @@ def test_toggling_a_skill_edits_only_the_disabled_list(tmp_path: Path):
 
     set_skill_enabled_in_conf_file("b", True, path)
     assert read_conf_file(path)["skills"]["disabled"] == ["a"]
-    with pytest.raises(ValueError):
+    with pytest.raises(UserInputError):
         set_skill_enabled_in_conf_file("../x", False, path)
 
 
@@ -479,7 +480,7 @@ def test_assigning_skills_to_an_agent(tmp_path: Path):
     assert read_conf_file(path)["agents"]["orchestrator"]["allowed_skills"] == ["a", "b"]
     set_agent_allowed_skills_in_conf_file("orchestrator", [], path)
     assert "allowed_skills" not in read_conf_file(path)["agents"]["orchestrator"]
-    with pytest.raises(ValueError):
+    with pytest.raises(UserInputError):
         set_agent_allowed_skills_in_conf_file("orchestrator", ["나쁜 이름"], path)
 
 

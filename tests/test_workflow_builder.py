@@ -32,6 +32,7 @@ from app.config import (
 )
 from app.config import editors as editors_module
 from app.config import loader as config_module
+from app.errors import UserInputError
 from app.orchestration.graph_files import load_graph
 from app.orchestration import graph_draft
 from app.orchestration import workflow_builder as wb
@@ -536,11 +537,11 @@ def test_adding_several_agents_is_all_or_nothing(tmp_path):
     before = path.read_bytes()
     one = {"agent_key": "writer", "name": "작성자", "role": "작성"}
 
-    with pytest.raises(ValueError, match="coder"):
+    with pytest.raises(UserInputError, match="coder"):
         add_agents_to_conf_file([one, {"agent_key": "coder", "name": "또 코더", "role": "구현"}], path)
-    with pytest.raises(ValueError, match="두 번"):
+    with pytest.raises(UserInputError, match="두 번"):
         add_agents_to_conf_file([one, dict(one)], path)
-    with pytest.raises(ValueError, match="이름"):
+    with pytest.raises(UserInputError, match="이름"):
         add_agents_to_conf_file([one, {"agent_key": "nameless", "name": "", "role": "역할"}], path)
     assert path.read_bytes() == before, "입력값 중 하나라도 잘못되면 conf.json에 아무것도 기록하지 않아야 합니다"
 
@@ -559,7 +560,7 @@ def test_adding_one_agent_still_behaves_as_before(tmp_path):
     assert read_conf_file(path)["agents"]["writer"] == {
         "name": "작성자", "role": "작성", "card_color": "#009688", "allowed_mcp_servers": [],
     }
-    with pytest.raises(ValueError, match="이미"):
+    with pytest.raises(UserInputError, match="이미"):
         add_agent_to_conf_file("writer", "작성자", "작성", config_path=path)
 
 

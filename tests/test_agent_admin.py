@@ -29,6 +29,7 @@ from app.config import (
 )
 from nicegui import ui
 
+from app.errors import UserInputError
 from app.orchestration import roster_service
 from app.ui.components.roster.control import AgentRosterControl
 
@@ -224,15 +225,15 @@ def test_comments_and_placeholders_survive_an_add(conf: Path):
 
 
 def test_add_rejects_duplicates_and_bad_input(conf: Path):
-    with pytest.raises(ValueError):
+    with pytest.raises(UserInputError):
         add_agent_to_conf_file("critic", "Another Critic", "Role", config_path=conf)
-    with pytest.raises(ValueError):
+    with pytest.raises(UserInputError):
         add_agent_to_conf_file("has space", "X", "Role", config_path=conf)
-    with pytest.raises(ValueError):
+    with pytest.raises(UserInputError):
         add_agent_to_conf_file("ok_key", "   ", "Role", config_path=conf)
-    with pytest.raises(ValueError):
+    with pytest.raises(UserInputError):
         add_agent_to_conf_file("ok_key", "Name", "  ", config_path=conf)
-    with pytest.raises(ValueError):
+    with pytest.raises(UserInputError):
         add_agent_to_conf_file("ok_key", "Name", "Role", overrides={"nope": 1}, config_path=conf)
 
 
@@ -254,7 +255,7 @@ def test_disable_and_enable_only_touch_the_enabled_flag(conf: Path):
 
 
 def test_the_orchestrator_cannot_be_switched_off(conf: Path):
-    with pytest.raises(ValueError):
+    with pytest.raises(UserInputError):
         set_agent_enabled_in_conf_file("orchestrator", False, conf)
     assert _load(conf)["agents"]["orchestrator"].get("enabled") is not False
 
@@ -309,7 +310,7 @@ def test_delete_keeps_the_neighbouring_comments(conf: Path):
 
 
 def test_the_orchestrator_cannot_be_deleted(conf: Path):
-    with pytest.raises(ValueError):
+    with pytest.raises(UserInputError):
         remove_agent_from_conf_file("orchestrator", conf)
     assert "orchestrator" in _load(conf)["agents"]
 
@@ -479,7 +480,7 @@ def test_stance_is_written_and_validated(conf: Path):
     set_agent_debate_stance_in_conf_file("critic", "neutral", conf)
     assert _load(conf)["agents"]["critic"]["debate_stance"] == "neutral"
 
-    with pytest.raises(ValueError):
+    with pytest.raises(UserInputError):
         set_agent_debate_stance_in_conf_file("critic", "referee", conf)
     with pytest.raises(KeyError):
         set_agent_debate_stance_in_conf_file("nope", "critic", conf)
@@ -492,7 +493,7 @@ def test_a_new_agent_can_declare_its_stance(conf: Path):
     )
     assert _load(conf)["agents"]["data_analyst"]["debate_stance"] == "critic"
 
-    with pytest.raises(ValueError):
+    with pytest.raises(UserInputError):
         add_agent_to_conf_file("other", "Other", "Role", debate_stance="referee", config_path=conf)
 
 

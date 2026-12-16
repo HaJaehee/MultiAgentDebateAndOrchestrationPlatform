@@ -42,6 +42,7 @@ from app.agents.model_catalog import (
 )
 from app.agents.model_status import ModelTarget
 from app.config import LLMConfig, resolve_env_vars
+from app.errors import UserInputError
 from app.ui.components.model_choice import CUSTOM_MODEL, CUSTOM_MODEL_LABEL, ListedModelPicker, Lister, Prober
 
 logger = logging.getLogger(__name__)
@@ -178,7 +179,7 @@ class ModelPicker(ListedModelPicker):
     def result(self) -> Optional[Dict[str, str]]:
         """conf.json의 `agents.<키>`에 기록할 필드 사전을 반환합니다. 빈 문자열은 필드 삭제(상속), 생략된 항목은 기존 값 유지를 뜻합니다.
 
-        변경된 항목이 없으면 None을 반환하며, 유효하지 않은 조합이면 화면 표시용 `ValueError`를 발생시킵니다.
+        변경된 항목이 없으면 None을 반환하며, 유효하지 않은 조합이면 화면 표시용 `UserInputError`를 발생시킵니다.
         """
         model = self.selected_model()
         connection_changed = self._connection_changed()
@@ -188,10 +189,10 @@ class ModelPicker(ListedModelPicker):
 
         conn = self.selected_connection()
         if conn.kind != INHERIT and not model:
-            raise ValueError("이 백엔드에서 사용할 모델을 선택하거나 직접 입력해 주세요.")
+            raise UserInputError("이 백엔드에서 사용할 모델을 선택하거나 직접 입력해 주세요.")
         if conn.id == CUSTOM_ID and not conn.base_ref and not conn.key_ref and not conn.provider_ref \
                 and not self.initial.plain_key:
-            raise ValueError("백엔드 직접 입력 시 API URL 또는 API 키 환경변수 이름 중 하나는 입력해야 합니다.")
+            raise UserInputError("백엔드 직접 입력 시 API URL 또는 API 키 환경변수 이름 중 하나는 입력해야 합니다.")
 
         if not connection_changed:
             return {"model": model}

@@ -49,6 +49,7 @@ from app.config import (
     set_skill_enabled_in_conf_file,
 )
 from app.database.session import get_session_factory
+from app.errors import UserInputError
 from app.mcp.manager import MCPManager
 from app.mcp.pool import get_runtime_pool
 from app.orchestration.runner import get_debate_runner
@@ -380,6 +381,10 @@ class RosterService:
         """conf.json 설정을 수정합니다. 실패 시 오류 알림을 반환하며, 성공 시 None을 반환합니다."""
         try:
             write()
+        except UserInputError as e:
+            # 사람이 고칠 값입니다 (`ConfigEditError` 등). 버그가 아니므로 스택을 남기지 않고 경고로 알립니다.
+            logger.info(f"conf.json edit refused: {e}")
+            return Notice(f"conf.json을 수정하지 못했습니다: {e}", "warning")
         except Exception as e:  # noqa: BLE001 - 설정 오류는 화면에 그대로 알립니다
             logger.error(f"Could not update MCP servers in conf.json: {e}", exc_info=True)
             return Notice(f"conf.json을 수정하지 못했습니다: {e}", "negative")
