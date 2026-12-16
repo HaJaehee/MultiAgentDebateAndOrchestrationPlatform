@@ -10,7 +10,7 @@ import json
 import logging
 import uuid
 from datetime import datetime
-from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
+from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional, Tuple
 
 from app.agents.base import Agent
 from app.agents.llm_types import LLMUnavailableError
@@ -421,7 +421,10 @@ class SynthesisPhaseExecutor(PhaseExecutor):
     def build_synthesis_prompt(
         self, state: DebateState, agent: Optional[Agent] = None
     ) -> List[Dict[str, Any]]:
-        """Constructs prompt for orchestrator final consensus & artifact generation."""
+        """Constructs prompt for orchestrator final consensus & artifact generation.
+
+        `agent` 가 없으면(테스트·미리보기) 전사를 자르지 않고, 요약도 싣지 않습니다.
+        """
         model = agent.model if agent is not None else "gpt-4o"
         budget = (
             context_budget(agent, tools=self.conversation.tools_for(agent, state)) - 512
@@ -432,132 +435,40 @@ class SynthesisPhaseExecutor(PhaseExecutor):
             model=model,
             token_cap=int(budget * memory.USER_RECORD_SHARE) if agent is not None else 10 ** 9,
         )
-        placeholders = memory.placeholders_for(state, record, plan_pinned=False)
+        render = _speech_renderer(memory.placeholders_for(state, record, plan_pinned=False))
 
-        def render(index: int, msg: DebateMessage) -> str:
-            prefix = "### [User]" if msg.sender_key == "user" else f"### {msg.speaker_label}"
-            pinned = placeholders.get(index)
-            if pinned:
-                return f"{prefix}:\n{pinned}\n"
-            if msg.sender_key == "user":
-                return f"{prefix}:\n{msg.content}\n"
-            # 발언자가 실행한 도구 및 직접 수신한 첨부 파일 정보 — 최종 결론 도출 시 발언자의 주장만으로 판단하지 않도록 보강합니다 (`observed`).
-            return f"{prefix}:\n{observed.peer_view(msg, strip_reasoning_trace(msg.content))}\n"
-
-        summary = memory.summary_block(state) if agent is not None else ""
-        start = 0
-        if summary:
-            full_cost = sum(
-                memory.text_tokens(model, render(i, m))
-                for i, m in enumerate(state.messages) if m.msg_type != "error" and turns.in_main_record(m)
-            )
-            if full_cost + memory.text_tokens(model, record.text) > budget:
-                start = state.summary_through
-            else:
-                summary = ""
-        usable = [
-            (i, m) for i, m in enumerate(state.messages)
-            if i >= start and m.msg_type != "error" and turns.in_main_record(m)
-        ]
+        summary, start = "", 0
+        if agent is not None:
+            summary, start = _summary_and_start(state, model, record.text, budget, render)
+        usable = [(i, m) for i, m in enumerate(state.messages) if i >= start and _in_transcript(m)]
 
         if agent is None:
             kept, dropped = [render(i, m) for i, m in usable], 0
         else:
-            budget -= memory.text_tokens(model, record.text) + memory.text_tokens(model, summary)
-            kept_rev: List[str] = []
-            dropped = 0
-            for index, msg in reversed(usable):
-                block = render(index, msg)
-                probe = [{"role": "user", "content": "\n".join([block] + kept_rev)}]
-                if kept_rev and budget > 0 and estimate_tokens(agent.model, probe) > budget:
-                    dropped = len(usable) - len(kept_rev)
-                    break
-                kept_rev.insert(0, block)
-            kept = kept_rev
-
+            room = budget - memory.text_tokens(model, record.text) - memory.text_tokens(model, summary)
+            kept, dropped = _newest_that_fit(usable, render, agent.model, room)
         if dropped:
-            logger.warning(
-                f"Synthesis transcript trimmed: dropped {dropped} of {len(usable)} message(s) "
-                f"(max_context_window={agent.max_context_window})"
-            )
-            state.context_dropped += dropped
-            memory_tool = self.conversation.memory_search_tool_for(agent, state)
-            notice = context_trim_notice(dropped, memory_tool)
-            if memory_tool:
-                notice += (
-                    f"\n[생략된 초반 라운드가 결론에 필요하면 `{memory_tool}` 로 "
-                    f"이 대화의 그래프를 찾아보세요 — 토론 중에 에이전트들이 "
-                    f"핵심을 그곳에 남겼을 수 있습니다.]"
-                )
-            kept.insert(0, notice + "\n")
+            kept.insert(0, self._trim_notice(state, agent, dropped, len(usable)) + "\n")
 
-        full_transcript = "\n".join(kept)
-
-        early_stop = ""
-        if state.stopped_early:
-            if state.interrupted:
-                why = (
-                    "서버가 다시 시작되어 토론이 예정보다 일찍 끊겼고, 유저가 지금까지의 논의로 "
-                    "결론을 내도록 골랐습니다"
-                )
-            elif state.budget_stopped:
-                why = "이번 턴의 토큰 예산을 다 써서 예정된 라운드보다 일찍 토론을 마쳤습니다"
-            else:
-                why = "유저가 예정된 라운드보다 일찍 토론을 정지시켰습니다"
-            early_stop = (
-                f"\n[주의] {why} "
-                f"(진행: {state.current_round}/{state.max_rounds} 라운드). 남은 라운드에서 "
-                f"나왔을 의견을 추측해 채우지 말고, 지금까지 오간 논의만으로 정리하되 "
-                f"아직 검토되지 못한 쟁점을 보고서에 명시하세요.\n"
-            )
-        elif state.converged_round is not None:
-            early_stop = (
-                f"\n[참고] Round {state.converged_round} 에서 결정 장부가 수렴해(미해결 쟁점 없음, 새 결정 없음) "
-                f"남은 라운드를 건너뛰었습니다 (진행: {state.current_round}/{state.max_rounds} 라운드). "
-                f"미완료 중단이 아니라 상호 합의에 도달한 것이므로 이를 반영하여 최종 결론을 정리하세요.\n"
-            )
-
-        missing = ""
-        if state.failed_agent_keys:
-            missing = (
-                f"\n[주의] 다음 에이전트는 LLM 연결 실패로 이번 토론에서 발언하지 못했습니다: "
-                f"{', '.join(state.failed_agent_keys)}. 이들의 의견을 추측해서 채우지 말고, "
-                f"보고서에 누락 사실을 명시하세요.\n"
-            )
-
-        completion = ""
-        if state.plan_tasks:
-            speeches: Dict[str, int] = {}
-            for m in state.messages[state.turn_message_start:]:
-                if turns.kind_of(m) == turns.KIND_SPEECH and m.msg_type != "error":
-                    speeches[m.sender_key] = speeches.get(m.sender_key, 0) + 1
-            completion = "\n" + plan_gate.completion_block(
-                state.plan_tasks, speeches, state.failed_agent_keys
-            ) + "\n"
-
-        pinned = "".join(f"{part}\n\n" for part in (record.text, summary) if part)
-        prompt = (
-            f"[User Goal]: {state.user_prompt}\n\n"
-            f"{pinned}"
-            f"[Full Multi-Agent Debate Transcript]:\n{full_transcript}\n"
-            f"{early_stop}"
-            f"{missing}"
-            f"{completion}\n"
-            f"수석 오케스트레이터로서 토론을 종합해 최종 합의 보고서를 작성하세요. "
-            f"이 보고서가 맡는 것은 **결론과 종합 다이어그램까지**입니다.\n"
-            f"다음 {'세' if completion else '두'} 가지만 쓰세요:\n"
-            f"1. **최종 합의 결론** — 결정 사항과 그 근거, 채택하지 않은 대안과 이유, "
-            f"남은 쟁점과 위험\n"
-            f"2. **종합 Mermaid 다이어그램** 하나 (```mermaid 블록. 노드 라벨에 괄호를 쓸 때는 "
-            f'A["결제 서비스 (Payment)"] 처럼 반드시 큰따옴표로 감쌀 것)\n'
-            + (f"3. {plan_gate.COMPLETION_INSTRUCTION}\n" if completion else "") +
-            "\n"
-            "[하지 말 것] 소스 코드를 다시 쓰거나 붙여 넣지 마세요. 코드는 전문가 발언과 작업 "
-            "공간 파일에 이미 있고, 산출물 탭에도 전문가 발언에서 따로 모읍니다. 코드가 필요한 "
-            "자리는 파일 경로·모듈·함수 이름으로만 가리키세요.\n\n"
-            f"{memory.CITE_INSTRUCTION}"
-        )
+        prompt = _synthesis_request(state, record.text, summary, "\n".join(kept))
         return [{"role": "user", "content": prompt}]
+
+    def _trim_notice(self, state: DebateState, agent: Agent, dropped: int, total: int) -> str:
+        """잘라 낸 발언 수를 기록하고, 합성 모델에게 생략 사실(과 찾아볼 도구)을 알리는 문장."""
+        logger.warning(
+            f"Synthesis transcript trimmed: dropped {dropped} of {total} message(s) "
+            f"(max_context_window={agent.max_context_window})"
+        )
+        state.context_dropped += dropped
+        memory_tool = self.conversation.memory_search_tool_for(agent, state)
+        notice = context_trim_notice(dropped, memory_tool)
+        if memory_tool:
+            notice += (
+                f"\n[생략된 초반 라운드가 결론에 필요하면 `{memory_tool}` 로 "
+                f"이 대화의 그래프를 찾아보세요 — 토론 중에 에이전트들이 "
+                f"핵심을 그곳에 남겼을 수 있습니다.]"
+            )
+        return notice
 
     # ------------------------------------------------- 다이어그램 문법 자가 수선
 
@@ -908,3 +819,141 @@ class SynthesisPhaseExecutor(PhaseExecutor):
 
         return artifacts
 
+
+# ------------------------------------------------- 합성 프롬프트 조각
+
+
+def _in_transcript(msg: DebateMessage) -> bool:
+    """합성 전사에 싣는 메시지: 오류가 아니고 본 토론의 기록 (서브 토론 안의 발언은 뺍니다)."""
+    return msg.msg_type != "error" and turns.in_main_record(msg)
+
+
+def _speech_renderer(placeholders: Dict[int, str]) -> Callable[[int, DebateMessage], str]:
+    """전사의 메시지 하나를 `### 발언자:` 블록으로. 고정된 자리(`placeholders`)는 그 글로 바꿉니다."""
+
+    def render(index: int, msg: DebateMessage) -> str:
+        prefix = "### [User]" if msg.sender_key == "user" else f"### {msg.speaker_label}"
+        pinned = placeholders.get(index)
+        if pinned:
+            return f"{prefix}:\n{pinned}\n"
+        if msg.sender_key == "user":
+            return f"{prefix}:\n{msg.content}\n"
+        # 발언자가 실행한 도구 및 직접 수신한 첨부 파일 정보 — 최종 결론 도출 시 발언자의 주장만으로 판단하지 않도록 보강합니다 (`observed`).
+        return f"{prefix}:\n{observed.peer_view(msg, strip_reasoning_trace(msg.content))}\n"
+
+    return render
+
+
+def _summary_and_start(
+    state: DebateState,
+    model: str,
+    record_text: str,
+    budget: int,
+    render: Callable[[int, DebateMessage], str],
+) -> Tuple[str, int]:
+    """(실을 요약, 전사를 시작할 메시지 번호). 전사 전체가 예산에 들면 요약 없이 처음부터 싣습니다."""
+    summary = memory.summary_block(state)
+    if not summary:
+        return "", 0
+    full_cost = sum(
+        memory.text_tokens(model, render(i, m))
+        for i, m in enumerate(state.messages) if _in_transcript(m)
+    )
+    if full_cost + memory.text_tokens(model, record_text) > budget:
+        return summary, state.summary_through
+    return "", 0
+
+
+def _newest_that_fit(
+    usable: List[Tuple[int, DebateMessage]],
+    render: Callable[[int, DebateMessage], str],
+    model: str,
+    budget: int,
+) -> Tuple[List[str], int]:
+    """최근 발언부터 거꾸로 예산에 드는 만큼 담습니다. (담은 블록, 버린 수). 최소 하나는 담습니다."""
+    kept_rev: List[str] = []
+    for index, msg in reversed(usable):
+        block = render(index, msg)
+        probe = [{"role": "user", "content": "\n".join([block] + kept_rev)}]
+        if kept_rev and budget > 0 and estimate_tokens(model, probe) > budget:
+            return kept_rev, len(usable) - len(kept_rev)
+        kept_rev.insert(0, block)
+    return kept_rev, 0
+
+
+def _early_stop_note(state: DebateState) -> str:
+    """예정보다 일찍 끝난 까닭(끊김·예산·정지) 또는 수렴해 건너뛴 라운드. 해당 없으면 빈 문자열."""
+    if state.stopped_early:
+        if state.interrupted:
+            why = (
+                "서버가 다시 시작되어 토론이 예정보다 일찍 끊겼고, 유저가 지금까지의 논의로 "
+                "결론을 내도록 골랐습니다"
+            )
+        elif state.budget_stopped:
+            why = "이번 턴의 토큰 예산을 다 써서 예정된 라운드보다 일찍 토론을 마쳤습니다"
+        else:
+            why = "유저가 예정된 라운드보다 일찍 토론을 정지시켰습니다"
+        return (
+            f"\n[주의] {why} "
+            f"(진행: {state.current_round}/{state.max_rounds} 라운드). 남은 라운드에서 "
+            f"나왔을 의견을 추측해 채우지 말고, 지금까지 오간 논의만으로 정리하되 "
+            f"아직 검토되지 못한 쟁점을 보고서에 명시하세요.\n"
+        )
+    if state.converged_round is not None:
+        return (
+            f"\n[참고] Round {state.converged_round} 에서 결정 장부가 수렴해(미해결 쟁점 없음, 새 결정 없음) "
+            f"남은 라운드를 건너뛰었습니다 (진행: {state.current_round}/{state.max_rounds} 라운드). "
+            f"미완료 중단이 아니라 상호 합의에 도달한 것이므로 이를 반영하여 최종 결론을 정리하세요.\n"
+        )
+    return ""
+
+
+def _missing_note(state: DebateState) -> str:
+    """LLM 연결 실패로 발언하지 못한 에이전트. 없으면 빈 문자열."""
+    if not state.failed_agent_keys:
+        return ""
+    return (
+        f"\n[주의] 다음 에이전트는 LLM 연결 실패로 이번 토론에서 발언하지 못했습니다: "
+        f"{', '.join(state.failed_agent_keys)}. 이들의 의견을 추측해서 채우지 말고, "
+        f"보고서에 누락 사실을 명시하세요.\n"
+    )
+
+
+def _completion_note(state: DebateState) -> str:
+    """승인된 계획의 태스크별 기록 (이번 턴에 누가 몇 번 말했는지). 계획 태스크가 없으면 빈 문자열."""
+    if not state.plan_tasks:
+        return ""
+    speeches: Dict[str, int] = {}
+    for m in state.messages[state.turn_message_start:]:
+        if turns.kind_of(m) == turns.KIND_SPEECH and m.msg_type != "error":
+            speeches[m.sender_key] = speeches.get(m.sender_key, 0) + 1
+    return "\n" + plan_gate.completion_block(
+        state.plan_tasks, speeches, state.failed_agent_keys
+    ) + "\n"
+
+
+def _synthesis_request(state: DebateState, record_text: str, summary: str, transcript: str) -> str:
+    """합성 프롬프트 본문: 목표 → 고정 기록·요약 → 전사 → 주의 문구 → 쓸 것과 하지 말 것."""
+    completion = _completion_note(state)
+    pinned = "".join(f"{part}\n\n" for part in (record_text, summary) if part)
+    return (
+        f"[User Goal]: {state.user_prompt}\n\n"
+        f"{pinned}"
+        f"[Full Multi-Agent Debate Transcript]:\n{transcript}\n"
+        f"{_early_stop_note(state)}"
+        f"{_missing_note(state)}"
+        f"{completion}\n"
+        f"수석 오케스트레이터로서 토론을 종합해 최종 합의 보고서를 작성하세요. "
+        f"이 보고서가 맡는 것은 **결론과 종합 다이어그램까지**입니다.\n"
+        f"다음 {'세' if completion else '두'} 가지만 쓰세요:\n"
+        f"1. **최종 합의 결론** — 결정 사항과 그 근거, 채택하지 않은 대안과 이유, "
+        f"남은 쟁점과 위험\n"
+        f"2. **종합 Mermaid 다이어그램** 하나 (```mermaid 블록. 노드 라벨에 괄호를 쓸 때는 "
+        f'A["결제 서비스 (Payment)"] 처럼 반드시 큰따옴표로 감쌀 것)\n'
+        + (f"3. {plan_gate.COMPLETION_INSTRUCTION}\n" if completion else "") +
+        "\n"
+        "[하지 말 것] 소스 코드를 다시 쓰거나 붙여 넣지 마세요. 코드는 전문가 발언과 작업 "
+        "공간 파일에 이미 있고, 산출물 탭에도 전문가 발언에서 따로 모읍니다. 코드가 필요한 "
+        "자리는 파일 경로·모듈·함수 이름으로만 가리키세요.\n\n"
+        f"{memory.CITE_INSTRUCTION}"
+    )
