@@ -129,6 +129,8 @@ is fixed but left in the list also fails the test, so the list can only shrink.
 
   The module paths in this table stay where they are when the code is restructured (6.2), even when a module would
   otherwise move to another layer.
+- [tests/test_module_size.py](file:///d:/MultiAgentDebateOrchestration/tests/test_module_size.py) — no module under
+  `app/` passes 1,000 lines, and the ones already over it do not grow (§6.6).
 - [tests/test_events.py](file:///d:/MultiAgentDebateOrchestration/tests/test_events.py) — event names are
   written only as `EventType` members, every member is sent somewhere, and the snapshot reducers handle only
   known events.
@@ -191,11 +193,24 @@ hidden by imports inside functions:
 
 ### 6.6. Files left whole
 
-- `export_mermaid.py` (1,618 lines, the only file over 1,000) converts Mermaid to StarUML and standalone HTML.
-  It imports only the standard library and is used from one place, the artifact viewer.
-- `mcp/policy.py` (952 lines) is a pure judgement module: everything it decides on comes in as arguments.
-  Only the rule grammar moved out (6.5).
-- `security.py` and `mermaid_lint.py` were under 1,000 lines and in no import cycle, so they were out of scope.
+A module under `app/` may not pass 1,000 lines. The files already over it are listed with their current length in
+`OVERSIZED` in [tests/test_module_size.py](file:///d:/MultiAgentDebateOrchestration/tests/test_module_size.py), and
+may not grow past that number. Like `KNOWN_VIOLATIONS`, the list only shrinks: a file that gets shorter must have its
+number lowered, and one that drops under 1,000 lines leaves the list. A listed file that has to grow either gets split
+or has its number raised in the same commit, with the reason in the commit message.
+
+Listed on 2026-12-16:
+
+| File | Lines | Why it is still whole |
+| :--- | ---: | :--- |
+| `export_mermaid.py` | 1,645 | Converts Mermaid to StarUML and standalone HTML. Imports only the standard library and is used from one place, the artifact viewer. |
+| `config/schema.py` | 1,135 | The Pydantic models of `conf.json`. Grew past the limit after v1.4.1; not yet reviewed for a split (by section is the obvious cut). |
+| `config/editors.py` | 1,070 | The named `conf.json` writes. Grew past the limit after v1.4.1; not yet reviewed. |
+| `mcp/policy.py` | 1,063 | A pure judgement module: everything it decides on comes in as arguments. Only the rule grammar moved out (6.5). |
+| `orchestration/speech.py` | 1,024 | `SpeechRunner` after the split of 6.8. Grew past the limit afterwards; not yet reviewed. |
+
+`ui/components/chat_feed/cards.py` (1,070 lines) was split the same day instead of being listed (§6.9).
+`security.py` and `mermaid_lint.py` were under 1,000 lines and in no import cycle, so the v1.4.1 restructuring left them out.
 
 ### 6.7. Planned but not done
 
