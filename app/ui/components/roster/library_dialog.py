@@ -55,7 +55,7 @@ class LibraryAddComponent:
                 ui.label("라이브러리에서 에이전트 추가").classes("text-lg font-bold")
                 ui.button(
                     "라이브러리 관리", icon="edit_note", on_click=lambda: ui.navigate.to(LIBRARY_PAGE),
-                ).props("flat dense no-caps color=teal-3").classes("text-[11px]").tooltip(
+                ).props("flat dense no-caps color=teal-3").classes("text-[11px] mado-flash-once").tooltip(
                     "라이브러리의 에이전트를 추가·수정·삭제하는 관리 페이지로 이동합니다.")
             self.issues_box = ui.column().classes("w-full")
             with ui.column().classes("w-full gap-2 max-h-[66vh] overflow-y-auto pr-1"):

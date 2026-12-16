@@ -573,6 +573,20 @@ div.mado-math-fallback {
     50%      { box-shadow: 0 0 0 5px rgba(99, 102, 241, 0); }
 }
 
+/* 대화상자를 열 때 눈여겨볼 버튼을 노란 배경으로 한 번만 비춥니다 ('에이전트 만들기',
+   '라이브러리 관리'). 대화상자가 떠오르는 동안(약 0.3초) 기다렸다가 비추고 사라집니다.
+   Quasar 의 `text-*` 색은 `!important` 라 애니메이션으로 바꿀 수 없으므로, 노란 배경
+   위에서 읽히도록 글자는 `-webkit-text-fill-color` 로 잠깐 어둡게 칠합니다. */
+.mado-flash-once {
+    border-radius: 4px;
+    animation: mado-flash-once 1.8s ease-in-out 0.3s 1 backwards;
+}
+@keyframes mado-flash-once {
+    0%       { background-color: transparent; -webkit-text-fill-color: currentColor; }
+    15%, 55% { background-color: #facc15;     -webkit-text-fill-color: #1e293b; }
+    100%     { background-color: transparent; -webkit-text-fill-color: currentColor; }
+}
+
 /* 타임라인 최하단에 표시되는 실시간 생성 바. 사용자의 시선이 머무는 피드 영역에
    대화가 흐르는 이 자리입니다. */
 .live-strip {

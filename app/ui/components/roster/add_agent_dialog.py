@@ -89,7 +89,7 @@ class AddAgentDialog:
                 ui.label("에이전트 추가").classes("text-lg font-bold")
                 ui.button("에이전트 만들기", icon="chat", on_click=lambda: self.open_chat()).props(
                     "flat dense no-caps color=teal-3"
-                ).tooltip("도우미와 대화하여 아래 양식을 채웁니다 (쉬운 화면의 '나만의 에이전트 만들기')")
+                ).classes("mado-flash-once").tooltip("도우미와 대화하여 아래 양식을 채웁니다 (쉬운 화면의 '나만의 에이전트 만들기')")
             ui.label(
                 "conf.json에 저장되어 향후 생성되는 모든 세션에 적용됩니다. "
                 "이미 토론이 시작된 세션은 시작 시점의 구성을 그대로 유지합니다."
