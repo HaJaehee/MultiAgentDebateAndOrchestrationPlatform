@@ -65,7 +65,9 @@ app/
 ├── timestamps.py                    176   발언·턴·보고서 시각 표기 (화면·문서·보고서 공용)
 ├── session_ops.py                   593   세션 롤백·이어받기, 피드 기록 조회, 유휴 작업 공간 유지보수
 ├── export.py                        239   대화 → 마크다운 문서
-├── export_mermaid.py              1,618   Mermaid → StarUML·HTML 변환 (외부 의존 없음)
+├── export_mermaid/                        Mermaid → StarUML·HTML 변환 (외부 의존 없음)
+│   ├── staruml.py                   939   StarUML .mdj 변환 (순서도·클래스·시퀀스)
+│   └── standalone_html.py           715   독립 실행형 HTML 과 SVG 정리 함수
 ├── mermaid_lint.py                  491   다이어그램 문법 검사·복구
 ├── workspace_files.py               797   작업 공간 파일 목록·@언급·업로드·다운로드 (경로 안전장치)
 ├── diagnostics.py                   394   이벤트 루프 정체 스택·브라우저 끊김 보고
@@ -276,10 +278,10 @@ app/
 
 ## 큰 파일
 
-1,000줄이 넘는 파일은 둘입니다.
+큰 파일 두 가지의 사정은 이렇습니다.
 
-**`export_mermaid.py` (1,618줄)** — 외부 의존 없이 Mermaid 를 StarUML·HTML 로 옮기는 독립 변환기. 다른
-모듈과 얽히지 않아 나누지 않았습니다.
+**`export_mermaid/`** — 외부 의존 없이 Mermaid 를 StarUML·HTML 로 옮기는 독립 변환기. 한 파일(1,651줄)이던 것을
+StarUML 변환(`staruml.py`)과 독립 HTML(`standalone_html.py`)로 나눴습니다.
 
 **`mcp/policy.py` (952줄)** — 도구 호출 판정 한 가지 일을 합니다. 규칙 문법만 `tool_rules.py` 로 내렸습니다.
 

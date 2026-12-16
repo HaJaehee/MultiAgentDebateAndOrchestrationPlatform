@@ -203,13 +203,13 @@ Listed on 2026-12-16:
 
 | File | Lines | Why it is still whole |
 | :--- | ---: | :--- |
-| `export_mermaid.py` | 1,651 | Converts Mermaid to StarUML and standalone HTML. Imports only the standard library and is used from one place, the artifact viewer. |
 | `config/schema.py` | 1,135 | The Pydantic models of `conf.json`. Grew past the limit after v1.4.1; not yet reviewed for a split (by section is the obvious cut). |
 | `mcp/policy.py` | 1,063 | A pure judgement module: everything it decides on comes in as arguments. Only the rule grammar moved out (6.5). |
 | `orchestration/speech.py` | 1,024 | `SpeechRunner` after the split of 6.8. Grew past the limit afterwards; not yet reviewed. |
 
 `ui/components/chat_feed/cards.py` (1,070 lines) was split the same day instead of being listed (§6.9).
 `config/editors.py` was listed at 1,132 lines and split into a package later the same day (§6.13).
+`export_mermaid.py` was listed at 1,651 lines and split into a package on 2026-12-17 (§6.14).
 `security.py` and `mermaid_lint.py` were under 1,000 lines and in no import cycle, so the v1.4.1 restructuring left them out.
 
 ### 6.7. Planned but not done
@@ -468,3 +468,18 @@ package `__init__` exports the same 30 names as before, and `app.config` imports
 uses only `app.config.get_config` and `AgentConfig` and none of the writers. Two tests reach inside: the
 workflow builder's single-write test now patches `editors._base.write_conf_file`, and the decision backend test
 imports `_normalize_decision_llm_dict` from `editors.model_settings`. The file left `OVERSIZED`.
+
+### 6.14. `export_mermaid.py` split, then its flowchart and sequence converters (2026-12-17)
+
+`export_mermaid.py` held two jobs that never call each other: the StarUML `.mdj` converter and the standalone
+HTML viewer. Most of the HTML half is CSS and JS written inside one f-string. The file became a package, and the
+code moved line for line:
+
+| Module | Lines | What it holds |
+| :--- | ---: | :--- |
+| `staruml.py` | 939 | `MermaidToStarUMLConverter`, the class-diagram pieces, `convert_mermaid_to_staruml_mdj` |
+| `standalone_html.py` | 715 | `generate_mermaid_standalone_html` (CSS and JS inside the template), `SVG_SANITIZE_JS` (also used by `ui/mermaid_export.py`) |
+
+The package `__init__` exports the same four names, so `artifact_viewer`, `ui/mermaid_export` and the tests did not
+change. The CSS and JS stay inside the Python template. As separate files they would be read at run time, the bundle
+packager would have to ship them, and the brace escaping of the template would change.
