@@ -398,3 +398,51 @@ Still long or branchy: `export_mermaid._convert_class_diagram` (CC 55), the tria
 `build_edit` (CC 41–44), `graph.validate_graph` (42), `diagnostic_loop.collect_round_attempts` (42),
 `approvals.set_plan_approval` (41), `agent_dialogs.open_model_settings` (192 lines, CC 40),
 `synthesis.build_synthesis_prompt` (CC 35), `editors._new_agent_block` (CC 32).
+
+### 6.12. The remaining long functions, split (2026-12-16)
+
+The functions listed at the end of §6.11 were split in the same way: behaviour unchanged, one commit per
+function (the two trial pages one each). Two things were left out on purpose. The StarUML project wrapper
+of the class diagram stays separate from the other converters. The trial pages' entry check (trial off →
+visitor → login redirect) stays inline in each page and is not shared yet. No test caps function
+complexity.
+
+| Function | Before | Steps now | Largest step |
+| :--- | :--- | :--- | :--- |
+| `export_mermaid._convert_class_diagram` | 281 lines, CC 55 | `_parse_class_lines` (`_ensure_class`, `_relation_from_match` → `_relation_kind`, `_aggregation`), `_layout_classes`, `_class_element`, `_relation_element` (`_association_end`, `_edge_label`), `_class_view`, `_relation_view`, `_class_project_json` | CC 7 (body) |
+| trial `build_start` (page `trial_start`) | 141 lines, CC 34 | `_template_heading`, `_input_card` → `_input_field`, `_participant_grid`, `_strategy_panel`, `_start_row` (`_show_problems`, `_launch_debate`) | CC 9 |
+| trial `build_edit` (page `trial_edit`) | 152 lines, CC 16 + 7 inner functions | `_load_copy`, `_basics_card`, `_ParticipantEditor` (cards, `remove`, `add`), `_edit_actions`, `_save`, `_remove_copy` | CC 10 |
+| `graph.validate_graph` | 94 lines, CC 42 | `_node_errors`, `_agent_problem`, `_edge_errors`, `_path_errors`, `_reach_warnings`, `_max_calls` | CC 13 |
+| `diagnostic_loop.collect_round_attempts` | CC 42 | `_messages_by_round`, `_RoundScan` (`add`, `active_failures`), `_add_failure_signatures`, `_add_open_issues`, `_add_patch_signatures` | CC 15 |
+| `approvals.set_plan_approval` | CC 41 | `_can_draw_plan`, `_plan_tasks`, `_plan_header`, `_plan_intro`, `_plan_task` (`_plan_alternatives`, `_plan_task_toggles`), `_plan_actions` | CC 10 |
+| `agent_dialogs.open_model_settings` | 192 lines, CC 40 | `_model_sources`, `_model_dialog_title`, `_model_mode_radio`, `_system1_box` (`_decision_key_badge`), `_emphasise_system1`, `_save_model_settings` (`_clamped`, `_split_system2`) | CC 8 (body) |
+| `synthesis.build_synthesis_prompt` | CC 35 | `_trim_notice`, `_speech_renderer`, `_summary_and_start`, `_newest_that_fit`, `_early_stop_note`, `_missing_note`, `_completion_note`, `_synthesis_request` | CC 10 (body) |
+| `editors._new_agent_block` | CC 32 | `_required_text`, `_reject_unknown` (also used by the decision-LLM and model-settings checks, same messages), `_require_stance`, `_appearance`, `_known_fields` | CC 12 (body) |
+
+Golden masters, recorded before and after and compared byte for byte:
+
+- **class diagram**: 4,000 random diagrams with classes, members, every relation kind, labels and
+  cardinalities; the `.mdj` with StarUML ids numbered by first appearance.
+- **validate_graph**: 6,000 random graphs, errors and warnings.
+- **collect_round_attempts**: 5,000 random message lists.
+- **_new_agent_block**: 30,000 inputs; the block or the exception message.
+- **build_synthesis_prompt**: 1,500 states (strategies, early stop, missing speakers, approved tasks,
+  context limits); the prompt, the trim notices and `context_dropped`.
+- **screens**: the panel was built in a NiceGUI `Client` with no server. Events were fired at elements
+  found by text and icon. Each step recorded the element tree and what went outside: notify, dialog,
+  navigation, conf writes and stub calls.
+  - Plan approval card: 27 scenarios, 237 steps.
+  - Model dialog: 136 scenarios, 452 steps.
+  - Trial pages: 33 pages, 271 steps, including the element numbers in the upload URL. Only the client
+    uuid was removed.
+
+Afterwards the screens were also checked in the real app, on a copy of the config, a scratch DB and a fake
+LLM:
+
+- **Model dialog**: switching to System 1 highlighted the System 1 box, and saving wrote `decision_llm`.
+- **Plan card**: an alternative filled the task. Typing a comment swapped [승인] for [수정 요청], and the
+  approved task reached the debate.
+- **Trial pages**: the login redirect, the empty-field error, the example fill and copy → edit all worked.
+  On the edit page we checked participant limits at 6 and 2, the stance field for the for/against debate,
+  a failed save with an empty title, save and start, and delete cancel and confirm. The server log showed
+  no errors.
