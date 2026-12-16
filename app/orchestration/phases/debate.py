@@ -11,7 +11,7 @@
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Any, Awaitable, Callable, Dict, List, Optional, Tuple
+from typing import TYPE_CHECKING, Any, Awaitable, Callable, Dict, List, Optional, Set, Tuple
 
 from app.agents.base import Agent
 from app.agents.llm_context import context_budget
@@ -173,84 +173,18 @@ class DebatePhaseExecutor(PhaseExecutor):
                     done=spoken if resuming_round else None,
                     redo=redo,
                 )
-                if stopped_early:
-                    break
-                if round_num < max_rounds and not (control is not None and control.stop_requested):
-                    ending, round_ledger = await self._close_round(
-                        db,
-                        state,
-                        setup,
-                        round_num,
-                        on_event=on_event,
-                        previous=round_ledger,
-                        round_ledgers=round_ledgers,
-                        control=control,
-                    )
-                    if ending is not None:
-                        stopped_early = ending == turns.EARLY_END_BUDGET
-                        break
-                    await _sub_debate(round_num)
-                continue
-
-            if resuming_round and record.nominated is not None:
-                by_key = {a.key: a for a in setup.active_agents}
-                speakers = [by_key[key] for key in record.nominated if key in by_key]
             else:
-                speakers = await self.select_speakers(
-                    db=db,
-                    state=state,
-                    strategy=strategy,
-                    orchestrator=orchestrator_agent,
-                    active_agents=setup.active_agents,
-                    round_num=round_num,
-                    custom_instructions=setup.custom_instructions,
-                    on_event=on_event,
-                )
-
-            skip = spoken if resuming_round else set()
-            for speaker_index, agent in enumerate(speakers):
-                if agent.key in skip:
-                    continue
-                await self.recorder.apply_interjections(
-                    db=db,
-                    state=state,
+                stopped_early = await self._run_sequential_round(
+                    db,
+                    state,
+                    setup,
+                    strategy,
+                    round_num,
+                    nominated=record.nominated if resuming_round else None,
+                    skip=spoken if resuming_round else set(),
                     control=control,
-                    round_number=round_num,
                     on_event=on_event,
-                )
-                if control is not None and control.stop_requested:
-                    stopped_early = True
-                    break
-
-                state.current_speaker = agent.name
-                if on_event:
-                    await on_event({
-                        "type": EventType.STATUS_CHANGED,
-                        "status": "debating",
-                        "speaker": agent.name,
-                        "round": round_num,
-                    })
-
-                instruction = instruction_for_turn(strategy, agent, speakers, speaker_index, state)
-                if agent.key in redo:
-                    instruction = f"{turns.resume_notice(redo.pop(agent.key))}\n\n{instruction}".strip()
-                await self.speech.speak(
-                    db=db,
-                    state=state,
-                    agent=agent,
-                    prompt_messages=await self.conversation.context_for_speech(
-                        state,
-                        agent,
-                        instruction,
-                        # 넘치는 기록을 요약으로 접는 쪽. 오케스트레이터가 없는 턴은 발언자 자신이 접습니다.
-                        orchestrator=orchestrator_agent if state.orchestrated else agent,
-                        on_event=on_event,
-                    ),
-                    custom_instructions=setup.custom_instructions,
-                    round_number=round_num,
-                    msg_type="agent",
-                    on_event=on_event,
-                    control=control,
+                    redo=redo,
                 )
 
             if stopped_early:
@@ -272,6 +206,86 @@ class DebatePhaseExecutor(PhaseExecutor):
                     break
                 await _sub_debate(round_num)
         return stopped_early
+
+    async def _run_sequential_round(
+        self,
+        db: Any,
+        state: DebateState,
+        setup: "TurnSetup",
+        strategy: BaseDebateStrategy,
+        round_num: int,
+        *,
+        nominated: Optional[List[str]],
+        skip: Set[str],
+        control: Optional[TurnControl],
+        on_event: Optional[EventCallback],
+        redo: Dict[str, List[Dict[str, Any]]],
+    ) -> bool:
+        """순서대로 발언하는 라운드 하나. 사용자가 멈추면 True 를 돌려줍니다.
+
+        `nominated` 는 이어 가는 라운드에서 이미 정해 둔 발언자 키 목록이고, 없으면 새로 고릅니다.
+        `skip` 은 이어 가는 라운드에서 이미 발언을 마친 에이전트 키입니다.
+        """
+        orchestrator_agent = setup.orchestrator
+        if nominated is not None:
+            by_key = {a.key: a for a in setup.active_agents}
+            speakers = [by_key[key] for key in nominated if key in by_key]
+        else:
+            speakers = await self.select_speakers(
+                db=db,
+                state=state,
+                strategy=strategy,
+                orchestrator=orchestrator_agent,
+                active_agents=setup.active_agents,
+                round_num=round_num,
+                custom_instructions=setup.custom_instructions,
+                on_event=on_event,
+            )
+
+        for speaker_index, agent in enumerate(speakers):
+            if agent.key in skip:
+                continue
+            await self.recorder.apply_interjections(
+                db=db,
+                state=state,
+                control=control,
+                round_number=round_num,
+                on_event=on_event,
+            )
+            if control is not None and control.stop_requested:
+                return True
+
+            state.current_speaker = agent.name
+            if on_event:
+                await on_event({
+                    "type": EventType.STATUS_CHANGED,
+                    "status": "debating",
+                    "speaker": agent.name,
+                    "round": round_num,
+                })
+
+            instruction = instruction_for_turn(strategy, agent, speakers, speaker_index, state)
+            if agent.key in redo:
+                instruction = f"{turns.resume_notice(redo.pop(agent.key))}\n\n{instruction}".strip()
+            await self.speech.speak(
+                db=db,
+                state=state,
+                agent=agent,
+                prompt_messages=await self.conversation.context_for_speech(
+                    state,
+                    agent,
+                    instruction,
+                    # 넘치는 기록을 요약으로 접는 쪽. 오케스트레이터가 없는 턴은 발언자 자신이 접습니다.
+                    orchestrator=orchestrator_agent if state.orchestrated else agent,
+                    on_event=on_event,
+                ),
+                custom_instructions=setup.custom_instructions,
+                round_number=round_num,
+                msg_type="agent",
+                on_event=on_event,
+                control=control,
+            )
+        return False
 
     async def _close_round(
         self,

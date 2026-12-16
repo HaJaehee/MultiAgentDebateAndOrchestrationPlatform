@@ -390,26 +390,16 @@ class OrchestratorEngine:
 
             # 5. Phase 2: Multi-Round Specialist Debate Loop
             await self.recorder.set_turn(db, state, phase="debating")
-            with consultation_scope(
-                setup.active_agents,
-                pool=setup.consult_pool,
-                llm_caller=self.llm_caller,
-                custom_instructions=setup.custom_instructions,
-                session_id=session_id,
-                mcp=self.ctx.mcp_for(state),
-                tool_gate=self.ctx.gate_for(state),
-                on_event=on_event,
-            ):
-                stopped_early = await self.debate_phase.debate(
-                    db, state, setup, control=control, on_event=on_event,
-                    start_value=[
-                        plan_message.id
-                        if plan_message is not None and plan_message.msg_type != "error"
-                        else opening.id
-                    ],
-                    mark_boundary=partial(self._round_boundary, workspace, session_id, turn_id, on_event),
-                )
-            await self._mark_boundary(workspace, turn_id, workspace_checkpoint.DEBATE_END)
+            stopped_early = await self._run_debate(
+                db, state, setup,
+                session_id=session_id, turn_id=turn_id, workspace=workspace,
+                start_id=(
+                    plan_message.id
+                    if plan_message is not None and plan_message.msg_type != "error"
+                    else opening.id
+                ),
+                control=control, on_event=on_event,
+            )
 
             # 6. Phase 3: Final Consensus & Artifact Synthesis (오케스트레이터가 없는 턴은 합성 없이 마칩니다)
             await self.synthesis_phase.conclude(
@@ -561,26 +551,16 @@ class OrchestratorEngine:
                     db=db, state=state, orchestrator=setup.orchestrator, on_event=on_event, reason="재개",
                     kind=ledger_history.KIND_RESUME,
                 )
-                with consultation_scope(
-                    setup.active_agents,
-                    pool=setup.consult_pool,
-                    llm_caller=self.llm_caller,
-                    custom_instructions=setup.custom_instructions,
-                    session_id=session_id,
-                    mcp=self.ctx.mcp_for(state),
-                    tool_gate=self.ctx.gate_for(state),
-                    on_event=on_event,
-                ):
-                    stopped_early = await self.debate_phase.debate(
-                        db, state, setup, control=control, on_event=on_event,
-                        start_value=[
-                            state.messages[state.plan_index].id
-                            if state.plan_index is not None else opening.id
-                        ],
-                        resume=True, redo=redo,
-                        mark_boundary=partial(self._round_boundary, workspace, session_id, turn_id, on_event),
-                    )
-                await self._mark_boundary(workspace, turn_id, workspace_checkpoint.DEBATE_END)
+                stopped_early = await self._run_debate(
+                    db, state, setup,
+                    session_id=session_id, turn_id=turn_id, workspace=workspace,
+                    start_id=(
+                        state.messages[state.plan_index].id
+                        if state.plan_index is not None else opening.id
+                    ),
+                    control=control, on_event=on_event,
+                    resume=True, redo=redo,
+                )
                 # 정지 등으로 다시 불리지 않은 발언의 초안은, 그 도구 기록을 "끊김" 안내로 돌립니다.
                 # 합성의 초안은 바로 아래 합성이 씁니다.
                 await self.recorder.settle_drafts(db, state, setup, on_event=on_event, keep=(turns.KIND_SYNTHESIS,))
@@ -589,6 +569,45 @@ class OrchestratorEngine:
                 control=control, on_event=on_event,
             )
             return state
+
+    async def _run_debate(
+        self,
+        db,
+        state: DebateState,
+        setup: TurnSetup,
+        *,
+        session_id: str,
+        turn_id: str,
+        workspace: Path,
+        start_id: str,
+        control: Optional[TurnControl],
+        on_event: Optional[EventCallback],
+        resume: bool = False,
+        redo: Optional[Dict[str, List[Dict[str, Any]]]] = None,
+    ) -> bool:
+        """토론 단계 하나 — 동료 자문 범위 안에서 라운드를 돌리고, 끝 경계를 찍습니다.
+
+        새 턴과 이어 가는 턴이 함께 씁니다. `start_id` 는 토론이 시작되는 메시지(계획 또는 첫
+        유저 메시지)입니다. 사용자가 멈췄으면 True 를 돌려줍니다.
+        """
+        with consultation_scope(
+            setup.active_agents,
+            pool=setup.consult_pool,
+            llm_caller=self.llm_caller,
+            custom_instructions=setup.custom_instructions,
+            session_id=session_id,
+            mcp=self.ctx.mcp_for(state),
+            tool_gate=self.ctx.gate_for(state),
+            on_event=on_event,
+        ):
+            stopped_early = await self.debate_phase.debate(
+                db, state, setup, control=control, on_event=on_event,
+                start_value=[start_id],
+                resume=resume, redo=redo,
+                mark_boundary=partial(self._round_boundary, workspace, session_id, turn_id, on_event),
+            )
+        await self._mark_boundary(workspace, turn_id, workspace_checkpoint.DEBATE_END)
+        return stopped_early
 
     async def _restore_kernels(
         self,
