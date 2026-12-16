@@ -113,6 +113,24 @@ def _entry(data: Dict[str, Any], section: str, key: str, path: Path) -> Dict[str
         raise KeyError(f"{path.name}에 {section}.{key} 항목이 없습니다.")
     return entry
 
+@contextmanager
+def _editing_agent(agent_key: str, config_path: str | Path) -> Iterator[Dict[str, Any]]:
+    """`agents.<key>` 블록 하나를 고칩니다. 키 모양이 틀리면 ValueError, 파일에 없으면 KeyError.
+
+    블록이 끝나면 파일을 다시 씁니다 (`_editing`).
+    """
+    key = _require_key(agent_key, "에이전트 키")
+    path = Path(config_path)
+    with _editing(path) as edit:
+        yield _entry(edit.data, "agents", key, path)
+
+def _set_or_drop(block: Dict[str, Any], field: str, value: Any) -> None:
+    """값이 있으면 적고, 비었으면 필드를 지워 상속·기본값으로 되돌립니다."""
+    if value:
+        block[field] = value
+    else:
+        block.pop(field, None)
+
 def _text_value(value: Any) -> Any:
     """여러 줄 텍스트는 문자열 배열로 직렬화합니다.
 
@@ -397,13 +415,8 @@ def set_agent_allowed_mcp_servers_in_conf_file(
     이미 시작된 대화는 첫 발언 시점에 도구 권한까지 `session_agents.config_snapshot`으로 고정되므로
     시작 시점의 권한을 그대로 유지합니다.
     """
-    key = _require_key(agent_key, "에이전트 키")
     names = [_require_key(s, "MCP 서버 이름") for s in servers]
-    path = Path(config_path)
-
-    with _editing(path) as edit:
-        data = edit.data
-        agent = _entry(data, "agents", key, path)
+    with _editing_agent(agent_key, config_path) as agent:
         agent["allowed_mcp_servers"] = names
 
 def set_agent_peer_consultation_in_conf_file(
@@ -426,20 +439,14 @@ def set_agent_peer_consultation_in_conf_file(
     limit = int(max_tool_iterations)
     if not 0 <= limit <= TOOL_ITERATION_CEILING:
         raise ValueError(f"자문 도구 상한은 0~{TOOL_ITERATION_CEILING} 사이여야 합니다.")
-    path = Path(config_path)
 
-    with _editing(path) as edit:
-        data = edit.data
-        agent = _entry(data, "agents", key, path)
+    with _editing_agent(key, config_path) as agent:
         block: Dict[str, Any] = {}
         if targets is not None:
             block["targets"] = targets
         if limit != DEFAULT_PEER_TOOL_ITERATIONS:
             block["max_tool_iterations"] = limit
-        if block:
-            agent["peer_consultation"] = block
-        else:
-            agent.pop("peer_consultation", None)
+        _set_or_drop(agent, "peer_consultation", block)
 
 # 스킬 이름 규칙입니다 (스킬 폴더 이름과 일치). 에이전트 설정과 도구 인자에 그대로 전달되므로 간결해야 합니다.
 SKILL_NAME_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
@@ -489,17 +496,9 @@ def set_agent_allowed_skills_in_conf_file(
     `allowed_mcp_servers`와 마찬가지로 **아직 시작되지 않은 새 대화 세션**에만 적용됩니다 (이미 시작된 대화는
     첫 발언 시점에 에이전트 설정 스냅샷으로 고정됩니다). 빈 목록을 전달하면 해당 필드를 삭제합니다.
     """
-    key = _require_key(agent_key, "에이전트 키")
     names = list(dict.fromkeys(require_skill_name(s) for s in skills))
-    path = Path(config_path)
-
-    with _editing(path) as edit:
-        data = edit.data
-        agent = _entry(data, "agents", key, path)
-        if names:
-            agent["allowed_skills"] = names
-        else:
-            agent.pop("allowed_skills", None)
+    with _editing_agent(agent_key, config_path) as agent:
+        _set_or_drop(agent, "allowed_skills", names)
 
 def set_agent_allowed_modalities_in_conf_file(
     agent_key: str,
@@ -511,7 +510,6 @@ def set_agent_allowed_modalities_in_conf_file(
     `allowed_skills`와 마찬가지로 **신규 대화 세션**부터 적용됩니다.
     `INPUT_MODALITIES` 표준 순서로 정렬하여 일관된 직렬화 형식을 유지합니다.
     """
-    key = _require_key(agent_key, "에이전트 키")
     unknown = [m for m in modalities if m not in INPUT_MODALITIES]
     if unknown:
         raise ValueError(
@@ -519,15 +517,8 @@ def set_agent_allowed_modalities_in_conf_file(
             f"{' | '.join(INPUT_MODALITIES)} 중에서 선택하세요."
         )
     names = [m for m in INPUT_MODALITIES if m in modalities]
-    path = Path(config_path)
-
-    with _editing(path) as edit:
-        data = edit.data
-        agent = _entry(data, "agents", key, path)
-        if names:
-            agent["allowed_modalities"] = names
-        else:
-            agent.pop("allowed_modalities", None)
+    with _editing_agent(agent_key, config_path) as agent:
+        _set_or_drop(agent, "allowed_modalities", names)
 
 def set_agent_limits_in_conf_file(
     agent_key: str,
@@ -541,16 +532,12 @@ def set_agent_limits_in_conf_file(
     모델 적합성 점검의 권고를 반영할 때 사용합니다(ADR-056). 전역 `llm`에서 상속받던 값이라도 해당 에이전트에만
     기록하므로, 같은 전역 값을 쓰는 다른 연결의 에이전트에는 영향을 주지 않습니다. **새 대화**부터 적용됩니다.
     """
-    key = _require_key(agent_key, "에이전트 키")
     values = {"max_tokens": max_tokens, "max_context_window": max_context_window}
     for name, value in values.items():
         if value is not None and (isinstance(value, bool) or int(value) <= 0):
             raise ValueError(f"{name}는 양의 정수여야 합니다: {value!r}")
-    path = Path(config_path)
 
-    with _editing(path) as edit:
-        data = edit.data
-        agent = _entry(data, "agents", key, path)
+    with _editing_agent(agent_key, config_path) as agent:
         for name, value in values.items():
             if value is not None:
                 agent[name] = int(value)
@@ -881,12 +868,7 @@ def set_agent_enabled_in_conf_file(
         raise ValueError(
             "오케스트레이터는 비활성화할 수 없습니다. 토론 진행과 최종 합성을 담당합니다."
         )
-    key = _require_key(agent_key, "에이전트 키")
-    path = Path(config_path)
-
-    with _editing(path) as edit:
-        data = edit.data
-        agent = _entry(data, "agents", key, path)
+    with _editing_agent(agent_key, config_path) as agent:
         agent["enabled"] = bool(enabled)
 
 def remove_agent_from_conf_file(
@@ -942,12 +924,7 @@ def set_agent_debate_stance_in_conf_file(
         raise ValueError(
             f"'{stance}'은(는) 사용할 수 없는 진영입니다. {' | '.join(DEBATE_STANCES)} 중에서 선택하세요."
         )
-    key = _require_key(agent_key, "에이전트 키")
-    path = Path(config_path)
-
-    with _editing(path) as edit:
-        data = edit.data
-        agent = _entry(data, "agents", key, path)
+    with _editing_agent(agent_key, config_path) as agent:
         agent["debate_stance"] = stance
 
 
@@ -983,6 +960,15 @@ def _global_decision_enabled(data: Dict[str, Any]) -> bool:
     except Exception:  # noqa: BLE001
         return bool(dl_raw.get("enabled"))
 
+
+def _decision_block(comments: Dict[str, Any], enabled: bool, values: Dict[str, Any]) -> Dict[str, Any]:
+    """`decision_llm` 블록을 주석 키, `enabled`, 나머지 필드(`DECISION_LLM_FIELDS` 순서) 차례로 씁니다."""
+    ordered = dict(comments)
+    ordered["enabled"] = enabled
+    for field in DECISION_LLM_FIELDS:
+        if field != "enabled" and field in values:
+            ordered[field] = values[field]
+    return ordered
 
 def set_agent_model_settings_in_conf_file(
     agent_key: str,
@@ -1069,23 +1055,13 @@ def set_agent_model_settings_in_conf_file(
                     and not (k == "timeout" and _same_value(v, DEFAULT_DECISION_TIMEOUT))
                 }
                 if meaningful or comments:
-                    ordered = dict(comments)
-                    ordered["enabled"] = False
-                    for field in DECISION_LLM_FIELDS:
-                        if field != "enabled" and field in values:
-                            ordered[field] = values[field]
-                    agent["decision_llm"] = ordered
+                    agent["decision_llm"] = _decision_block(comments, False, values)
                 else:
                     agent.pop("decision_llm", None)
             else:
-                ordered = dict(comments)
-                ordered["enabled"] = dl_enabled
                 if dl_enabled:
                     values.setdefault("backend", "jev")
-                for field in DECISION_LLM_FIELDS:
-                    if field != "enabled" and field in values:
-                        ordered[field] = values[field]
-                agent["decision_llm"] = ordered
+                agent["decision_llm"] = _decision_block(comments, dl_enabled, values)
 
         # 디스크에 쓰기 전에 이 에이전트 블록이 스키마 검증을 통과하는지 확인합니다.
         probe = resolve_env_vars(strip_comment_keys(agent))
