@@ -1,77 +1,13 @@
 """Mermaid 클라이언트 추출 및 내보내기 JS 스크립트 정의 모듈."""
 
+from app.export_mermaid import SVG_SANITIZE_JS
+
+# SVG 정리 함수는 내려받는 독립 HTML 과 한 벌을 씁니다 (`SVG_SANITIZE_JS`).
 MERMAID_EXPORT_JS = """
 (function() {
+""" + SVG_SANITIZE_JS + """
     window.MadoMermaid = {
-        sanitizeSvgForCanvas: function(svgElement) {
-            const clone = svgElement.cloneNode(true);
-            clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
-            clone.setAttribute('xmlns:xlink', 'http://www.w3.org/1999/xlink');
-
-            // 1. 외부 CSS 및 @import, @font-face 제거 (Tainting 방지)
-            clone.querySelectorAll('style').forEach(function(styleTag) {
-                let css = styleTag.textContent || '';
-                css = css.replace(/@import\\s+url\\([^)]+\\);?/gi, '');
-                css = css.replace(/@font-face\\s*\\{[^}]+\\}/gi, '');
-                styleTag.textContent = css;
-            });
-
-            // 2. <foreignObject> 를 순수 SVG <text> 및 <tspan> 으로 변환 (핵심 Tainting 해결)
-            const foreignObjects = clone.querySelectorAll('foreignObject');
-            foreignObjects.forEach(function(fo) {
-                const x = parseFloat(fo.getAttribute('x') || 0);
-                const y = parseFloat(fo.getAttribute('y') || 0);
-                const width = parseFloat(fo.getAttribute('width') || 0);
-                const height = parseFloat(fo.getAttribute('height') || 0);
-
-                const textContent = (fo.textContent || '').trim();
-                if (!textContent) {
-                    fo.remove();
-                    return;
-                }
-
-                const textElem = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-                textElem.setAttribute('x', (x + width / 2).toString());
-                textElem.setAttribute('y', (y + height / 2).toString());
-                textElem.setAttribute('text-anchor', 'middle');
-                textElem.setAttribute('dominant-baseline', 'central');
-                textElem.setAttribute('alignment-baseline', 'central');
-                textElem.setAttribute('fill', '#0f172a');
-                textElem.setAttribute('font-family', '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif');
-                textElem.setAttribute('font-size', '13px');
-                textElem.setAttribute('font-weight', '500');
-
-                const lines = textContent.split('\\n').map(function(l) { return l.trim(); }).filter(Boolean);
-                if (lines.length > 1) {
-                    const lineHeight = 16;
-                    const startY = y + height / 2 - ((lines.length - 1) * lineHeight) / 2;
-                    textElem.textContent = '';
-                    lines.forEach(function(line, idx) {
-                        const tspan = document.createElementNS('http://www.w3.org/2000/svg', 'tspan');
-                        tspan.setAttribute('x', (x + width / 2).toString());
-                        tspan.setAttribute('y', (startY + idx * lineHeight).toString());
-                        tspan.textContent = line;
-                        textElem.appendChild(tspan);
-                    });
-                } else {
-                    textElem.textContent = textContent;
-                }
-
-                if (fo.parentNode) {
-                    fo.parentNode.replaceChild(textElem, fo);
-                }
-            });
-
-            // 3. 외부 image 링크 제거
-            clone.querySelectorAll('image').forEach(function(img) {
-                const href = img.getAttribute('href') || img.getAttribute('xlink:href') || '';
-                if (href.startsWith('http://') || href.startsWith('https://')) {
-                    img.remove();
-                }
-            });
-
-            return clone;
-        },
+        sanitizeSvgForCanvas: madoSanitizeSvgForCanvas,
 
         getSvgData: function(wrapperId) {
             const wrapper = document.getElementById(wrapperId) || document.querySelector('#' + wrapperId);

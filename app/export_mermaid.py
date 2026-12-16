@@ -948,6 +948,82 @@ def _clean_title_for_export(title: str, default: str = "architecture_diagram") -
     return cleaned or default
 
 
+# 그려진 Mermaid SVG 를 캔버스에 옮길 수 있는 사본으로 바꾸는 브라우저 함수
+# `madoSanitizeSvgForCanvas(svgElement)`.
+#
+# 캔버스는 바깥 자원(`@import`, `@font-face`, 바깥 `<image>`)이나 SVG 안의 HTML
+# (`foreignObject`)이 섞인 그림을 그리면 오염되어 PNG 로 꺼낼 수 없습니다. 그래서
+# 바깥 자원을 걷고, 노드 글자는 순수 SVG `<text>`/`<tspan>` 으로 다시 씁니다.
+#
+# 산출물 창(`app/ui/mermaid_export.py`)과 내려받는 독립 HTML(아래
+# `generate_mermaid_standalone_html`)이 이 한 벌을 함께 씁니다. f-문자열이 아니므로
+# 중괄호를 겹쳐 쓰지 않습니다 — f-문자열 안에 `{SVG_SANITIZE_JS}` 로 넣어도 값은
+# 그대로 들어갑니다.
+SVG_SANITIZE_JS = """
+function madoSanitizeSvgForCanvas(svgElement) {
+    const clone = svgElement.cloneNode(true);
+    clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    clone.setAttribute('xmlns:xlink', 'http://www.w3.org/1999/xlink');
+
+    // 1. 바깥 CSS(@import, @font-face)를 걷습니다.
+    clone.querySelectorAll('style').forEach(function(styleTag) {
+        let css = styleTag.textContent || '';
+        css = css.replace(/@import\\s+url\\([^)]+\\);?/gi, '');
+        css = css.replace(/@font-face[^{]*\\{[^}]*\\}/gi, '');
+        styleTag.textContent = css;
+    });
+
+    // 2. <foreignObject> 를 순수 SVG <text>/<tspan> 으로 바꿉니다.
+    clone.querySelectorAll('foreignObject').forEach(function(fo) {
+        const x = parseFloat(fo.getAttribute('x') || 0);
+        const y = parseFloat(fo.getAttribute('y') || 0);
+        const width = parseFloat(fo.getAttribute('width') || 0);
+        const height = parseFloat(fo.getAttribute('height') || 0);
+        const textContent = (fo.textContent || '').trim();
+        if (!textContent) { fo.remove(); return; }
+
+        const textElem = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        textElem.setAttribute('x', (x + width / 2).toString());
+        textElem.setAttribute('y', (y + height / 2).toString());
+        textElem.setAttribute('text-anchor', 'middle');
+        textElem.setAttribute('dominant-baseline', 'central');
+        textElem.setAttribute('alignment-baseline', 'central');
+        textElem.setAttribute('fill', '#0f172a');
+        textElem.setAttribute('font-family', '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif');
+        textElem.setAttribute('font-size', '13px');
+        textElem.setAttribute('font-weight', '500');
+
+        const lines = textContent.split(/\\r?\\n/).map(function(l) { return l.trim(); }).filter(Boolean);
+        if (lines.length > 1) {
+            const lineHeight = 16;
+            const startY = y + height / 2 - ((lines.length - 1) * lineHeight) / 2;
+            textElem.textContent = '';
+            lines.forEach(function(line, idx) {
+                const tspan = document.createElementNS('http://www.w3.org/2000/svg', 'tspan');
+                tspan.setAttribute('x', (x + width / 2).toString());
+                tspan.setAttribute('y', (startY + idx * lineHeight).toString());
+                tspan.textContent = line;
+                textElem.appendChild(tspan);
+            });
+        } else {
+            textElem.textContent = textContent;
+        }
+        if (fo.parentNode) { fo.parentNode.replaceChild(textElem, fo); }
+    });
+
+    // 3. 바깥 주소를 가리키는 <image> 를 걷습니다.
+    clone.querySelectorAll('image').forEach(function(img) {
+        const href = img.getAttribute('href') || img.getAttribute('xlink:href') || '';
+        if (href.startsWith('http://') || href.startsWith('https://')) {
+            img.remove();
+        }
+    });
+
+    return clone;
+}
+"""
+
+
 # Mermaid 렌더러를 내려받는 곳. 여기에 닿지 못하면 다이어그램을 그릴 수 없으므로,
 # 가능하면 브라우저가 이미 그려 둔 SVG 를 함께 실어 보내 이 주소를 아예 쓰지
 # 않게 합니다 (`svg_content`).
@@ -1437,61 +1513,12 @@ def generate_mermaid_standalone_html(
         setTimeout(fitDiagram, 400);
 
         // SVG / PNG Extraction Helper
-        function sanitizeSvgForCanvas(svgElement) {{
-            const clone = svgElement.cloneNode(true);
-            clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
-            clone.setAttribute('xmlns:xlink', 'http://www.w3.org/1999/xlink');
-
-            clone.querySelectorAll('style').forEach(function(styleTag) {{
-                let css = styleTag.textContent || '';
-                css = css.replace(/@import\\s+url\\([^)]+\\);?/gi, '');
-                css = css.replace(/@font-face[^{{]*\\{{[^}}]*\\}}/gi, '');
-                styleTag.textContent = css;
-            }});
-
-            clone.querySelectorAll('foreignObject').forEach(function(fo) {{
-                const x = parseFloat(fo.getAttribute('x') || 0);
-                const y = parseFloat(fo.getAttribute('y') || 0);
-                const width = parseFloat(fo.getAttribute('width') || 0);
-                const height = parseFloat(fo.getAttribute('height') || 0);
-                const textContent = (fo.textContent || '').trim();
-                if (!textContent) {{ fo.remove(); return; }}
-
-                const textElem = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-                textElem.setAttribute('x', (x + width / 2).toString());
-                textElem.setAttribute('y', (y + height / 2).toString());
-                textElem.setAttribute('text-anchor', 'middle');
-                textElem.setAttribute('dominant-baseline', 'central');
-                textElem.setAttribute('alignment-baseline', 'central');
-                textElem.setAttribute('fill', '#0f172a');
-                textElem.setAttribute('font-family', '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif');
-                textElem.setAttribute('font-size', '13px');
-                textElem.setAttribute('font-weight', '500');
-
-                const lines = textContent.split(/\\r?\\n/).map(function(l) {{ return l.trim(); }}).filter(Boolean);
-                if (lines.length > 1) {{
-                    const lineHeight = 16;
-                    const startY = y + height / 2 - ((lines.length - 1) * lineHeight) / 2;
-                    textElem.textContent = '';
-                    lines.forEach(function(line, idx) {{
-                        const tspan = document.createElementNS('http://www.w3.org/2000/svg', 'tspan');
-                        tspan.setAttribute('x', (x + width / 2).toString());
-                        tspan.setAttribute('y', (startY + idx * lineHeight).toString());
-                        tspan.textContent = line;
-                        textElem.appendChild(tspan);
-                    }});
-                }} else {{
-                    textElem.textContent = textContent;
-                }}
-                if (fo.parentNode) {{ fo.parentNode.replaceChild(textElem, fo); }}
-            }});
-            return clone;
-        }}
+        {SVG_SANITIZE_JS}
 
         function getSvgData() {{
             const svg = diagramContent.querySelector('svg');
             if (!svg) return null;
-            const clone = sanitizeSvgForCanvas(svg);
+            const clone = madoSanitizeSvgForCanvas(svg);
 
             let width = svg.viewBox?.baseVal?.width || svg.clientWidth || parseFloat(svg.getAttribute('width')) || 800;
             let height = svg.viewBox?.baseVal?.height || svg.clientHeight || parseFloat(svg.getAttribute('height')) || 600;
