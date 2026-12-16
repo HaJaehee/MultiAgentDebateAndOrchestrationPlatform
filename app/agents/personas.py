@@ -38,6 +38,7 @@ from app.agents.base import Agent, style_for_agent
 from app.agents.pool import AgentPool
 from app.config import AgentConfig
 from app.database.models import SessionAgentModel, SessionModel
+from app.errors import StateConflictError
 
 logger = logging.getLogger(__name__)
 
@@ -46,7 +47,7 @@ logger = logging.getLogger(__name__)
 EDITABLE_FIELDS = ("name", "role", "system_prompt", "card_color", "icon")
 
 
-class PersonasLockedError(RuntimeError):
+class PersonasLockedError(StateConflictError):
     """첫 유저 메시지 이후 페르소나를 수정하려 할 때 발생합니다."""
 
     def __init__(self, session_id: str):

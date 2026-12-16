@@ -61,6 +61,8 @@ ENGINE_SIDE = ("app.orchestration", "app.agents", "app.mcp", "app.database", "ap
 ROOT_LEAVES = (
     "app.about", "app.code_diff", "app.events", "app.export_mermaid", "app.graph_store", "app.mermaid_lint",
     "app.routes", "app.timestamps", "app.tool_rules",
+    # 예외 분류의 뿌리 (`MadoError`). 모든 계층이 올리고 잡으므로 아무것도 import 하지 않습니다.
+    "app.errors",
 )
 # 엔진 보조: 엔진 측(토론·에이전트)이 부르는 작업 공간·보안 도구. 설정과 MCP 까지만 압니다.
 ROOT_ENGINE_SUPPORT = ("app.security", "app.workspace_files", "app.workspace_checkpoint")

@@ -28,6 +28,7 @@ from app.database.models import (
     TurnModel,
     utc_now,
 )
+from app.errors import UserInputError
 from app.orchestration import turns
 from app.orchestration.record_fields import field_of
 
@@ -41,7 +42,7 @@ PREVIOUS_VERSION_CHARS = 8000
 OWN_CONNECTION = ""
 
 
-class SpeechRetryError(ValueError):
+class SpeechRetryError(UserInputError):
     """이 발언을 다시 실행할 수 없습니다. 문구는 화면에 그대로 나갑니다."""
 
 

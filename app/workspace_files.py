@@ -42,6 +42,8 @@ from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
+from app.errors import UserInputError
+
 # 훑지 않는 폴더. 이름이 같으면 어느 깊이에 있든 건너뜁니다.
 EXCLUDED_DIRS = frozenset({
     ".git", ".hg", ".svn", "node_modules", ".venv", "venv", "env", "__pycache__",
@@ -81,7 +83,7 @@ REFERENCE_MARKER = "[@참조]"
 # ---------------------------------------------------------------------------
 
 
-class WorkspacePathError(ValueError):
+class WorkspacePathError(UserInputError):
     """작업 공간 밖을 가리키거나 쓸 수 없는 경로."""
 
 
@@ -682,7 +684,7 @@ MAX_ZIP_BYTES = 1024 * 1024 * 1024
 DOWNLOAD_TTL_SECONDS = 60 * 60
 
 
-class WorkspaceDownloadError(ValueError):
+class WorkspaceDownloadError(UserInputError):
     """다운로드를 만들 수 없는 요청 (빈 선택, 한도 초과, 작업 공간 밖 등)."""
 
 

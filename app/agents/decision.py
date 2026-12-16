@@ -34,6 +34,7 @@ from app.agents.base import Agent
 from app.agents.llm_gate import get_llm_gate
 from app.agents.llm_types import LLMUnavailableError
 from app.config import DecisionLLMConfig
+from app.errors import ExternalServiceError
 
 logger = logging.getLogger(__name__)
 
@@ -65,7 +66,7 @@ def _noul(resp: "DecisionResponse", qid: str) -> float:
     return ans.noul if (ans is not None and ans.noul is not None) else 0.0
 
 
-class DecisionHTTPStatusError(RuntimeError):
+class DecisionHTTPStatusError(ExternalServiceError):
     """HTTP 상태 코드를 보존하여 `app.agents.connection.classify`가 실패 유형을 정확히 분류하도록 합니다."""
 
     def __init__(self, status_code: int, message: str) -> None:

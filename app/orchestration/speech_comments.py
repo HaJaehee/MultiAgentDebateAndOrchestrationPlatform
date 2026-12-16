@@ -19,6 +19,7 @@ from app.database.models import (
     SpeechCommentModel,
     utc_now,
 )
+from app.errors import UserInputError
 
 MAX_QUOTE_CHARS = 1000
 MAX_COMMENT_CHARS = 4000
@@ -27,7 +28,7 @@ MAX_COMMENT_CHARS = 4000
 _NOT_AGENTS = ("user", "system")
 
 
-class SpeechCommentError(ValueError):
+class SpeechCommentError(UserInputError):
     """코멘트를 달 수 없습니다. 문구는 화면에 그대로 나갑니다."""
 
 

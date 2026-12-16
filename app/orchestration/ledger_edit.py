@@ -17,6 +17,7 @@ from sqlalchemy import func, select, update
 from app.agents.base import Agent
 from app.agents.llm_context import context_budget
 from app.database.models import MessageModel, SessionModel, TurnModel, utc_now
+from app.errors import UserInputError
 from app.events import EventCallback
 from app.orchestration import context_memory as memory
 from app.orchestration import ledger_history, turns
@@ -31,7 +32,7 @@ NOTE_HEADER = (
 )
 
 
-class LedgerEditError(ValueError):
+class LedgerEditError(UserInputError):
     """저장하지 못했습니다. `current` 는 지금 저장된 장부입니다."""
 
     def __init__(self, message: str, current: str = ""):

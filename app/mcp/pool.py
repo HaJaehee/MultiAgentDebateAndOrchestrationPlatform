@@ -66,6 +66,7 @@ from pathlib import Path
 from typing import Awaitable, Callable, Deque, Dict, List, Optional, Set
 
 from app.config import env_number, get_config, resolve_workspace_dir
+from app.errors import StateConflictError
 from app.mcp.manager import MCPManager
 
 logger = logging.getLogger(__name__)
@@ -99,7 +100,7 @@ ABORT_POLL_SECONDS = 1.0
 SANDBOX_NAMESPACE_BUDGET = env_number("SANDBOX_MAX_NAMESPACES", 16, parse=int)
 
 
-class RuntimeCapacityError(RuntimeError):
+class RuntimeCapacityError(StateConflictError):
     """런타임 자리가 다 찼을 때.
 
     조용히 남의 폴더를 쓰느니 거절합니다 — 예전 `WorkspaceConflictError` 가 하던

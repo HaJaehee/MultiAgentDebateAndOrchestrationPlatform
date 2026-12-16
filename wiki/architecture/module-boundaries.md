@@ -316,3 +316,41 @@ How the absence of a behaviour change was checked:
 3. The real app in a browser with a temporary config, database and a fake LLM: selection, add-agent with the builder
    dialog, a full turn through plan approval to conclusion, the lock during it, reload, resync, graph strategy,
    and `/trial/easy/build`.
+
+### 6.10. Exception categories (2026-12-16)
+
+Exceptions are grouped by **who fixes it and how a screen or the API answers**, not by module. A handler catches a
+category, never `ValueError` or `RuntimeError`: those are also what a bug raises (`int("x")`, a wrong attribute), and
+catching them showed a bug to the person as a yellow "fix your input" notice, or hid it in a warning line.
+
+```text
+app/errors.py   (a leaf: imports nothing from app)
+MadoError                         str(e) is the Korean sentence the screen shows (user_message)
+├── UserInputError       the person fixes the input or request   → warning notice / API 400
+├── StateConflictError   not possible in the current state         → notice / API 409
+├── ConfigError          conf.json or .env cannot be read or validated
+└── ExternalServiceError an LLM endpoint or the decision model failed (kind: agents.connection.classify)
+```
+
+| Category | Classes |
+| :--- | :--- |
+| `UserInputError` | `LibraryError`, `SkillError`, `TemplateError`, `SaveRefused`, `LedgerEditError`, `SpeechCommentError`, `SpeechRetryError`, `ForkError`, `WorkspacePathError`, `WorkspaceDownloadError`, `GraphTurnError` |
+| `StateConflictError` | `PersonasLockedError`, `RuntimeCapacityError` (and `RuntimeWaitAborted`) |
+| `ExternalServiceError` | `LLMUnavailableError`, `DecisionHTTPStatusError` |
+| `MadoError` directly | `HeadlessError` (carries its own HTTP status), `MCPToolError` (not a failure: an observation handed back to the model) |
+| not a `MadoError` | `PlanApprovalExpired` — the end of a wait, not an error; the turn stays as an interrupted one |
+
+`tests/test_errors.py` pins each class to its category and checks that none of them is also a `ValueError` or
+`RuntimeError`.
+
+Steps:
+
+1. The categories, and the existing classes moved under them. Before the move, every `except ValueError` /
+   `except RuntimeError` in `app/` was checked for a call that could raise one of these classes; there was none.
+2. `config/editors.py` raises `ConfigEditError` (a `UserInputError`) instead of `ValueError`, and the screens that
+   showed its message catch `UserInputError`.
+3. `ConfigError` from the config loader; `RosterService` catches it instead of `Exception` where it only guarded
+   against a broken `conf.json`.
+
+Not done yet: one handler for the screens and one for the REST/MCP API that map a category to a notice or an HTTP
+status (then `HeadlessError.status` goes away), and a ratchet test for broad `except Exception`.

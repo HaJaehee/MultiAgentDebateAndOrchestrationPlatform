@@ -41,6 +41,7 @@ from app.config import (
     strip_comment_keys,
     write_conf_file,
 )
+from app.errors import UserInputError
 
 logger = logging.getLogger(__name__)
 
@@ -82,7 +83,7 @@ _CONTROL_RE = re.compile(r"[\x00-\x1f]")
 _write_lock = threading.Lock()
 
 
-class LibraryError(ValueError):
+class LibraryError(UserInputError):
     """라이브러리 수정 실패 사유 (화면에 그대로 표시됩니다)."""
 
 

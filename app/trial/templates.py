@@ -45,6 +45,7 @@ from app.config import (
     strip_comment_keys,
 )
 from app.database.models import SessionAgentModel, SessionModel
+from app.errors import UserInputError
 from app.trial.models import TrialSessionModel
 
 
@@ -63,7 +64,7 @@ _PLACEHOLDER_RE = re.compile(r"\{([a-z][a-z0-9_]{0,31})\}")
 TEXT_UPLOAD_SUFFIXES = (".txt", ".md", ".markdown", ".csv", ".log")
 
 
-class TemplateError(ValueError):
+class TemplateError(UserInputError):
     """템플릿 기반 세션 생성이 불가능할 때 발생하는 예외 (사용자 안내 메시지 포함)."""
 
 

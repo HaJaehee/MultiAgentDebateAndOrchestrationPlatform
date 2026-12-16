@@ -35,6 +35,7 @@ from app.config import (
     get_config,
     join_text_lines,
 )
+from app.errors import UserInputError
 
 # 설계도 블록 정규식. 업무 지시서 내부에 '{고객명}' 같은 중괄호가 포함되어 있어도 블록 끝(```)까지 안전하게 추출합니다.
 _BLOCK_RE = re.compile(r"```(?:agent|json)\s*(\{.*?\})\s*```", re.S)
@@ -46,7 +47,7 @@ MAX_NAME = 40
 MAX_ROLE = 120
 
 
-class SaveRefused(ValueError):
+class SaveRefused(UserInputError):
     """에이전트 저장 실패 예외 (화면에 오류 메시지로 직접 표시됩니다)."""
 
 

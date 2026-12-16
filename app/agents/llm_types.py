@@ -7,12 +7,13 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Awaitable, Callable, Dict, Optional, Sequence
 
 from app.agents.base import Agent
+from app.errors import ExternalServiceError
 
 if TYPE_CHECKING:
     from app.mcp.manager import MCPManager
 
 
-class LLMUnavailableError(RuntimeError):
+class LLMUnavailableError(ExternalServiceError):
     """LLM 엔드포인트에 닿지 못했을 때 올라옵니다.
 
     예전에는 여기서 내장 시뮬레이터가 그럴듯한 페르소나 답변을 지어냈습니다.

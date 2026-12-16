@@ -41,6 +41,7 @@ from typing import Any, Dict, Iterable, List, Literal, Optional, Sequence, Set, 
 from pydantic import BaseModel, Field, field_validator
 
 from app.config import ORCHESTRATOR_KEY
+from app.errors import UserInputError
 
 NodeType = Literal["start", "agent", "merge", "gate", "end"]
 Carry = Literal["full", "digest", "refs"]
@@ -68,7 +69,7 @@ NODE_TYPE_LABELS = {
 CARRY_LABELS = {"full": "전문", "digest": "요지", "refs": "참조"}
 
 
-class GraphTurnError(RuntimeError):
+class GraphTurnError(UserInputError):
     """그래프 토론을 시작할 수 없을 때 (그래프 없음 · 파일 없음 · 검증 오류). 사람이 읽을 문장입니다."""
 
 

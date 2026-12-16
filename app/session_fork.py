@@ -45,6 +45,7 @@ from app.database.models import (
     TurnModel,
     utc_now,
 )
+from app.errors import UserInputError
 from app.orchestration import ledger_history
 # 비교 화면은 화면 없는 길(`app/headless.py`)과 같은 결과 모양을 씁니다.
 from app.headless import turn_result
@@ -56,7 +57,7 @@ logger = logging.getLogger(__name__)
 FORK_TITLE_SUFFIX = " (갈래)"
 
 
-class ForkError(ValueError):
+class ForkError(UserInputError):
     pass
 
 

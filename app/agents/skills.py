@@ -48,6 +48,7 @@ from app.config import (
     RootConfig,
     get_config,
 )
+from app.errors import UserInputError
 from app.mcp.client import clip_tool_output
 
 logger = logging.getLogger(__name__)
@@ -80,7 +81,7 @@ MAX_STAGE_FILES = 500
 MAX_STAGE_BYTES = 20 * 1024 * 1024
 
 
-class SkillError(ValueError):
+class SkillError(UserInputError):
     """스킬을 정상적으로 로드할 수 없는 원인을 나타냅니다. 사용자 화면 및 에이전트 모델에 직접 전달되는 한국어 메시지입니다."""
 
 

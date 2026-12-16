@@ -25,6 +25,7 @@ from app.agents.pool import get_agent_pool
 from app.config import DEFAULT_SUB_DEBATE_ROUNDS, MAX_SUB_DEBATE_ROUNDS, ORCHESTRATOR_KEY, resolve_workspace_dir
 from app.database.models import ArtifactModel, MessageModel, SessionModel, TurnModel
 from app.database.session import get_session_factory
+from app.errors import MadoError
 from app.events import EventType
 from app.orchestration.graph_files import load_graph
 from app.orchestration import turns
@@ -37,7 +38,7 @@ KEEPALIVE_SECONDS = 15.0
 MAX_ROUNDS_LIMIT = 10
 
 
-class HeadlessError(ValueError):
+class HeadlessError(MadoError):
     """헤드리스 API 요청 오류 (잘못된 요청: 400, 대상 없음: 404, 충돌/진행 중: 409). `status`는 HTTP 상태 코드."""
 
     def __init__(self, status: int, message: str) -> None:
