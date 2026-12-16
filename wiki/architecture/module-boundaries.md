@@ -131,6 +131,11 @@ is fixed but left in the list also fails the test, so the list can only shrink.
   otherwise move to another layer.
 - [tests/test_module_size.py](file:///d:/MultiAgentDebateOrchestration/tests/test_module_size.py) — no module under
   `app/` passes 1,000 lines, and the ones already over it do not grow (§6.6).
+- [tests/test_function_complexity.py](file:///d:/MultiAgentDebateOrchestration/tests/test_function_complexity.py) — no
+  function under `app/` passes CC 20 (counted as in §6.11; a nested function is counted on its own), and the ones
+  already over it, listed in `COMPLEX`, do not grow (§6.15).
+- [tests/test_broad_except.py](file:///d:/MultiAgentDebateOrchestration/tests/test_broad_except.py) — no new file
+  catches `Exception`, `BaseException` or everything, and the files listed in `BROAD` do not gain one (§6.10, §6.15).
 - [tests/test_events.py](file:///d:/MultiAgentDebateOrchestration/tests/test_events.py) — event names are
   written only as `EventType` members, every member is sent somewhere, and the snapshot reducers handle only
   known events.
@@ -362,7 +367,8 @@ Steps:
    running MCP runtime or the skill folder (`mcp_view`, `runtime_status`, `skills_view`) stay as they were.
 
 Not done yet: one handler for the screens and one for the REST/MCP API that map a category to a notice or an HTTP
-status (then `HeadlessError.status` goes away), and a ratchet test for broad `except Exception`.
+status (then `HeadlessError.status` goes away). The broad `except` that are left are counted per file and may not
+grow ([tests/test_broad_except.py](file:///d:/MultiAgentDebateOrchestration/tests/test_broad_except.py), §6.15).
 
 ### 6.11. Five complex functions above the engine, split (2026-12-16)
 
@@ -404,7 +410,7 @@ Still long or branchy: `export_mermaid._convert_class_diagram` (CC 55), the tria
 The functions listed at the end of §6.11 were split in the same way: behaviour unchanged, one commit per
 function (the two trial pages one each). Two things were left out on purpose. The StarUML project wrapper
 of the class diagram stays separate from the other converters. The trial pages' entry check (trial off →
-visitor → login redirect) stays inline in each page and is not shared yet. No test caps function
+visitor → login redirect) stays inline in each page and is not shared yet. Since §6.15 a test caps function
 complexity.
 
 | Function | Before | Steps now | Largest step |
@@ -504,3 +510,17 @@ diagram kind. The same golden master checked both commits, using only the public
 
 StarUML ids were numbered by first appearance and the HTML time stamp removed. Before and after matched byte
 for byte.
+
+### 6.15. Ratchets for function complexity and broad `except` (2026-12-17)
+
+Two lists that only shrink, like `OVERSIZED` (§6.6) and `KNOWN_VIOLATIONS` (§4). They change no code; they stop the
+measures from getting worse while the code is changed for other reasons.
+
+| Test | Limit | Listed on 2026-12-17 |
+| :--- | :--- | :--- |
+| `tests/test_function_complexity.py` | CC 20 per function, a nested function counted apart from the one around it (keys `app/path.py:Class.method`) | 63 functions in `COMPLEX` |
+| `tests/test_broad_except.py` | no `except Exception`, `except BaseException` or bare `except:` (also inside a tuple) in a file not listed | 240 handlers in 91 files in `BROAD` |
+
+A listed function that becomes simpler, or a file that loses a broad `except`, must have its number lowered in the same
+commit, and leaves the list when it reaches the limit. One that has to grow gets split, or its number is raised with the
+reason in the commit message.
