@@ -15,7 +15,13 @@ from app.orchestration import ledger_history
 from app.ui.components.chat_feed.approvals import ApprovalCards, PlanApprovalCard
 from app.ui.components.chat_feed.cards import CardTimeline
 from app.ui.components.chat_feed.common import (
+    CHANGES_BUTTON_ICON,
+    CHANGES_BUTTON_LABEL,
+    CHANGES_BUTTON_TOOLTIP,
     CITATION_EVENT,
+    FOCUS_BUTTON_ICON,
+    FOCUS_BUTTON_LABEL,
+    FOCUS_BUTTON_TOOLTIP,
     IDLE_PLACEHOLDER,
     INTERJECT_PLACEHOLDER,
     STREAM_RENDER_INTERVAL,
@@ -80,6 +86,8 @@ class ChatFeed:
         link_citations: bool = False,
         on_focus_agent: Optional[Callable[[str], Any]] = None,
         on_open_change: Optional[Callable[[str, str, int], Any]] = None,
+        on_open_focus_picker: Optional[Callable[[], Any]] = None,
+        on_open_changes: Optional[Callable[[], Any]] = None,
     ):
         self.on_send_message = on_send_message
         # 토론 실행 도중 전달된 개입 입력 및 정지 요청 핸들러. 미지정 시
@@ -88,6 +96,12 @@ class ChatFeed:
         self.on_stop = on_stop
         # 요청 자체가 틀렸을 때. 정지와 달리 결과를 남기지 않고 되돌립니다.
         self.on_abort = on_abort
+        # '발언 모아 보기' 에이전트 선택 창과 '파일 변경 내역' 창을 여는 콜백. 받은 화면(전문가 화면)만
+        # 상태 막대에 그 버튼을 둡니다 (로스터 머리줄의 같은 버튼과 같은 일).
+        self.on_open_focus_picker = on_open_focus_picker
+        self.on_open_changes = on_open_changes
+        self.focus_button: Optional[ui.button] = None
+        self.changes_button: Optional[ui.button] = None
         self.status_bar: Optional[ui.row] = None
         self.status_label: Optional[ui.label] = None
         self.status_spinner: Optional[ui.spinner] = None
@@ -185,6 +199,18 @@ class ChatFeed:
                         self.elapsed_badge = ui.badge("", color="indigo-9").props("dense text-[12px]")
                         self.elapsed_badge.set_visibility(False)
                     with ui.row().classes("items-center gap-2 flex-shrink-0"):
+                        if self.on_open_focus_picker is not None:
+                            self.focus_button = (
+                                ui.button(FOCUS_BUTTON_LABEL, icon=FOCUS_BUTTON_ICON, on_click=self.on_open_focus_picker)
+                                .props("flat dense no-caps color=indigo-4 size=12px")
+                                .tooltip(FOCUS_BUTTON_TOOLTIP)
+                            )
+                        if self.on_open_changes is not None:
+                            self.changes_button = (
+                                ui.button(CHANGES_BUTTON_LABEL, icon=CHANGES_BUTTON_ICON, on_click=self.on_open_changes)
+                                .props("flat dense no-caps color=teal-4 size=12px")
+                                .tooltip(CHANGES_BUTTON_TOOLTIP)
+                            )
                         self.timeline.build_status_buttons()
                         self.stop_button = (
                             ui.button("정지", icon="stop_circle", on_click=self._handle_stop)

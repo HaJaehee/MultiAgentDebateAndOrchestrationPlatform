@@ -121,6 +121,15 @@ def test_add_agent_sits_right_before_add_from_library(roster):
     assert buttons[at - 1] is control.admin.add_agent_btn
 
 
+def test_persona_editor_sits_right_after_add_from_library(roster):
+    """'페르소나 편집' 은 같은 줄에서 '라이브러리에서 추가' 바로 오른쪽입니다."""
+    control, _, _ = roster
+    row = control.library.button.parent_slot.parent
+    buttons = [child for child in row.default_slot.children if child.__class__.__name__ == "Button"]
+    at = buttons.index(control.library.button)
+    assert buttons[at + 1] is control.persona_button
+
+
 def test_controls_are_open_when_nothing_is_running(roster):
     control, _, _ = roster
     assert control.state.mcp_locked is False

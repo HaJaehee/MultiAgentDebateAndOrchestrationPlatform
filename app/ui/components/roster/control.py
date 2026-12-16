@@ -27,6 +27,14 @@ from app.ui.components.roster.state import RosterState
 from app.ui.components.roster.tool_security_panel import ToolSecurityDialog
 from app.ui.components.roster.workspace_row import WorkspaceRowComponent
 from app.ui.changes.page import open_changes_window
+from app.ui.components.chat_feed.common import (
+    CHANGES_BUTTON_ICON,
+    CHANGES_BUTTON_LABEL,
+    CHANGES_BUTTON_TOOLTIP,
+    FOCUS_BUTTON_ICON,
+    FOCUS_BUTTON_LABEL,
+    FOCUS_BUTTON_TOOLTIP,
+)
 from app.ui.focus.page import open_focus_window
 
 
@@ -169,17 +177,6 @@ class AgentRosterControl:
                         self.admin.build_buttons()
                         self.admin.build_add_button()
                         self.library.build_button()
-                        ui.button(
-                            "발언 모아 보기", icon="record_voice_over", on_click=self._open_focus_picker,
-                        ).props("flat dense no-caps color=indigo-4").classes("text-[11px]").tooltip(
-                            "선택한 에이전트의 발언만 새 브라우저 창에 모아 봅니다 (진행 중이면 실시간으로 표시됩니다)"
-                        )
-                        ui.button(
-                            "파일 변경 내역", icon="difference",
-                            on_click=lambda: open_changes_window(self.state.session_id, []),
-                        ).props("flat dense no-caps color=teal-4").classes("text-[11px]").tooltip(
-                            "에이전트가 쓰기 도구로 수정한 파일의 변경 내역을 호출별로 새 브라우저 창에서 확인합니다 (진행 중이면 실시간으로 따라갑니다)"
-                        )
                         self.persona_button = (
                             ui.button("페르소나 편집", icon="badge", on_click=self._open_persona_editor)
                             .props("flat dense color=indigo-4")
@@ -192,6 +189,13 @@ class AgentRosterControl:
                         # deleted.` 로 터졌습니다. 이후에는 텍스트만 갈아 끼웁니다.
                         with self.persona_button:
                             self.persona_tooltip = ui.tooltip("")
+                        ui.button(
+                            FOCUS_BUTTON_LABEL, icon=FOCUS_BUTTON_ICON, on_click=self.open_focus_picker,
+                        ).props("flat dense no-caps color=indigo-4").classes("text-[11px]").tooltip(FOCUS_BUTTON_TOOLTIP)
+                        ui.button(
+                            CHANGES_BUTTON_LABEL, icon=CHANGES_BUTTON_ICON,
+                            on_click=lambda: open_changes_window(self.state.session_id, []),
+                        ).props("flat dense no-caps color=teal-4").classes("text-[11px]").tooltip(CHANGES_BUTTON_TOOLTIP)
                         self.summary_badge = ui.badge("4 Agents Active", color="indigo-7").props("dense text-xs")
                 self._refresh_persona_controls()
 
@@ -362,7 +366,7 @@ class AgentRosterControl:
             return
         ui.navigate.to(f"/personas/{self.state.session_id}")
 
-    def _open_focus_picker(self) -> None:
+    def open_focus_picker(self) -> None:
         """발언 모아 보기 창에 띄울 에이전트를 선택하는 대화상자. 팝업 차단을 피하기 위해 '새 창으로 열기' 클릭 핸들러 안에서 직접 새 창을 엽니다."""
         if not self.state.session_id:
             ui.notify("먼저 세션을 선택하거나 새로 생성하십시오.", type="warning", position="bottom-right")

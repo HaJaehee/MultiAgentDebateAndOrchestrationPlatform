@@ -1160,7 +1160,7 @@ clear); the [bench](../operations/bench.md) report reads these ratings.
 so one agent's line of thought can be read on a second monitor next to the main page.
 
 - **Opening it**: the `open_in_new` button in an agent card's header in the feed (that speaker only; not on the
-  person's messages), or `발언 모아 보기` in the roster title row, which opens a picker with every roster agent
+  person's messages), or `발언 모아 보기` in the roster title row or the feed status bar (`대기 중` …), which opens a picker with every roster agent
   unchecked. The click calls `window.open` with features `popup,width=720,height=920` and a window name built from
   the conversation and the agents, so opening the same choice again brings that window forward instead of a second
   one. If the browser blocks the popup, a dialog offers the link instead. The built-in browser pane of the desktop app
@@ -1208,7 +1208,7 @@ separate window, one entry per write tool call, so a person can watch where an a
   `tool_calls.file_change`: path, counts and a unified diff with three lines of context, or why it was not compared
   (binary, too large, unreadable, unchanged). File contents are not stored. Denied and failed calls are not compared,
   and a failed read never stops the write.
-- **Opening it**: `파일 변경 내역` in the roster title row (every agent), or `파일 변경 내역 창` on a write tool card (that agent,
+- **Opening it**: `파일 변경 내역` in the roster title row or the feed status bar (every agent), or `파일 변경 내역 창` on a write tool card (that agent,
   that call; if the call is from an earlier turn, `최근 턴만` turns off so it is in the list). Window name, popup
   features (`width=1400,height=900`), the blocked-popup dialog and the built-in browser pane behave as in §1.8.
 - **Layout**: left, the list of writes (agent, round, path, `+N −M`, `실패`/`거부됨`), with a note that files changed by

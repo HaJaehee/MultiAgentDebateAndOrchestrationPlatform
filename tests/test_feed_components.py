@@ -480,6 +480,27 @@ def test_the_plan_card_rejects_through_the_feeds_abort_dialog():
     assert feed.abort_dialog.value is True
 
 
+def test_the_status_bar_offers_focus_and_changes_only_when_the_screen_gives_them():
+    """'발언 모아 보기' 와 '파일 변경 내역' 은 여는 콜백을 받은 화면(전문가 화면)의 상태 막대에만 놓입니다."""
+    plain = ChatFeed(_noop)
+    plain.build_ui()
+    assert plain.focus_button is None and plain.changes_button is None
+
+    opened = []
+    feed = ChatFeed(
+        _noop,
+        on_open_focus_picker=lambda: opened.append("focus"),
+        on_open_changes=lambda: opened.append("changes"),
+    )
+    feed.build_ui()
+    bar = feed.timeline.scroll.follow_button.parent_slot.parent
+    assert feed.focus_button.text == "발언 모아 보기" and feed.focus_button.parent_slot.parent is bar
+    assert feed.changes_button.text == "파일 변경 내역" and feed.changes_button.parent_slot.parent is bar
+    _click(feed.focus_button)
+    _click(feed.changes_button)
+    assert opened == ["focus", "changes"]
+
+
 def test_plan_bars_take_the_colours_the_timeline_knows():
     from app.agents.base import Agent
     from app.config import AgentConfig

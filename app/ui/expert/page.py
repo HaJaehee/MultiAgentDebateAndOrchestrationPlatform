@@ -148,6 +148,8 @@ class ExpertPage:
             group_rounds=True,
             link_citations=True,
             on_focus_agent=lambda key: open_focus_window(self.current_session_id, [key]),
+            on_open_focus_picker=self.roster_control.open_focus_picker,
+            on_open_changes=lambda: open_changes_window(self.current_session_id, []),
             on_open_change=lambda key, message_id, n: open_changes_window(
                 self.current_session_id, [key], f"{message_id}:{n}",
             ),

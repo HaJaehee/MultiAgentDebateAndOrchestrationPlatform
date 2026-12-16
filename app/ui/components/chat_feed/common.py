@@ -149,6 +149,17 @@ CLAMP_MIN_NEWLINES = 3
 # 않아 늘 한 발 뒤에 섭니다 (측정해 보면 카드 하나 높이만큼, 200px 넘게).
 SCROLL_TO_BOTTOM_PX = 10_000_000
 
+# '발언 모아 보기' 버튼. 로스터 머리줄과 피드 상태 막대에 같은 모양으로 놓입니다.
+FOCUS_BUTTON_LABEL = "발언 모아 보기"
+FOCUS_BUTTON_ICON = "record_voice_over"
+FOCUS_BUTTON_TOOLTIP = "선택한 에이전트의 발언만 새 브라우저 창에 모아 봅니다 (진행 중이면 실시간으로 표시됩니다)"
+# '파일 변경 내역' 버튼. 위와 같이 두 곳에 놓입니다.
+CHANGES_BUTTON_LABEL = "파일 변경 내역"
+CHANGES_BUTTON_ICON = "difference"
+CHANGES_BUTTON_TOOLTIP = (
+    "에이전트가 쓰기 도구로 수정한 파일의 변경 내역을 호출별로 새 브라우저 창에서 확인합니다 (진행 중이면 실시간으로 따라갑니다)"
+)
+
 
 # ---------------------------------------------------------------- 라운드 묶음 (전문가 화면, docs/feature_ui_upgrade.md P3)
 
