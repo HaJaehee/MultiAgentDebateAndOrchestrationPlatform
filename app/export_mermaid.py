@@ -15,7 +15,7 @@ import json
 import re
 import uuid
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 
 def _gen_staruml_id() -> str:
@@ -369,260 +369,82 @@ class MermaidToStarUMLConverter:
         }
 
     def _convert_class_diagram(self, lines: List[str], raw_code: str) -> str:
-        classes: Dict[str, Dict[str, Any]] = {}
-        relations: List[Dict[str, Any]] = []
-
-        rel_pattern = re.compile(
-            r'^\s*([A-Za-z0-9_]+)\s*(?:\"([^\"]*)\")?\s*'
-            r'([<*o]?\|?--\|?[*o>]?|[<*o]?\|?\.\.\|?[*o>]?|<--|-->|--|\.\.>|<\.\.|\.\.)\s*'
-            r'(?:\"([^\"]*)\")?\s*([A-Za-z0-9_]+)'
-            r'(?:\s*:\s*(.*))?$'
-        )
-
-        curr_class: Optional[str] = None
-        for line in lines[1:]:
-            line_str = line.strip()
-            if not line_str:
-                continue
-
-            if line_str.startswith("class ") and "{" in line_str:
-                cname = line_str.replace("class ", "").split("{")[0].strip()
-                curr_class = cname
-                if cname not in classes:
-                    classes[cname] = {"name": cname, "attrs": [], "methods": [], "elem_id": _gen_staruml_id(), "view_id": _gen_staruml_id()}
-                continue
-            elif line_str == "}":
-                curr_class = None
-                continue
-
-            if curr_class:
-                if "(" in line_str and ")" in line_str:
-                    classes[curr_class]["methods"].append(line_str)
-                else:
-                    classes[curr_class]["attrs"].append(line_str)
-                continue
-
-            # 클래스 간 관계 파싱 (User "1" --> "*" Order : places 등 모든 표기 지원)
-            rel_m = rel_pattern.match(line_str)
-            if rel_m:
-                c1, card1, rel_type, card2, c2, lbl = rel_m.groups()
-                for c in (c1, c2):
-                    if c not in classes:
-                        classes[c] = {"name": c, "attrs": [], "methods": [], "elem_id": _gen_staruml_id(), "view_id": _gen_staruml_id()}
-
-                clean_lbl = (lbl or "").strip().strip('"\'')
-                clean_card1 = (card1 or "").strip()
-                clean_card2 = (card2 or "").strip()
-
-                # 관계 종류 및 방향 판별
-                is_gen = "<|--" in rel_type or "--|>" in rel_type
-                is_real = "<|.." in rel_type or "..|>" in rel_type
-                is_dep = rel_type in ("..>", "<..", "..")
-
-                if "<|--" in rel_type or "<|.." in rel_type or "<.." in rel_type:
-                    src_name, tgt_name = c2, c1
-                    card_src, card_tgt = clean_card2, clean_card1
-                else:
-                    src_name, tgt_name = c1, c2
-                    card_src, card_tgt = clean_card1, clean_card2
-
-                agg1 = "none"
-                agg2 = "none"
-                if "*--" in rel_type:
-                    agg1 = "composite"
-                elif "--*" in rel_type:
-                    agg2 = "composite"
-                elif "o--" in rel_type:
-                    agg1 = "shared"
-                elif "--o" in rel_type:
-                    agg2 = "shared"
-
-                nav2 = "-->" in rel_type or "<--" in rel_type or agg1 != "none" or agg2 != "none"
-
-                relations.append({
-                    "source": src_name,
-                    "target": tgt_name,
-                    "type": rel_type,
-                    "label": clean_lbl,
-                    "card1": card_src,
-                    "card2": card_tgt,
-                    "is_gen": is_gen,
-                    "is_real": is_real,
-                    "is_dep": is_dep,
-                    "agg1": agg1,
-                    "agg2": agg2,
-                    "nav2": nav2,
-                    "elem_id": _gen_staruml_id(),
-                    "view_id": _gen_staruml_id(),
-                    "end1_id": _gen_staruml_id(),
-                    "end2_id": _gen_staruml_id(),
-                })
-                continue
-
-            if line_str.startswith("class "):
-                cname = line_str.replace("class ", "").strip()
-                if cname not in classes:
-                    classes[cname] = {"name": cname, "attrs": [], "methods": [], "elem_id": _gen_staruml_id(), "view_id": _gen_staruml_id()}
-
+        classes, relations = _parse_class_lines(lines[1:])
         if not classes:
-            classes["DefaultClass"] = {"name": "Model", "attrs": [], "methods": [], "elem_id": _gen_staruml_id(), "view_id": _gen_staruml_id()}
+            classes["DefaultClass"] = _new_class("Model")
 
         class_list = list(classes.values())
-        cols = max(1, int(len(class_list) ** 0.5 + 0.5))
-        for idx, cls in enumerate(class_list):
-            row = idx // cols
-            col = idx % cols
-            cls["x"] = 80 + col * 280
-            cls["y"] = 80 + row * 220
-            cls["width"] = 230
-            cls["height"] = max(110, 60 + (len(cls["attrs"]) + len(cls["methods"])) * 22)
+        _layout_classes(class_list)
 
-        owned_elements = []
-        owned_views = []
-
-        for cls in class_list:
-            uml_attrs = [self._parse_attribute(attr, cls["elem_id"]) for attr in cls["attrs"]]
-            uml_ops = [self._parse_operation(meth, cls["elem_id"]) for meth in cls["methods"]]
-
-            cls_owned_elements: List[Dict[str, Any]] = []
-
-            for rel in [r for r in relations if r["source"] == cls["name"]]:
-                target_cls = classes.get(rel["target"])
-                if target_cls:
-                    if rel["is_gen"]:
-                        rel_elem = {
-                            "_type": "UMLGeneralization",
-                            "_id": rel["elem_id"],
-                            "_parent": {"$ref": cls["elem_id"]},
-                            "source": {"$ref": cls["elem_id"]},
-                            "target": {"$ref": target_cls["elem_id"]},
-                        }
-                    elif rel["is_real"]:
-                        rel_elem = {
-                            "_type": "UMLInterfaceRealization",
-                            "_id": rel["elem_id"],
-                            "_parent": {"$ref": cls["elem_id"]},
-                            "source": {"$ref": cls["elem_id"]},
-                            "target": {"$ref": target_cls["elem_id"]},
-                        }
-                    elif rel["is_dep"]:
-                        rel_elem = {
-                            "_type": "UMLDependency",
-                            "_id": rel["elem_id"],
-                            "_parent": {"$ref": cls["elem_id"]},
-                            "name": rel["label"],
-                            "source": {"$ref": cls["elem_id"]},
-                            "target": {"$ref": target_cls["elem_id"]},
-                        }
-                    else:
-                        end1: Dict[str, Any] = {
-                            "_type": "UMLAssociationEnd",
-                            "_id": rel["end1_id"],
-                            "_parent": {"$ref": rel["elem_id"]},
-                            "reference": {"$ref": cls["elem_id"]},
-                            "aggregation": rel["agg1"],
-                        }
-                        if rel["card1"]:
-                            end1["multiplicity"] = rel["card1"]
-
-                        end2: Dict[str, Any] = {
-                            "_type": "UMLAssociationEnd",
-                            "_id": rel["end2_id"],
-                            "_parent": {"$ref": rel["elem_id"]},
-                            "reference": {"$ref": target_cls["elem_id"]},
-                            "navigable": rel["nav2"],
-                            "aggregation": rel["agg2"],
-                        }
-                        if rel["card2"]:
-                            end2["multiplicity"] = rel["card2"]
-
-                        rel_elem = {
-                            "_type": "UMLAssociation",
-                            "_id": rel["elem_id"],
-                            "_parent": {"$ref": cls["elem_id"]},
-                            "name": rel["label"],
-                            "end1": end1,
-                            "end2": end2,
-                        }
-                    cls_owned_elements.append(rel_elem)
-
-            uml_cls = {
-                "_type": "UMLClass",
-                "_id": cls["elem_id"],
-                "_parent": {"$ref": self.model_id},
-                "name": cls["name"],
-                "attributes": uml_attrs,
-                "operations": uml_ops,
-                "ownedElements": cls_owned_elements,
-            }
-            owned_elements.append(uml_cls)
-
-            cls_view = {
-                "_type": "UMLClassView",
-                "_id": cls["view_id"],
-                "_parent": {"$ref": self.diagram_id},
-                "model": {"$ref": cls["elem_id"]},
-                "left": cls["x"],
-                "top": cls["y"],
-                "width": cls["width"],
-                "height": cls["height"],
-                "nameLabel": {"_type": "LabelView", "_id": _gen_staruml_id(), "_parent": {"$ref": cls["view_id"]}, "text": cls["name"]},
-            }
-            owned_views.append(cls_view)
-
+        owned_elements = [self._class_element(cls, classes, relations) for cls in class_list]
+        owned_views = [self._class_view(cls) for cls in class_list]
         for rel in relations:
             src = classes.get(rel["source"])
             tgt = classes.get(rel["target"])
             if src and tgt:
-                if rel["is_gen"]:
-                    view_type = "UMLGeneralizationView"
-                elif rel["is_real"]:
-                    view_type = "UMLInterfaceRealizationView"
-                elif rel["is_dep"]:
-                    view_type = "UMLDependencyView"
-                else:
-                    view_type = "UMLAssociationView"
+                owned_views.append(self._relation_view(rel, src, tgt))
+        return self._class_project_json(owned_views, owned_elements, raw_code)
 
-                rel_view: Dict[str, Any] = {
-                    "_type": view_type,
-                    "_id": rel["view_id"],
-                    "_parent": {"$ref": self.diagram_id},
-                    "model": {"$ref": rel["elem_id"]},
-                    "tail": {"$ref": src["view_id"]},
-                    "head": {"$ref": tgt["view_id"]},
-                    "lineStyle": 1,
-                    "points": f"{src['x'] + src['width']//2}:{src['y'] + src['height']//2};{tgt['x'] + tgt['width']//2}:{tgt['y'] + tgt['height']//2}",
-                }
-                if rel["label"]:
-                    rel_view["nameLabel"] = {
-                        "_type": "EdgeLabelView",
-                        "_id": _gen_staruml_id(),
-                        "_parent": {"$ref": rel["view_id"]},
-                        "model": {"$ref": rel["elem_id"]},
-                        "text": rel["label"],
-                        "visible": True,
-                    }
-                if not (rel["is_gen"] or rel["is_real"] or rel["is_dep"]):
-                    if rel["card1"]:
-                        rel_view["tailNameLabel"] = {
-                            "_type": "EdgeLabelView",
-                            "_id": _gen_staruml_id(),
-                            "_parent": {"$ref": rel["view_id"]},
-                            "model": {"$ref": rel["end1_id"]},
-                            "text": rel["card1"],
-                            "visible": True,
-                        }
-                    if rel["card2"]:
-                        rel_view["headNameLabel"] = {
-                            "_type": "EdgeLabelView",
-                            "_id": _gen_staruml_id(),
-                            "_parent": {"$ref": rel["view_id"]},
-                            "model": {"$ref": rel["end2_id"]},
-                            "text": rel["card2"],
-                            "visible": True,
-                        }
-                owned_views.append(rel_view)
+    def _class_element(
+        self, cls: Dict[str, Any], classes: Dict[str, Dict[str, Any]], relations: List[Dict[str, Any]]
+    ) -> Dict[str, Any]:
+        """UMLClass 하나: 속성·연산, 그리고 이 클래스에서 나가는 관계 (StarUML 은 관계를 출발 클래스가 가집니다)."""
+        uml_attrs = [self._parse_attribute(attr, cls["elem_id"]) for attr in cls["attrs"]]
+        uml_ops = [self._parse_operation(meth, cls["elem_id"]) for meth in cls["methods"]]
+        owned = [
+            _relation_element(rel, cls, classes[rel["target"]])
+            for rel in relations
+            if rel["source"] == cls["name"] and classes.get(rel["target"])
+        ]
+        return {
+            "_type": "UMLClass",
+            "_id": cls["elem_id"],
+            "_parent": {"$ref": self.model_id},
+            "name": cls["name"],
+            "attributes": uml_attrs,
+            "operations": uml_ops,
+            "ownedElements": owned,
+        }
 
+    def _class_view(self, cls: Dict[str, Any]) -> Dict[str, Any]:
+        return {
+            "_type": "UMLClassView",
+            "_id": cls["view_id"],
+            "_parent": {"$ref": self.diagram_id},
+            "model": {"$ref": cls["elem_id"]},
+            "left": cls["x"],
+            "top": cls["y"],
+            "width": cls["width"],
+            "height": cls["height"],
+            "nameLabel": {"_type": "LabelView", "_id": _gen_staruml_id(), "_parent": {"$ref": cls["view_id"]}, "text": cls["name"]},
+        }
+
+    def _relation_view(
+        self, rel: Dict[str, Any], src: Dict[str, Any], tgt: Dict[str, Any]
+    ) -> Dict[str, Any]:
+        """관계 선 하나. 두 클래스 상자의 가운데를 잇고, 이름과 (연관이면) 양 끝 다중성 라벨을 붙입니다."""
+        rel_view: Dict[str, Any] = {
+            "_type": _RELATION_TYPES[rel["kind"]] + "View",
+            "_id": rel["view_id"],
+            "_parent": {"$ref": self.diagram_id},
+            "model": {"$ref": rel["elem_id"]},
+            "tail": {"$ref": src["view_id"]},
+            "head": {"$ref": tgt["view_id"]},
+            "lineStyle": 1,
+            "points": f"{src['x'] + src['width']//2}:{src['y'] + src['height']//2};{tgt['x'] + tgt['width']//2}:{tgt['y'] + tgt['height']//2}",
+        }
+        if rel["label"]:
+            rel_view["nameLabel"] = _edge_label(rel["view_id"], rel["elem_id"], rel["label"])
+        if rel["kind"] == "association":
+            if rel["card1"]:
+                rel_view["tailNameLabel"] = _edge_label(rel["view_id"], rel["end1_id"], rel["card1"])
+            if rel["card2"]:
+                rel_view["headNameLabel"] = _edge_label(rel["view_id"], rel["end2_id"], rel["card2"])
+        return rel_view
+
+    def _class_project_json(
+        self, owned_views: List[Dict[str, Any]], owned_elements: List[Dict[str, Any]], raw_code: str
+    ) -> str:
         diagram = {
             "_type": "UMLClassDiagram",
             "_id": self.diagram_id,
@@ -932,6 +754,190 @@ class MermaidToStarUMLConverter:
             ],
         }
         return json.dumps(project, indent=2, ensure_ascii=False)
+
+
+# ------------------------------------------------- 클래스 다이어그램 조각
+
+
+# 클래스 간 관계 (User "1" --> "*" Order : places 등 모든 표기 지원)
+_CLASS_RELATION_RE = re.compile(
+    r'^\s*([A-Za-z0-9_]+)\s*(?:\"([^\"]*)\")?\s*'
+    r'([<*o]?\|?--\|?[*o>]?|[<*o]?\|?\.\.\|?[*o>]?|<--|-->|--|\.\.>|<\.\.|\.\.)\s*'
+    r'(?:\"([^\"]*)\")?\s*([A-Za-z0-9_]+)'
+    r'(?:\s*:\s*(.*))?$'
+)
+
+# 관계 종류 → StarUML 모델 타입 (선 타입은 뒤에 "View").
+_RELATION_TYPES = {
+    "generalization": "UMLGeneralization",
+    "realization": "UMLInterfaceRealization",
+    "dependency": "UMLDependency",
+    "association": "UMLAssociation",
+}
+
+
+def _new_class(name: str) -> Dict[str, Any]:
+    return {"name": name, "attrs": [], "methods": [], "elem_id": _gen_staruml_id(), "view_id": _gen_staruml_id()}
+
+
+def _ensure_class(classes: Dict[str, Dict[str, Any]], name: str) -> None:
+    if name not in classes:
+        classes[name] = _new_class(name)
+
+
+def _parse_class_lines(
+    lines: List[str],
+) -> Tuple[Dict[str, Dict[str, Any]], List[Dict[str, Any]]]:
+    """`classDiagram` 다음 줄들 → (이름별 클래스, 관계 목록). 클래스는 처음 나온 순서를 지킵니다."""
+    classes: Dict[str, Dict[str, Any]] = {}
+    relations: List[Dict[str, Any]] = []
+    current: Optional[str] = None
+    for line in lines:
+        text = line.strip()
+        if not text:
+            continue
+        if text.startswith("class ") and "{" in text:
+            current = text.replace("class ", "").split("{")[0].strip()
+            _ensure_class(classes, current)
+            continue
+        if text == "}":
+            current = None
+            continue
+        if current:
+            member = "methods" if "(" in text and ")" in text else "attrs"
+            classes[current][member].append(text)
+            continue
+        match = _CLASS_RELATION_RE.match(text)
+        if match:
+            relations.append(_relation_from_match(match, classes))
+            continue
+        if text.startswith("class "):
+            _ensure_class(classes, text.replace("class ", "").strip())
+    return classes, relations
+
+
+def _relation_from_match(match: "re.Match[str]", classes: Dict[str, Dict[str, Any]]) -> Dict[str, Any]:
+    """관계 한 줄. 양 끝 클래스가 아직 없으면 만들고, 화살표가 왼쪽을 향하면 출발·도착을 뒤집습니다."""
+    c1, card1, rel_type, card2, c2, lbl = match.groups()
+    for c in (c1, c2):
+        _ensure_class(classes, c)
+
+    card1 = (card1 or "").strip()
+    card2 = (card2 or "").strip()
+    if "<|--" in rel_type or "<|.." in rel_type or "<.." in rel_type:
+        source, target, card_src, card_tgt = c2, c1, card2, card1
+    else:
+        source, target, card_src, card_tgt = c1, c2, card1, card2
+
+    agg1, agg2 = _aggregation(rel_type)
+    return {
+        "source": source,
+        "target": target,
+        "label": (lbl or "").strip().strip('"\''),
+        "card1": card_src,
+        "card2": card_tgt,
+        "kind": _relation_kind(rel_type),
+        "agg1": agg1,
+        "agg2": agg2,
+        "nav2": "-->" in rel_type or "<--" in rel_type or agg1 != "none" or agg2 != "none",
+        "elem_id": _gen_staruml_id(),
+        "view_id": _gen_staruml_id(),
+        "end1_id": _gen_staruml_id(),
+        "end2_id": _gen_staruml_id(),
+    }
+
+
+def _relation_kind(rel_type: str) -> str:
+    if "<|--" in rel_type or "--|>" in rel_type:
+        return "generalization"
+    if "<|.." in rel_type or "..|>" in rel_type:
+        return "realization"
+    if rel_type in ("..>", "<..", ".."):
+        return "dependency"
+    return "association"
+
+
+def _aggregation(rel_type: str) -> Tuple[str, str]:
+    """(출발 쪽, 도착 쪽) 집약: 마름모가 붙은 쪽이 전체입니다 (`*` 합성, `o` 공유)."""
+    if "*--" in rel_type:
+        return "composite", "none"
+    if "--*" in rel_type:
+        return "none", "composite"
+    if "o--" in rel_type:
+        return "shared", "none"
+    if "--o" in rel_type:
+        return "none", "shared"
+    return "none", "none"
+
+
+def _layout_classes(class_list: List[Dict[str, Any]]) -> None:
+    """클래스 상자를 거의 정사각형 격자로 놓습니다. 높이는 속성·연산 줄 수에 맞춥니다."""
+    cols = max(1, int(len(class_list) ** 0.5 + 0.5))
+    for idx, cls in enumerate(class_list):
+        row = idx // cols
+        col = idx % cols
+        cls["x"] = 80 + col * 280
+        cls["y"] = 80 + row * 220
+        cls["width"] = 230
+        cls["height"] = max(110, 60 + (len(cls["attrs"]) + len(cls["methods"])) * 22)
+
+
+def _relation_element(rel: Dict[str, Any], cls: Dict[str, Any], target_cls: Dict[str, Any]) -> Dict[str, Any]:
+    """출발 클래스(`cls`)가 가지는 관계 모델 하나."""
+    element: Dict[str, Any] = {
+        "_type": _RELATION_TYPES[rel["kind"]],
+        "_id": rel["elem_id"],
+        "_parent": {"$ref": cls["elem_id"]},
+    }
+    if rel["kind"] == "association":
+        element["name"] = rel["label"]
+        element["end1"] = _association_end(
+            rel["end1_id"], rel["elem_id"], cls["elem_id"], rel["agg1"], rel["card1"]
+        )
+        element["end2"] = _association_end(
+            rel["end2_id"], rel["elem_id"], target_cls["elem_id"], rel["agg2"], rel["card2"],
+            navigable=rel["nav2"],
+        )
+        return element
+    if rel["kind"] == "dependency":
+        element["name"] = rel["label"]
+    element["source"] = {"$ref": cls["elem_id"]}
+    element["target"] = {"$ref": target_cls["elem_id"]}
+    return element
+
+
+def _association_end(
+    end_id: str,
+    association_id: str,
+    class_id: str,
+    aggregation: str,
+    multiplicity: str,
+    *,
+    navigable: Optional[bool] = None,
+) -> Dict[str, Any]:
+    end: Dict[str, Any] = {
+        "_type": "UMLAssociationEnd",
+        "_id": end_id,
+        "_parent": {"$ref": association_id},
+        "reference": {"$ref": class_id},
+    }
+    if navigable is not None:
+        end["navigable"] = navigable
+    end["aggregation"] = aggregation
+    if multiplicity:
+        end["multiplicity"] = multiplicity
+    return end
+
+
+def _edge_label(view_id: str, model_id: str, text: str) -> Dict[str, Any]:
+    return {
+        "_type": "EdgeLabelView",
+        "_id": _gen_staruml_id(),
+        "_parent": {"$ref": view_id},
+        "model": {"$ref": model_id},
+        "text": text,
+        "visible": True,
+    }
 
 
 def convert_mermaid_to_staruml_mdj(title: str, mermaid_code: str) -> str:

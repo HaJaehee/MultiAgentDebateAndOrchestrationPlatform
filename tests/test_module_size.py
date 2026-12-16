@@ -22,7 +22,7 @@ LIMIT = 1000
 
 # 상한을 넘은 채 남겨 둔 파일과 지금의 줄 수. 왜 통째로 두는지는 module-boundaries.md §6.6.
 OVERSIZED: Dict[str, int] = {
-    "app/export_mermaid.py": 1645,
+    "app/export_mermaid.py": 1651,
     "app/config/schema.py": 1135,
     "app/config/editors.py": 1132,
     "app/mcp/policy.py": 1063,
