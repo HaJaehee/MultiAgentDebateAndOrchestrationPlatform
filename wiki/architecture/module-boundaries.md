@@ -268,7 +268,8 @@ flowchart TD
 | [control.py](file:///d:/MultiAgentDebateOrchestration/app/ui/components/roster/control.py) `AgentRosterControl` | Builds the components, connects them with callbacks and lays them out. The page reads values from `roster_control.state` and calls the few methods left on the control. |
 
 `ChatFeed` ([feed.py](file:///d:/MultiAgentDebateOrchestration/app/ui/components/chat_feed/feed.py)) keeps the status bar, input bar, stop and abort,
-and assembles `CardTimeline` (`cards.py`), `ApprovalCards` and `PlanApprovalCard` (`approvals.py`), `DecisionBar`
+and assembles `CardTimeline` (`cards.py` — the card ledger, streaming and reveal; one card is drawn by `speech_card.py`, updated by
+`card_updates.py`, folded by `card_folding.py`, its tool accordions by `tool_cards.py`), `ApprovalCards` and `PlanApprovalCard` (`approvals.py`), `DecisionBar`
 and `UnfinishedTurnBar` (`decisions.py`) and `MentionUpload` (`mentions.py`). Three screens use it, so its public
 methods stay on `ChatFeed` and delegate to the pieces. `CardTimeline` owns the message column, so `alive` is its
 answer.

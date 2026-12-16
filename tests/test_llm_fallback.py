@@ -757,12 +757,15 @@ def test_a_screen_that_joins_midway_learns_about_it_too():
 def test_the_card_shows_a_badge_from_the_record_while_streaming_and_after():
     import inspect
 
+    from app.ui.components.chat_feed import speech_card
     from app.ui.components.chat_feed.cards import CardTimeline
     from app.ui.components.chat_feed.feed import ChatFeed
 
-    assert "FALLBACK_BADGE" in inspect.getsource(CardTimeline._card_identity)
-    assert 'self._set_fallback(info, msg.get("llm_meta"))' in inspect.getsource(CardTimeline._render_card)
-    assert 'self._set_fallback(info, msg.get("llm_meta"))' in inspect.getsource(CardTimeline._finalize_streaming_message)
+    assert "FALLBACK_BADGE" in inspect.getsource(speech_card._card_identity)
+    assert 'set_fallback(info, msg.get("llm_meta"))' in inspect.getsource(speech_card.render_speech_card)
+    assert 'card_updates.set_fallback(info, msg.get("llm_meta"))' in inspect.getsource(
+        CardTimeline._finalize_streaming_message
+    )
     assert callable(getattr(ChatFeed, "mark_fallback", None))
     # 흘러나오는 카드에 붙이는 일은 피드 한 곳(`apply_speech_event`)이 하고, 세 화면이 그것을 부릅니다.
     from app.ui.components.chat_feed.common import apply_speech_event

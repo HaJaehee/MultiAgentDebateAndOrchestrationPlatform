@@ -902,7 +902,7 @@ def test_collapse_all_also_folds_groups_the_person_opened():
     timeline.rounds.groups[("t1", 1)]["expansion"].set_value(True)        # 사용자가 수동으로 펼침
     assert timeline.scroll.collapse_all_button.visible is True
 
-    timeline.collapse_all_cards()
+    timeline.folding.collapse_all()
 
     assert timeline.rounds.groups[("t1", 1)]["expansion"].value is False and timeline.scroll.following is True
 

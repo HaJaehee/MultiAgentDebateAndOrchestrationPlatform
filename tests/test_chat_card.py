@@ -24,6 +24,7 @@ from app.ui.components.chat_feed.common import (
     SUBMIT_KEY_EVENT,
     is_clampable,
 )
+from app.ui.components.chat_feed.card_updates import apply_clamp
 from app.ui.components.chat_feed.cards import CardTimeline
 from app.ui.components.chat_feed.feed import ChatFeed
 from app.ui.math_markdown import render_markdown
@@ -74,7 +75,7 @@ def test_none_is_treated_as_empty():
 # 올라가면 곧바로 또 끌려 내려갑니다. 그래서 펼쳐 둔 카드가 하나라도 있으면
 # 따라가지 않고, 전부 접히면 다시 따라갑니다.
 #
-# 여기서 확인하는 것은 그 판단(`following`)과 장부(`_user_expanded`)입니다. 실제
+# 여기서 확인하는 것은 그 판단(`following`)과 장부(`folding.user_expanded`)입니다. 실제
 # 스크롤은 브라우저가 하지만, 언제 그것을 부를지는 이 규칙이 정합니다.
 
 LONG_ENOUGH = "가" * (CLAMP_MIN_CHARS + 1)
@@ -86,7 +87,7 @@ def _feed():
 
 
 def _card(msg_id: str, content: str = LONG_ENOUGH, collapsed: bool = True):
-    """화면 없이 카드 상태만 흉내 냅니다 (`_render_card` 가 만드는 딕셔너리)."""
+    """화면 없이 카드 상태만 흉내 냅니다 (`render_speech_card` 가 만드는 딕셔너리)."""
     return {"id": msg_id, "content": content, "collapsed": collapsed}
 
 
@@ -98,7 +99,7 @@ def test_expanding_a_card_stops_the_feed_from_following():
     feed = _feed()
     card = _card("m1")
 
-    feed._toggle_card(card)
+    feed.folding.toggle(card)
 
     assert card["collapsed"] is False
     assert feed.scroll.following is False
@@ -108,8 +109,8 @@ def test_collapsing_it_again_resumes_following():
     feed = _feed()
     card = _card("m1")
 
-    feed._toggle_card(card)
-    feed._toggle_card(card)
+    feed.folding.toggle(card)
+    feed.folding.toggle(card)
 
     assert feed.scroll.following is True
 
@@ -119,17 +120,17 @@ def test_following_resumes_only_when_every_card_is_collapsed():
     feed = _feed()
     first, second = _card("m1"), _card("m2")
 
-    feed._toggle_card(first)
-    feed._toggle_card(second)
-    feed._toggle_card(first)
+    feed.folding.toggle(first)
+    feed.folding.toggle(second)
+    feed.folding.toggle(first)
 
     assert feed.scroll.following is False
-    feed._toggle_card(second)
+    feed.folding.toggle(second)
     assert feed.scroll.following is True
 
 
 def test_a_card_drawn_open_does_not_pause_the_feed():
-    """생성 중인 카드는 펼쳐진 채로 그려집니다 (`_render_card(streaming=True)`).
+    """생성 중인 카드는 펼쳐진 채로 그려집니다 (`render_speech_card(streaming=True)`).
 
     그것까지 세면 토론이 도는 내내 자동 스크롤이 꺼집니다. 멈추는 것은 사람이
     버튼을 누른 경우뿐이어야 하므로, 펼친 채로 그리는 경로는 장부를 건드리지
@@ -138,10 +139,10 @@ def test_a_card_drawn_open_does_not_pause_the_feed():
     feed = _feed()
     card = _card("m1")
 
-    feed._apply_clamp(card, collapsed=False)   # 그리는 쪽이 하는 일
+    apply_clamp(card, collapsed=False)   # 그리는 쪽이 하는 일
 
     assert card["collapsed"] is False
-    assert feed._user_expanded == {}
+    assert feed.folding.user_expanded == {}
     assert feed.scroll.following is True
 
 
@@ -149,7 +150,7 @@ def test_a_short_card_never_pauses_the_feed():
     """접을 것이 없는 발언에는 펼침 버튼도 없습니다. 눌러도 멈출 이유가 없습니다."""
     feed = _feed()
 
-    feed._toggle_card(_card("m1", content="이견 없습니다."))
+    feed.folding.toggle(_card("m1", content="이견 없습니다."))
 
     assert feed.scroll.following is True
 
@@ -158,7 +159,7 @@ def test_switching_sessions_forgets_the_expanded_cards():
     """카드가 사라졌는데 장부가 남으면, 다음 대화가 있지도 않은 카드 때문에
     자동 스크롤이 꺼진 채로 시작합니다."""
     feed = _feed()
-    feed._toggle_card(_card("m1"))
+    feed.folding.toggle(_card("m1"))
     assert feed.scroll.following is False
 
     feed.clear()
@@ -203,10 +204,10 @@ def test_the_footer_shows_only_while_a_long_card_is_open():
     feed = _feed()
     card = _card_with_footer("m1")
 
-    feed._apply_clamp(card, collapsed=True)
+    apply_clamp(card, collapsed=True)
     assert card["footer"].visible is False
 
-    feed._apply_clamp(card, collapsed=False)
+    apply_clamp(card, collapsed=False)
     assert card["footer"].visible is True
 
 
@@ -215,7 +216,7 @@ def test_a_short_card_has_no_footer():
     feed = _feed()
     card = _card_with_footer("m1", content="이견 없습니다.")
 
-    feed._apply_clamp(card, collapsed=False)
+    apply_clamp(card, collapsed=False)
 
     assert card["footer"].visible is False
 
@@ -224,9 +225,9 @@ def test_collapsing_from_the_footer_brings_the_card_back_into_view(scripts):
     """끝에서 접으면 줄어든 만큼 아래 글이 올라와, 방금 읽던 카드가 화면 위로 사라집니다."""
     feed = _feed()
     card = _card_with_footer("m1")
-    feed._toggle_card(card)
+    feed.folding.toggle(card)
 
-    feed._collapse_from_footer(card)
+    feed.folding.collapse_from_footer(card)
 
     assert card["collapsed"] is True
     assert card["footer"].visible is False
@@ -239,9 +240,9 @@ def test_collapsing_the_last_open_card_mid_debate_follows_the_stream_instead(scr
     feed = _feed()
     feed._active_streams["m9"] = {}
     card = _card_with_footer("m1")
-    feed._toggle_card(card)
+    feed.folding.toggle(card)
 
-    feed._collapse_from_footer(card)
+    feed.folding.collapse_from_footer(card)
 
     assert card["collapsed"] is True
     assert feed.scroll.following is True
@@ -251,13 +252,13 @@ def test_collapsing_the_last_open_card_mid_debate_follows_the_stream_instead(scr
 def test_collapse_all_closes_every_card_the_reader_opened():
     feed = _feed()
     first, second = _card("m1"), _card("m2")
-    feed._toggle_card(first)
-    feed._toggle_card(second)
+    feed.folding.toggle(first)
+    feed.folding.toggle(second)
 
-    feed.collapse_all_cards()
+    feed.folding.collapse_all()
 
     assert first["collapsed"] is True and second["collapsed"] is True
-    assert feed._user_expanded == {}
+    assert feed.folding.user_expanded == {}
     assert feed.scroll.following is True
 
 
@@ -265,10 +266,10 @@ def test_collapse_all_leaves_a_card_being_written_open():
     """생성 중인 카드는 펼친 채 그려지는 것이 기본입니다. 다 쓰면 스스로 접힙니다."""
     feed = _feed()
     opened, streaming = _card("m1"), _card("m2")
-    feed._toggle_card(opened)
-    feed._apply_clamp(streaming, collapsed=False)   # 그리는 쪽이 하는 일
+    feed.folding.toggle(opened)
+    apply_clamp(streaming, collapsed=False)   # 그리는 쪽이 하는 일
 
-    feed.collapse_all_cards()
+    feed.folding.collapse_all()
 
     assert opened["collapsed"] is True
     assert streaming["collapsed"] is False
@@ -277,10 +278,10 @@ def test_collapse_all_leaves_a_card_being_written_open():
 def test_collapse_all_does_not_undo_a_manual_scroll():
     """카드를 접었다고 사람이 올려 둔 화면을 끌어내리지 않습니다 (하나씩 접을 때와 같습니다)."""
     feed = _feed()
-    feed._toggle_card(_card("m1"))
+    feed.folding.toggle(_card("m1"))
     feed.scroll.detach()
 
-    feed.collapse_all_cards()
+    feed.folding.collapse_all()
 
     assert feed.scroll.following is False
 
@@ -290,14 +291,14 @@ def test_the_collapse_all_button_shows_only_while_cards_are_open():
     feed.scroll.collapse_all_button = _Shown()
     card = _card("m1")
 
-    feed._toggle_card(card)
+    feed.folding.toggle(card)
     assert feed.scroll.collapse_all_button.visible is True
 
-    feed._toggle_card(card)
+    feed.folding.toggle(card)
     assert feed.scroll.collapse_all_button.visible is False
 
-    feed._toggle_card(card)
-    feed.collapse_all_cards()
+    feed.folding.toggle(card)
+    feed.folding.collapse_all()
     assert feed.scroll.collapse_all_button.visible is False
 
 
@@ -306,7 +307,7 @@ def test_the_footer_never_unfolds_a_card(scripts):
     feed = _feed()
     card = _card_with_footer("m1", collapsed=True)
 
-    feed._collapse_from_footer(card)
+    feed.folding.collapse_from_footer(card)
 
     assert card["collapsed"] is True
     assert feed.scroll.following is True
@@ -351,7 +352,7 @@ def test_the_jump_button_resumes_following_after_a_manual_scroll():
 def test_the_jump_button_does_not_unfold_what_the_reader_opened():
     """펼친 카드까지 풀어 버리면, 읽으려던 글이 그대로 흘러가 버립니다."""
     feed = _feed()
-    feed._toggle_card(_card("m1"))
+    feed.folding.toggle(_card("m1"))
     feed.scroll.detach()
 
     feed.scroll.follow()
@@ -363,10 +364,10 @@ def test_collapsing_a_card_does_not_undo_a_manual_scroll():
     """카드를 접었다고 해서, 사람이 올려 둔 화면을 끌어내리지 않습니다."""
     feed = _feed()
     card = _card("m1")
-    feed._toggle_card(card)
+    feed.folding.toggle(card)
     feed.scroll.detach()
 
-    feed._toggle_card(card)
+    feed.folding.toggle(card)
 
     assert feed.scroll.following is False
 
@@ -398,7 +399,7 @@ async def test_sending_does_not_close_the_card_being_read():
 
     feed = ChatFeed(noop, on_interject=noop, on_stop=noop)
     feed.input_field = SimpleNamespace(value="계속 진행하세요")
-    feed.timeline._toggle_card(_card("m1"))
+    feed.timeline.folding.toggle(_card("m1"))
 
     await feed._handle_send()
 
@@ -537,5 +538,5 @@ def test_every_markdown_in_the_feed_uses_the_feed_extras():
     assert sorted(calls) == [
         ("approvals.py", "FEED_MARKDOWN_EXTRAS"),  # 계획 승인 카드
         ("approvals.py", "FEED_MARKDOWN_EXTRAS"),  # 에이전트 사용자 질문 카드 (v1.5)
-        ("cards.py", "FEED_MARKDOWN_EXTRAS"),
+        ("speech_card.py", "FEED_MARKDOWN_EXTRAS"),
     ]

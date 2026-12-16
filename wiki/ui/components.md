@@ -307,8 +307,8 @@ the persona editor — because two copies would drift on how a value is picked o
   holds, which two things can revoke.
   - **An expanded card.** Expanding is how a reader says "I am reading this", and chunks keep
     arriving from other agents meanwhile. Cards drawn open by the renderer — a speech being
-    streamed — do not count: only `_toggle_card()` (a real click) records into
-    `_user_expanded`, otherwise following would be off for the whole debate. Finalising a
+    streamed — do not count: only `CardFolding.toggle()` (a real click, `chat_feed/card_folding.py`) records into
+    `CardFolding.user_expanded`, otherwise following would be off for the whole debate. Finalising a
     stream leaves a user-expanded card open, and the jump button never collapses one.
   - **A wheel or touch gesture** on the scroll area (`ScrollFollow.detach`, bound with
     `throttle=0.3`). Direction is deliberately ignored: judging it would re-attach every time
@@ -319,7 +319,7 @@ the persona editor — because two copies would drift on how a value is picked o
   While paused, an amber button in the status bar names the reason — `맨 아래로 (N개 펼침)` or
   `맨 아래로 · 따라가기 재개` — and clicking it clears what it can: a manual scroll, never the
   reader's open cards. To its left, `카드 모두 접기` appears while any card is user-expanded and collapses
-  all of them at once (`collapse_all_cards`; `_user_expanded` maps each id to its card state for this).
+  all of them at once (`CardFolding.collapse_all`; `user_expanded` maps each id to its card state for this).
   Cards being streamed stay open. Following resumes unless the reader had also scrolled by hand, and during
   a debate the feed then drops to the bottom, as when the last card is collapsed one by one.
 - **Reaching the actual bottom**: scrolling uses `scroll_to(pixels=SCROLL_TO_BOTTOM_PX)` — a
@@ -350,7 +350,7 @@ the persona editor — because two copies would drift on how a value is picked o
   nothing is left in the conversation it also unlocks the personas — the debate never happened,
   so the roster should be editable again. `DebateRunner.abort()` reports what to delete;
   `app.session_ops.discard_turn()` does the deleting.
-- **Failure Cards**: A message with `msg_type="error"` — an agent whose endpoint never answered — renders on a rose background with an `응답 없음` badge. `finalize_streaming_message()` restyles the card in place when a turn that had started streaming ends in failure.
+- **Failure Cards**: A message with `msg_type="error"` — an agent whose endpoint never answered — renders on a rose background with an `응답 없음` badge. `_finalize_streaming_message()` restyles the card in place when a turn that had started streaming ends in failure (`card_updates.set_card_type`), and the card then counts as a failure everywhere — a failed conclusion offers no `스킬로 저장`.
 - **Reattachment**: `render_all(messages, streaming_ids=…)` rebuilds the whole feed from a
   snapshot and re-registers any still-streaming card, so a page opened mid-debate keeps receiving
   chunks.
@@ -372,7 +372,7 @@ the persona editor — because two copies would drift on how a value is picked o
   the same helper.
 - **Buttons at the end of an open card**: a long card that is open also has copy and collapse buttons at its
   bottom, below the tool accordions — the reader finishes at the end of the card, and the buttons used to be
-  only at the top. They show only while a collapsible card is open (`_apply_clamp`). Collapsing from the bottom
+  only at the top. They show only while a collapsible card is open (`card_updates.apply_clamp`). Collapsing from the bottom
   scrolls the card's head back into view (`scrollIntoView({block: 'nearest'})`); otherwise the text below rises
   by the height that was removed and the card just read disappears above the screen. When that collapse closes
   the last open card during a debate, the feed resumes following the stream instead.

@@ -368,3 +368,17 @@ async def test_a_page_can_rebuild_itself_from_inside_its_own_event():
 
     await asyncio.wait_for(finished.wait(), 5)
     assert binding.run is None
+
+
+def test_a_streamed_speech_that_ends_in_failure_offers_no_skill_draft():
+    """확정 때 실패로 바뀐 카드는 처음부터 실패로 그려진 카드처럼 '스킬로 저장' 을 내놓지 않습니다.
+
+    예전에는 카드 색과 배지만 바꾸고 카드가 기억하는 발언 종류는 그대로 두어, 끊긴 결론에도 버튼이 나타났습니다.
+    """
+    timeline = _timeline(on_draft_skill=_recorder([], "skill"), on_fork_turn=_recorder([], "fork"))
+    timeline.start_streaming_message(_speech(content=""))
+    timeline.append_message(_speech(msg_type="error", content="연결이 끊겼습니다"))
+    timeline.set_turn_actions("m1", "t1")
+
+    assert timeline._cards_by_id["m1"]["skill_btn"].visible is False
+    assert timeline._cards_by_id["m1"]["fork_btn"].visible is True
