@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Any, Callable, Dict, List
+from dataclasses import dataclass
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from nicegui import ui
 
@@ -384,185 +385,237 @@ class AgentDialogs:
             ui.notify(f"'{agent_key}' 에이전트를 찾을 수 없습니다.", type="warning", position="bottom-right")
             return
 
-        raw_entry = self.service.raw_agent_entry(agent_key) or {}
-        raw_dl = raw_entry.get("decision_llm")
-        raw_dl = dict(raw_dl) if isinstance(raw_dl, dict) else {}
-        try:
-            cfg = self.service.config()
-        except Exception:  # noqa: BLE001
-            cfg = None
-        global_llm = getattr(cfg, "llm", None)
-
-        is_orchestrator = agent.key == ORCHESTRATOR_KEY
+        sources = self._model_sources(agent_key)
         dcfg = agent.decision_llm
-
-        raw_agents = self.service.raw_agents()
-
-        raw_dl_key = str(raw_dl.get("api_key") or "").strip()
-
         with ui.dialog() as dialog, ui.card().classes(
             "p-4 w-[620px] max-w-full bg-slate-900 text-white border border-slate-700"
         ):
-            with ui.row().classes("w-full items-center justify-between gap-2"):
-                ui.label(f"{agent.name} · 모델 전환 및 설정").classes("text-lg font-bold")
-                ui.badge(
-                    f"현재: System 1 ({dcfg.backend.upper()})" if dcfg.enabled else "현재: System 2 (기본)",
-                    color="cyan-8" if dcfg.enabled else "indigo-8",
-                ).props("dense").classes("text-xs")
-            ui.label(
-                "conf.json에 저장되어 아직 시작하지 않은 세션과 향후 생성할 세션에 적용됩니다. "
-                "API 키는 .env에 설정하고 conf.json에는 ${변수} 참조만 저장합니다."
-            ).classes("text-[12px] text-amber-400 mb-1 leading-snug")
-
+            _model_dialog_title(agent)
             with ui.column().classes("w-full gap-2.5 max-h-[64vh] overflow-y-auto pr-1"):
-                mode_radio = ui.radio(
-                    {
-                        "system2": "System 2 — 생성형 LLM (기본값 · 산문 추론 및 도구 루프)",
-                        "system1": "System 1 — 결정 LLM (Jev / Laya · 단일 패스 확률·척도·선택 판정)",
-                    },
-                    value="system1" if dcfg.enabled else "system2",
-                ).props("dense dark color=cyan-4").classes("text-[13px] font-semibold")
-
-                ui.label(
-                    (
-                        "오케스트레이터에서 System 1을 켜면 그래프 게이트 분기·발언자 지명·서브 토론 개시 판단을 "
-                        "Jev/Laya 단일 패스로 수행하고, 계획 수립·결정 장부·최종 결론 합성은 아래 System 2 모델을 유지합니다."
-                    )
-                    if is_orchestrator
-                    else (
-                        "전문가 에이전트에서 System 1을 켜면 발언 차례에 도구 루프 대신 Jev/Laya(/v1/systemone) "
-                        "단일 패스로 타당성 확률(noul)·품질 척도(score)·권고 조치(choice)를 평가합니다."
-                    )
-                ).classes("text-[11px] text-slate-400 -mt-1 leading-snug")
-
-                with ui.column().classes(
-                    "w-full gap-2 p-2.5 rounded-lg bg-slate-800/60 border border-cyan-900/60"
-                ) as s1_box:
-                    with ui.row().classes("w-full items-center justify-between"):
-                        ui.label("⚡ System 1 결정 LLM 설정 (Jev / Laya)").classes(
-                            "text-xs font-bold text-cyan-300"
-                        )
-                        if raw_dl_key and "${" not in raw_dl_key:
-                            ui.badge("conf.json 평문 키", color="amber-8").props("dense").classes("text-[11px]")
-                        elif raw_dl_key:
-                            ui.badge("키: conf.json 참조", color="teal-8").props("dense").classes("text-[11px]")
-                        elif dcfg.has_env_api_key:
-                            ui.badge(".env 기본 키 연결됨", color="teal-8").props("dense").classes("text-[11px]")
-                        else:
-                            ui.badge("API 키 없음 (.env 권장)", color="grey-8").props("dense").classes("text-[11px]")
-
-                    dl_picker = DecisionPicker(
-                        raw_dl=raw_dl,
-                        global_dl=global_llm.decision_llm if global_llm is not None else DecisionLLMConfig(),
-                        backend=dcfg.backend,
-                    )
-
-                    with ui.row().classes("w-full gap-2 items-center flex-wrap"):
-                        dl_threshold_in = ui.number(
-                            "판정 임계치 (threshold)",
-                            value=float(dcfg.threshold),
-                            min=0.0,
-                            max=1.0,
-                            step=0.05,
-                            format="%.2f",
-                        ).props("outlined dense dark").classes("w-44 text-xs")
-                        dl_timeout_in = ui.number(
-                            "타임아웃(초)",
-                            value=float(dcfg.timeout),
-                            min=1.0,
-                            max=300.0,
-                            step=1.0,
-                            format="%.0f",
-                        ).props("outlined dense dark").classes("w-36 text-xs")
-
+                mode_radio = _model_mode_radio(dcfg.enabled, is_orchestrator=agent.key == ORCHESTRATOR_KEY)
+                s1 = _system1_box(sources, dcfg)
                 with ui.column().classes(
                     "w-full gap-2 p-2.5 rounded-lg bg-slate-800/40 border border-slate-700/80"
                 ):
                     ui.label("🤖 System 2 생성형 LLM").classes("text-xs font-bold text-indigo-300")
                     picker = ModelPicker(
-                        llm=global_llm if global_llm is not None else LLMConfig(),
-                        raw_agents=raw_agents,
-                        raw_entry=raw_entry,
+                        llm=sources.global_llm if sources.global_llm is not None else LLMConfig(),
+                        raw_agents=sources.raw_agents,
+                        raw_entry=sources.raw_entry,
                     )
-
-                def _sync_s1_emphasis() -> None:
-                    if s1_box.is_deleted:
-                        return
-                    if mode_radio.value == "system1":
-                        s1_box.classes(remove="opacity-70", add="border-cyan-500/70")
-                    else:
-                        s1_box.classes(remove="border-cyan-500/70", add="opacity-70")
-
-                mode_radio.on_value_change(lambda _: _sync_s1_emphasis())
-                _sync_s1_emphasis()
+                _emphasise_system1(mode_radio, s1.box)
 
             async def do_save() -> None:
-                enable_s1 = mode_radio.value == "system1"
-                try:
-                    dl_choice = dl_picker.result()
-                except UserInputError as e:
-                    ui.notify(str(e), type="warning", position="bottom-right")
-                    return
-                backend_val = dl_choice.backend
-                try:
-                    threshold_val = float(
-                        dl_threshold_in.value if dl_threshold_in.value is not None else DEFAULT_DECISION_THRESHOLD
-                    )
-                except (TypeError, ValueError):
-                    threshold_val = DEFAULT_DECISION_THRESHOLD
-                threshold_val = max(0.0, min(1.0, threshold_val))
-
-                try:
-                    timeout_val = float(
-                        dl_timeout_in.value if dl_timeout_in.value is not None else DEFAULT_DECISION_TIMEOUT
-                    )
-                except (TypeError, ValueError):
-                    timeout_val = DEFAULT_DECISION_TIMEOUT
-                timeout_val = max(1.0, min(300.0, timeout_val))
-
-                dl_payload: Dict[str, Any] = {
-                    "enabled": enable_s1,
-                    "backend": backend_val,
-                    "threshold": threshold_val,
-                    "timeout": timeout_val,
-                }
-                dl_payload.update(dl_choice.fields)
-                clear_dl_key = dl_choice.clear_api_key
-
-                try:
-                    picked = picker.result()
-                except UserInputError as e:
-                    ui.notify(str(e), type="warning", position="bottom-right")
-                    return
-                s2_overrides: Dict[str, Any] = {}
-                s2_clears: List[str] = []
-                for field_name, value in (picked or {}).items():
-                    if value:
-                        s2_overrides[field_name] = value
-                    else:
-                        s2_clears.append(field_name)
-
-                dialog.close()
-                summary_mode = (
-                    f"System 1 결정 LLM ({backend_val.upper()})"
-                    if enable_s1
-                    else f"System 2 생성형 LLM ({s2_overrides.get('model') or agent.model})"
-                )
-                await self.changes.apply_agent_change(
-                    lambda: self.service.set_agent_model_settings(
-                        agent_key,
-                        dl_payload,
-                        clear_decision_api_key=clear_dl_key,
-                        system2_overrides=s2_overrides or None,
-                        clear_system2_fields=s2_clears or None,
-                    ),
-                    f"'{agent.name}' 에이전트의 모델 모드를 {summary_mode}(으)로 저장하였습니다.",
-                )
+                await self._save_model_settings(agent_key, agent, dialog, mode_radio, s1, picker)
 
             with ui.row().classes("w-full justify-end gap-2 mt-3"):
                 ui.button("취소", on_click=dialog.close).props("flat color=grey")
                 ui.button("저장", on_click=do_save).props("unelevated color=indigo-6")
 
-        self.changes.link_env_reload(picker, dl_picker)
+        self.changes.link_env_reload(picker, s1.picker)
         self.changes.refresh_when_closed(dialog)
         dialog.open()
+
+    def _model_sources(self, agent_key: str) -> "_ModelSources":
+        """대화상자가 읽는 원본: 이 에이전트의 conf.json 블록과 decision_llm, 전역 llm, 모든 에이전트 블록."""
+        raw_entry = self.service.raw_agent_entry(agent_key) or {}
+        raw_dl = raw_entry.get("decision_llm")
+        try:
+            cfg = self.service.config()
+        except Exception:  # noqa: BLE001
+            cfg = None
+        return _ModelSources(
+            raw_entry=raw_entry,
+            raw_dl=dict(raw_dl) if isinstance(raw_dl, dict) else {},
+            global_llm=getattr(cfg, "llm", None),
+            raw_agents=self.service.raw_agents(),
+        )
+
+    async def _save_model_settings(
+        self,
+        agent_key: str,
+        agent: Agent,
+        dialog: ui.dialog,
+        mode_radio: ui.radio,
+        s1: "_System1Inputs",
+        picker: ModelPicker,
+    ) -> None:
+        """두 선택기의 값을 읽어 저장합니다. 어느 쪽이든 입력이 틀리면 알리고 창을 그대로 둡니다."""
+        enable_s1 = mode_radio.value == "system1"
+        try:
+            dl_choice = s1.picker.result()
+        except UserInputError as e:
+            ui.notify(str(e), type="warning", position="bottom-right")
+            return
+        dl_payload: Dict[str, Any] = {
+            "enabled": enable_s1,
+            "backend": dl_choice.backend,
+            "threshold": _clamped(s1.threshold.value, DEFAULT_DECISION_THRESHOLD, 0.0, 1.0),
+            "timeout": _clamped(s1.timeout.value, DEFAULT_DECISION_TIMEOUT, 1.0, 300.0),
+        }
+        dl_payload.update(dl_choice.fields)
+
+        try:
+            picked = picker.result()
+        except UserInputError as e:
+            ui.notify(str(e), type="warning", position="bottom-right")
+            return
+        s2_overrides, s2_clears = _split_system2(picked)
+
+        dialog.close()
+        summary_mode = (
+            f"System 1 결정 LLM ({dl_choice.backend.upper()})"
+            if enable_s1
+            else f"System 2 생성형 LLM ({s2_overrides.get('model') or agent.model})"
+        )
+        await self.changes.apply_agent_change(
+            lambda: self.service.set_agent_model_settings(
+                agent_key,
+                dl_payload,
+                clear_decision_api_key=dl_choice.clear_api_key,
+                system2_overrides=s2_overrides or None,
+                clear_system2_fields=s2_clears or None,
+            ),
+            f"'{agent.name}' 에이전트의 모델 모드를 {summary_mode}(으)로 저장하였습니다.",
+        )
+
+
+# ------------------------------------------------- 모델 설정 대화상자 조각
+
+
+@dataclass
+class _ModelSources:
+    raw_entry: Dict[str, Any]
+    raw_dl: Dict[str, Any]
+    global_llm: Optional[LLMConfig]
+    raw_agents: Dict[str, Any]
+
+
+@dataclass
+class _System1Inputs:
+    box: ui.column
+    picker: DecisionPicker
+    threshold: ui.number
+    timeout: ui.number
+
+
+def _model_dialog_title(agent: Agent) -> None:
+    dcfg = agent.decision_llm
+    with ui.row().classes("w-full items-center justify-between gap-2"):
+        ui.label(f"{agent.name} · 모델 전환 및 설정").classes("text-lg font-bold")
+        ui.badge(
+            f"현재: System 1 ({dcfg.backend.upper()})" if dcfg.enabled else "현재: System 2 (기본)",
+            color="cyan-8" if dcfg.enabled else "indigo-8",
+        ).props("dense").classes("text-xs")
+    ui.label(
+        "conf.json에 저장되어 아직 시작하지 않은 세션과 향후 생성할 세션에 적용됩니다. "
+        "API 키는 .env에 설정하고 conf.json에는 ${변수} 참조만 저장합니다."
+    ).classes("text-[12px] text-amber-400 mb-1 leading-snug")
+
+
+def _model_mode_radio(system1_enabled: bool, *, is_orchestrator: bool) -> ui.radio:
+    """System 2 / System 1 고르기와, 이 에이전트에서 System 1 이 맡는 일의 설명."""
+    mode_radio = ui.radio(
+        {
+            "system2": "System 2 — 생성형 LLM (기본값 · 산문 추론 및 도구 루프)",
+            "system1": "System 1 — 결정 LLM (Jev / Laya · 단일 패스 확률·척도·선택 판정)",
+        },
+        value="system1" if system1_enabled else "system2",
+    ).props("dense dark color=cyan-4").classes("text-[13px] font-semibold")
+    ui.label(
+        (
+            "오케스트레이터에서 System 1을 켜면 그래프 게이트 분기·발언자 지명·서브 토론 개시 판단을 "
+            "Jev/Laya 단일 패스로 수행하고, 계획 수립·결정 장부·최종 결론 합성은 아래 System 2 모델을 유지합니다."
+        )
+        if is_orchestrator
+        else (
+            "전문가 에이전트에서 System 1을 켜면 발언 차례에 도구 루프 대신 Jev/Laya(/v1/systemone) "
+            "단일 패스로 타당성 확률(noul)·품질 척도(score)·권고 조치(choice)를 평가합니다."
+        )
+    ).classes("text-[11px] text-slate-400 -mt-1 leading-snug")
+    return mode_radio
+
+
+def _system1_box(sources: _ModelSources, dcfg: DecisionLLMConfig) -> _System1Inputs:
+    """System 1 결정 LLM 칸: 키가 어디서 오는지, 백엔드·모델 선택기, 임계치·타임아웃."""
+    with ui.column().classes(
+        "w-full gap-2 p-2.5 rounded-lg bg-slate-800/60 border border-cyan-900/60"
+    ) as box:
+        with ui.row().classes("w-full items-center justify-between"):
+            ui.label("⚡ System 1 결정 LLM 설정 (Jev / Laya)").classes(
+                "text-xs font-bold text-cyan-300"
+            )
+            text, color = _decision_key_badge(str(sources.raw_dl.get("api_key") or "").strip(), dcfg)
+            ui.badge(text, color=color).props("dense").classes("text-[11px]")
+
+        picker = DecisionPicker(
+            raw_dl=sources.raw_dl,
+            global_dl=sources.global_llm.decision_llm if sources.global_llm is not None else DecisionLLMConfig(),
+            backend=dcfg.backend,
+        )
+
+        with ui.row().classes("w-full gap-2 items-center flex-wrap"):
+            threshold = ui.number(
+                "판정 임계치 (threshold)",
+                value=float(dcfg.threshold),
+                min=0.0,
+                max=1.0,
+                step=0.05,
+                format="%.2f",
+            ).props("outlined dense dark").classes("w-44 text-xs")
+            timeout = ui.number(
+                "타임아웃(초)",
+                value=float(dcfg.timeout),
+                min=1.0,
+                max=300.0,
+                step=1.0,
+                format="%.0f",
+            ).props("outlined dense dark").classes("w-36 text-xs")
+    return _System1Inputs(box=box, picker=picker, threshold=threshold, timeout=timeout)
+
+
+def _decision_key_badge(raw_key: str, dcfg: DecisionLLMConfig) -> Tuple[str, str]:
+    """(배지 글, 색): 결정 LLM 키가 conf.json 평문인지, 참조인지, .env 기본 키인지, 없는지."""
+    if raw_key and "${" not in raw_key:
+        return "conf.json 평문 키", "amber-8"
+    if raw_key:
+        return "키: conf.json 참조", "teal-8"
+    if dcfg.has_env_api_key:
+        return ".env 기본 키 연결됨", "teal-8"
+    return "API 키 없음 (.env 권장)", "grey-8"
+
+
+def _emphasise_system1(mode_radio: ui.radio, box: ui.column) -> None:
+    """System 1 을 고르면 그 칸을 또렷하게, 아니면 흐리게."""
+
+    def sync() -> None:
+        if box.is_deleted:
+            return
+        if mode_radio.value == "system1":
+            box.classes(remove="opacity-70", add="border-cyan-500/70")
+        else:
+            box.classes(remove="border-cyan-500/70", add="opacity-70")
+
+    mode_radio.on_value_change(lambda _: sync())
+    sync()
+
+
+def _clamped(value: Any, default: float, low: float, high: float) -> float:
+    """숫자 칸의 값. 비었거나 숫자가 아니면 기본값, 범위를 넘으면 끝값."""
+    try:
+        number = float(value if value is not None else default)
+    except (TypeError, ValueError):
+        number = default
+    return max(low, min(high, number))
+
+
+def _split_system2(picked: Optional[Dict[str, Any]]) -> Tuple[Dict[str, Any], List[str]]:
+    """모델 선택기 결과 → (적을 값, 지울 필드). 빈 값은 지워서 전역 llm 을 따르게 합니다."""
+    overrides: Dict[str, Any] = {}
+    clears: List[str] = []
+    for field_name, value in (picked or {}).items():
+        if value:
+            overrides[field_name] = value
+        else:
+            clears.append(field_name)
+    return overrides, clears
