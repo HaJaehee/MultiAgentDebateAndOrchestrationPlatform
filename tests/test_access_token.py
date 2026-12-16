@@ -1,4 +1,4 @@
-"""원격 접속 토큰 (app/security.py, app/ui/components/access_token.py).
+"""원격 접속 토큰 (app/common/security.py, app/ui/components/access_token.py).
 
 루프백은 토큰 없이, 원격은 토큰 로그인(7일)으로만. 실제 ASGI 요청을 접속 주소를 바꿔 가며 보냅니다.
 """
@@ -11,7 +11,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from app.security import (
+from app.common.security import (
     COOKIE_NAME,
     LOCKOUT_SECONDS,
     MAX_FAILURES,
@@ -251,7 +251,7 @@ class _FakeClient:
 
 
 def test_client_is_local_only_for_loopback_screens_that_did_not_come_through_a_proxy():
-    from app.security import VIA_PROXY_STATE_KEY, client_is_local
+    from app.common.security import VIA_PROXY_STATE_KEY, client_is_local
 
     assert client_is_local(_FakeClient("127.0.0.1"))
     assert client_is_local(_FakeClient("::1", {"mado_viewer": "owner"}))
@@ -591,7 +591,7 @@ def test_unlock_is_loopback_only_in_the_ui():
 
 import json  # noqa: E402
 
-from app.security import AuditLog, get_access_control  # noqa: E402
+from app.common.security import AuditLog, get_access_control  # noqa: E402
 
 
 def test_lockouts_and_unlocks_are_appended_to_the_audit_log(tmp_path):
@@ -654,7 +654,7 @@ def test_an_unwritable_audit_log_does_not_break_login(tmp_path):
 
 
 def test_the_app_writes_its_audit_log_under_data_security(monkeypatch):
-    import app.security as security
+    import app.common.security as security
 
     monkeypatch.setattr(security, "_control", None)
     control = get_access_control()

@@ -16,7 +16,7 @@ import pytest
 
 from app.agents import skills as skills_module
 from app.agents.base import Agent
-from app.agents.llm import LLMCaller
+from app.agents.llm.caller import LLMCaller
 from app.agents.skills import (
     DESIGNATED_SKILL_NOTE,
     LOAD_SKILL_TOOL,
@@ -29,7 +29,7 @@ from app.database.models import TurnModel
 from app.database.session import get_session_factory
 from app.orchestration.control import TurnControl
 from app.orchestration.turn_setup import clean_skill_designations
-from app.workspace_files import (
+from app.workdir.files import (
     REFERENCE_MARKER,
     MentionAgent,
     MentionSkill,

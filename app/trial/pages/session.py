@@ -18,17 +18,17 @@ from fastapi import Request
 from fastapi.responses import RedirectResponse
 from nicegui import ui
 
-from app.agents.llm_gate import get_connection_gates, get_llm_gate
+from app.agents.llm.gate import get_connection_gates, get_llm_gate
 from app.agents.personas import session_roster_agents
 from app.agents.pool import get_agent_pool
 from app.config import get_config
 from app.database.models import SessionModel
 from app.database.session import get_session_factory
-from app.events import WAITING_EVENTS, EventType
+from app.common.events import WAITING_EVENTS, EventType
 from app.orchestration.runner import get_debate_runner
 from app.orchestration.turns import unfinished_turn
-from app.routes import TRIAL_LOGIN_PATH
-from app.session_ops import load_feed_messages
+from app.common.routes import TRIAL_LOGIN_PATH
+from app.services.session_ops import load_feed_messages
 from app.trial.catalog import ResolvedTemplate, resolve_template
 from app.trial.models import TrialSessionModel
 from app.trial.pages.common import header

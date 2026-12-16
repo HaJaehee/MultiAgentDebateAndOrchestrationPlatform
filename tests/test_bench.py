@@ -1,4 +1,4 @@
-"""전략 벤치마크 하네스 테스트 (app/bench.py, v1.5).
+"""전략 벤치마크 하네스 테스트 (app/services/bench.py, v1.5).
 
 1. 시나리오 파일 검증 — 스키마 오류를 취합하여 반환하며 번들 예제 시나리오가 정상 로드된다.
 2. 드라이런 검증 — LLM 호출 없이 도구 루프, 이벤트 기록, 계측 로직을 거쳐 결과 JSON 및 보고서를 작성한다.
@@ -15,16 +15,17 @@ from types import SimpleNamespace
 import pytest
 from sqlalchemy import select
 
-from app import bench, graph_store
+from app.services import bench
+from app.common import graph_store
 from app.orchestration import graph_files
-from app.agents.decision import DecisionAnswer, DecisionResponse
+from app.agents.llm.decision import DecisionAnswer, DecisionResponse
 from app.agents.pool import get_agent_pool
-from app.headless import HeadlessError, create_session
+from app.services.headless import HeadlessError, create_session
 from app.orchestration.graph import parse_graph
 from app.database.models import SessionAgentModel, SessionModel
 from app.database.session import get_session_factory, init_db
 from app.orchestration.engine import OrchestratorEngine
-from app.session_fork import rate_turn
+from app.services.session_fork import rate_turn
 
 ROOT = Path(__file__).resolve().parents[1]
 

@@ -2,7 +2,7 @@
 
 > 상위: [핵심 기술 개관](README.md) · 이전: [동료 자문 (peers)](10-peer-consultation.md)
 >
-> 관련 소스: `app/plugins.py` · `app/agents/host_tools.py` · `app/orchestration/strategies.py` · 예제: `docs/examples/plugins/`
+> 관련 소스: `app/services/plugins.py` · `app/agents/host_tools.py` · `app/orchestration/strategies.py` · 예제: `docs/examples/plugins/`
 
 ---
 

@@ -707,7 +707,7 @@ async def test_debate_events_drive_the_strip_on_the_expert_page(ui_page, monkeyp
     """전문가 뷰의 이벤트 처리가 요약 띠 상태를 제어합니다: 개정 추가, 합성 진행 중 칩 표시, 실패 시 롤백, 수렴 완료 처리."""
     from unittest.mock import AsyncMock, MagicMock
 
-    from app.events import EventType
+    from app.common.events import EventType
     from app.ui.expert.events import ExpertEventView
 
     monkeypatch.setattr(ui, "notify", lambda *a, **k: None)
@@ -744,7 +744,7 @@ async def test_debate_events_drive_the_strip_on_the_expert_page(ui_page, monkeyp
 
 
 def test_a_reattached_page_knows_the_turn_is_synthesizing():
-    from app.events import EventType
+    from app.common.events import EventType
     from app.orchestration.turn_run import TurnRun
 
     run = TurnRun("s", "요청", None)

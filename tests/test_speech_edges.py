@@ -25,13 +25,13 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.agents.base import Agent
-from app.agents.llm import LLMCaller
-from app.agents.llm_loop import CONTEXT_WIDENED_INSTRUCTION
-from app.agents.llm_types import SpeechOptions
+from app.agents.llm.caller import LLMCaller
+from app.agents.llm.loop import CONTEXT_WIDENED_INSTRUCTION
+from app.agents.llm.types import SpeechOptions
 from app.agents.pool import AgentPool
 from app.config import AgentConfig
 from app.database.models import Base, MessageModel, SessionModel, SpeechDraftModel, ToolCallRecordModel, TurnModel
-from app.events import EventType
+from app.common.events import EventType
 from app.orchestration.engine import OrchestratorEngine
 from app.orchestration.state import DebateState
 

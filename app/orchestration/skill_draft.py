@@ -22,10 +22,10 @@ from typing import Any, List, Optional
 from sqlalchemy import select
 
 from app.agents.base import Agent
-from app.agents.llm import LLMCaller
+from app.agents.llm.caller import LLMCaller
 from app.agents.personas import frozen_agents
 from app.agents.pool import get_agent_pool
-from app.agents.reasoning import strip_reasoning_trace
+from app.agents.llm.reasoning import strip_reasoning_trace
 from app.agents.skills import SkillError, parse_skill_md, skills_root, write_skill
 from app.config import ORCHESTRATOR_KEY, SKILL_NAME_PATTERN, active_config_path, set_skill_enabled_in_conf_file
 from app.database.models import MessageModel, SessionModel, TurnModel

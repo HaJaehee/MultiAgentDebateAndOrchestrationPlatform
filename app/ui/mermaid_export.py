@@ -1,6 +1,6 @@
 """Mermaid 클라이언트 추출 및 내보내기 JS 스크립트 정의 모듈."""
 
-from app.export_mermaid import SVG_SANITIZE_JS
+from app.mermaid import SVG_SANITIZE_JS
 
 # SVG 정리 함수는 내려받는 독립 HTML 과 한 벌을 씁니다 (`SVG_SANITIZE_JS`).
 MERMAID_EXPORT_JS = """

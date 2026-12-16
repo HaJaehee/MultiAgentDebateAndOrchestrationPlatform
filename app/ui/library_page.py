@@ -30,7 +30,7 @@ from app.agents.library import (
 )
 from app.config import DEBATE_STANCES
 from app.orchestration.roster_service import Notice, RosterService
-from app.routes import LIBRARY_PAGE
+from app.common.routes import LIBRARY_PAGE
 from app.ui.components.agent_appearance import AgentAppearanceEditor
 from app.ui.components.agent_library import CopyDialog, LibraryBrowser, render_issues
 from app.ui.components.roster.common import STANCE_LABELS

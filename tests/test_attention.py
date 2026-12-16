@@ -24,7 +24,7 @@ from typing import Any, Dict, List
 
 import pytest
 
-from app.events import WAITING_CHANNEL, EventType
+from app.common.events import WAITING_CHANNEL, EventType
 from app.orchestration.event_bus import InMemoryEventBus
 from app.orchestration.runner import DebateRunner
 from app.orchestration.turn_run import TurnRun, WaitingCards, WaitingRequest

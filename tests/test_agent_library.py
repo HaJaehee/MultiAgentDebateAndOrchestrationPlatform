@@ -31,7 +31,7 @@ from app.agents.library import (
     update_library_agent,
 )
 from app.config import add_agent_blocks_to_conf_file, load_config, read_conf_file, write_conf_file
-from app.errors import UserInputError
+from app.common.errors import UserInputError
 from app.orchestration.roster_service import Notice, RosterService
 from app.ui import library_page as page_module
 from app.ui.components.agent_library import CopyDialog, LibraryBrowser, copy_notes, key_problem

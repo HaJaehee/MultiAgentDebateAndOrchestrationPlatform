@@ -1,4 +1,4 @@
-"""서버 전체의 LLM 동시 요청 상한 (app/agents/llm_gate.py).
+"""서버 전체의 LLM 동시 요청 상한 (app/agents/llm/gate.py).
 
 1. 상한을 넘는 요청은 버리지 않고 온 순서대로 기다린다.
 2. 누가 기다리는지(대화 id)와 앞에 몇 건이 있는지 보인다.
@@ -11,10 +11,10 @@ import asyncio
 
 import pytest
 
-from app.agents import llm as llm_module
+from app.agents.llm import caller as llm_module
 from app.agents.base import Agent
-from app.agents.connection import connection_id
-from app.agents.llm_gate import LLM_HOLDER, ConnectionGates, LLMGate
+from app.agents.llm.connection import connection_id
+from app.agents.llm.gate import LLM_HOLDER, ConnectionGates, LLMGate
 
 
 @pytest.mark.asyncio

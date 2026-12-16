@@ -33,7 +33,7 @@ from app.config import ORCHESTRATOR_KEY, AgentConfig
 from app.database.models import MessageModel, SessionAgentModel, SessionModel, ToolCallRecordModel
 from app.easy.catalog import DEMO_AGENT, MAX_GUEST_AGENTS, MAX_RUN_AGENTS, easy_workspace
 from app.easy.models import EasyAgentModel, EasySessionModel
-from app.session_ops import load_feed_messages
+from app.services.session_ops import load_feed_messages
 
 DEMO_REF = "demo"
 

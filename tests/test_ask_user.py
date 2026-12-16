@@ -18,7 +18,7 @@ from sqlalchemy import select
 from app.agents import ask_user as au
 from app.agents.base import Agent
 from app.agents.consultation import consultation_scope
-from app.agents.llm import LLMCaller
+from app.agents.llm.caller import LLMCaller
 from app.database.models import MessageModel, SessionModel
 from app.database.session import get_session_factory, init_db
 from app.orchestration.control import TurnControl, UserQuestionRequest

@@ -19,8 +19,8 @@ from app.orchestration import context_memory as memory
 from app.orchestration import ledger_history
 from app.orchestration.engine import OrchestratorEngine
 from app.orchestration.ledger_history import IssueIndex, assign_issue_ids
-from app.session_fork import fork_session
-from app.session_ops import discard_turn
+from app.services.session_fork import fork_session
+from app.services.session_ops import discard_turn
 from tests.fake_llm import FakeLLMCaller
 from tests.test_context_memory import DB_URL, _make_session, _pool
 

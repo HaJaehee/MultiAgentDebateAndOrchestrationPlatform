@@ -15,7 +15,7 @@ import re
 from dataclasses import dataclass
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
-from app.agents.reasoning import strip_reasoning_trace
+from app.agents.llm.reasoning import strip_reasoning_trace
 from app.orchestration.graph import (
     CARRY_LABELS,
     GraphReport,

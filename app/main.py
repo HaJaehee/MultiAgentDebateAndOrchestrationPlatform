@@ -19,21 +19,21 @@ import uvicorn
 from fastapi import FastAPI
 from nicegui import ui
 
-from app.about import APP_NAME, APP_VERSION
+from app.common.about import APP_NAME, APP_VERSION
 from app.agents.library import install_shipped_files
 from app.agents.pool import get_agent_pool
-from app import mcp_server
-from app.api import router as api_router
+from app.services import mcp_server
+from app.services.api import router as api_router
 from app.config import DEFAULT_CONFIG_PATH, get_config
 from app.database.session import get_session_factory, init_db, instance_presence, no_other_instance, safe_db_url
-from app.diagnostics import start_loop_watchdog, stop_loop_watchdog
+from app.services.diagnostics import start_loop_watchdog, stop_loop_watchdog
 from app.easy import setup_easy
 from app.mcp.pool import get_runtime_pool
 from app.orchestration.runner import get_debate_runner
 from app.orchestration.turns import mark_interrupted_turns
-from app.plugins import load_plugins
-from app.security import AccessMiddleware, get_access_control
-from app.session_ops import maintain_workspace
+from app.services.plugins import load_plugins
+from app.common.security import AccessMiddleware, get_access_control
+from app.services.session_ops import maintain_workspace
 from app.trial import setup_trial
 from app.ui.expert.page import create_ui
 from app.ui.changes.page import create_changes_page
@@ -161,7 +161,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     agent_pool = get_agent_pool()
     logger.info(f"Agent Pool ready with {len(agent_pool.list_all())} agents.")
 
-    # 5. MADO MCP 서버 활성화 (`/mcp`, `app/mcp_server.py`). SSE 기반 스트리밍 HTTP 세션 관리자가 함께 구동됩니다.
+    # 5. MADO MCP 서버 활성화 (`/mcp`, `app/services/mcp_server.py`). SSE 기반 스트리밍 HTTP 세션 관리자가 함께 구동됩니다.
     await exits.enter_async_context(mcp_server.running())
 
     yield
@@ -231,7 +231,7 @@ ui.run_with(
     reconnect_timeout=30.0,
 )
 
-# 4. 원격 접속 토큰 (app/security.py)
+# 4. 원격 접속 토큰 (app/common/security.py)
 #
 # 맨 바깥에 붙입니다. NiceGUI와 그 socket.io가 `server` 안에 붙어 있어, 페이지·웹소켓·
 # /api/*·다운로드가 모두 이 계층을 지납니다. Starlette는 마지막에 추가한 미들웨어를 가장

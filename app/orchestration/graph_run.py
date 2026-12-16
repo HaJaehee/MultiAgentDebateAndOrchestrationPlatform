@@ -15,7 +15,7 @@ UI 를 모르는 순수 코드입니다 — 러너도 import 하고, 테스트�
 
 from typing import Any, Dict, Iterable, List, Mapping, Optional
 
-from app.events import TURN_END_EVENTS, EventType
+from app.common.events import TURN_END_EVENTS, EventType
 from app.orchestration.record_fields import field_of
 
 # 방문 상한 안내처럼 노드에 붙었지만 출력이 아닌 기록은 핀이 없습니다.

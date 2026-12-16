@@ -17,7 +17,7 @@ import pytest
 
 from nicegui import ui
 
-from app.errors import ConfigError
+from app.common.errors import ConfigError
 from app.orchestration import roster_service
 from app.ui.components.roster.control import AgentRosterControl
 

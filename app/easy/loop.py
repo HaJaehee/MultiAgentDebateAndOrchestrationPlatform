@@ -20,7 +20,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Dict, Iterable, List, Optional, Set
 
-from app.events import EventType
+from app.common.events import EventType
 
 THOUGHT, ACTION = "thought", "action"
 # 발언 종류. UI에서 표시 형태를 결정합니다.

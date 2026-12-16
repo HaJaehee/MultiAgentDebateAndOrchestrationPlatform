@@ -18,15 +18,15 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from app.agents.base import Agent
-from app.agents.llm import LLMCaller
-from app.agents.llm_budget import (
+from app.agents.llm.caller import LLMCaller
+from app.agents.llm.budget import (
     completion_budget_report,
     limit_reached_notice,
     reasoning_heavy_note,
     reasoning_share,
     truncation_advice,
 )
-from app.agents.llm_tools import file_editing_guidance, file_writing_guidance
+from app.agents.llm.tools import file_editing_guidance, file_writing_guidance
 
 # 실제로 끊긴 자리를 그대로 옮긴 인자입니다. 닫히지 않은 문자열이라 파싱되지 않습니다.
 TRUNCATED = '{"path": "app/util.py", "content": "def load(path):\n    if path:'
@@ -771,7 +771,7 @@ async def test_a_read_at_the_limit_gets_no_file_writing_advice():
 
 @pytest.mark.asyncio
 async def test_a_read_at_the_limit_logs_what_used_the_budget(caplog):
-    caplog.set_level("WARNING", logger="app.agents.llm")
+    caplog.set_level("WARNING", logger="app.agents.llm.caller")
     await _read_turn("length", LONG_THOUGHT, reasoning="r" * 5000)
 
     lines = [r.getMessage() for r in caplog.records if "max_tokens" in r.getMessage()]
@@ -790,7 +790,7 @@ async def test_a_read_at_the_limit_logs_what_used_the_budget(caplog):
 
 @pytest.mark.asyncio
 async def test_a_cut_call_logs_that_it_was_unreadable(caplog):
-    caplog.set_level("WARNING", logger="app.agents.llm")
+    caplog.set_level("WARNING", logger="app.agents.llm.caller")
     await _one_tool_turn(TRUNCATED, "length")
 
     line = next(r.getMessage() for r in caplog.records if "max_tokens" in r.getMessage())
@@ -801,7 +801,7 @@ async def test_a_cut_call_logs_that_it_was_unreadable(caplog):
 
 @pytest.mark.asyncio
 async def test_a_truncated_answer_logs_its_size_too(caplog):
-    caplog.set_level("WARNING", logger="app.agents.llm")
+    caplog.set_level("WARNING", logger="app.agents.llm.caller")
     await _plain_turn("length")
 
     line = next(r.getMessage() for r in caplog.records if "Truncated answer" in r.getMessage())

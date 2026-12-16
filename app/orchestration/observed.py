@@ -36,7 +36,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence
 
 from app.agents.media import MODALITY_LABELS
 from app.agents.skills import LOAD_SKILL_TOOL
-from app.agents.tool_loading import LOAD_TOOLS_TOOL
+from app.agents.llm.tool_loading import LOAD_TOOLS_TOOL
 from app.mcp.policy import wrap_untrusted
 
 OBSERVED_KEY = "observed"

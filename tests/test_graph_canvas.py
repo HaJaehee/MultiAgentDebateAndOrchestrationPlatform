@@ -10,7 +10,7 @@
 
 import pytest
 
-from app import graph_store
+from app.common import graph_store
 from app.orchestration import graph_files
 from app.orchestration.graph import graph_from_card_order, parse_graph, validate_graph
 from app.ui.components.graph_canvas import auto_layout, canvas_to_spec, spec_to_canvas

@@ -27,7 +27,7 @@ import pytest
 
 import app.orchestration.tool_gate as gate_module
 from app.agents.base import Agent
-from app.agents.llm import LLMCaller
+from app.agents.llm.caller import LLMCaller
 from app.config import MCPServerConfig, RootConfig, load_config
 from app.mcp import manager as manager_module
 from app.mcp.manager import MCPManager

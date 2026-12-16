@@ -1,6 +1,6 @@
 """모델 선택기 — 모델 백엔드(연결)를 선택하고, 해당 백엔드의 모델을 선택합니다.
 
-에이전트 추가 창과 모델 설정 창에서 공통으로 사용하며, 연결 후보와 모델 목록은 `app/agents/model_catalog.py`에서 조회합니다.
+에이전트 추가 창과 모델 설정 창에서 공통으로 사용하며, 연결 후보와 모델 목록은 `app/agents/models/catalog.py`에서 조회합니다.
 
 - 모델 백엔드 드롭다운: **✎ 백엔드 직접 입력**(항상 최상단, System 1과 동일 위치) · 전역 기본 연결 · `.env`에
   키가 설정된 Provider · 기존 설정의 OpenAI 호환 서버 · 아직 키가 없는 주요 상용 Provider.
@@ -26,7 +26,7 @@ from typing import Any, Awaitable, Dict, List, Mapping, Optional
 
 from nicegui import ui
 
-from app.agents.model_catalog import (
+from app.agents.models.catalog import (
     CATALOG,
     CUSTOM_ID,
     INHERIT,
@@ -40,9 +40,9 @@ from app.agents.model_catalog import (
     find_connections,
     list_models,
 )
-from app.agents.model_status import ModelTarget
+from app.agents.models.status import ModelTarget
 from app.config import LLMConfig, resolve_env_vars
-from app.errors import UserInputError
+from app.common.errors import UserInputError
 from app.ui.components.model_choice import CUSTOM_MODEL, CUSTOM_MODEL_LABEL, ListedModelPicker, Lister, Prober
 
 logger = logging.getLogger(__name__)

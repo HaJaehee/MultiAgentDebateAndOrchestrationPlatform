@@ -10,7 +10,7 @@ from app.config import MAX_SUB_DEBATE_ROUNDS, clamp_sub_debate_rounds
 from app.mcp.policy import MODE_LABELS, MODES
 from app.orchestration.roster_service import RosterService
 from app.orchestration.strategies import STRATEGY_MAP
-from app.plugins import plugin_problems
+from app.services.plugins import plugin_problems
 from app.ui.components.roster.changes import RosterChanges
 from app.ui.components.roster.state import RosterState
 

@@ -12,7 +12,7 @@
 | :--- | :--- | :--- |
 | [설정 레이어](01-config-layer.md) | JSON 로더/기록기, 환경변수 치환, Pydantic 검증 체계 | `app/config/` |
 | [에이전트 풀과 페르소나](02-agent-pool.md) | 에이전트 동적 등록, 세션별 인격, 구성 스냅샷 관리 | `app/agents/pool.py`, `base.py`, `personas.py` |
-| [LLM 통합](03-llm-integration.md) | LiteLLM 호출 파이프라인, 도구 루프, 컨텍스트 창 관리, 장애 처리 | `app/agents/llm.py` |
+| [LLM 통합](03-llm-integration.md) | LiteLLM 호출 파이프라인, 도구 루프, 컨텍스트 창 관리, 장애 처리 | `app/agents/llm/caller.py` |
 | [MCP 호스트](04-mcp-host.md) | 서버 수명 주기 관리, 도구 검색 및 안전 실행, 작업 공간 격리 | `app/mcp/manager.py`, `client.py` |
 | [오케스트레이션 엔진](05-orchestration-engine.md) | 계획 → 라운드 → 합성 상태 머신, 비동기 백그라운드 실행 | `app/orchestration/engine.py`, `runner.py` |
 | [토론 전략](06-debate-strategies.md) | 발언 순서 제어 및 단계별 프롬프트 주입 메커니즘 | `app/orchestration/strategies.py` |
@@ -20,7 +20,7 @@
 | [도구 보안](08-tool-security.md) | 행위 단위 허용·묻기·거부, 승인 카드, 고정 보호 | `app/mcp/policy.py`, `app/orchestration/tool_gate.py` |
 | [스킬](09-skills.md) | 필요 시 동적으로 참조하는 작업 지침 및 스크립트, 에이전트별 할당, 실시간 활성화/비활성화 | `app/agents/skills.py` |
 | [동료 자문 (peers)](10-peer-consultation.md) | 발언 중 다른 전문가에게 묻는 내장 도구, 물을 상대·도구 상한 고르기, 대화별 고정 | `app/agents/consultation.py` |
-| [플러그인](11-plugins.md) | 코드 수정 없는 토론 전략 및 호스트 도구 확장, 예제, 도구 보안 정책 및 디렉터리 보호 | `app/plugins.py`, `app/agents/host_tools.py` |
+| [플러그인](11-plugins.md) | 코드 수정 없는 토론 전략 및 호스트 도구 확장, 예제, 도구 보안 정책 및 디렉터리 보호 | `app/services/plugins.py`, `app/agents/host_tools.py` |
 
 ---
 

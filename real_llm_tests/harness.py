@@ -356,13 +356,13 @@ class Harness:
             raise RuntimeError(f"DB 가 실행 폴더에 묶이지 않았습니다: {bound}")
         await init_db(cfg.app.db_url)
 
-        from app.plugins import load_plugins
+        from app.services.plugins import load_plugins
 
         await asyncio.to_thread(load_plugins)
 
         from app.mcp.pool import get_runtime_pool
         from app.orchestration.engine import get_orchestrator_engine
-        from app.session_ops import maintain_workspace
+        from app.services.session_ops import maintain_workspace
 
         get_runtime_pool().idle_hook = partial(maintain_workspace, get_session_factory())
         self.engine = get_orchestrator_engine()
@@ -387,7 +387,7 @@ class Harness:
     def _install_recorders(self) -> None:
         import litellm
 
-        from app.agents.llm import LLMCaller
+        from app.agents.llm.caller import LLMCaller
         from app.database.session import get_engine
 
         harness = self
@@ -539,7 +539,7 @@ class Harness:
         self, name: str, *, agents: Sequence[str], strategy: str = "sequential_debate", max_rounds: int = 2,
         files: Optional[Dict[str, str | bytes]] = None, **options: Any,
     ) -> str:
-        from app.headless import create_session
+        from app.services.headless import create_session
 
         hands_off = options.pop("orchestrator_hands_off", False)
         workspace = self.workspace(name, files)

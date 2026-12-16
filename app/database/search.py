@@ -33,7 +33,7 @@ from sqlalchemy import column, func, literal_column, select, table, text
 from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 
 from app.database.models import MessageModel, SessionModel
-from app.timestamps import as_utc
+from app.common.timestamps import as_utc
 
 logger = logging.getLogger(__name__)
 

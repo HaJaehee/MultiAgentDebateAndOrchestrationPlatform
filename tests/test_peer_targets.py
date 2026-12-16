@@ -33,7 +33,7 @@ from app.config import (
     write_conf_file,
 )
 from app.database.models import Base, SessionModel
-from app.errors import UserInputError
+from app.common.errors import UserInputError
 
 # --------------------------------------------------------------- 공통
 

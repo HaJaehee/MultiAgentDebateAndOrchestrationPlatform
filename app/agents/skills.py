@@ -48,7 +48,7 @@ from app.config import (
     RootConfig,
     get_config,
 )
-from app.errors import UserInputError
+from app.common.errors import UserInputError
 from app.mcp.client import clip_tool_output
 
 logger = logging.getLogger(__name__)
@@ -72,7 +72,7 @@ MAX_READ_BYTES = 256 * 1024
 SKIPPED_DIRS = frozenset({"__pycache__", "node_modules", ".venv", "venv"})
 
 # 스크립트가 든 스킬을 복사해 둘 자리 (작업 공간 기준). `.mado` 는 런타임 전용 폴더라 @언급
-# 목록과 작업 공간 다운로드에 보이지 않습니다 (`app/workspace_files.py` 의 `EXCLUDED_DIRS`).
+# 목록과 작업 공간 다운로드에 보이지 않습니다 (`app/workdir/files.py` 의 `EXCLUDED_DIRS`).
 STAGING_DIR = PurePosixPath(".mado") / "skills"
 # 스크립트를 실행하는 샌드박스 도구. 서버 키가 무엇이든 이름 꼬리로 찾습니다.
 RUN_TOOL_TAIL = "run_python_file"

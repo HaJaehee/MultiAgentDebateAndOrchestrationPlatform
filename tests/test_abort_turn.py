@@ -28,7 +28,7 @@ from app.database.models import (
     ToolCallRecordModel,
 )
 from app.database.session import get_session_factory, init_db
-from app.session_ops import discard_turn
+from app.services.session_ops import discard_turn
 
 DB_URL = "sqlite+aiosqlite:///:memory:"
 

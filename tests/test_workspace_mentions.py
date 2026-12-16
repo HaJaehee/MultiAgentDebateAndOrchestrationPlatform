@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from app.ui.mention_input import MENTION_INPUT_CLASS, MENTION_JS, MENTION_QUERY_EVENT
-from app.workspace_files import (
+from app.workdir.files import (
     LARGE_FILE_BYTES,
     MAX_UPLOAD_BYTES,
     REFERENCE_MARKER,
@@ -266,7 +266,7 @@ import time  # noqa: E402
 import zipfile  # noqa: E402
 
 from app.ui.components.workspace_download import filter_rows, table_columns  # noqa: E402
-from app.workspace_files import (  # noqa: E402
+from app.workdir.files import (  # noqa: E402
     WorkspaceDownloadError,
     build_workspace_zip,
     plan_download,

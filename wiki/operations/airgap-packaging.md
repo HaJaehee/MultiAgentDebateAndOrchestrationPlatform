@@ -206,7 +206,7 @@ Tests are not in the package, with one exception that has to run on the far side
 installation it is unpacked into. On the target, from the installation folder:
 
 ```bat
-python_runtime\python.exe -m app.modelcheck
+python_runtime\python.exe -m app.services.modelcheck
 set MADO_REAL_LLM=1
 python_runtime\python.exe -m pytest real_llm_tests -m acceptance -q -p no:cacheprovider
 ```
@@ -259,7 +259,7 @@ Any difference means the full bundle has to be rebuilt and re-transferred.
 
 Everything else — new modules, new UI, changed prompts — travels fine in the source package.
 `SOURCE_DIRS = ["app", ...]` copies the tree wholesale, so a new file such as
-`app/mermaid_lint.py` is picked up without touching the packaging script.
+`app/mermaid/lint.py` is picked up without touching the packaging script.
 
 **v0.5.0 example.** That release added a new module, session handoff, the diagram repair loop,
 and the roster preview. Its imports are `re`, `dataclasses`, `typing`, `uuid`, `shutil` — all

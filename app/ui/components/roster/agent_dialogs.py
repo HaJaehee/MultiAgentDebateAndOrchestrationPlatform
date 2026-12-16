@@ -21,7 +21,7 @@ from app.config import (
     PEERS_TOOL_PREFIX,
     TOOL_ITERATION_CEILING,
 )
-from app.errors import UserInputError
+from app.common.errors import UserInputError
 from app.orchestration.roster_service import RosterService
 from app.ui.components.decision_picker import DecisionPicker
 from app.ui.components.model_picker import ModelPicker
@@ -29,7 +29,7 @@ from app.ui.components.roster.changes import RosterChanges
 from app.ui.components.roster.common import peer_candidates, peer_selection_summary, unknown_tool_servers
 from app.ui.components.roster.state import RosterState
 from app.ui.components.roster.widgets import peers_choice, plugin_tool_choice, skill_state_badge
-from app.workspace_files import format_size
+from app.workdir.files import format_size
 
 
 class AgentDialogs:

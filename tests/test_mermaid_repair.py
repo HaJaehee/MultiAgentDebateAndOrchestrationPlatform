@@ -9,7 +9,7 @@
 
 ## 린터의 판정 기준은 실제 렌더러로 맞췄습니다
 
-`app/mermaid_lint.py` 의 규칙은 브라우저의 진짜 `mermaid.parse()` 를 오라클로
+`app/mermaid/lint.py` 의 규칙은 브라우저의 진짜 `mermaid.parse()` 를 오라클로
 삼아 골랐습니다. 아래 `RENDERS` / `FAILS` 는 그 판정 결과를 그대로 옮긴 것입니다.
 
 핵심 규칙: **놓치는 것보다 잘못 잡는 것이 나쁘다.**
@@ -28,7 +28,7 @@ import pytest
 from app.agents.base import Agent
 from app.agents.pool import AgentPool
 from app.config import AgentConfig
-from app.mermaid_lint import format_issues, lint_mermaid
+from app.mermaid.lint import format_issues, lint_mermaid
 from app.orchestration.artifacts import MERMAID_REPAIR_ATTEMPTS, find_mermaid_blocks, normalize_mermaid
 from app.orchestration.engine import OrchestratorEngine
 from app.orchestration.phases.synthesis import SynthesisPhaseExecutor

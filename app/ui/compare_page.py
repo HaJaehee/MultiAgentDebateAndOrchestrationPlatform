@@ -1,10 +1,10 @@
 """대화 세션 비교 페이지 — `/compare?a=<대화 id>&b=<대화 id>` (v1.5).
 
-동일한 분기점에서 갈라져 나와 다른 전략·참여자·모델로 실행된 대화 세션(`app/session_fork.py`)이나,
+동일한 분기점에서 갈라져 나와 다른 전략·참여자·모델로 실행된 대화 세션(`app/services/session_fork.py`)이나,
 동일한 요청을 서로 다른 설정으로 실행한 대화를 좌우로 나란히 비교합니다.
 세션별 최종 턴의 결론, 결정 장부, 토큰 사용량, 조기 종료 여부, 변경된 파일 수를 종합 표시하며,
 결론에 대한 정량 평가(👍/👎) 및 피드백 메모를 남길 수 있습니다 (`TurnModel.rating`).
-이 평가는 전략 벤치마크 하네스(`app/bench.py`)의 보고서에도 함께 집계됩니다.
+이 평가는 전략 벤치마크 하네스(`app/services/bench.py`)의 보고서에도 함께 집계됩니다.
 
 상단의 드롭다운 선택 메뉴를 통해 비교할 대화 세션을 자유롭게 전환할 수 있습니다.
 분기된 세션을 선택하면 반대편에는 자동으로 원본 세션이 배치됩니다.
@@ -16,13 +16,13 @@ from typing import Any, Dict, List, Optional
 
 from nicegui import ui
 
-from app.agents.llm_usage import usage_line
+from app.agents.llm.usage import usage_line
 from app.database.session import get_session_factory
-from app.headless import list_sessions
+from app.services.headless import list_sessions
 from app.orchestration.strategies import get_strategy
-from app.routes import COMPARE_PAGE, compare_url
-from app.session_fork import compare_view, rate_turn
-from app.timestamps import as_utc, to_local
+from app.common.routes import COMPARE_PAGE, compare_url
+from app.services.session_fork import compare_view, rate_turn
+from app.common.timestamps import as_utc, to_local
 from app.ui.math_markdown import MathMarkdown
 from app.ui.theme import CUSTOM_CSS, FAVICON_SVG
 

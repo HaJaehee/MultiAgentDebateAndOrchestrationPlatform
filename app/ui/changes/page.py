@@ -23,14 +23,14 @@ from typing import Any, Dict, List, Optional, Set
 
 from nicegui import run, ui
 
-from app.about import APP_SHORT_NAME
+from app.common.about import APP_SHORT_NAME
 from app.agents.base import Agent
 from app.agents.personas import session_roster_agents
 from app.agents.pool import get_agent_pool
 from app.database.models import SessionModel
-from app.events import Event, EventType
+from app.common.events import Event, EventType
 from app.orchestration.turn_run import TurnRun
-from app.routes import CHANGES_PAGE, changes_url
+from app.common.routes import CHANGES_PAGE, changes_url
 from app.ui.changes.entries import ChangeEntry, ChangeFilter, entry_for, status_text
 from app.ui.components.diff_viewer import SPLIT, DiffViewer, change_diff, change_message, change_summary
 from app.ui.focus.filter import parse_agent_keys

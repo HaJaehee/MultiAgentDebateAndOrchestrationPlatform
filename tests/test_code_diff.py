@@ -20,17 +20,17 @@ from types import SimpleNamespace
 import pytest
 from sqlalchemy import select
 
-from app import graph_store
+from app.common import graph_store
 from app.orchestration import graph_files
-from app import workspace_checkpoint as wc
-from app.code_diff import ADD, DEL, MAX_ALIGN_LINES, MAX_COMPARE_CHARS, SAME, FileDiff, diff_texts, parse_unified, similarity
-from app.code_versions import CodeVersion, artifact_versions, earlier_versions, speech_code_versions
+from app.workdir import checkpoint as wc
+from app.common.code_diff import ADD, DEL, MAX_ALIGN_LINES, MAX_COMPARE_CHARS, SAME, FileDiff, diff_texts, parse_unified, similarity
+from app.services.code_versions import CodeVersion, artifact_versions, earlier_versions, speech_code_versions
 from app.database.models import MessageModel, SessionModel, TurnModel
 from app.database.session import get_session_factory, init_db
 from app.orchestration.engine import OrchestratorEngine
 from app.orchestration.graph import parse_graph
 from app.orchestration.turns import KIND_SUBDEBATE_SPEECH
-from app.session_ops import TurnChanges, session_code_versions, turn_changes, turn_file_diff
+from app.services.session_ops import TurnChanges, session_code_versions, turn_changes, turn_file_diff
 from app.ui.components.code_compare import CodeCompare
 from app.ui.components.diff_viewer import SPLIT, UNIFIED, DiffViewer, empty_message, render_diff
 from app.ui.components.turn_changes import _ChangesView

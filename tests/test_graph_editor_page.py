@@ -11,7 +11,7 @@ from typing import Any, List, Tuple
 import pytest
 from nicegui import ui
 
-from app import graph_store
+from app.common import graph_store
 from app.orchestration import graph_files
 from app.orchestration.graph import parse_graph
 from app.ui import graph_page as gp

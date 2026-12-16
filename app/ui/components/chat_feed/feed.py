@@ -11,7 +11,7 @@ from typing import Any, Callable, Coroutine, Dict, Iterable, List, Optional
 
 from nicegui import ui
 
-from app.events import Event, EventType
+from app.common.events import Event, EventType
 from app.orchestration import ledger_history
 from app.ui.components.chat_feed.approvals import ApprovalCards, PlanApprovalCard
 from app.ui.components.chat_feed.cards import CardTimeline
@@ -43,7 +43,7 @@ from app.ui.components.chat_feed.speech_actions import (
     SpeechActions,
 )
 from app.ui.mention_input import MENTION_INPUT_CLASS, MENTION_QUERY_EVENT
-from app.workspace_files import strip_reference_block
+from app.workdir.files import strip_reference_block
 
 
 

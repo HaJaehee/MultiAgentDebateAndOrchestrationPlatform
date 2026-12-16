@@ -1,4 +1,4 @@
-"""LLM 토큰 및 응답 시간 계측 테스트 (app/agents/llm_usage.py, v1.5).
+"""LLM 토큰 및 응답 시간 계측 테스트 (app/agents/llm/usage.py, v1.5).
 
 1. 프로바이더별 응답 규격(OpenAI, Anthropic) 사용량 파싱 검증.
 2. 중첩(Nested) 측정 컨텍스트 검증: 내부(발언) 호출 누적 및 외부(턴) 동시 반영, 컨텍스트 종료 후 계측 차단.
@@ -14,13 +14,13 @@ from unittest.mock import patch
 import pytest
 from sqlalchemy import select
 
-from app.agents import llm_usage
+from app.agents.llm import usage as llm_usage
 from app.agents.base import Agent
-from app.agents.llm import LLMCaller
-from app.agents.llm_usage import Usage, measuring, note_tool_context, tool_context_line, usage_line, usage_of
+from app.agents.llm.caller import LLMCaller
+from app.agents.llm.usage import Usage, measuring, note_tool_context, tool_context_line, usage_line, usage_of
 from app.database.models import MessageModel, SessionModel, TurnModel
 from app.database.session import get_session_factory, init_db
-from app.export import build_session_markdown
+from app.services.export import build_session_markdown
 from app.orchestration import turns
 from app.orchestration.engine import OrchestratorEngine
 from app.orchestration.state import fallback_sentence

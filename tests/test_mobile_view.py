@@ -2,7 +2,7 @@
 
 from datetime import datetime, timedelta, timezone
 
-from app.routes import MOBILE_PAGE, mobile_url
+from app.common.routes import MOBILE_PAGE, mobile_url
 from app.ui.mobile.view import recent_turns, short_time, strategy_label
 
 

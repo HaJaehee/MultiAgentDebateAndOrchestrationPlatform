@@ -32,12 +32,12 @@ from sqlalchemy import select
 
 from app.agents.base import AGENT_STYLE_MAP, Agent
 from app.agents.pool import AgentPool
-from app.agents.tool_loading import LOAD_TOOLS_TOOL, ToolShelf
+from app.agents.llm.tool_loading import LOAD_TOOLS_TOOL, ToolShelf
 from app.config import AgentConfig, load_config, read_conf_file
 from app.config.schema import DEBATE_STANCES
 from app.database.models import MessageModel, SessionModel, ToolCallRecordModel, TurnModel
 from app.database.session import get_session_factory, init_db
-from app.events import EventType
+from app.common.events import EventType
 from app.mcp.policy import ALLOW, ASK, DENY, Policy, ToolMeta, evaluate, profile_call, tool_always_denied
 from app.orchestration import context_memory as memory
 from app.orchestration import diagnostic_loop, turns
@@ -51,7 +51,7 @@ from app.orchestration.strategies import (
     instruction_for_turn,
     speakers_for_round,
 )
-from app.tool_rules import parse_rules
+from app.common.tool_rules import parse_rules
 from tests.fake_llm import LEDGER_REPLY, SYNTHESIS_REPLY, FakeLLMCaller
 
 CONF_EXAMPLE_PATH = Path(__file__).resolve().parents[1] / "conf.example.json"

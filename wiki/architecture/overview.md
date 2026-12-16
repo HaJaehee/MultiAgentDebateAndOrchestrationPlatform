@@ -11,7 +11,7 @@ The MADO: Multi-Agent Debate & Orchestration Platform is designed around five fo
 1. **Python-Native Full-Stack Unification**: The application combines backend logic ([FastAPI](file:///d:/MultiAgentDebateOrchestration/app/main.py)) and frontend reactive rendering ([NiceGUI](file:///d:/MultiAgentDebateOrchestration/app/ui/expert/page.py)) in a single Python runtime. This eliminates separate Node.js frontend build steps, transpilation, or split deployments.
 2. **Dynamic Declarative Configuration**: Everything from model endpoints and API keys to individual agent personas and MCP tool access permissions is governed by [conf.json](file:///d:/MultiAgentDebateOrchestration/conf.json). The application never requires code changes to switch models, tune temperatures, or register new agent roles.
 3. **Decoupled Tool Protocol (MCP)**: Instead of proprietary tool implementations, the system integrates the open **Model Context Protocol (MCP)**. Tool execution runs in isolated background processes (Node.js or Python) communicating via standard JSON-RPC over `stdio`.
-4. **Resilient Multi-Provider LLM Abstraction**: Powered by [LiteLLM](file:///d:/MultiAgentDebateOrchestration/app/agents/llm.py), agents can utilize OpenAI, Anthropic, Google Gemini, Azure OpenAI, Ollama, LM Studio, or vLLM endpoints interchangeably. An agent whose endpoint cannot be reached is recorded as unreachable; no answer is invented in its place.
+4. **Resilient Multi-Provider LLM Abstraction**: Powered by [LiteLLM](file:///d:/MultiAgentDebateOrchestration/app/agents/llm/caller.py), agents can utilize OpenAI, Anthropic, Google Gemini, Azure OpenAI, Ollama, LM Studio, or vLLM endpoints interchangeably. An agent whose endpoint cannot be reached is recorded as unreachable; no answer is invented in its place.
 5. **Stateful Conversation & Persona Immutability**: While agent configurations are globally defined, each session allows independent persona customization. Once debate commences, personas are locked into the database ([SessionAgentModel](file:///d:/MultiAgentDebateOrchestration/app/database/models.py#L94-L115)) to guarantee consistent reasoning across multiple rounds and later sessions.
 
 ---
@@ -88,12 +88,12 @@ flowchart TD
 
 ## 4. Subsystem Decomposition
 
-### 4.1. Entrypoint & Lifecycle ([app/main.py](file:///d:/MultiAgentDebateOrchestration/app/main.py), [app/api.py](file:///d:/MultiAgentDebateOrchestration/app/api.py))
+### 4.1. Entrypoint & Lifecycle ([app/main.py](file:///d:/MultiAgentDebateOrchestration/app/main.py), [app/services/api.py](file:///d:/MultiAgentDebateOrchestration/app/services/api.py))
 - `app/main.py` only assembles: the FastAPI server, its `lifespan`, the HTTP router, the NiceGUI pages, the trial and beginner pages, and the access middleware.
 - `lifespan` fixes the start order in one place: configuration (`get_config()`) → plugins (`load_plugins()`, [Host Tools and Plugins](../agents/host-tools.md)) → database (`init_db()`, then interrupted turns are marked) → the default workspace's MCP runtime (`MCPRuntimePool.warm_default()`) → the agent pool. Other workspaces get their own server group when a debate first needs them (see [Runtime Isolation](file:///d:/MultiAgentDebateOrchestration/wiki/mcp/runtime-isolation.md)).
 - Process-wide objects (config, DB engine, runtime pool, agent pool, engine, runner) are created by their own `get_*()` on first use. The DB engine is bound to the address of its **first** caller, so a script that drives the app from outside calls `get_config(config_path=…)` and `init_db(…)` before anything else.
-- `app/api.py` holds the HTTP endpoints (`/api/health`, `/api/agents`, `/api/mcp`, `/api/skills`, `/api/plugins`, `/api/sessions/{session_id}/personas`, `/api/diagnostics/client`, `/agent-icon`) and, since v1.5, the headless debate endpoints `/api/sessions/...`.
-- `app/mcp_server.py` (v1.5) mounts MADO itself as an MCP server at `/mcp`; its session manager runs inside `lifespan`. Both doors share [`app/headless.py`](file:///d:/MultiAgentDebateOrchestration/app/headless.py) — see [Headless API](../operations/headless-api.md).
+- `app/services/api.py` holds the HTTP endpoints (`/api/health`, `/api/agents`, `/api/mcp`, `/api/skills`, `/api/plugins`, `/api/sessions/{session_id}/personas`, `/api/diagnostics/client`, `/agent-icon`) and, since v1.5, the headless debate endpoints `/api/sessions/...`.
+- `app/services/mcp_server.py` (v1.5) mounts MADO itself as an MCP server at `/mcp`; its session manager runs inside `lifespan`. Both doors share [`app/services/headless.py`](file:///d:/MultiAgentDebateOrchestration/app/services/headless.py) — see [Headless API](../operations/headless-api.md).
 - On shutdown it cancels running debates first, then closes every runtime's MCP subprocesses.
 
 ### 4.2. Configuration Subsystem ([app/config/](file:///d:/MultiAgentDebateOrchestration/app/config/__init__.py))
@@ -103,7 +103,7 @@ flowchart TD
 - `loader.py` — reads and writes `conf.json` with the standard-library `json` module, strips `//` documentation keys, owns the `get_config()` singleton.
 - `editors/` — the writers the roster panel uses, one module per subject: `_base` (the read → edit → write → reload frame and `ConfigEditError`), `sections` (MCP servers, tool security rules, tool loading, skills), `agent_entries` (edit, remove, order and allow on existing agents), `new_agents` (new agent blocks, library copies, inherited defaults), `model_settings` (System 2 connection and System 1 decision LLM). They validate before touching the file.
 - The package's `__init__` lists the public names; the rest of the app imports from `app.config`.
-- The tool security rule grammar (`read(path)`, `net(host)`, …) lives in [app/tool_rules.py](file:///d:/MultiAgentDebateOrchestration/app/tool_rules.py) so that configuration validation and the policy share it without importing each other.
+- The tool security rule grammar (`read(path)`, `net(host)`, …) lives in [app/common/tool_rules.py](file:///d:/MultiAgentDebateOrchestration/app/common/tool_rules.py) so that configuration validation and the policy share it without importing each other.
 
 ### 4.3. Persistence Subsystem ([app/database/](file:///d:/MultiAgentDebateOrchestration/app/database/))
 - Defined in [models.py](file:///d:/MultiAgentDebateOrchestration/app/database/models.py) and [session.py](file:///d:/MultiAgentDebateOrchestration/app/database/session.py).
@@ -114,8 +114,8 @@ flowchart TD
 - **Base Agent Model** ([base.py](file:///d:/MultiAgentDebateOrchestration/app/agents/base.py)): runtime metadata, card colours and icons, connection modes (live vs. unconfigured).
 - **Agent Pool Registry** ([pool.py](file:///d:/MultiAgentDebateOrchestration/app/agents/pool.py)): active agent instances loaded from configuration.
 - **Session Personas** ([personas.py](file:///d:/MultiAgentDebateOrchestration/app/agents/personas.py)): session-specific overrides and the freeze/lock mechanism.
-- **LLM Caller** ([llm.py](file:///d:/MultiAgentDebateOrchestration/app/agents/llm.py)): wraps LiteLLM `acompletion` and runs the tool loop up to `max_tool_iterations`. An unreachable endpoint raises `LLMUnavailableError` ([llm_types.py](file:///d:/MultiAgentDebateOrchestration/app/agents/llm_types.py)); nothing is fabricated in its place. Its side concerns sit next to it: the tool loop (`llm_loop.py`), building the request (`llm_request.py`), recovering cut or empty answers (`llm_recovery.py`), handling one tool call (`llm_tool_calls.py`), fitting the context window (`llm_context.py`), limit notices (`llm_budget.py`), tool-name lookup and file-writing and file-editing guidance (`llm_tools.py`), sending only the tool definitions in use (`tool_loading.py`), compacting stale file reads (`tool_compaction.py`), reasoning traces (`reasoning.py`), request fingerprints (`llm_fingerprint.py`).
-- **Connections** ([connection.py](file:///d:/MultiAgentDebateOrchestration/app/agents/connection.py)): which agents share a model connection, and how a LiteLLM error is classified. Used by the connection status dialog (`model_status.py`) and the global-model fallback (`llm_fallback.py`).
+- **LLM Caller** ([llm/caller.py](file:///d:/MultiAgentDebateOrchestration/app/agents/llm/caller.py)): wraps LiteLLM `acompletion` and runs the tool loop up to `max_tool_iterations`. An unreachable endpoint raises `LLMUnavailableError` ([llm/types.py](file:///d:/MultiAgentDebateOrchestration/app/agents/llm/types.py)); nothing is fabricated in its place. Its side concerns sit next to it: the tool loop (`llm_loop.py`), building the request (`llm_request.py`), recovering cut or empty answers (`llm_recovery.py`), handling one tool call (`llm_tool_calls.py`), fitting the context window (`llm_context.py`), limit notices (`llm_budget.py`), tool-name lookup and file-writing and file-editing guidance (`llm_tools.py`), sending only the tool definitions in use (`tool_loading.py`), compacting stale file reads (`tool_compaction.py`), reasoning traces (`reasoning.py`), request fingerprints (`llm_fingerprint.py`).
+- **Connections** ([llm/connection.py](file:///d:/MultiAgentDebateOrchestration/app/agents/llm/connection.py)): which agents share a model connection, and how a LiteLLM error is classified. Used by the connection status dialog (`model_status.py`) and the global-model fallback (`llm_fallback.py`).
 
 ### 4.5. Model Context Protocol (MCP) Host ([app/mcp/](file:///d:/MultiAgentDebateOrchestration/app/mcp/))
 - Implements an asynchronous MCP host manager ([manager.py](file:///d:/MultiAgentDebateOrchestration/app/mcp/manager.py)) and stdio client connection manager ([client.py](file:///d:/MultiAgentDebateOrchestration/app/mcp/client.py)).
@@ -137,7 +137,7 @@ flowchart TD
   2. **Specialist Debate** (`debate.py`, with `parallel.py` for parallel dispatch, `graph.py` for graph debates, `routing.py` for reading the orchestrator's speaker and task choices): order comes from each agent's `debate_priority`; the adversarial strategy pairs them by `debate_stance`.
   3. **Consensus & Synthesis** (`synthesis.py`): the orchestrator synthesizes the transcript into final artifacts.
   - Outside a turn's phases, `retry.py` rebuilds the moment before one finished speech and takes a new version of it ([speech_retry.py](file:///d:/MultiAgentDebateOrchestration/app/orchestration/speech_retry.py), [Retrying One Speech](../orchestration/speech-revisions.md)).
-- [turn_run.py](file:///d:/MultiAgentDebateOrchestration/app/orchestration/turn_run.py) keeps the canonical snapshot of a running turn (one reducer per event); [runner.py](file:///d:/MultiAgentDebateOrchestration/app/orchestration/runner.py) starts and ends turns in the background. Event names are listed once in [app/events.py](file:///d:/MultiAgentDebateOrchestration/app/events.py).
+- [turn_run.py](file:///d:/MultiAgentDebateOrchestration/app/orchestration/turn_run.py) keeps the canonical snapshot of a running turn (one reducer per event); [runner.py](file:///d:/MultiAgentDebateOrchestration/app/orchestration/runner.py) starts and ends turns in the background. Event names are listed once in [app/common/events.py](file:///d:/MultiAgentDebateOrchestration/app/common/events.py).
 
 ### 4.7. User Interface Subsystem ([app/ui/](file:///d:/MultiAgentDebateOrchestration/app/ui/))
 - Built with NiceGUI on Quasar/Vue components; real-time updates over WebSockets without page reloads.
@@ -149,25 +149,25 @@ flowchart TD
   - [ChatFeed](file:///d:/MultiAgentDebateOrchestration/app/ui/components/chat_feed/feed.py): assembles the pieces in `chat_feed/` (card timeline, approval cards, decision bars, mentions) behind one public surface.
   - [ArtifactViewer](file:///d:/MultiAgentDebateOrchestration/app/ui/components/artifact_viewer.py): multi-tab viewer with syntax highlighting and Mermaid diagram rendering.
   - [PersonasPage](file:///d:/MultiAgentDebateOrchestration/app/ui/personas_page.py): session persona configuration editor.
-- Trial and beginner pages share the visitor-page frame in [ui/shared/page.py](file:///d:/MultiAgentDebateOrchestration/app/ui/shared/page.py); page addresses are in [app/routes.py](file:///d:/MultiAgentDebateOrchestration/app/routes.py).
+- Trial and beginner pages share the visitor-page frame in [ui/shared/page.py](file:///d:/MultiAgentDebateOrchestration/app/ui/shared/page.py); page addresses are in [app/common/routes.py](file:///d:/MultiAgentDebateOrchestration/app/common/routes.py).
 - The expert, trial and beginner pages hand approval-card answers and late interjections to the runner through [ui/shared/turn_controls.py](file:///d:/MultiAgentDebateOrchestration/app/ui/shared/turn_controls.py). A stale answer drops the card and says so; a wrong answer keeps the card so it can be fixed. Only the wording and the notice position differ per page.
 
 ### 4.7-b. v1.5 modules
 | Module | Role |
 | :--- | :--- |
-| `app/agents/llm_usage.py` | Token and LLM-time meters per speech and turn ([LLM Integration §6](../agents/llm-integration.md)) |
+| `app/agents/llm/usage.py` | Token and LLM-time meters per speech and turn ([LLM Integration §6](../agents/llm-integration.md)) |
 | `app/agents/ask_user.py` | `ask__ask_user` host tool ([Ask the User](../agents/ask-user.md)) |
-| `app/workspace_checkpoint.py` | Turn snapshots in the workspace repository, revert, export, retention and `git gc --auto` ([Workspace Checkpoints](../orchestration/workspace-checkpoints.md)) |
+| `app/workdir/checkpoint.py` | Turn snapshots in the workspace repository, revert, export, retention and `git gc --auto` ([Workspace Checkpoints](../orchestration/workspace-checkpoints.md)) |
 | `app/database/search.py` | Conversation search and per-database indexes (FTS5, `pg_trgm` + `tsvector`) |
-| `app/headless.py`, `app/mcp_server.py` | Debates without a page: REST and MCP ([Headless API](../operations/headless-api.md)) |
-| `app/session_fork.py` | Forking a conversation at a turn, compare data, ratings ([Session Handoff §7](../orchestration/session-handoff.md)) |
+| `app/services/headless.py`, `app/services/mcp_server.py` | Debates without a page: REST and MCP ([Headless API](../operations/headless-api.md)) |
+| `app/services/session_fork.py` | Forking a conversation at a turn, compare data, ratings ([Session Handoff §7](../orchestration/session-handoff.md)) |
 | `app/orchestration/skill_draft.py` | Skill drafts from a turn ([Skills §10](../agents/skills.md)) |
 | `app/orchestration/speech_comments.py` | Inline comments delivered to one agent's next speech ([Retrying One Speech §6](../orchestration/speech-revisions.md#6-inline-comments)) |
 | `app/orchestration/ledger_edit.py` | A person's direct edit of the decision ledger ([Conversation Memory §4.1](../orchestration/context-memory.md#41-editing-it-directly)) |
-| `app/bench.py` | Strategy comparison harness ([Bench](../operations/bench.md)) |
+| `app/services/bench.py` | Strategy comparison harness ([Bench](../operations/bench.md)) |
 | `app/orchestration/usage_report.py`, `app/ui/components/usage_chart.py` | Token and time per agent, round and turn, and the charts ([UI Components §1.3.12](../ui/components.md#1312-token-and-time-charts-adr-048)) |
 | `app/ui/compare_page.py`, `app/ui/components/turn_changes.py`, `app/ui/components/skill_draft_dialog.py` | Compare page and the conclusion card's dialogs |
-| `app/code_diff.py`, `app/code_versions.py`, `app/ui/components/diff_viewer.py`, `app/ui/components/code_compare.py` | Code diffs in the turn dialog and on code tabs ([UI Components §1.4.1](../ui/components.md#141-code-diff-viewer-adr-043)) |
+| `app/common/code_diff.py`, `app/services/code_versions.py`, `app/ui/components/diff_viewer.py`, `app/ui/components/code_compare.py` | Code diffs in the turn dialog and on code tabs ([UI Components §1.4.1](../ui/components.md#141-code-diff-viewer-adr-043)) |
 
 ### 4.8. Module Boundaries
 Which package may import which is checked by a test. See [Module Boundaries](file:///d:/MultiAgentDebateOrchestration/wiki/architecture/module-boundaries.md), which also records the decisions of the v1.4.1 restructuring (§6).

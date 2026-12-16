@@ -66,7 +66,7 @@ from pathlib import Path
 from typing import Awaitable, Callable, Deque, Dict, List, Optional, Set
 
 from app.config import env_number, get_config, resolve_workspace_dir
-from app.errors import StateConflictError
+from app.common.errors import StateConflictError
 from app.mcp.manager import MCPManager
 
 logger = logging.getLogger(__name__)

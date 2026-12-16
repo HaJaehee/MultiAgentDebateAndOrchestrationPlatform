@@ -1,4 +1,4 @@
-"""작업 공간 체크포인트 및 턴 롤백 테스트 (app/workspace_checkpoint.py, v1.5).
+"""작업 공간 체크포인트 및 턴 롤백 테스트 (app/workdir/checkpoint.py, v1.5).
 
 1. 스냅샷 커밋은 기존 HEAD, 브랜치, 인덱스를 변경하지 않고 격리된 ref 네임스페이스(`refs/mado/turns/…`)로만 관리된다.
 2. 두 스냅샷 간의 추가/수정/삭제 변경 내역과 단일 파일 Diff 조회를 검증한다.
@@ -19,11 +19,11 @@ from typing import Dict, List
 import pytest
 from sqlalchemy import select
 
-from app import workspace_checkpoint as wc
+from app.workdir import checkpoint as wc
 from app.database.models import MessageModel, SessionModel, TurnModel
 from app.database.session import get_session_factory, init_db
 from app.orchestration.engine import OrchestratorEngine
-from app.session_ops import discard_turn, maintain_workspace, reviewable_changes, revert_turn_files, turn_changes
+from app.services.session_ops import discard_turn, maintain_workspace, reviewable_changes, revert_turn_files, turn_changes
 from tests.fake_llm import FakeLLMCaller
 
 pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="git 이 없습니다")

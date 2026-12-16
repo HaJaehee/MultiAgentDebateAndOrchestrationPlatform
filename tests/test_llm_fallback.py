@@ -1,4 +1,4 @@
-"""개별 모델의 연결 실패 → 전역 기본 모델 (app/agents/llm_fallback.py, ADR-030).
+"""개별 모델의 연결 실패 → 전역 기본 모델 (app/agents/llm/fallback.py, ADR-030).
 
 1. 기본은 꺼져 있고, 켜도 물러설 곳이 있는 에이전트만 물러선다. 에이전트마다 막을 수 있다.
 2. 바뀌는 것은 연결과 그 모델의 용량뿐이다. 페르소나·도구·스킬은 그대로다.
@@ -22,18 +22,18 @@ from typing import Any, Dict, List, Optional
 
 import pytest
 
-from app.agents import connection as conn, llm as llm_module
-from app.agents import llm_fallback as fb
-from app.agents import model_status as ms
+from app.agents.llm import connection as conn, caller as llm_module
+from app.agents.llm import fallback as fb
+from app.agents.models import status as ms
 from app.agents.base import Agent
-from app.agents.llm import LLMCaller
-from app.agents.llm_types import LLMUnavailableError
-from app.agents.llm_gate import LLMGate
+from app.agents.llm.caller import LLMCaller
+from app.agents.llm.types import LLMUnavailableError
+from app.agents.llm.gate import LLMGate
 from app.agents.pool import AgentPool
 from app.config import AgentConfig, RootConfig, SequentialThinkingConfig
 from app.database.models import MessageModel, SessionModel
 from app.database.session import get_session_factory, init_db
-from app.export import build_session_markdown
+from app.services.export import build_session_markdown
 from app.orchestration import turns
 from app.orchestration.engine import OrchestratorEngine
 from app.orchestration.turn_run import TurnRun

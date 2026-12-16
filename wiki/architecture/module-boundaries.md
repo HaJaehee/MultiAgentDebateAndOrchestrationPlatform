@@ -22,7 +22,7 @@ flowchart LR
     MCP["mcp/"]
     Database["database/"]
     Config["config/"]
-    Rules["tool_rules.py · events.py · routes.py · timestamps.py"]
+    Rules["common/ (tool_rules · events · routes · timestamps …)"]
 
     Expert --> Shared
     Trial --> Shared
@@ -44,33 +44,38 @@ flowchart LR
 | :--- | :--- |
 | `orchestration/` | any screen (`ui/`, `trial/`, `easy/`), `app.main`, NiceGUI |
 | `agents/` | screens, `app.main`, `orchestration/`, NiceGUI |
+| `agents/llm/` | `agents/models/` (model management uses the LLM calls, not the other way) |
 | `mcp/` | screens, `app.main`, `orchestration/`, `agents/`, NiceGUI |
 | `database/` | screens, `app.main`, `orchestration/`, `agents/`, `mcp/`, NiceGUI |
 | `config/` | everything above it, NiceGUI |
-| `tool_rules.py` | any other part of `app/` |
+| `common/tool_rules.py` | any other part of `app/` |
 
 The debate never imports a screen. That is what lets a debate finish in the background after the browser
 tab that started it is gone (see [Engine Lifecycle §4](file:///d:/MultiAgentDebateOrchestration/wiki/orchestration/engine-lifecycle.md)).
 
-### 1.1. Modules at the root of `app/`
+### 1.1. Packages outside the engine
 
-Every module directly under `app/` belongs to one of three layers, and a new one must be listed in one of
-them (`test_every_root_module_is_classified`). `app.main` sits above everything and assembles it.
+Directly under `app/` there is only one module, `app.main`, which sits above everything and assembles it. What
+is neither a screen nor the engine side lives in one of three layers, each a package. A new package under `app/`
+must be listed as a screen, the engine side or one of these layers (`test_every_top_level_package_is_classified`).
 
-| Layer | Modules | May not import |
+| Layer | Packages and modules | May not import |
 | :--- | :--- | :--- |
-| Leaves | `about`, `code_diff`, `events`, `export_mermaid`, `graph_store`, `mermaid_lint`, `routes`, `timestamps`, `tool_rules` | screens, `app.main`, `orchestration/`, `agents/`, `mcp/`, `database/`, the two layers below |
-| Engine support | `security`, `workspace_files`, `workspace_checkpoint` | screens, `app.main`, `orchestration/`, `agents/`, services |
-| Services above the engine | `api`, `bench`, `code_versions`, `diagnostics`, `export`, `headless`, `mcp_server`, `modelcheck`, `plugins`, `session_fork`, `session_ops`, `session_records` | screens, `app.main` |
+| Leaves | `common/` (`about`, `code_diff`, `errors`, `events`, `graph_store`, `routes`, `security`, `timestamps`, `tool_rules`), `mermaid/` (`lint`, `staruml`, `standalone_html`) | screens, `app.main`, `orchestration/`, `agents/`, `mcp/`, `database/`, the two layers below |
+| Engine support | `workdir/` (`files`, `checkpoint`) | screens, `app.main`, `orchestration/`, `agents/`, services |
+| Services above the engine | `services/` (`api`, `bench`, `code_versions`, `diagnostics`, `export`, `headless`, `mcp_server`, `modelcheck`, `plugins`, `session_fork`, `session_ops`, `session_records`) | screens, `app.main` |
 
 The engine side (`orchestration/`, `agents/`, `mcp/`, `database/`, `config/`) may use leaves and engine support,
-never a service. `plugins.py` is one of the services: it registers into `orchestration/` and `agents/`, and the
-engine side only sees what was registered ([Host Tools and Plugins](../agents/host-tools.md)).
+never a service. `services/plugins.py` is one of the services: it registers into `orchestration/` and `agents/`, and
+the engine side only sees what was registered ([Host Tools and Plugins](../agents/host-tools.md)).
 
-These modules stay at the root instead of moving into packages because the MADOWarGame driver imports some of them
-by path (`graph_store`, `session_fork`, `routes`, §5). The rules keep their direction without moving them.
+`workdir/` is the agents' workspace tools. It is not called `workspace/` because that name is the agents' working
+folder itself: `.gitignore` and both packagers leave out every directory of that name.
 
-`graph_store.py` holds only `graphs_dir()`, the folder the driver writes graph files into. Reading, writing and
+Until 2026-12-17 these modules sat directly under `app/`, kept there because the MADOWarGame driver imported some of
+them by path (§5). They moved into the packages above together with a patch to the driver (§6.16).
+
+`common/graph_store.py` holds only `graphs_dir()`, the folder the driver writes graph files into. Reading, writing and
 listing graph files is in [orchestration/graph_files.py](file:///d:/MultiAgentDebateOrchestration/app/orchestration/graph_files.py),
 which looks the folder up through `graph_store.graphs_dir` on every call, so a test that swaps that function still
 moves every read and write. Before this split the graph store imported `orchestration/` and was imported back by
@@ -88,7 +93,7 @@ turn state, the turn's setup, the stop/approval control and the event callback. 
 resumes a turn (`_run_turn`, `_resume_turn`) and hands it to planning, debate, sub-debates, graph and parallel rounds,
 synthesis and kernel replay. Values that live in the setup — orchestrator, participants, custom instructions, parallel
 limit, the graph — are read from `scope.setup`, not passed beside it. Each step unpacks only what it uses on its first
-line. Before 2026-12-17, 45 functions took `db`, `state` and `on_event` side by side, and run_graph took fifteen
+line. Before 2026-12-17, 45 functions took `db`, `state` and `on_event` side by side, and run_graph took fourteen
 arguments. The services below the phases (`recording`, `speech`, `conversation`) keep their `db=…, state=…` keywords:
 they are also called outside a turn (speech retry, tests) and with a copied state (`prompt_state`, `view`).
 
@@ -120,24 +125,25 @@ is fixed but left in the list also fails the test, so the list can only shrink.
 - [tests/test_public_surface.py](file:///d:/MultiAgentDebateOrchestration/tests/test_public_surface.py) — what
   code outside this repository relies on. The MADOWarGame driver (`wargame/driver/mado_bridge.py`, `fake_brain.py`,
   `mado_host.py`, `whatif.py`, and its tests `test_mado_profile.py`, `test_precheck.py`) uses MADO without changing
-  it. It changes only together with that driver. Checked against MADOWarGame commit `9e4ecf5` (2026-12-03).
+  it. It changes only together with that driver. Checked against MADOWarGame commit `9e4ecf5` (2026-12-03); the
+  paths below were moved on 2026-12-17 with the matching driver patch (§6.16).
 
   | What the driver relies on | Where in MADO |
   | :--- | :--- |
-  | Subclassing `LLMCaller` at `_complete_unthrottled` and `_emit_chunk`; the ledger and summary prompt markers | `agents/llm.py`, `orchestration/context_memory.py` |
+  | Subclassing `LLMCaller` at `_complete_unthrottled` and `_emit_chunk`; the ledger and summary prompt markers | `agents/llm/caller.py`, `orchestration/context_memory.py` |
   | Building the engine, swapping `engine.llm_caller`, `engine.session_factory`, `run_turn`, the runner's `start` and `TurnRun` (`task`, `status`, `error`, `user_prompt`, `messages`) | `orchestration/engine.py`, `runner.py`, `turn_run.py` |
   | What a turn returns: `DebateState` (`messages`, `turn_message_start`, `failed_agent_keys`, `tool_records`, `usage.as_meta()`), `DebateMessage` fields, `turns.failed_agents` | `orchestration/state.py`, `turns.py` |
   | Config: `get_config(reload, config_path)`, `RootConfig` (`app`, `agents`, `tool_security.mode`, `tool_loading.enabled`), `AgentConfig.enabled`·`decision_llm`, `DecisionLLMConfig` (`enabled`, `is_live`, `backend`), the connection fields of `config_snapshot_of` | `config/`, `agents/personas.py` |
   | Rows it writes or reads directly: `SessionModel`, `SessionAgentModel`, `MessageModel`, `TurnModel` columns, `TURN_COMPLETED`; strategy names `sequential_debate`, `graph_debate` | `database/models.py`, `orchestration/strategies.py` |
-  | Graph files it writes into `graphs_dir()`, and the behaviour they depend on: `parse_graph`, `validate_graph`, `GraphScheduler`, `GraphRunner.heading_to_end` (ADR-048) | `graph_store.py` (folder only), `orchestration/graph.py`, `orchestration/graph_files.py` (reading), `phases/graph.py` |
-  | Connection check (ADR-054): `targets_for_agents`, `check_target`, `format_profile`, `save_profile`, `ModelProfile`, `CheckResult` | `agents/model_check.py` |
-  | The staff's scale question: `DecisionCaller().evaluate`, `DecisionQuestion`, `DecisionResponse` | `agents/decision.py` |
-  | Branch games: `fork_session(db, session_id, turn_id)`, `compare_url` | `session_fork.py`, `routes.py` |
-  | Starting MADO: `app.main.server` and its lifespan, `start()` with `--config --host --port --no-reload`; the event name `message_added` | `main.py`, `events.py` |
+  | Graph files it writes into `graphs_dir()`, and the behaviour they depend on: `parse_graph`, `validate_graph`, `GraphScheduler`, `GraphRunner.heading_to_end` (ADR-048) | `common/graph_store.py` (folder only), `orchestration/graph.py`, `orchestration/graph_files.py` (reading), `phases/graph.py` |
+  | Connection check (ADR-054): `targets_for_agents`, `check_target`, `format_profile`, `save_profile`, `ModelProfile`, `CheckResult` | `agents/models/check.py` |
+  | The staff's scale question: `DecisionCaller().evaluate`, `DecisionQuestion`, `DecisionResponse` | `agents/llm/decision.py` |
+  | Branch games: `fork_session(db, session_id, turn_id)`, `compare_url` | `services/session_fork.py`, `common/routes.py` |
+  | Starting MADO: `app.main.server` and its lifespan, `start()` with `--config --host --port --no-reload`; the event name `message_added` | `main.py`, `common/events.py` |
   | **Text and screen shape**: the synthesis prompt contains "최종 합의 보고서" (the fake LLM recognises the synthesis step by it); the selected sidebar card is a `ui.card` with `border-indigo-400` around a `ui.label` holding the title (`HostedMado._follow` clicks it, and stops following without an error if it is not found) | `phases/synthesis.py`, `ui/components/sidebar.py` |
 
-  The module paths in this table stay where they are when the code is restructured (6.2), even when a module would
-  otherwise move to another layer.
+  A module in this table moves only together with a patch to the driver, tested against the driver's own tests
+  (6.2, 6.16).
 - [tests/test_module_size.py](file:///d:/MultiAgentDebateOrchestration/tests/test_module_size.py) — no module under
   `app/` passes 1,000 lines, and the ones already over it do not grow (§6.6).
 - [tests/test_function_complexity.py](file:///d:/MultiAgentDebateOrchestration/tests/test_function_complexity.py) — no
@@ -168,8 +174,8 @@ Only two; everything else was moved without changing behaviour.
 
 When a function or class moves, every import of it — test `patch` targets included — changes in the same
 commit, and the old module does not re-export it. MADO has not been released, so there is no outside caller
-to keep working. The exception is the names pinned by `tests/test_public_surface.py`: they are a public API
-for the MADOWarGame driver and stay where they are. Revisit this rule when MADO starts being deployed.
+to keep working. The names pinned by `tests/test_public_surface.py` are a public API for the MADOWarGame
+driver: they move only in a commit that comes with the matching patch to the driver (§6.16). Revisit this rule when MADO starts being deployed.
 
 ### 6.3. No service container
 
@@ -181,8 +187,8 @@ caller ([Overview §4.1](file:///d:/MultiAgentDebateOrchestration/wiki/architect
 
 ### 6.4. One class across several files (mixins)
 
-`LLMCaller` ([agents/llm.py](file:///d:/MultiAgentDebateOrchestration/app/agents/llm.py)) is split by concern into mixins (`llm_request` ·
-`llm_recovery` · `llm_tool_calls` · `llm_loop`), and the class stays one object. The MADOWarGame driver subclasses
+`LLMCaller` ([agents/llm/caller.py](file:///d:/MultiAgentDebateOrchestration/app/agents/llm/caller.py)) is split by concern into mixins (`request` ·
+`recovery` · `tool_calls` · `loop` in `agents/llm/`), and the class stays one object. The MADOWarGame driver subclasses
 it and overrides `_complete_unthrottled`, so that shape is part of the public surface. A mixin file cannot be read
 or tested on its own, because it uses attributes that other files set. Put a new method in the file of its concern.
 
@@ -193,12 +199,12 @@ or tested on its own, because it uses attributes that other files set. Put a new
 Each of these sits below every package that uses it, which is what removed the import cycles that had been
 hidden by imports inside functions:
 
-- **Event names** — `app/events.py`, not `orchestration/`: `agents/consultation.py` sends events too, and
+- **Event names** — `app/common/events.py`, not `orchestration/`: `agents/consultation.py` sends events too, and
   `agents/` may not import `orchestration/`.
-- **Tool rule grammar** — `app/tool_rules.py`: `config/schema.py` checks the rules in `conf.json` when it
+- **Tool rule grammar** — `app/common/tool_rules.py`: `config/schema.py` checks the rules in `conf.json` when it
   loads, `mcp/policy.py` judges calls with them, and `config/` may not import `mcp/`.
-- **Model connection classification** — `agents/connection.py`: used by `llm.py`, `llm_fallback.py`, the model
-  status check and its dialog, which used to import each other.
+- **Model connection classification** — `agents/llm/connection.py`: used by `llm/caller.py`, `llm/fallback.py`,
+  the model status check and its dialog, which used to import each other.
 - **Agent draft and plain-language catalog** — `agents/draft.py`, `agents/catalog.py`: the expert add-agent
   dialog and the beginner builder both use them, and neither screen may import the other. What belongs to the
   beginner pages alone (demo agent, example tasks, visitor limits, saving a visitor's agent) stays in `easy/`.
@@ -223,8 +229,8 @@ Listed on 2026-12-16:
 
 `ui/components/chat_feed/cards.py` (1,070 lines) was split the same day instead of being listed (§6.9).
 `config/editors.py` was listed at 1,132 lines and split into a package later the same day (§6.13).
-`export_mermaid.py` was listed at 1,651 lines and split into a package on 2026-12-17 (§6.14).
-`security.py` and `mermaid_lint.py` were under 1,000 lines and in no import cycle, so the v1.4.1 restructuring left them out.
+`export_mermaid.py` was listed at 1,651 lines and split into a package on 2026-12-17 (§6.14), now `mermaid/`.
+`security.py` and `mermaid_lint.py` (now `common/security.py`, `mermaid/lint.py`) were under 1,000 lines and in no import cycle, so the v1.4.1 restructuring left them out.
 
 ### 6.7. Planned but not done
 
@@ -235,7 +241,7 @@ The first two were decided against on 2026-10-24 and reversed on 2026-10-30, whe
 | :--- | :--- |
 | Move the agent draft and catalog out of the screens (P4) | Done 2026-10-30. `agents/draft.py`, `agents/catalog.py`; the builder conversation is `ui/components/agent_builder_chat.py` and `FormBuilderChat` moved into the roster. The expert UI may no longer import `easy/`. |
 | Move applying roster changes to `conf.json` and the lock rules into a service without NiceGUI (P5) | Done 2026-10-30. `orchestration/roster_service.py` (`RosterService`), tested with a temporary `conf.json` in `tests/test_roster_service.py`. |
-| Make `agents/llm.py` an `agents/llm/` package (P6) | Done as sibling modules instead (`llm_request`, `llm_recovery`, `llm_tool_calls`, `llm_context`, `llm_budget`, `llm_tools`, `llm_types`, `llm_fingerprint`, `reasoning`, `connection`). Why this was chosen over a package was not recorded. As it stands, `LLMCaller` is still defined in `app/agents/llm.py`, the path the MADOWarGame driver imports, so nothing has to be re-exported. |
+| Make `agents/llm.py` an `agents/llm/` package (P6) | First done as sibling modules (`llm_request`, `llm_recovery`, …) so the driver's import path stayed. Done as a package on 2026-12-17 (§6.16), with the driver patched. |
 
 ### 6.8. The two longest functions, split (2026-10-24)
 
@@ -243,13 +249,13 @@ After the restructuring, the two longest functions on the speaking path were sti
 `_run_litellm_loop` (400 lines) and `SpeechRunner.speak` (383 lines, the old `engine._speak`). Both were
 split into steps with behaviour unchanged.
 
-- **Tool loop** — moved to `agents/llm_loop.py` (`ToolLoopMixin`) first, in a commit that only moves, so
+- **Tool loop** — moved to `agents/llm_loop.py` (now `agents/llm/loop.py`, `ToolLoopMixin`) first, in a commit that only moves, so
   `llm.py` stays under 1,000 lines (974 → 460). Its eleven local variables became one `ToolLoop`, which is
   also the checkpoint format. Steps: [LLM Integration §2](file:///d:/MultiAgentDebateOrchestration/wiki/agents/llm-integration.md).
 - **Speech** — `speak()` keeps its signature and reads as receive → record → publish. The closures that
   shared its local variables became two small classes: `_ChunkStream` (batching stream chunks) and `_Speech`
   (the speech's id, tool records, draft and the callbacks handed to the tool loop).
-- **Unchanged for the MADOWarGame driver**: `LLMCaller` in `app/agents/llm.py`, `_complete_unthrottled`
+- **Unchanged for the MADOWarGame driver**: `LLMCaller` in `app/agents/llm/caller.py`, `_complete_unthrottled`
   and `_emit_chunk` (checked by `tests/test_public_surface.py` and the driver's own tests).
 
 How the absence of a behaviour change was checked:
@@ -342,7 +348,7 @@ category, never `ValueError` or `RuntimeError`: those are also what a bug raises
 catching them showed a bug to the person as a yellow "fix your input" notice, or hid it in a warning line.
 
 ```text
-app/errors.py   (a leaf: imports nothing from app)
+app/common/errors.py   (a leaf: imports nothing from app)
 MadoError                         str(e) is the Korean sentence the screen shows (user_message)
 ├── UserInputError       the person fixes the input or request   → warning notice / API 400
 ├── StateConflictError   not possible in the current state         → notice / API 409
@@ -537,3 +543,30 @@ measures from getting worse while the code is changed for other reasons.
 A listed function that becomes simpler, or a file that loses a broad `except`, must have its number lowered in the same
 commit, and leaves the list when it reaches the limit. One that has to grow gets split, or its number is raised with the
 reason in the commit message.
+
+### 6.16. `agents/` split into `llm/` and `models/`, and the root of `app/` into layer packages (2026-12-17)
+
+Files moved; no code changed except imports. `agents/` had 47 modules side by side, and 24 of them were the LLM call
+or model management, named by prefix (`llm_*`, `model_*`). The root of `app/` had 26 modules whose layer was written
+only in `tests/test_layering.py`.
+
+| Before | After |
+| :--- | :--- |
+| `agents/llm.py`, `llm_request`, `llm_recovery`, `llm_tool_calls`, `llm_loop`, `llm_context`, `llm_budget`, `llm_tools`, `llm_types`, `llm_fingerprint`, `llm_prompt_cache`, `llm_usage`, `llm_gate`, `llm_fallback` | `agents/llm/caller.py`, `request`, `recovery`, `tool_calls`, `loop`, `context`, `budget`, `tools`, `types`, `fingerprint`, `prompt_cache`, `usage`, `gate`, `fallback` |
+| `agents/reasoning`, `connection`, `decision`, `tool_loading`, `tool_compaction`, `write_probe`, `write_diff` | the same names in `agents/llm/` |
+| `agents/model_catalog`, `model_check`, `model_status` | `agents/models/catalog`, `check`, `status` |
+| `app/about`, `code_diff`, `errors`, `events`, `graph_store`, `routes`, `security`, `timestamps`, `tool_rules` | `app/common/` |
+| `app/mermaid_lint`, `app/export_mermaid/` | `app/mermaid/lint`, `app/mermaid/` |
+| `app/workspace_files`, `workspace_checkpoint` | `app/workdir/files`, `checkpoint` |
+| `app/api`, `bench`, `code_versions`, `diagnostics`, `export`, `headless`, `mcp_server`, `modelcheck`, `plugins`, `session_fork`, `session_ops`, `session_records` | `app/services/` |
+
+- `decision` and `connection` went to `llm/` because the LLM caller uses them; `models/` uses `llm/`, and the
+  layering test now refuses the other direction. The agent-definition modules (`base`, `pool`, `personas`, `library`,
+  `skills`, `draft`, `catalog`, `host_tools`, `consultation`, `ask_user`, `media`) stay in `agents/`.
+- `security` (the remote access token) went to `common/`: it reads only the config.
+- The command lines are now `python -m app.services.bench` and `python -m app.services.modelcheck`.
+- Package `__init__` files are empty apart from a docstring, except `mermaid/` (the four names it already exported).
+  Nothing is re-exported under the old names (6.2).
+- The MADOWarGame driver was patched in the same change (`fake_brain.py`, `mado_bridge.py`, `whatif.py`,
+  `precheck.py`, `tests/test_precheck.py`, comments in `timing.py` and `wargame/__init__.py`), and its whole suite
+  (382 tests) passed against this tree.

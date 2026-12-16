@@ -14,7 +14,7 @@ from typing import Any, Callable, Optional
 
 from nicegui import ui
 
-from app.errors import ConfigError, UserInputError
+from app.common.errors import ConfigError, UserInputError
 from app.orchestration.skill_draft import SkillDraft, draft_skill, save_draft
 
 logger = logging.getLogger(__name__)

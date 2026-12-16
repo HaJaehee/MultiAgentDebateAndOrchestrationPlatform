@@ -11,7 +11,7 @@ from typing import Any, Dict, List
 import pytest
 from nicegui import ui
 
-from app import graph_store
+from app.common import graph_store
 from app.orchestration import graph_files
 from app.agents.pool import AgentPool
 from app.agents.skills import Skill

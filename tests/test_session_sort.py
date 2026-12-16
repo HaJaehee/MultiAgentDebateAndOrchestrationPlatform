@@ -17,7 +17,7 @@ import pytest
 
 from app.database.models import MessageModel, SessionModel
 from app.database.session import get_session_factory, init_db
-from app.session_records import last_completion_times
+from app.services.session_records import last_completion_times
 from app.ui.components.sidebar import (
     SORT_KEYS,
     SessionSort,

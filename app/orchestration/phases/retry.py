@@ -14,10 +14,10 @@ from typing import Any, Dict, List, Optional, Tuple
 from sqlalchemy import select, update
 
 from app.agents.consultation import consultation_scope
-from app.agents.llm_usage import Usage
+from app.agents.llm.usage import Usage
 from app.config import get_config
 from app.database.models import MessageModel, SessionModel, TurnModel
-from app.events import EventCallback, EventType
+from app.common.events import EventCallback, EventType
 from app.orchestration import ledger_history, speech_comments, speech_retry, turns
 from app.orchestration.control import TurnControl
 from app.orchestration.phases.base import PhaseExecutor

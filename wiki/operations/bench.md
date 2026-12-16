@@ -2,14 +2,14 @@
 
 Which strategy suits which kind of work was a matter of taste. The bench turns it into a record: one
 scenario file names a request and the variants to compare; the bench runs every variant as its own
-conversation and writes a comparison table. Code: [app/bench.py](file:///d:/MultiAgentDebateOrchestration/app/bench.py).
+conversation and writes a comparison table. Code: [app/services/bench.py](file:///d:/MultiAgentDebateOrchestration/app/services/bench.py).
 
 ```bash
-python -m app.bench run bench/design-review.json             # with the models in conf.json
-python -m app.bench run bench/design-review.json --dry-run   # no LLM: checks the pipeline
-python -m app.bench report data/bench/<run id>/result.json   # rewrite the report with ratings
-python -m app.bench diff <old result.json> <new result.json> # compare two runs; exit 1 if a variant got worse
-python -m app.bench --config other.json run ...              # another configuration (and DB)
+python -m app.services.bench run bench/design-review.json             # with the models in conf.json
+python -m app.services.bench run bench/design-review.json --dry-run   # no LLM: checks the pipeline
+python -m app.services.bench report data/bench/<run id>/result.json   # rewrite the report with ratings
+python -m app.services.bench diff <old result.json> <new result.json> # compare two runs; exit 1 if a variant got worse
+python -m app.services.bench --config other.json run ...              # another configuration (and DB)
 ```
 
 ## 1. Scenario file
@@ -100,7 +100,7 @@ reason, and the step the judge chose for each criterion.
 
 ### 3.1. Comparing two runs
 
-`python -m app.bench diff old/result.json new/result.json` matches variants by label and prints status, checks,
+`python -m app.services.bench diff old/result.json new/result.json` matches variants by label and prints status, checks,
 score, tokens and wall time side by side. A variant is **worse** when it completed before and does not now, when
 fewer checks pass, or when the score fell by 0.15 or more; any such variant makes the exit code 1, which is what
 a script after a model or prompt change can test. A smaller score change is treated as the judge's noise. Tokens

@@ -16,7 +16,7 @@ import pytest
 from sqlalchemy import func, select
 
 from app.agents.base import Agent
-from app.agents.llm_usage import Usage
+from app.agents.llm.usage import Usage
 from app.config import LLMConfig
 from app.database.models import (
     LedgerRevisionModel,
@@ -30,7 +30,7 @@ from app.database.session import get_session_factory
 from app.orchestration import speech_comments, speech_retry, turns
 from app.orchestration.runner import DebateRunner
 from app.orchestration.speech_retry import SpeechRetryError
-from app.session_fork import fork_session
+from app.services.session_fork import fork_session
 from tests.fake_llm import FakeLLMCaller
 from tests.test_turn_resume import DB_URL, REQUEST, WRITE_CALL, _crash, _engine, _session
 

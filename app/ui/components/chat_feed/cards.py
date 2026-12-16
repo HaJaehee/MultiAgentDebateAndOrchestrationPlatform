@@ -57,7 +57,7 @@ class CardTimeline:
         # 턴별 작업 공간 파일 변경 조회 및 되돌리기 콜백 (턴 ID). 미지정 시 결론 카드에
         # 파일 칩이 표시되지 않습니다 (`set_turn_actions`).
         self.on_open_turn_changes = on_open_turn_changes
-        # 해당 턴 시점으로 세션을 분기(Fork)하는 콜백 (턴 ID, `app/session_fork.py`).
+        # 해당 턴 시점으로 세션을 분기(Fork)하는 콜백 (턴 ID, `app/services/session_fork.py`).
         self.on_fork_turn = on_fork_turn
         # 해당 턴의 결론 기반으로 스킬 초안을 생성하는 콜백 (턴 ID, `app/orchestration/skill_draft.py`).
         self.on_draft_skill = on_draft_skill

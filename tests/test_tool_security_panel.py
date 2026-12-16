@@ -27,7 +27,7 @@ from app.config import (
 )
 from app.config import loader
 from app.database.models import Base, SessionModel, ToolCallRecordModel
-from app.errors import UserInputError
+from app.common.errors import UserInputError
 from app.orchestration import roster_service
 from app.orchestration.recording import TurnRecorder
 from app.orchestration.roster_service import RosterService

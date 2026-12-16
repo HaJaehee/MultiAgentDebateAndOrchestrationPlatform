@@ -1,7 +1,7 @@
 """`app/` 의 넓은 `except` 개수 상한.
 
 `except Exception`·`except BaseException`·맨 `except:` 은 버그(`int("x")`, 잘못된 속성 이름)까지 함께 삼킵니다.
-화면이나 API 가 답할 실패는 분류(`app/errors.py`, wiki/architecture/module-boundaries.md §6.10)로 잡습니다.
+화면이나 API 가 답할 실패는 분류(`app/common/errors.py`, wiki/architecture/module-boundaries.md §6.10)로 잡습니다.
 
 이미 있는 넓은 `except` 중에는 일부러 둔 것도 있습니다 — 실행 중인 MCP 런타임이나 백그라운드 작업이 하나의
 실패로 멈추지 않게 막는 자리입니다. 그래서 파일마다 지금 개수를 `BROAD` 에 적고, 늘지 못하게만 합니다.
@@ -28,39 +28,39 @@ _BROAD_NAMES = {"Exception", "BaseException"}
 BROAD: Dict[str, int] = {
     "app/agents/catalog.py": 2,
     "app/agents/consultation.py": 2,
-    "app/agents/decision.py": 2,
+    "app/agents/llm/decision.py": 2,
     "app/agents/host_tools.py": 4,
     "app/agents/library.py": 5,
-    "app/agents/llm.py": 7,
-    "app/agents/llm_context.py": 4,
-    "app/agents/llm_fingerprint.py": 1,
-    "app/agents/llm_gate.py": 1,
-    "app/agents/llm_loop.py": 6,
-    "app/agents/llm_prompt_cache.py": 1,
-    "app/agents/llm_recovery.py": 5,
-    "app/agents/llm_tool_calls.py": 5,
-    "app/agents/model_catalog.py": 2,
-    "app/agents/model_check.py": 15,
-    "app/agents/model_status.py": 2,
+    "app/agents/llm/caller.py": 7,
+    "app/agents/llm/context.py": 4,
+    "app/agents/llm/fingerprint.py": 1,
+    "app/agents/llm/gate.py": 1,
+    "app/agents/llm/loop.py": 6,
+    "app/agents/llm/prompt_cache.py": 1,
+    "app/agents/llm/recovery.py": 5,
+    "app/agents/llm/tool_calls.py": 5,
+    "app/agents/models/catalog.py": 2,
+    "app/agents/models/check.py": 15,
+    "app/agents/models/status.py": 2,
     "app/agents/personas.py": 1,
     "app/agents/skills.py": 2,
-    "app/agents/tool_compaction.py": 1,
-    "app/agents/tool_loading.py": 1,
-    "app/bench.py": 3,
+    "app/agents/llm/tool_compaction.py": 1,
+    "app/agents/llm/tool_loading.py": 1,
+    "app/services/bench.py": 3,
     "app/config/editors/model_settings.py": 1,
     "app/database/search.py": 1,
     "app/database/session.py": 2,
-    "app/diagnostics.py": 1,
+    "app/services/diagnostics.py": 1,
     "app/easy/pages/build.py": 1,
     "app/easy/pages/run.py": 1,
     "app/easy/pages/session.py": 2,
-    "app/headless.py": 1,
+    "app/services/headless.py": 1,
     "app/main.py": 4,
     "app/mcp/client.py": 8,
     "app/mcp/manager.py": 10,
     "app/mcp/pool.py": 5,
     "app/mcp/protected.py": 2,
-    "app/modelcheck.py": 1,
+    "app/services/modelcheck.py": 1,
     "app/orchestration/context.py": 1,
     "app/orchestration/conversation.py": 4,
     "app/orchestration/engine.py": 5,
@@ -78,9 +78,9 @@ BROAD: Dict[str, int] = {
     "app/orchestration/tool_gate.py": 4,
     "app/orchestration/turns.py": 1,
     "app/orchestration/worker.py": 1,
-    "app/plugins.py": 4,
-    "app/security.py": 4,
-    "app/session_ops.py": 2,
+    "app/services/plugins.py": 4,
+    "app/common/security.py": 4,
+    "app/services/session_ops.py": 2,
     "app/trial/gate.py": 1,
     "app/trial/pages/session.py": 2,
     "app/trial/pages/start.py": 1,
@@ -115,8 +115,8 @@ BROAD: Dict[str, int] = {
     "app/ui/personas_page.py": 1,
     "app/ui/run_binding.py": 1,
     "app/ui/shared/turn_controls.py": 1,
-    "app/workspace_checkpoint.py": 1,
-    "app/workspace_files.py": 1,
+    "app/workdir/checkpoint.py": 1,
+    "app/workdir/files.py": 1,
 }
 
 
@@ -143,7 +143,7 @@ def broad_counts() -> Dict[str, int]:
 def test_no_new_file_catches_broadly():
     found = [f"{path}: {n}개" for path, n in sorted(broad_counts().items()) if path not in BROAD]
     assert not found, (
-        "넓은 except 를 쓰는 새 파일입니다. app/errors.py 의 분류나 구체적인 예외를 잡으십시오 "
+        "넓은 except 를 쓰는 새 파일입니다. app/common/errors.py 의 분류나 구체적인 예외를 잡으십시오 "
         "(tests/test_broad_except.py 머리말):\n" + "\n".join(found)
     )
 

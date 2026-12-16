@@ -26,7 +26,7 @@ from app.config import (
     load_config,
     read_conf_file,
 )
-from app.errors import UserInputError
+from app.common.errors import UserInputError
 from app.mcp.client import MCPClientConnection
 
 

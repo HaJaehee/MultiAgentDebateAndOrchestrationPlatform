@@ -20,7 +20,7 @@ There are three touch points outside the package:
 - A `쉬운 화면` button in the trial header (`header()` in
   [app/trial/pages/common.py](file:///d:/MultiAgentDebateOrchestration/app/trial/pages/common.py)), shown to
   visitors and the owner alike. The way back is the `체험 화면` button in `easy_header`.
-- Both buttons take `EASY_HOME` from [app/routes.py](file:///d:/MultiAgentDebateOrchestration/app/routes.py), where all page addresses live, so the
+- Both buttons take `EASY_HOME` from [app/common/routes.py](file:///d:/MultiAgentDebateOrchestration/app/common/routes.py), where all page addresses live, so the
   screen packages do not import each other for a link. The visitor-page frame shared by the trial and beginner
   pages (`page_setup`, footer, avatars, time labels) is [app/ui/shared/page.py](file:///d:/MultiAgentDebateOrchestration/app/ui/shared/page.py).
 

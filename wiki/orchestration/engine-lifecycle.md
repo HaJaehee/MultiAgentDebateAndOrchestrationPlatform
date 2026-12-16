@@ -104,7 +104,7 @@ async def on_event(event: Dict[str, Any]) -> None:
     ...
 ```
 
-Event names are members of `EventType` in [app/events.py](file:///d:/MultiAgentDebateOrchestration/app/events.py) (a `StrEnum`, so a member equals its
+Event names are members of `EventType` in [app/common/events.py](file:///d:/MultiAgentDebateOrchestration/app/common/events.py) (a `StrEnum`, so a member equals its
 string and goes out as JSON unchanged). Senders and receivers never spell an event name as a string —
 `tests/test_events.py` checks that, and that every name is sent somewhere.
 

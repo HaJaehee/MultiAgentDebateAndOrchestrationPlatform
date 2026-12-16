@@ -26,7 +26,7 @@ import litellm
 import pytest
 
 from app.agents.base import Agent
-from app.agents.llm_recovery import (
+from app.agents.llm.recovery import (
     ANSWER_AFTER_REASONING_INSTRUCTION,
     ANSWER_ONLY_IN_REASONING_FOOTER,
     CONTINUE_ANSWER_INSTRUCTION,
@@ -35,9 +35,9 @@ from app.agents.llm_recovery import (
     REASONING_CARRY_CHARS,
     find_leaked_tool_call,
 )
-from app.agents.llm import LLMCaller
-from app.agents.reasoning import NATIVE_REASONING_HEADER
-from app.agents.llm_context import (
+from app.agents.llm.caller import LLMCaller
+from app.agents.llm.reasoning import NATIVE_REASONING_HEADER
+from app.agents.llm.context import (
     context_budget,
     effective_max_tokens,
     estimate_tokens,
@@ -194,7 +194,7 @@ async def test_the_synthesis_transcript_leaves_room_for_tool_definitions(monkeyp
     monkeypatch.setattr(engine.ctx, "mcp_for", lambda state: None)
     # 정의를 전부 싣는 경우로 봅니다. 나누면 정의가 작아져 이 크기의 전사에서는 차이가 나지 않습니다.
     monkeypatch.setattr(
-        "app.agents.tool_loading.get_config",
+        "app.agents.llm.tool_loading.get_config",
         lambda: SimpleNamespace(tool_loading=ToolLoadingConfig(enabled=False)),
     )
     llm.mcp_manager = _Tools([])

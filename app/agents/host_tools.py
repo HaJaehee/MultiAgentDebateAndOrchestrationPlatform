@@ -22,7 +22,7 @@ MCP 서버 도구는 외부 독립 프로세스에서 실행되지만, 호스트
 도구가 비활성화된 단계에서는 자동으로 제외되며, 에이전트 도구 설정 패널에 표시됩니다. 권한이 없는 에이전트가 호출을
 시도하더라도 실행이 안전하게 거부됩니다 (`run_host_tool`).
 
-신규 도구는 본 소스코드를 수정하지 않고 `host_tools/` 디렉터리 또는 패키지 엔트리포인트를 통해 플러그인으로 확장합니다 (`app/plugins.py`).
+신규 도구는 본 소스코드를 수정하지 않고 `host_tools/` 디렉터리 또는 패키지 엔트리포인트를 통해 플러그인으로 확장합니다 (`app/services/plugins.py`).
 """
 
 from __future__ import annotations
@@ -42,7 +42,7 @@ from app.agents.consultation import (
     run_consultation_tool,
 )
 from app.agents.skills import is_skill_tool, run_skill_tool, skill_guidance, skill_tools_for
-from app.agents.tool_loading import is_load_tool, tool_loading_guidance
+from app.agents.llm.tool_loading import is_load_tool, tool_loading_guidance
 from app.config import (
     ASK_TOOL_PREFIX,
     PEERS_TOOL_PREFIX,

@@ -15,13 +15,13 @@ from typing import Any, AsyncIterator, Awaitable, Callable, Dict, List, Optional
 
 from sqlalchemy import delete, select, update
 
-from app import workspace_checkpoint
+from app.workdir import checkpoint as workspace_checkpoint
 
 from app.agents.consultation import consultation_scope
-from app.agents.llm import LLMCaller
-from app.agents.llm_loop import SPEECH_STATE_VERSION
-from app.agents.llm_gate import LLM_HOLDER
-from app.agents.llm_usage import Usage, measuring
+from app.agents.llm.caller import LLMCaller
+from app.agents.llm.loop import SPEECH_STATE_VERSION
+from app.agents.llm.gate import LLM_HOLDER
+from app.agents.llm.usage import Usage, measuring
 from app.agents.pool import AgentPool, get_agent_pool
 from app.config import resolve_workspace_dir
 from app.database.models import (
@@ -35,7 +35,7 @@ from app.database.models import (
     utc_now,
 )
 from app.database.session import get_session_factory
-from app.events import EventCallback, EventType
+from app.common.events import EventCallback, EventType
 from app.mcp.pool import get_runtime_pool
 from app.orchestration import kernel_replay, ledger_history, project_instructions, speech_retry, turns
 from app.orchestration.context import EngineContext
@@ -372,7 +372,7 @@ class OrchestratorEngine:
             if on_event:
                 await on_event({"type": EventType.TURN_OPENED, "turn_id": turn_id, "resumed": False})
 
-            # 에이전트 작업 시작 전 워크스페이스 스냅샷을 생성합니다 (`app/workspace_checkpoint.py`).
+            # 에이전트 작업 시작 전 워크스페이스 스냅샷을 생성합니다 (`app/workdir/checkpoint.py`).
             start = await self._snapshot(workspace, turn_id, workspace_checkpoint.START)
             if start:
                 await self.recorder.set_turn(db, state, checkpoint={"start": start})

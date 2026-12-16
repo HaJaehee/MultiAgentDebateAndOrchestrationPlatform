@@ -197,7 +197,7 @@ def test_adr036_retry_sees_the_conversation_as_it_was_then(mado, story):
 
 @pytest.mark.adr(48)
 def test_adr048_retried_attempts_are_counted_for_the_turn(mado, story):
-    from app.agents.llm_usage import Usage
+    from app.agents.llm.usage import Usage
 
     before, after = Usage.of(story["usage_before"]), Usage.of(story["turn1_after_retry"].usage)
     spent = sum((r.usage.get("total_tokens") or 0) for r in story["retry_requests"])

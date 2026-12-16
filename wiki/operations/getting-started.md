@@ -95,7 +95,7 @@ Once initialized, open your browser to the URL displayed in the console:
 When `conf.json` points at a model this installation has not used before, check it before the first debate:
 
 ```bash
-python -m app.modelcheck
+python -m app.services.modelcheck
 ```
 
 It sends a few short requests per connection and prints which MADO features work with that model (tool calls,

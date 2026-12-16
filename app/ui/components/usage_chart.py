@@ -17,7 +17,7 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from nicegui import ui
 
-from app.agents.llm_usage import Usage, format_tokens, tool_context_line
+from app.agents.llm.usage import Usage, format_tokens, tool_context_line
 from app.config import get_config
 from app.orchestration.turns import usage_by_session
 from app.orchestration.usage_report import (
@@ -29,7 +29,7 @@ from app.orchestration.usage_report import (
     load_usage_report,
     token_parts,
 )
-from app.timestamps import format_duration
+from app.common.timestamps import format_duration
 
 TOKEN_SERIES = (("입력", "#3987e5"), ("캐시", "#d95926"), ("출력", "#199e70"), ("추론", "#c98500"))
 LLM_COLOR = "#9085e9"

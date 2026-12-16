@@ -1,4 +1,4 @@
-"""예외 분류 (`app/errors.py`, wiki/architecture/module-boundaries.md §6.10).
+"""예외 분류 (`app/common/errors.py`, wiki/architecture/module-boundaries.md §6.10).
 
 잡는 쪽은 분류(`UserInputError` 등)를 잡습니다. 그래서 각 예외가 어느 분류에 속하는지가 곧 화면·API 의 응답을
 정합니다 — 여기서 고정합니다. 그리고 `ValueError`·`RuntimeError` 를 상속하지 않는다는 것도 고정합니다. 다시
@@ -7,15 +7,15 @@
 
 import pytest
 
-from app.agents.decision import DecisionHTTPStatusError
+from app.agents.llm.decision import DecisionHTTPStatusError
 from app.agents.draft import SaveRefused
 from app.agents.library import LibraryError
-from app.agents.llm_types import LLMUnavailableError
+from app.agents.llm.types import LLMUnavailableError
 from app.agents.personas import PersonasLockedError
 from app.agents.skills import SkillError
 from app.config import ConfigEditError
-from app.errors import ConfigError, ExternalServiceError, MadoError, StateConflictError, UserInputError
-from app.headless import HeadlessError
+from app.common.errors import ConfigError, ExternalServiceError, MadoError, StateConflictError, UserInputError
+from app.services.headless import HeadlessError
 from app.mcp.client import MCPToolError
 from app.mcp.pool import RuntimeCapacityError, RuntimeWaitAborted
 from app.orchestration.graph import GraphTurnError
@@ -23,9 +23,9 @@ from app.orchestration.ledger_edit import LedgerEditError
 from app.orchestration.plan_gate import PlanApprovalExpired
 from app.orchestration.speech_comments import SpeechCommentError
 from app.orchestration.speech_retry import SpeechRetryError
-from app.session_fork import ForkError
+from app.services.session_fork import ForkError
 from app.trial.templates import TemplateError
-from app.workspace_files import WorkspaceDownloadError, WorkspacePathError
+from app.workdir.files import WorkspaceDownloadError, WorkspacePathError
 
 CLASSIFIED = [
     (ConfigEditError, UserInputError),

@@ -20,9 +20,9 @@ from typing import Awaitable, Callable, Dict, Optional
 
 from nicegui import ui
 
-from app.agents.connection import STATE_INFO
-from app.agents.model_catalog import ModelListing
-from app.agents.model_status import ModelStatus, ModelTarget, probe
+from app.agents.llm.connection import STATE_INFO
+from app.agents.models.catalog import ModelListing
+from app.agents.models.status import ModelStatus, ModelTarget, probe
 
 logger = logging.getLogger(__name__)
 

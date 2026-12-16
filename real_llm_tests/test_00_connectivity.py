@@ -25,7 +25,7 @@ def test_target_code_is_mirrored_unchanged(mado):
 def test_plugins_loaded_from_plugin_folders(mado):
     """ADR-042 §1·§2: 플러그인 폴더에 놓은 파일이 시작할 때 한 번 읽힙니다."""
     from app.orchestration.strategies import STRATEGY_MAP
-    from app.plugins import plugin_records
+    from app.services.plugins import plugin_records
 
     records = {(r.kind, r.name): r.problem for r in plugin_records()}
     mado.check("ADR-042", "예제 전략 플러그인이 전략 목록에 있음", "consensus_voting" in STRATEGY_MAP, sorted(STRATEGY_MAP))
@@ -59,7 +59,7 @@ def test_system2_answers(mado):
 
 def test_system1_answers_all_three_question_kinds(mado):
     """System 1: 결정 LLM의 `/v1/systemone`이 noul·choice·score를 한 번에 판정합니다. 연결 정보가 없으면 건너뜁니다."""
-    from app.agents.decision import DecisionQuestion
+    from app.agents.llm.decision import DecisionQuestion
     from app.config import get_config
 
     cfg = get_config().llm.decision_llm

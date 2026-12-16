@@ -13,7 +13,7 @@ from __future__ import annotations
 import re
 from typing import Iterable
 
-from app.agents.reasoning import strip_reasoning_trace
+from app.agents.llm.reasoning import strip_reasoning_trace
 from app.config import ORCHESTRATOR_KEY
 
 DEFAULT_SESSION_TITLE = "New Collaborative Debate"

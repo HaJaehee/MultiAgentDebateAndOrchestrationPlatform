@@ -1,4 +1,4 @@
-"""방문자 통로 (app/security.py 의 GuestGate, app/trial/gate.py).
+"""방문자 통로 (app/common/security.py 의 GuestGate, app/trial/gate.py).
 
 체험 서버가 켜지면 토큰 없는 원격 접속은 거부 대신 방문자가 됩니다. 방문자에게 열리는 것은
 체험 화면과 그 화면이 쓰는 NiceGUI 자원뿐이어야 합니다. 주인 화면·API·작업 공간 다운로드가
@@ -11,7 +11,7 @@ import httpx
 import nicegui
 import pytest
 
-from app.security import (
+from app.common.security import (
     COOKIE_NAME,
     VIEWER_GUEST,
     VIEWER_OWNER,

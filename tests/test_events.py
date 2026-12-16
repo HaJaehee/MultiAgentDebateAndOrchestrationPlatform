@@ -1,4 +1,4 @@
-"""이벤트 이름표(`app.events.EventType`)가 유일한 출처인지.
+"""이벤트 이름표(`app.common.events.EventType`)가 유일한 출처인지.
 
 이벤트 이름을 문자열로 흩어 두면 보내는 쪽만 바뀌어도 받는 쪽은 아무 오류 없이 그 이벤트를
 무시합니다. 그래서 이름은 `EventType` 으로만 쓰고, 쓰지 않는 이름은 남기지 않습니다.
@@ -7,7 +7,7 @@
 import re
 from pathlib import Path
 
-from app.events import DECISION_RESOLVED, EventType
+from app.common.events import DECISION_RESOLVED, EventType
 from app.orchestration.turn_run import _REDUCERS
 
 APP = Path(__file__).resolve().parents[1] / "app"

@@ -19,7 +19,7 @@
 정해진 순서대로 도는 것이었습니다. 그래서 하나로 합치고, 하는 일 그대로 '순차 토론'
 이라 부릅니다. 예전 이름으로 저장된 대화는 `LEGACY_STRATEGY_ALIASES` 가 받습니다.
 
-새 전략은 이 파일을 고치지 않고 `strategies/` 폴더나 entry point 로 더합니다 (`app/plugins.py`, ADR-042).
+새 전략은 이 파일을 고치지 않고 `strategies/` 폴더나 entry point 로 더합니다 (`app/services/plugins.py`, ADR-042).
 앱 밖에서 온 코드이므로 엔진은 전략을 직접 부르지 않고 `speakers_for_round` · `instruction_for_turn` 으로
 부릅니다. 전략 실행 중 예외가 발생하거나 비정상 응답이 반환되어도 토론은 우선순위 순서로 안전하게 진행됩니다.
 """

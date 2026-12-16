@@ -11,7 +11,7 @@ from typing import Any, Dict, List, Optional
 
 from nicegui import ui
 
-from app.security import client_is_local
+from app.common.security import client_is_local
 
 
 def is_server_pc_viewer(client: Any) -> bool:

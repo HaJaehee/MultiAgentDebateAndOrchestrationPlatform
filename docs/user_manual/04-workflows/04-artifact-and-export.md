@@ -2,7 +2,7 @@
 
 > 상위: [워크플로우 개관](README.md) · 이전: [로스터 편집](03-roster-editing.md) · 다음: [폐쇄망 배포](05-airgap-deployment.md)
 >
-> 관련 소스: `app/orchestration/engine.py` (추출) · `app/ui/components/artifact_viewer.py` (렌더링) · `app/export.py` (내보내기)
+> 관련 소스: `app/orchestration/engine.py` (추출) · `app/ui/components/artifact_viewer.py` (렌더링) · `app/services/export.py` (내보내기)
 
 토론 턴이 완료되면 시스템에는 두 가지 핵심 자산이 영속화됩니다: 정제된 **산출물(Artifacts)**(종합 결론 보고서, 아키텍처 다이어그램, 소스 코드)과 **전체 대화 및 도구 실행 기록(Transcript)**입니다. 두 데이터는 목적에 따라 서로 다른 파이프라인을 통해 제공됩니다.
 
@@ -146,7 +146,7 @@ LLM 모델이 `flowchart` 정의 내에 `Note right of X: …`, `loop …`, `par
 
 ## 대화 기록 마크다운 내보내기
 
-`app/export.py` 모듈은 단일 대화 세션의 모든 논의 과정과 산출물을 **완전한 단일 마크다운(.md) 보고서 문서**로 변환합니다.
+`app/services/export.py` 모듈은 단일 대화 세션의 모든 논의 과정과 산출물을 **완전한 단일 마크다운(.md) 보고서 문서**로 변환합니다.
 
 ```text
 # {대화 세션 제목}

@@ -26,7 +26,7 @@ import asyncio
 import logging
 from typing import Any, Awaitable, Callable, Dict, List, Optional
 
-from app.events import EventType
+from app.common.events import EventType
 from app.mcp.pool import RuntimeWaitAborted
 from app.orchestration.engine import OrchestratorEngine, get_orchestrator_engine
 from app.orchestration.event_bus import BaseEventBus, get_event_bus
@@ -108,7 +108,7 @@ class DebateRunner:
               announce_waiting: bool = True) -> TurnRun:
         """토론을 백그라운드에서 시작합니다. 이미 돌고 있으면 그 실행을 돌려줍니다.
 
-        `attended=False`는 대화형 사용자가 없는 무인 모드 턴입니다 (API/MCP 헤드리스 실행, `app/headless.py`).
+        `attended=False`는 대화형 사용자가 없는 무인 모드 턴입니다 (API/MCP 헤드리스 실행, `app/services/headless.py`).
         대화형 승인 다이얼로그를 띄우지 않습니다 (`control.asks_human`).
         `announce_waiting=False`는 응답 주체가 세션 소유자가 아닌 턴입니다 (게스트 방문자 등, `TurnRun.announce_waiting`).
         """

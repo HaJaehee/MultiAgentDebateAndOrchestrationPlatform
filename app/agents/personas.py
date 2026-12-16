@@ -38,7 +38,7 @@ from app.agents.base import Agent, style_for_agent
 from app.agents.pool import AgentPool
 from app.config import AgentConfig
 from app.database.models import SessionAgentModel, SessionModel
-from app.errors import StateConflictError
+from app.common.errors import StateConflictError
 
 logger = logging.getLogger(__name__)
 

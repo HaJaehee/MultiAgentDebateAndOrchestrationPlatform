@@ -7,13 +7,13 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 import pytest
 from pydantic import ValidationError
 
-from app.agents import llm as llm_module
-from app.agents import tool_compaction
+from app.agents.llm import caller as llm_module
+from app.agents.llm import tool_compaction
 from app.agents.base import Agent
-from app.agents.llm import LLMCaller
-from app.agents.llm_context import context_budget, estimate_tokens
-from app.agents.llm_usage import measuring
-from app.agents.tool_compaction import (
+from app.agents.llm.caller import LLMCaller
+from app.agents.llm.context import context_budget, estimate_tokens
+from app.agents.llm.usage import measuring
+from app.agents.llm.tool_compaction import (
     COMPACTED_OUTPUT_HEAD,
     EXCERPT_HEAD_LINES,
     EXCERPT_LINE_CHARS,

@@ -54,12 +54,12 @@ rem 개발 PC — 소스 패키지에 이 폴더를 함께 담습니다
 python package_source.py --with-acceptance
 
 rem 폐쇄망 — 패키지를 설치본 위에 풀고, 설치본 폴더에서
-python_runtime\python.exe -m app.modelcheck
+python_runtime\python.exe -m app.services.modelcheck
 set MADO_REAL_LLM=1
 python_runtime\python.exe -m pytest real_llm_tests -m acceptance -q -p no:cacheprovider
 ```
 
-진행 순서는 가벼운 검사부터입니다. `app.modelcheck`는 요청 8건으로 도구 호출·추론 분리·창 크기 등 **기능 지원 여부**를 확인하고
+진행 순서는 가벼운 검사부터입니다. `app.services.modelcheck`는 요청 8건으로 도구 호출·추론 분리·창 크기 등 **기능 지원 여부**를 확인하고
 (ADR-054), `-m acceptance`는 그 위에서 **실제 토론 한 턴이 정상 동작하는지**를 검증합니다.
 
 | 최소 묶음 (`-m acceptance`) | 확인 항목 |

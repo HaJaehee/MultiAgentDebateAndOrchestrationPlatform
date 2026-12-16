@@ -17,7 +17,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 from nicegui import ui
 
 from app.database.session import get_session_factory
-from app.events import Event, EventType
+from app.common.events import Event, EventType
 from app.orchestration.graph_run import node_labels
 from app.orchestration.runner import get_debate_runner
 from app.orchestration.turn_run import TurnRun

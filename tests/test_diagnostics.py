@@ -1,4 +1,4 @@
-"""화면이 멈출 때 원인을 남기는 진단 기록 (`app/diagnostics.py`, `app/ui/diagnostics_script.py`).
+"""화면이 멈출 때 원인을 남기는 진단 기록 (`app/services/diagnostics.py`, `app/ui/diagnostics_script.py`).
 
 * 이벤트 루프가 붙잡히면 그 순간 **붙잡은 함수의 스택**이 `stalls.log` 에 남고, 풀리면 걸린 시간이 남습니다.
 * 평소에는 아무것도 적지 않습니다.
@@ -15,8 +15,8 @@ from types import SimpleNamespace
 import pytest
 from starlette.requests import Request
 
-from app import diagnostics
-from app.diagnostics import (
+from app.services import diagnostics
+from app.services.diagnostics import (
     LoopWatchdog,
     format_client_report,
     parse_client_body,
@@ -140,7 +140,7 @@ def _request(body: bytes) -> Request:
 
 @pytest.mark.asyncio
 async def test_the_endpoint_records_and_answers_204(tmp_path: Path, monkeypatch):
-    from app.api import diagnostics_client
+    from app.services.api import diagnostics_client
 
     reset_client_rate_limit()
     monkeypatch.setattr(diagnostics, "diagnostics_dir", lambda: tmp_path)
@@ -152,7 +152,7 @@ async def test_the_endpoint_records_and_answers_204(tmp_path: Path, monkeypatch)
 
 
 def test_health_reports_the_loop_summary():
-    api = io.open(ROOT / "app" / "api.py", encoding="utf-8").read()
+    api = io.open(ROOT / "app" / "services" / "api.py", encoding="utf-8").read()
     main = io.open(ROOT / "app" / "main.py", encoding="utf-8").read()
     assert '"event_loop": loop_health()' in api
     assert "start_loop_watchdog()" in main and "await stop_loop_watchdog()" in main

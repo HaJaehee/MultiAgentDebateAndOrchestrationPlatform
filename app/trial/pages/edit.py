@@ -17,7 +17,7 @@ from nicegui import ui
 
 from app.config import ORCHESTRATOR_KEY, get_config
 from app.database.session import get_session_factory
-from app.routes import TRIAL_LOGIN_PATH
+from app.common.routes import TRIAL_LOGIN_PATH
 from app.trial.catalog import official_templates
 from app.trial.pages.common import header
 from app.trial.store import copy_template, delete_copy, get_copy, save_copy

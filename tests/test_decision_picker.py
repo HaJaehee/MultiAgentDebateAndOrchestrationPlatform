@@ -1,4 +1,4 @@
-"""System 1 결정 LLM 선택기 (app/agents/model_catalog.py 의 결정 LLM 부분, app/ui/components/decision_picker.py).
+"""System 1 결정 LLM 선택기 (app/agents/models/catalog.py 의 결정 LLM 부분, app/ui/components/decision_picker.py).
 
 1. 결정 서버의 `/v1/models` 를 읽는다 (Jev `{"models": [{"name"}]}`, OpenAI 호환 `{"data": [{"id"}]}`).
    호스팅 Jev 에 키가 없으면 묻지 않고, 로컬 laya 패키지는 목록이 없다.
@@ -14,10 +14,10 @@ import httpx
 import pytest
 from nicegui import ui
 
-from app.agents import model_catalog as mc
-from app.agents.model_status import ModelStatus
+from app.agents.models import catalog as mc
+from app.agents.models.status import ModelStatus
 from app.config import DecisionLLMConfig
-from app.errors import UserInputError
+from app.common.errors import UserInputError
 from app.ui.components import decision_picker as dp
 
 JEV_SECRET = "jev-secret-value-0001"
@@ -285,7 +285,7 @@ def test_every_bad_model_setting_is_refused_as_user_input(tmp_path):
 
 @pytest.mark.asyncio
 async def test_a_typed_backend_is_called_over_the_systemone_http_api(monkeypatch):
-    from app.agents.decision import DecisionCaller, DecisionQuestion
+    from app.agents.llm.decision import DecisionCaller, DecisionQuestion
 
     monkeypatch.setenv("MY_JUDGE_API_KEY", OTHER_SECRET)
     seen = []

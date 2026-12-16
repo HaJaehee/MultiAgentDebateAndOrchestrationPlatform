@@ -20,7 +20,7 @@ from mcp.client.streamable_http import streamablehttp_client
 from pydantic import BaseModel
 
 from app.config import env_number, strip_extended_path_prefix
-from app.errors import MadoError
+from app.common.errors import MadoError
 from app.mcp.policy import MEMORY_GRAPH_DIRNAME, server_environment
 from app.mcp.protected import protected_files
 

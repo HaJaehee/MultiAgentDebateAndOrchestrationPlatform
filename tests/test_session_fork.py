@@ -1,4 +1,4 @@
-"""대화 세션 분기(Fork) 및 비교 테스트 (app/session_fork.py, v1.5).
+"""대화 세션 분기(Fork) 및 비교 테스트 (app/services/session_fork.py, v1.5).
 
 1. 특정 턴 시점에서 분기 시 해당 턴까지의 발언, 도구 기록, 아티팩트, 턴 기록이 새 ID로 복제되고 상호 참조 ID가 갱신된다.
 2. 해당 턴 완료 시점의 대화 기억(결정 장부)과 작업 공간 디렉터리 스냅샷이 독립적으로 복제된다 (원본 유지).
@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 from sqlalchemy import select
 
-from app import workspace_checkpoint
+from app.workdir import checkpoint as workspace_checkpoint
 from app.database.models import (
     TURN_INTERRUPTED,
     ArtifactModel,
@@ -27,8 +27,8 @@ from app.database.models import (
 from app.database.session import get_session_factory, init_db
 from app.orchestration import context_memory as memory
 from app.orchestration.engine import OrchestratorEngine
-from app.session_fork import FORK_TITLE_SUFFIX, ForkError, compare_view, fork_session, rate_turn
-from app.session_ops import expire_checkpoints
+from app.services.session_fork import FORK_TITLE_SUFFIX, ForkError, compare_view, fork_session, rate_turn
+from app.services.session_ops import expire_checkpoints
 from tests.fake_llm import FakeLLMCaller
 
 needs_git = pytest.mark.skipif(shutil.which("git") is None, reason="git 이 없습니다")

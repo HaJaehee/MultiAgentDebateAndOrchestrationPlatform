@@ -25,7 +25,7 @@ from app.config import (
     strip_comment_keys,
     write_conf_file,
 )
-from app.errors import ConfigError, UserInputError
+from app.common.errors import ConfigError, UserInputError
 from app.mcp.manager import MCPManager
 
 FIXTURE_SERVER = str(Path(__file__).parent / "fixtures" / "stateful_mcp_server.py")

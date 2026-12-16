@@ -13,12 +13,12 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional, Tuple
 
 from app.agents.base import Agent
-from app.agents.llm_types import LLMUnavailableError
-from app.agents.llm_context import context_budget, context_trim_notice, estimate_tokens
-from app.agents.reasoning import strip_reasoning_trace
+from app.agents.llm.types import LLMUnavailableError
+from app.agents.llm.context import context_budget, context_trim_notice, estimate_tokens
+from app.agents.llm.reasoning import strip_reasoning_trace
 from app.database.models import TURN_COMPLETED, ArtifactModel, utc_now
-from app.events import EventCallback, EventType
-from app.mermaid_lint import format_issues, lint_mermaid
+from app.common.events import EventCallback, EventType
+from app.mermaid.lint import format_issues, lint_mermaid
 from app.orchestration import context_memory as memory
 from app.orchestration import ledger_history, observed, plan_gate, turns
 from app.orchestration.artifacts import (
@@ -32,7 +32,7 @@ from app.orchestration.artifacts import (
 )
 from app.orchestration.phases.base import PhaseExecutor
 from app.orchestration.state import ArtifactItem, DebateMessage, DebateState
-from app.timestamps import report_completed_line, to_local
+from app.common.timestamps import report_completed_line, to_local
 
 if TYPE_CHECKING:
     from app.orchestration.turn_setup import TurnScope

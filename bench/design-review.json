@@ -1,7 +1,7 @@
 {
   "// 설명": [
     "설계 검토 시나리오: 동일한 요청을 세 가지 전략으로 실행하여 결론, 토큰 사용량, 소요 시간을 비교합니다.",
-    "python -m app.bench run bench/design-review.json   (LLM 호출 없이 흐름만 테스트: --dry-run)",
+    "python -m app.services.bench run bench/design-review.json   (LLM 호출 없이 흐름만 테스트: --dry-run)",
     "rubric은 판정 모델 채점 설정입니다. judge는 conf.json의 에이전트 키이며, 판정자에게는 요청과 결론만 전달됩니다(변형의 이름·전략은 비공개).",
     "판정자가 결정 LLM(System 1)을 사용하는 에이전트이면 score 질문으로, 그렇지 않으면 생성형 모델의 JSON 한 줄 응답으로 채점합니다.",
     "점수는 동일 판정자가 평가한 변형 간의 상대 차이로 해석합니다. 판정자는 max_tokens가 넉넉한 에이전트로 선택하세요."

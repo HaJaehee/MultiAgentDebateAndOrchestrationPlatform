@@ -43,7 +43,7 @@ def _git_repo_with_history(path) -> None:
 
 @pytest.fixture(scope="module")
 def lazy(mado):
-    from app.agents.tool_loading import remembered_loaded
+    from app.agents.llm.tool_loading import remembered_loaded
 
     async def go():
         workspace = mado.workspace("lazy-tools")
@@ -71,7 +71,7 @@ def test_adr039_only_core_tools_ride_along_and_the_rest_wait(mado, lazy):
     import litellm
 
     from app.agents.pool import get_agent_pool
-    from app.agents.tool_loading import LOAD_TOOLS_TOOL
+    from app.agents.llm.tool_loading import LOAD_TOOLS_TOOL
     from app.mcp.pool import get_runtime_pool
 
     first = lazy["first"]
@@ -113,7 +113,7 @@ def test_adr039_only_core_tools_ride_along_and_the_rest_wait(mado, lazy):
 
 @pytest.mark.adr(39)
 def test_adr039_the_model_reaches_a_waiting_tool_and_keeps_it(mado, lazy):
-    from app.agents.tool_loading import LOAD_TOOLS_TOOL
+    from app.agents.llm.tool_loading import LOAD_TOOLS_TOOL
 
     first, second = lazy["first"], lazy["second"]
     turn1 = [c for c in lazy["calls"] if c.agent_key == "coder"]
@@ -147,7 +147,7 @@ def test_adr039_the_model_reaches_a_waiting_tool_and_keeps_it(mado, lazy):
     mado.note("tools", f"이 대화에서 실패한 도구 호출 {len(failed)}건 (경로 혼동 등): {failed[:6]}")
 
     # 불러오기에 든 비용의 실측 (ADR-039에서 "재지 못했다"고 적어 둔 항목). 사용량 기록에 함께 실립니다.
-    from app.agents.llm_usage import Usage, tool_context_line
+    from app.agents.llm.usage import Usage, tool_context_line
 
     measured = Usage()
     for turn in mado.run(mado.turns(lazy["sid"])):
@@ -203,7 +203,7 @@ def compaction(mado):
 
 @pytest.mark.adr(40)
 def test_adr040_stale_file_reads_become_stubs_but_logs_keep_the_text(mado, compaction):
-    from app.agents.tool_compaction import COMPACTED_OUTPUT_HEAD
+    from app.agents.llm.tool_compaction import COMPACTED_OUTPUT_HEAD
 
     outcome = compaction["outcome"]
     mado.check("ADR-040", "턴이 끝남", outcome.error is None, outcome.error)
@@ -251,7 +251,7 @@ def test_adr040_stale_file_reads_become_stubs_but_logs_keep_the_text(mado, compa
                          f"읽기 호출 {len(reads)}회 (다시 읽기 {max(0, len(reads) - FILES)}회)")
 
     # 압축에 든 비용의 실측 (ADR-040에서 "재지 못했다"고 적어 둔 항목): 압축된 건수와, 압축 뒤 같은 파일을 다시 읽은 횟수.
-    from app.agents.llm_usage import Usage, tool_context_line
+    from app.agents.llm.usage import Usage, tool_context_line
 
     measured = Usage.of(mado.run(mado.turns(compaction["sid"]))[-1].usage)
     if stubbed:

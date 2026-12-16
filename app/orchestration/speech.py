@@ -14,15 +14,15 @@ from typing import Any, Callable, Coroutine, Dict, List, Optional, Tuple
 
 from sqlalchemy import delete, update
 
-from app.agents import llm_fallback, llm_usage
+from app.agents.llm import fallback as llm_fallback, usage as llm_usage
 from app.agents.ask_user import QUESTION_WAIT_SECONDS, Asker, asking
 from app.agents.base import Agent
-from app.agents.llm_types import LLMUnavailableError
+from app.agents.llm.types import LLMUnavailableError
 from app.agents.media import attachments_for, recording_sent
 from app.agents.skills import with_designated_skills
 from app.config import ORCHESTRATOR_KEY, TOOL_ITERATION_CEILING
 from app.database.models import MessageModel, SpeechDraftModel, ToolCallRecordModel, utc_now
-from app.events import EventCallback, EventType
+from app.common.events import EventCallback, EventType
 from app.orchestration import diagnostic_loop, observed, session_title, speech_comments, turns
 from app.orchestration.context import EngineContext
 from app.orchestration.control import TurnControl, asks_human

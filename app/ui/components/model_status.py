@@ -1,7 +1,7 @@
 """`모델 연결 상태` 버튼과 상태 다이얼로그 — 전문가·체험·쉬운 화면 헤더에 공통으로 배치됩니다.
 
 누르면 다이얼로그를 열고, 설정에 등록된 모델마다 짧은 확인 요청을 보내 현재 응답 여부를 표시합니다
-(`app/agents/model_status.py`). 확인 작업은 서버 전체에서 한 번만 실행되고 결과는 잠시 캐시되므로,
+(`app/agents/models/status.py`). 확인 작업은 서버 전체에서 한 번만 실행되고 결과는 잠시 캐시되므로,
 여러 사용자가 동시에 창을 열어도 요청이 사용자 수만큼 중복 전송되지 않습니다.
 
 다이얼로그는 페이지를 생성할 때 **한 번만** 만들고 버튼은 열기 동작만 수행합니다(정보 창과 동일한 이유입니다 —
@@ -11,7 +11,7 @@
 `detail`은 엔드포인트 주소와 오류 원문을 표시할지 여부를 결정합니다. 관리자 화면에서만 활성화하며,
 비활성화 시 해당 값들은 화면으로 전달되는 데이터에 아예 포함되지 않습니다(`describe_row`).
 
-관리자 화면에서는 각 연결 행마다 `적합성 점검` 버튼이 함께 표시됩니다(ADR-054, `app/agents/model_check.py`).
+관리자 화면에서는 각 연결 행마다 `적합성 점검` 버튼이 함께 표시됩니다(ADR-054, `app/agents/models/check.py`).
 해당 연결로 짧은 요청 몇 건을 보내 도구 호출·추론 분리·잘림 알림·컨텍스트 창 크기 등을 확인하고,
 점검 결과와 권장 설정을 행 아래에 펼칩니다. 요청이 여러 건 발생하므로 방문자 화면에는 표시하지 않으며,
 한 번에 하나의 연결만 점검합니다.
@@ -28,9 +28,9 @@ from typing import Any, Callable, Dict, List, Optional
 
 from nicegui import ui
 
-from app.agents.model_check import APPLICABLE_SETTINGS, apply_suggestion, get_model_check_board
-from app.agents.model_status import CACHE_SECONDS, ModelRow, describe_row, get_model_status_board, summarize
-from app.agents.connection import CHECKING, OK
+from app.agents.models.check import APPLICABLE_SETTINGS, apply_suggestion, get_model_check_board
+from app.agents.models.status import CACHE_SECONDS, ModelRow, describe_row, get_model_status_board, summarize
+from app.agents.llm.connection import CHECKING, OK
 
 BUTTON_LABEL = "모델 연결 상태"
 BUTTON_ICON = "network_check"

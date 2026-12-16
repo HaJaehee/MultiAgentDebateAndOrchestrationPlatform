@@ -32,7 +32,7 @@ def _kind(message) -> str:
 def built(mado):
     from app.agents.catalog import server_options, skill_options
     from app.config import get_config, read_conf_file
-    from app.graph_store import graphs_dir, load_graph
+    from app.common.graph_store import graphs_dir, load_graph
     from app.orchestration.runner import get_debate_runner
     from app.orchestration.workflow_builder import (
         CompositeDraft, SaveRefused, apply_reply, ask_workflow_builder, builder_context, compact_reply,

@@ -35,7 +35,7 @@ from urllib.parse import urlparse
 
 from app.mcp.exec_scan import describe as describe_scan, iter_mentions, scan_python, url_host
 from app.mcp.guards import binary_write_refusal
-from app.tool_rules import PATH_KINDS, PATH_RANK, WINDOWS_ABS_RE, Rule, parse_rules
+from app.common.tool_rules import PATH_KINDS, PATH_RANK, WINDOWS_ABS_RE, Rule, parse_rules
 
 # ---------------------------------------------------------------------------
 # 모드와 위험 등급

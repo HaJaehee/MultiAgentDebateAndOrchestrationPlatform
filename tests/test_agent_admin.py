@@ -29,7 +29,7 @@ from app.config import (
 )
 from nicegui import ui
 
-from app.errors import UserInputError
+from app.common.errors import UserInputError
 from app.orchestration import roster_service
 from app.ui.components.roster.control import AgentRosterControl
 

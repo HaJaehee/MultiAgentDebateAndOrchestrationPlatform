@@ -26,7 +26,7 @@ from app.database.models import (
     TurnModel,
     utc_now,
 )
-from app.events import EventCallback, EventType
+from app.common.events import EventCallback, EventType
 from app.orchestration import context_memory as memory, plan_gate, turns
 from app.orchestration.context import EngineContext
 from app.orchestration.control import TurnControl

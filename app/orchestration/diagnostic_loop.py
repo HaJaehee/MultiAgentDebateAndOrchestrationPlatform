@@ -28,9 +28,9 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
-from app.agents.llm_tools import is_file_writing_call
-from app.agents.reasoning import strip_reasoning_trace
-from app.agents.tool_loading import LOAD_TOOLS_TOOL
+from app.agents.llm.tools import is_file_writing_call
+from app.agents.llm.reasoning import strip_reasoning_trace
+from app.agents.llm.tool_loading import LOAD_TOOLS_TOOL
 from app.mcp.policy import EXEC, KNOWN_TOOLS, tool_outcome
 from app.orchestration import context_memory as memory
 from app.orchestration import ledger_history, turns

@@ -7,7 +7,7 @@ from typing import Iterable, Optional
 from nicegui import ui
 
 from app.config import get_config
-from app.routes import EASY_HOME, TRIAL_ADMIN, TRIAL_HOME, TRIAL_LOGOUT_PATH
+from app.common.routes import EASY_HOME, TRIAL_ADMIN, TRIAL_HOME, TRIAL_LOGOUT_PATH
 from app.trial.templates import TemplateParticipant
 from app.trial.web import Visitor
 from app.ui.components.model_status import build_model_status_button

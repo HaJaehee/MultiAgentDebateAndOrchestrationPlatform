@@ -9,7 +9,7 @@ from nicegui import ui
 
 from app.agents.library import LibraryAgent
 from app.orchestration.roster_service import RosterService
-from app.routes import LIBRARY_PAGE
+from app.common.routes import LIBRARY_PAGE
 from app.ui.components.agent_library import CopyDialog, LibraryBrowser, render_issues
 from app.ui.components.roster.changes import RosterChanges
 from app.ui.components.roster.state import RosterState

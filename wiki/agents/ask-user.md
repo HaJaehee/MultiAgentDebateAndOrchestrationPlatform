@@ -37,7 +37,7 @@ All of these must hold:
 | Tool schema, guidance, cap, `asking()` scope | `app/agents/ask_user.py` |
 | Waiting: `UserQuestionRequest`, `ask_user_question`, `resolve_user_question` | `app/orchestration/control.py` |
 | Scope per speech, card events, interjection | `app/orchestration/speech.py` |
-| Events `user_question_requested` / `user_question_resolved`, snapshot `user_questions` | `app/events.py`, `app/orchestration/turn_run.py` |
+| Events `user_question_requested` / `user_question_resolved`, snapshot `user_questions` | `app/common/events.py`, `app/orchestration/turn_run.py` |
 | Card | `app/ui/components/chat_feed/approvals.py` |
 
 ## 4. Tests

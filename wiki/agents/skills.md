@@ -213,7 +213,7 @@ wait for the model to decide the skill fits.
 @"System Architect" 는 @mermaid-diagrams 로 구조도를 그리고, @"Senior Python Engineer" 는 @csv-profile 로 요약해 주세요
 ```
 
-**Pairing** ([`resolve_mentions()`](file:///d:/MultiAgentDebateOrchestration/app/workspace_files.py)). A skill
+**Pairing** ([`resolve_mentions()`](file:///d:/MultiAgentDebateOrchestration/app/workdir/files.py)). A skill
 goes to the specialist mentioned just before it on the same line; with none before it, the first one after it on
 that line (`@스킬 로 @전문가 가 …`); with no specialist on that line, the nearest one on an earlier line. With no
 specialist at all it is not designated and a toast says so. A name shared by a specialist and a skill is the
@@ -224,7 +224,7 @@ specialist.
 | **This turn only.** The designation is not written into the agent's configuration. | A request-time choice, not a change of the agent. The next turn is back to `allowed_skills`. |
 | **Outside `allowed_skills` is allowed.** The speech uses an agent copy with the skill added ([`with_designated_skills()`](file:///d:/MultiAgentDebateOrchestration/app/agents/skills.py)). | The user named both explicitly, and a started conversation has no other way to give an agent a new skill. |
 | **On/off wins.** An off or broken skill is not offered, is refused with a toast when mentioned, and is skipped at speech time if it was turned off after sending. | The operator's switch decides what may be used at all. |
-| **Loaded by the host.** Before the first LLM call of each of that specialist's speeches in the turn, the host runs `skills__load_skill` itself and puts the call and its result into the messages ([`LLMCaller._preload_skills`](file:///d:/MultiAgentDebateOrchestration/app/agents/llm_tool_calls.py)). The result starts with `[유저 지정]`. | Models treat a skill catalog as optional reading; a designated skill must actually be read. It looks like any other call — tool card, `tool_calls` record, draft for resuming — and costs no LLM round. |
+| **Loaded by the host.** Before the first LLM call of each of that specialist's speeches in the turn, the host runs `skills__load_skill` itself and puts the call and its result into the messages ([`LLMCaller._preload_skills`](file:///d:/MultiAgentDebateOrchestration/app/agents/llm/tool_calls.py)). The result starts with `[유저 지정]`. | Models treat a skill catalog as optional reading; a designated skill must actually be read. It looks like any other call — tool card, `tool_calls` record, draft for resuming — and costs no LLM round. |
 | **Every speech.** Each speech by that specialist in the turn loads it again. | A loaded body lives in one speech's tool loop only (§1). |
 | **Kept with the turn.** The pairs are stored in `TurnModel.config.skill_designations`. | An interrupted turn continues with them ([Turn Recovery](../orchestration/turn-recovery.md)). |
 | **Interjections too.** A designation in a message sent during the debate applies to the remaining speeches and is added to the turn record. | The input bar is the same box in both cases. |

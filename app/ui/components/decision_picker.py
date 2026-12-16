@@ -26,7 +26,7 @@ from typing import Any, Awaitable, Dict, List, Mapping, Optional
 
 from nicegui import ui
 
-from app.agents.model_catalog import (
+from app.agents.models.catalog import (
     LOCAL,
     NO_KEY,
     ModelListing,
@@ -35,7 +35,7 @@ from app.agents.model_catalog import (
     env_ref_name,
     list_decision_models,
 )
-from app.agents.model_status import ModelTarget
+from app.agents.models.status import ModelTarget
 from app.config import (
     DECISION_BACKENDS,
     DecisionLLMConfig,
@@ -45,7 +45,7 @@ from app.config import (
     resolve_env_vars,
 )
 from app.config.schema import is_blank
-from app.errors import UserInputError
+from app.common.errors import UserInputError
 from app.ui.components.model_choice import CUSTOM_MODEL, CUSTOM_MODEL_LABEL, ListedModelPicker, Lister, Prober
 
 logger = logging.getLogger(__name__)

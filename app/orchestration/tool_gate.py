@@ -38,7 +38,7 @@ from app.config import (
     add_tool_security_rules_to_conf_file,
     get_config,
 )
-from app.events import EventCallback, EventType
+from app.common.events import EventCallback, EventType
 from app.mcp.policy import (
     ALLOW,
     DENY,
@@ -62,7 +62,7 @@ from app.mcp.policy import (
     tool_always_denied,
 )
 from app.orchestration.control import asks_human
-from app.tool_rules import Rule, parse_rule, parse_rules
+from app.common.tool_rules import Rule, parse_rule, parse_rules
 
 logger = logging.getLogger(__name__)
 

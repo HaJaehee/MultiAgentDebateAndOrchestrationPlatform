@@ -6,7 +6,7 @@ agent and speech (`skills`), they ask a person (`ask`), they call another agent 
 current request's `tools` (`tools`).
 
 Code: [app/agents/host_tools.py](file:///d:/MultiAgentDebateOrchestration/app/agents/host_tools.py) (registry),
-[app/plugins.py](file:///d:/MultiAgentDebateOrchestration/app/plugins.py) (loader). Tests: `tests/test_host_tools.py`,
+[app/services/plugins.py](file:///d:/MultiAgentDebateOrchestration/app/services/plugins.py) (loader). Tests: `tests/test_host_tools.py`,
 `tests/test_plugins.py`. Decision: [ADR-042](../../lectures/05-adr/ADR-042-plugins.md).
 
 ## 1. The Registry
@@ -94,7 +94,7 @@ rules (`read(**/.env)`) and hard protections do not apply. A plugin that takes a
 
 ## 4. Loading Plugins
 
-Both kinds load the same way, once, at startup (`load_plugins` in the app's `lifespan` and in `app.bench`).
+Both kinds load the same way, once, at startup (`load_plugins` in the app's `lifespan` and in `app.services.bench`).
 
 | Kind | Folder (`plugins.*`) | Entry point group | Base class |
 | :--- | :--- | :--- | :--- |

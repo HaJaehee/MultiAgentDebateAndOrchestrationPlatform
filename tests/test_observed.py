@@ -20,16 +20,16 @@ import pytest
 
 from app.agents import media
 from app.agents.base import Agent
-from app.agents.llm import LLMCaller
+from app.agents.llm.caller import LLMCaller
 from app.agents.skills import LOAD_SKILL_TOOL
-from app.agents.tool_loading import LOAD_TOOLS_TOOL
+from app.agents.llm.tool_loading import LOAD_TOOLS_TOOL
 from app.database.models import MessageModel
 from app.database.session import get_session_factory
 from app.mcp.client import ToolMedia, ToolOutput
 from app.orchestration import observed
 from app.orchestration.artifacts import ROSTER_MODALITY_NOTE, format_roster
 from app.orchestration.state import DebateMessage
-from app.workspace_files import MentionReport, build_reference_block
+from app.workdir.files import MentionReport, build_reference_block
 from tests.fake_llm import FakeLLMCaller
 from tests.test_modalities import (  # noqa: F401
     PNG_B64, _agent, _capture, _msg, _NoTools, _reply, _tool_loop_caller, workspace,

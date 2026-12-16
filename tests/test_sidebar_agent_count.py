@@ -12,7 +12,7 @@
 
 import pytest
 
-from app import graph_store
+from app.common import graph_store
 from app.orchestration import graph_files
 from app.agents.pool import AgentPool
 from app.config import AgentConfig

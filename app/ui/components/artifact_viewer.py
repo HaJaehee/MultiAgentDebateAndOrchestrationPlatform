@@ -4,8 +4,8 @@ import uuid
 from typing import Any, Callable, Coroutine, Dict, List, Optional
 from nicegui import run, ui
 
-from app.code_versions import CodeVersion
-from app.export_mermaid import convert_mermaid_to_staruml_mdj, generate_mermaid_standalone_html
+from app.services.code_versions import CodeVersion
+from app.mermaid import convert_mermaid_to_staruml_mdj, generate_mermaid_standalone_html
 from app.ui.clipboard import copy_to_clipboard
 from app.ui.components.code_compare import CodeCompare
 from app.ui.components.diff_viewer import UNIFIED

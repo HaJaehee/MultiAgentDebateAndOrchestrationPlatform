@@ -1,4 +1,4 @@
-"""방문자가 지나갈 수 있는 경로 (`app/security.py` 의 `GuestGate`).
+"""방문자가 지나갈 수 있는 경로 (`app/common/security.py` 의 `GuestGate`).
 
 허락하는 것은 체험 화면과, 그 화면이 돌아가는 데 필요한 NiceGUI 자원뿐입니다.
 
@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import nicegui
 
-from app.routes import TRIAL_HOME
+from app.common.routes import TRIAL_HOME
 
 
 _STATIC_PREFIX = f"/_nicegui/{nicegui.__version__}/"

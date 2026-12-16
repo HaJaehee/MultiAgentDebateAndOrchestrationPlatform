@@ -36,7 +36,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Callable, Dict, Iterator, List, Optional, Sequence, Tuple
 
 from app.config import DEFAULT_PEER_TOOL_ITERATIONS, PEERS_TOOL_PREFIX
-from app.events import EventType
+from app.common.events import EventType
 from app.mcp.client import ToolOutput, clip_tool_output
 
 if TYPE_CHECKING:

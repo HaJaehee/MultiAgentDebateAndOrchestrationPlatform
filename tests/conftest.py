@@ -68,7 +68,7 @@ def _no_real_mcp_processes(request, monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _no_workspace_checkpoints(request, monkeypatch):
-    """테스트 실행 시 작업 공간 체크포인트(`app/workspace_checkpoint.py`) 생성을 비활성화합니다.
+    """테스트 실행 시 작업 공간 체크포인트(`app/workdir/checkpoint.py`) 생성을 비활성화합니다.
 
     대부분의 단위 테스트는 기본 작업 공간(`<루트>/workspace`)을 사용하므로, 그대로 두면 로컬 git 저장소에
     `refs/mado/turns/...` 참조가 불필요하게 누적됩니다. 체크포인트를 직접 검증하는 테스트에서는 `workspace_checkpoints` 를
@@ -76,7 +76,7 @@ def _no_workspace_checkpoints(request, monkeypatch):
     """
     if "workspace_checkpoints" in request.fixturenames:
         return
-    from app import workspace_checkpoint
+    from app.workdir import checkpoint as workspace_checkpoint
 
     monkeypatch.setattr(workspace_checkpoint, "snapshot", lambda workspace, ref: None)
     monkeypatch.setattr(workspace_checkpoint, "resolve", lambda workspace, ref: None)

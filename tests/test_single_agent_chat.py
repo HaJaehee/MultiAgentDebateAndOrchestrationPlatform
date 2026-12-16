@@ -13,7 +13,7 @@ from typing import List
 import pytest
 from sqlalchemy import select
 
-from app import headless
+from app.services import headless
 from app.agents.base import Agent
 from app.agents.pool import AgentPool
 from app.config import AgentConfig

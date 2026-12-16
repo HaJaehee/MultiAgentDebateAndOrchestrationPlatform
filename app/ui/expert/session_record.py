@@ -18,7 +18,7 @@ from app.database.models import TURN_COMPLETED, ArtifactModel, SessionModel, Tur
 from app.orchestration import ledger_history
 from app.orchestration.strategies import get_strategy
 from app.orchestration.turns import EARLY_END_CONVERGED, KIND_EARLY_END, closing_message, kind_of
-from app.session_ops import reviewable_changes
+from app.services.session_ops import reviewable_changes
 from app.ui.feed_messages import load_feed_messages
 
 

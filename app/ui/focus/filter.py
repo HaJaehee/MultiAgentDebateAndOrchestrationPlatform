@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, Iterable, List, Optional, Set
 
-from app.events import Event, EventType
+from app.common.events import Event, EventType
 
 USER_KEY = "user"
 

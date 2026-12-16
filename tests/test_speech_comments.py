@@ -18,8 +18,8 @@ from app.database.models import MessageModel, SessionModel, SpeechCommentModel, 
 from app.database.session import get_session_factory
 from app.orchestration import speech_comments, turns
 from app.orchestration.speech_comments import SpeechCommentError, comment_block, with_comments
-from app.session_fork import fork_session
-from app.session_ops import discard_turn
+from app.services.session_fork import fork_session
+from app.services.session_ops import discard_turn
 from tests.fake_llm import FakeLLMCaller
 from tests.test_turn_resume import DB_URL, REQUEST, _engine, _session
 

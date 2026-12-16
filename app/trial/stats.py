@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database.models import MessageModel, SessionModel
 from app.trial.models import TrialFeedbackModel, TrialSessionModel, TrialUserModel
-from app.timestamps import as_utc
+from app.common.timestamps import as_utc
 
 
 @dataclass

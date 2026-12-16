@@ -17,7 +17,7 @@ import pytest
 from sqlalchemy import select
 
 from app.agents.base import Agent
-from app.agents.llm import LLMCaller
+from app.agents.llm.caller import LLMCaller
 from app.config import FIXED_TOOL_ASK_RULES, ToolSecurityConfig
 from app.database.models import ProjectInstructionApprovalModel, SessionModel, TurnModel
 from app.database.session import get_session_factory, init_db
@@ -27,7 +27,7 @@ from app.orchestration.engine import OrchestratorEngine
 from app.orchestration.runner import DebateRunner
 from app.orchestration.turn_setup import TurnSetup, new_state
 from app.mcp.policy import ASK, Policy, ToolMeta, evaluate, profile_call
-from app.tool_rules import parse_rules
+from app.common.tool_rules import parse_rules
 from tests.fake_llm import FakeLLMCaller
 
 RULES = "# 규칙\n\n- 시험은 `pytest -q` 로 돌립니다.\n- 주석은 한국어로 씁니다.\n"

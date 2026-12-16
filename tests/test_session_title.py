@@ -18,7 +18,7 @@ from sqlalchemy import select
 
 from app.database.models import MessageModel, SessionModel, TurnModel
 from app.database.session import get_session_factory, init_db
-from app.events import EventType
+from app.common.events import EventType
 from app.orchestration.control import TurnControl
 from app.orchestration.recording import TurnRecorder
 from app.orchestration.session_title import (
@@ -30,7 +30,7 @@ from app.orchestration.session_title import (
     title_from_speech,
 )
 from app.orchestration.state import DebateMessage
-from app.session_ops import discard_turn
+from app.services.session_ops import discard_turn
 from app.ui.components.sidebar import event_changes_session_list
 from tests.fake_llm import FakeLLMCaller
 from tests.test_resilience import _engine

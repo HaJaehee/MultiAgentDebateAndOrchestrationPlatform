@@ -14,7 +14,7 @@ from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
 
 from app.config.env import join_text_lines, resolve_env_vars
 from app.config.paths import PROJECT_ROOT
-from app.tool_rules import parse_rules
+from app.common.tool_rules import parse_rules
 
 
 DEFAULT_SEQUENTIAL_THINKING_PROMPT = """[Sequential Thinking Protocol]
@@ -40,7 +40,7 @@ class AppConfig(BaseModel):
     #
     # `parallel_limit`은 단일 대화 내의 병렬 상한이므로 동시 진행 대화가 많아지면 전체 요청 수가 비례해 증가합니다.
     # 단일 GPU 런타임(Ollama·vLLM)이나 공용 서버에서는 이 값으로 전체 부하를 제어하며,
-    # 상한을 초과한 요청은 버리지 않고 도착 순서대로 대기합니다 (`app/agents/llm_gate.py`).
+    # 상한을 초과한 요청은 버리지 않고 도착 순서대로 대기합니다 (`app/agents/llm/gate.py`).
     llm_concurrency: int = Field(default=0, ge=0, description="Max concurrent LLM requests (0 = unlimited)")
 
     @field_validator("port", mode="before")
@@ -905,7 +905,7 @@ DEFAULT_CORE_TOOLS = (
 )
 
 class ToolLoadingConfig(BaseModel):
-    """도구 스키마 지연 로딩 설정 모델 (`tool_loading`, `app/agents/tool_loading.py`, ADR-039).
+    """도구 스키마 지연 로딩 설정 모델 (`tool_loading`, `app/agents/llm/tool_loading.py`, ADR-039).
 
     MCP 도구 스키마의 중복 토큰 소비를 방지하기 위해, 핵심 도구만 우선 주입하고 나머지는
     `tools__load_tools` 카탈로그를 통한 동적 온디맨드 로딩으로 제공합니다. 진행 중인 세션에도 다음 발언부터 즉시 반영됩니다.
@@ -922,7 +922,7 @@ class ToolLoadingConfig(BaseModel):
     )
 
 class ToolOutputCompactionConfig(BaseModel):
-    """도구 실행 관측 결과 압축 설정 모델 (`tool_output_compaction`, `app/agents/tool_compaction.py`, ADR-040).
+    """도구 실행 관측 결과 압축 설정 모델 (`tool_output_compaction`, `app/agents/llm/tool_compaction.py`, ADR-040).
 
     오래된 대용량 파일 읽기 결과를 스텁으로 압축하여 컨텍스트 윈도우를 확보합니다. 프롬프트 메시지만 압축되며 DB 및 UI 기록은 원형을 보존합니다.
     """
@@ -939,7 +939,7 @@ class ToolOutputCompactionConfig(BaseModel):
     )
 
 class PluginsConfig(BaseModel):
-    """외부 플러그인 아키텍처 설정 모델 (`plugins`, `app/plugins.py`, ADR-042).
+    """외부 플러그인 아키텍처 설정 모델 (`plugins`, `app/services/plugins.py`, ADR-042).
 
     호스트 프로세스 권한으로 실행되는 외부 토론 전략 및 호스트 도구 플러그인 로드 경로를 구성합니다.
     서버 시작 시 1회 로드되며, 보안을 위해 플러그인 디렉터리는 도구 조작으로부터 보호됩니다 (`app.mcp.protected.protected_files`).
@@ -981,7 +981,7 @@ PEERS_TOOL_PREFIX = "peers"
 # MCP 서버로 등록하지 않으나, 동일한 이름의 MCP 서버 등록 시 도구명 충돌을 방지하기 위해 예약어로 지정합니다.
 ASK_TOOL_PREFIX = "ask"
 
-# 도구 불러오기의 접두사입니다 (`tools__load_tools`, app/agents/tool_loading.py). MCP 서버가 아니라 앱이
+# 도구 불러오기의 접두사입니다 (`tools__load_tools`, app/agents/llm/tool_loading.py). MCP 서버가 아니라 앱이
 # 직접 처리하는 도구이므로, 동일한 이름의 MCP 서버 등록 시 도구명 충돌을 방지하기 위해 예약어로 지정합니다.
 TOOL_LOADING_PREFIX = "tools"
 

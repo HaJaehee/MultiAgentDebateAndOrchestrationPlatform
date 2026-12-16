@@ -72,7 +72,7 @@ def cut_before(mado):
 
 
 def _probe_checks(mado, story, label: str, applied: bool):
-    from app.agents import write_probe
+    from app.agents.llm import write_probe
 
     mado.check("ADR-046", f"{label}: 덧붙이기 호출에서 턴이 끊김", story["crashed"].crashed, story["crashed"].error)
     mado.check("ADR-046", f"{label}: 재시작 뒤 그 턴이 '끊김' 으로 적힘", story["turn_before"].status == "interrupted",

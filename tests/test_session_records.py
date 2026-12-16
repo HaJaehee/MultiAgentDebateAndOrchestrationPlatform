@@ -1,4 +1,4 @@
-"""대화 목록이 읽고 쓰는 DB (`app.session_records`): 지우기, 이름 바꾸기, 내보낼 기록 읽기."""
+"""대화 목록이 읽고 쓰는 DB (`app.services.session_records`): 지우기, 이름 바꾸기, 내보낼 기록 읽기."""
 
 import uuid
 from datetime import datetime, timedelta
@@ -15,8 +15,8 @@ from app.database.models import (
     TurnModel,
 )
 from app.database.session import get_session_factory, init_db
-from app.export import build_session_markdown
-from app.session_records import (
+from app.services.export import build_session_markdown
+from app.services.session_records import (
     delete_session,
     latest_session_id,
     load_session_export,
@@ -72,7 +72,7 @@ def test_deleting_covers_every_table_that_points_at_a_session():
     import inspect
 
     from app.database import models
-    from app import session_records
+    from app.services import session_records
 
     source = inspect.getsource(session_records.delete_session)
     pointing = sorted(

@@ -8,7 +8,7 @@
 (`OrchestratorEngine.run_turn`). 그래서 토론 중에 파일을 고쳐도 도는 턴은 흔들리지 않고, 파일을
 지워도 지난 턴의 기록은 그때의 그래프로 남습니다.
 
-폴더 위치(`graphs_dir`)는 루트의 `app/graph_store.py` 에 있습니다. 외부 구동기(MADOWarGame)가 그 경로로
+폴더 위치(`graphs_dir`)는 루트의 `app/common/graph_store.py` 에 있습니다. 외부 구동기(MADOWarGame)가 그 경로로
 import 해 그래프 파일을 직접 써 넣으므로 옮기지 않습니다 (`tests/test_public_surface.py`). 여기서는 호출할
 때마다 그 함수를 다시 찾으므로, 시험이 `graph_store.graphs_dir` 를 바꿔 끼우면 그대로 따라갑니다.
 """
@@ -21,7 +21,7 @@ import tempfile
 from pathlib import Path
 from typing import List, Optional, Tuple
 
-from app import graph_store
+from app.common import graph_store
 from app.orchestration.graph import GraphSpec, parse_graph
 
 logger = logging.getLogger(__name__)

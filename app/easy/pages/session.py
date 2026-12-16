@@ -37,11 +37,11 @@ from app.easy.loop import (
 )
 from app.easy.pages.common import Viewer, agent_avatar, easy_header, easy_setup, resolve_viewer
 from app.easy.sessions import load_messages, owned_session
-from app.events import WAITING_EVENTS, EventType, runtime_queue_label
+from app.common.events import WAITING_EVENTS, EventType, runtime_queue_label
 from app.mcp.policy import OUTCOME_LABELS, tool_outcome
 from app.orchestration.runner import get_debate_runner
 from app.orchestration.turns import unfinished_turn
-from app.routes import EASY_HOME
+from app.common.routes import EASY_HOME
 from app.ui.attention import WaitingTabTitle
 from app.ui.clipboard import copy_to_clipboard
 from app.ui.components.chat_feed.feed import ChatFeed, FeedActions

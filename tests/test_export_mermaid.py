@@ -1,7 +1,7 @@
 import json
 import pytest
 
-from app.export_mermaid import (
+from app.mermaid import (
     MermaidToStarUMLConverter,
     convert_mermaid_to_staruml_mdj,
     generate_mermaid_standalone_html,

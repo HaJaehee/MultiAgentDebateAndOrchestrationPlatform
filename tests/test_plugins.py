@@ -16,7 +16,7 @@ from typing import Any, Dict, Iterator, List, Optional, Tuple
 import pytest
 from sqlalchemy import select
 
-from app import plugins as plugins_module
+from app.services import plugins as plugins_module
 from app.agents.base import Agent
 from app.agents.host_tools import (
     HostToolCall,
@@ -54,7 +54,7 @@ from app.orchestration.strategies import (
     resolve_strategy_name,
     speakers_for_round,
 )
-from app.plugins import load_plugins, plugin_problems, plugin_records
+from app.services.plugins import load_plugins, plugin_problems, plugin_records
 from app.ui.components.roster.common import unknown_tool_servers
 from app.ui.components.roster.state import RosterState
 from tests.fake_llm import FakeLLMCaller
@@ -184,7 +184,7 @@ def test_the_prefix_is_refused_when_adding_a_server_from_the_screen(tmp_path, no
     conf = tmp_path / "conf.json"
     write_conf_file(conf, BASE)
 
-    from app.errors import UserInputError
+    from app.common.errors import UserInputError
 
     with pytest.raises(UserInputError, match="사내 용어집 도구"):
         add_mcp_server_to_conf_file("glossary", "node", [], {}, True, conf)
@@ -584,7 +584,7 @@ def test_a_plugin_prefix_in_an_agent_is_not_reported_as_a_missing_server(tmp_pat
 
 @pytest.mark.asyncio
 async def test_the_api_lists_results_and_problems(tmp_path, monkeypatch, no_entry_points):
-    from app import api as api_module
+    from app.services import api as api_module
 
     _write(tmp_path / "strategies", "voting.py", VOTING)
     _write(tmp_path / "strategies", "zz_broken.py", "raise RuntimeError('import 실패')\n")
@@ -601,7 +601,7 @@ async def test_the_api_lists_results_and_problems(tmp_path, monkeypatch, no_entr
 
 def test_the_headless_api_accepts_a_plugin_strategy_by_name(tmp_path, no_entry_points):
     """헤드리스 API 와 MCP 서버의 전략 목록은 `STRATEGY_MAP` 을 그대로 봅니다."""
-    from app.mcp_server import _strategies
+    from app.services.mcp_server import _strategies
 
     assert "voting" not in _strategies()
     _write(tmp_path / "strategies", "voting.py", VOTING)

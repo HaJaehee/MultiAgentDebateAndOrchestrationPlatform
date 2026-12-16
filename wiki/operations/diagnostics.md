@@ -10,7 +10,7 @@ each needs a different fix:
 | **The browser's main thread was busy** (a huge redraw) | the tab does not scroll or respond; `/api/health` answers | `client.log` — long tasks before the disconnect |
 | **The network in between dropped it** (proxy, VPN, Wi-Fi) | both of the above are clean | `client.log` — a disconnect with no stall and no long tasks |
 
-The code is [app/diagnostics.py](file:///d:/MultiAgentDebateOrchestration/app/diagnostics.py) (server) and
+The code is [app/services/diagnostics.py](file:///d:/MultiAgentDebateOrchestration/app/services/diagnostics.py) (server) and
 [app/ui/diagnostics_script.py](file:///d:/MultiAgentDebateOrchestration/app/ui/diagnostics_script.py)
 (browser). Nothing is written while everything is healthy.
 
@@ -28,7 +28,7 @@ while the loop is held — it sees the exact function holding it. A long stall i
 ```text
 === event loop stalled 1.3s (sample 1) — held by llm.py:1800 _complete_unthrottled
 --- event loop thread ---
-  File ".../app/agents/llm.py", line 1800, in _complete_unthrottled
+  File ".../app/agents/llm/caller.py", line 1800, in _complete_unthrottled
     complete_response = litellm.stream_chunk_builder(chunks, messages=messages)
   ...
 --- thread mado-loop-watchdog ...

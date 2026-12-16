@@ -116,7 +116,7 @@ def test_adr043_round_boundaries_are_snapshotted(mado, debate):
 
 @pytest.mark.adr(45)
 def test_adr045_non_claude_requests_are_untouched_and_prefix_is_stable(mado, debate):
-    from app.agents.llm_prompt_cache import cache_mark
+    from app.agents.llm.prompt_cache import cache_mark
     from app.agents.pool import get_agent_pool
 
     outcome = debate["outcome"]
@@ -154,7 +154,7 @@ def test_adr045_non_claude_requests_are_untouched_and_prefix_is_stable(mado, deb
 
 @pytest.mark.adr(48)
 def test_adr048_usage_report_adds_up_to_what_the_provider_reported(mado, debate):
-    from app.agents.llm_usage import Usage
+    from app.agents.llm.usage import Usage
     from app.orchestration.usage_report import OTHER_KEY, load_usage_report, token_parts
 
     async def load():

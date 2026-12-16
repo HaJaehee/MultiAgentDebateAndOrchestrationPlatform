@@ -10,7 +10,7 @@ from pydantic import ValidationError
 
 from app.config.loader import read_conf_file, reload_config_if_active, write_conf_file
 from app.config.schema import BARE_KEY_PATTERN, validate_rule_list
-from app.errors import UserInputError
+from app.common.errors import UserInputError
 
 
 # `ui.number`는 입력값과 관계없이 `float`를 반환하므로, 아래 필드들은 정수로 변환하여

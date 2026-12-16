@@ -8,9 +8,9 @@
 import asyncio
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from app.agents import llm_usage
+from app.agents.llm import usage as llm_usage
 from app.agents.base import Agent
-from app.agents.llm_types import LLMUnavailableError
+from app.agents.llm.types import LLMUnavailableError
 
 
 ARCHITECT_REPLY = """### 아키텍처 제안

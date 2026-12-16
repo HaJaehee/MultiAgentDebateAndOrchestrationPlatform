@@ -21,7 +21,7 @@ CSV = "region,month,amount\n서울,1,100\n서울,2,250\n부산,1,80\n부산,2,12
 
 @pytest.fixture(scope="module")
 def ran(mado):
-    from app import bench
+    from app.services import bench
 
     folder = mado.run_dir / "bench-scenario"
     (folder / "seed").mkdir(parents=True, exist_ok=True)
@@ -104,7 +104,7 @@ def test_adr055_a_decision_model_can_judge_the_same_conclusion(mado, ran):
     """결정 LLM이 있으면 같은 결론을 `score` 질문으로 채점합니다 (요청 1건)."""
     from dataclasses import replace
 
-    from app import bench
+    from app.services import bench
     from app.config import get_config
 
     cfg = get_config().llm.decision_llm
@@ -135,7 +135,7 @@ def test_adr055_a_decision_model_can_judge_the_same_conclusion(mado, ran):
 
 
 def test_adr055_a_run_compared_with_itself_has_nothing_worse(mado, ran):
-    from app import bench
+    from app.services import bench
 
     path = ran["run_dir"] / "result.json"
     text, regressions = bench.diff_runs(path, path)

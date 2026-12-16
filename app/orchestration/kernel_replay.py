@@ -28,7 +28,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from app import workspace_checkpoint
+from app.workdir import checkpoint as workspace_checkpoint
 from app.agents.base import Agent
 from app.mcp.pool import get_runtime_pool
 from app.orchestration import turns

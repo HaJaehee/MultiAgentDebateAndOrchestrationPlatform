@@ -17,7 +17,7 @@ agent's question and sending the next request still happen on the PC.
 
 Air-gapped sites: same network only.
 
-## 2. Proxy guard ([app/security.py](file:///d:/MultiAgentDebateOrchestration/app/security.py))
+## 2. Proxy guard ([app/common/security.py](file:///d:/MultiAgentDebateOrchestration/app/common/security.py))
 
 A loopback request that carries any of `Forwarded`, `X-Forwarded-For`, `X-Forwarded-Host`,
 `X-Forwarded-Proto`, `X-Real-IP`, `Via`, `CF-Connecting-IP`, `True-Client-IP` or `Tailscale-User-Login`

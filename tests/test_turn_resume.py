@@ -40,8 +40,8 @@ from app.database.session import get_session_factory, init_db
 from app.orchestration import turns
 from app.orchestration.engine import OrchestratorEngine
 from app.orchestration.runner import DebateRunner
-from app.session_ops import discard_turn
-from app.timestamps import report_completed_line
+from app.services.session_ops import discard_turn
+from app.common.timestamps import report_completed_line
 from tests.fake_llm import FakeLLMCaller
 
 DB_URL = "sqlite+aiosqlite:///:memory:"
@@ -587,7 +587,7 @@ async def test_a_parallel_round_cut_before_the_merge_only_merges():
 
 @pytest.fixture
 def graphs(tmp_path, monkeypatch):
-    from app import graph_store
+    from app.common import graph_store
     monkeypatch.setattr(graph_store, "graphs_dir", lambda: tmp_path)
     return tmp_path
 

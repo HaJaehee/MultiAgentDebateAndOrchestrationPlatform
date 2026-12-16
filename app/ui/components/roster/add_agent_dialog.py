@@ -15,7 +15,7 @@ from app.agents.catalog import server_options, skill_options
 from app.agents.draft import AgentDraft, agent_key_for
 from app.agents.host_tools import assignable_plugin_tools
 from app.config import BARE_KEY_PATTERN, DEBATE_STANCES, agent_defaults_from_llm, prune_agent_overrides
-from app.errors import UserInputError
+from app.common.errors import UserInputError
 from app.orchestration.roster_service import RosterService
 from app.ui.components.agent_appearance import AgentAppearanceEditor
 from app.ui.components.decision_picker import DecisionChoice, DecisionPicker

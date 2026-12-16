@@ -24,8 +24,8 @@ from pydantic import BaseModel, Field, ValidationError, field_validator
 
 from app.agents.base import CARD_COLOR_CHOICES, ICON_CHOICES, Agent
 from app.agents.catalog import Option
-from app.agents.llm import LLMCaller
-from app.agents.reasoning import strip_reasoning_trace
+from app.agents.llm.caller import LLMCaller
+from app.agents.llm.reasoning import strip_reasoning_trace
 from app.agents.pool import AgentPool, get_agent_pool, reload_agent_pool
 from app.config import (
     DEFAULT_CONFIG_PATH,
@@ -35,7 +35,7 @@ from app.config import (
     get_config,
     join_text_lines,
 )
-from app.errors import UserInputError
+from app.common.errors import UserInputError
 
 # 설계도 블록 정규식. 업무 지시서 내부에 '{고객명}' 같은 중괄호가 포함되어 있어도 블록 끝(```)까지 안전하게 추출합니다.
 _BLOCK_RE = re.compile(r"```(?:agent|json)\s*(\{.*?\})\s*```", re.S)

@@ -6,7 +6,7 @@ from typing import Callable, Optional
 
 from nicegui import ui
 
-from app.about import (
+from app.common.about import (
     ABOUT_LINE,
     APP_NAME,
     APP_SHORT_NAME,
@@ -16,7 +16,7 @@ from app.about import (
     AUTHOR_EMAIL,
     LICENSE_NAME,
 )
-from app.routes import EASY_HOME, MOBILE_PAGE
+from app.common.routes import EASY_HOME, MOBILE_PAGE
 from app.ui.attention import DesktopAlertButton
 from app.ui.clipboard import copy_to_clipboard
 from app.ui.components.access_token import build_access_buttons
@@ -123,7 +123,7 @@ def build_header(
             ui.button("쉬운 화면", icon="eco", on_click=lambda: ui.navigate.to(EASY_HOME)).props(
                 "flat dense no-caps color=teal-3"
             ).tooltip("비엔지니어를 위한 화면 — AI 에이전트 알아보기, 대화로 에이전트 만들기")
-            # 설정에 등록된 모델의 현재 응답 여부를 확인합니다(app/agents/model_status.py). 이 화면은 관리자 전용이므로
+            # 설정에 등록된 모델의 현재 응답 여부를 확인합니다(app/agents/models/status.py). 이 화면은 관리자 전용이므로
             # 엔드포인트 주소와 오류 원문까지 표시합니다.
             # 권고를 conf.json에 반영하는 버튼은 서버 PC에서 연 화면에만 표시합니다.
             build_model_status_button(detail=True, can_apply=viewer_is_local)

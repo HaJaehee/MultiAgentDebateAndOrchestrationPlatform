@@ -32,7 +32,7 @@ from app.config import (
 )
 from app.config.editors import _base as editors_base
 from app.config import loader as config_module
-from app.errors import UserInputError
+from app.common.errors import UserInputError
 from app.orchestration.graph_files import load_graph
 from app.orchestration import graph_draft
 from app.orchestration import workflow_builder as wb

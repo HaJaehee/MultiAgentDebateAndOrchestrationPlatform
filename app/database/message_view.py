@@ -1,7 +1,7 @@
 """발언 DB 행을 화면·내보내기가 쓰는 딕셔너리로 옮기는 공통 부분.
 
-전문가 화면의 피드(`app.ui.feed_messages`), 체험·쉬운 화면의 피드(`app.session_ops`), 대화 내보내기
-(`app.session_records`)가 같은 발언을 각자 딕셔너리로 만들던 것을 여기 한 곳에 모았습니다. 발언 컬럼을
+전문가 화면의 피드(`app.ui.feed_messages`), 체험·쉬운 화면의 피드(`app.services.session_ops`), 대화 내보내기
+(`app.services.session_records`)가 같은 발언을 각자 딕셔너리로 만들던 것을 여기 한 곳에 모았습니다. 발언 컬럼을
 하나 더 화면에 실으려면 `message_fields` 만 고치면 됩니다. 도구 기록처럼 쓰는 곳마다 모양이 다른
 부분은 각 호출부가 덧붙입니다.
 """
@@ -24,7 +24,7 @@ def message_fields(m: MessageModel) -> Dict[str, Any]:
         "round_number": m.round_number,
         "msg_type": m.msg_type,
         # 카드에 시작·종료 시각을 표시합니다. `created_at`은 정렬 키이므로 시각 용도로 쓰지는 않지만,
-        # 두 컬럼이 도입되기 전의 발언에는 그것밖에 없으므로 함께 넘깁니다 (`app.timestamps.speech_timing`).
+        # 두 컬럼이 도입되기 전의 발언에는 그것밖에 없으므로 함께 넘깁니다 (`app.common.timestamps.speech_timing`).
         "created_at": m.created_at,
         "started_at": m.started_at,
         "finished_at": m.finished_at,

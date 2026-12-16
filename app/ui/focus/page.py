@@ -16,15 +16,15 @@ from typing import Any, Dict, List, Optional, Set
 
 from nicegui import ui
 
-from app.about import APP_SHORT_NAME
+from app.common.about import APP_SHORT_NAME
 from app.agents.base import Agent
 from app.agents.personas import session_roster_agents
 from app.agents.pool import get_agent_pool
 from app.database.models import SessionModel
-from app.events import Event, EventType
+from app.common.events import Event, EventType
 from app.orchestration.graph_run import node_labels
 from app.orchestration.turn_run import TurnRun
-from app.routes import FOCUS_PAGE, focus_url
+from app.common.routes import FOCUS_PAGE, focus_url
 from app.ui.clipboard import copy_to_clipboard
 from app.ui.components.chat_feed.cards import CardTimeline
 from app.ui.components.chat_feed.common import STREAM_RENDER_INTERVAL

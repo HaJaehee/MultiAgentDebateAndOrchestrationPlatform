@@ -19,7 +19,7 @@ from types import SimpleNamespace
 
 from app.config import TrialConfig
 from app.database.models import Base
-from app.timestamps import as_utc
+from app.common.timestamps import as_utc
 from app.trial import auth, web
 from app.trial import models as trial_models  # noqa: F401 - 테이블 등록
 from app.trial.auth import (

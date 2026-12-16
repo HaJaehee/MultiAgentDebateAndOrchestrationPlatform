@@ -17,11 +17,11 @@ import pytest
 from nicegui import ui
 from sqlalchemy import select
 
-from app.agents.llm_usage import Usage
-from app.agents.tool_loading import LOAD_TOOLS_TOOL
+from app.agents.llm.usage import Usage
+from app.agents.llm.tool_loading import LOAD_TOOLS_TOOL
 from app.database.models import SessionModel, ToolCallRecordModel, TurnModel
 from app.database.session import get_session_factory, init_db
-from app.events import EventType
+from app.common.events import EventType
 from app.orchestration.engine import OrchestratorEngine
 from app.orchestration.turns import (
     KIND_MERGE,

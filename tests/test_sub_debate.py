@@ -17,7 +17,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import pytest
 from sqlalchemy import select
 
-from app import graph_store
+from app.common import graph_store
 from app.orchestration import graph_files
 from app.agents.pool import AgentPool
 from app.config import (
@@ -29,7 +29,7 @@ from app.config import (
 )
 from app.database.models import LedgerRevisionModel, MessageModel, SessionModel, TurnModel
 from app.database.session import get_session_factory, init_db
-from app.export import build_session_markdown
+from app.services.export import build_session_markdown
 from app.orchestration import turns
 from app.orchestration.control import TurnControl
 from app.orchestration.engine import OrchestratorEngine
@@ -113,7 +113,7 @@ class IssueLLM(FakeLLMCaller):
             if self.on_side is not None:
                 self.on_side(self.side_count)
             if agent.key in self.fail_side:
-                from app.agents.llm_types import LLMUnavailableError
+                from app.agents.llm.types import LLMUnavailableError
 
                 raise LLMUnavailableError(agent, "APIConnectionError: 500")
         return await super().call_agent(agent, messages, *args, **kwargs)

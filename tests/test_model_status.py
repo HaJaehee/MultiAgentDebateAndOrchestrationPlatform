@@ -1,4 +1,4 @@
-"""모델 연결 상태 (app/agents/model_status.py, app/ui/components/model_status.py).
+"""모델 연결 상태 (app/agents/models/status.py, app/ui/components/model_status.py).
 
 1. 같은 연결을 쓰는 에이전트는 한 줄로 묶이고, 모델이나 주소가 다른 에이전트는 따로 한 줄이 된다.
 2. 확인 요청은 실제 호출과 같은 연결 정보로, 가장 가볍게 나간다.
@@ -20,10 +20,10 @@ from pathlib import Path
 
 import pytest
 
-from app.agents import connection as conn, llm as llm_module
-from app.agents import model_status as ms
-from app.agents.llm_gate import LLMGate
-from app.agents.llm_request import LOCAL_API_KEY_PLACEHOLDER
+from app.agents.llm import connection as conn, caller as llm_module
+from app.agents.models import status as ms
+from app.agents.llm.gate import LLMGate
+from app.agents.llm.request import LOCAL_API_KEY_PLACEHOLDER
 from app.config import RootConfig
 
 ROOT = Path(__file__).resolve().parents[1]

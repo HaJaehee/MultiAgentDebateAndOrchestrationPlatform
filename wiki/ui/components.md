@@ -286,7 +286,7 @@ the persona editor — because two copies would drift on how a value is picked o
   because their only timestamp is `created_at`, which is an ordering key written after the reply.
   The end carries a date when it falls on a different local day, so a speech across midnight does
   not read as time running backwards. The Markdown export uses the same rules
-  (`app/timestamps.py` `speech_timing` / `speech_time_text`) so the two never disagree.
+  (`app/common/timestamps.py` `speech_timing` / `speech_time_text`) so the two never disagree.
 - **Folding Tool Accordions**: Each MCP tool call (input arguments and execution outputs) renders inside an expandable Quasar accordion, preserving timeline readability.
   A tool card appears inside the speaking agent's card as soon as that tool finishes (`tool_executed`), not when the
   speech ends; finishing the speech redraws the cards only if their count differs. A successful write tool's card
@@ -336,7 +336,7 @@ the persona editor — because two copies would drift on how a value is picked o
   inserts a newline; `.prevent` then stops plain Enter from leaving a stray newline behind in
   the box it is about to clear. The order matters: `.prevent.exact` would call preventDefault
   before the modifier is checked, killing the line break it is supposed to allow.
-- **@mentions** (v0.8.0, [app/workspace_files.py](file:///d:/MultiAgentDebateOrchestration/app/workspace_files.py),
+- **@mentions** (v0.8.0, [app/workdir/files.py](file:///d:/MultiAgentDebateOrchestration/app/workdir/files.py),
   [app/ui/mention_input.py](file:///d:/MultiAgentDebateOrchestration/app/ui/mention_input.py)): typing `@` in the
   input opens a list of the turn's active specialists, the usable skills, and this conversation's
   workspace files and folders. `@specialist @skill` designates a skill. See §1.3.4.
@@ -349,7 +349,7 @@ the persona editor — because two copies would drift on how a value is picked o
   records and artifacts, and puts the submitted text back in the input box to be corrected. If
   nothing is left in the conversation it also unlocks the personas — the debate never happened,
   so the roster should be editable again. `DebateRunner.abort()` reports what to delete;
-  `app.session_ops.discard_turn()` does the deleting.
+  `app.services.session_ops.discard_turn()` does the deleting.
 - **Failure Cards**: A message with `msg_type="error"` — an agent whose endpoint never answered — renders on a rose background with an `응답 없음` badge. `_finalize_streaming_message()` restyles the card in place when a turn that had started streaming ends in failure (`card_updates.set_card_type`), and the card then counts as a failure everywhere — a failed conclusion offers no `스킬로 저장`.
 - **Reattachment**: `render_all(messages, streaming_ids=…)` rebuilds the whole feed from a
   snapshot and re-registers any still-streaming card, so a page opened mid-debate keeps receiving
@@ -591,7 +591,7 @@ the typed value with the reference block attached; a simulated upload inserted
 ### 1.3.5. Workspace file download (v0.8.1)
 
 [app/ui/components/workspace_download.py](file:///d:/MultiAgentDebateOrchestration/app/ui/components/workspace_download.py),
-with the file logic in `app/workspace_files.py`. Uploads went in; nothing came out — a user on another PC
+with the file logic in `app/workdir/files.py`. Uploads went in; nothing came out — a user on another PC
 had no way to take the files a debate produced.
 
 **Where.** The same `WorkspaceDownloadDialog(workspace_root).open` is attached in three places: a
@@ -632,7 +632,7 @@ dialog were not exercised (hidden preview window).
 
 ### 1.3.6. Remote access token (v0.8.2)
 
-[app/security.py](file:///d:/MultiAgentDebateOrchestration/app/security.py) and
+[app/common/security.py](file:///d:/MultiAgentDebateOrchestration/app/common/security.py) and
 [app/ui/components/access_token.py](file:///d:/MultiAgentDebateOrchestration/app/ui/components/access_token.py).
 Until now MADO had no authentication at all: bound to `0.0.0.0`, anyone on the network could read every
 conversation (`/api/sessions/{id}/personas`, `/personas/{id}`), see MCP commands (`/api/mcp`), add an MCP
@@ -785,7 +785,7 @@ internally. See [ADR-033](../../lectures/05-adr/ADR-033-render-long-text-off-the
 
 ### 1.3.8. Model connection status
 
-[app/agents/model_status.py](file:///d:/MultiAgentDebateOrchestration/app/agents/model_status.py) and
+[app/agents/models/status.py](file:///d:/MultiAgentDebateOrchestration/app/agents/models/status.py) and
 [app/ui/components/model_status.py](file:///d:/MultiAgentDebateOrchestration/app/ui/components/model_status.py).
 `is_live` only says that connection details are *written down*. A wrong key, a misspelt model name or an
 unreachable address first shows up in the middle of a debate as "the agent could not respond". The
@@ -1062,7 +1062,7 @@ were replaced by a 16 ms timer and scrolling made instant in the page.
 - **`변경점` on code tabs** ([`code_compare.py`](file:///d:/MultiAgentDebateOrchestration/app/ui/components/code_compare.py)):
   swaps the code for a comparison with earlier code from this conversation. Nothing is read until the first
   click. Candidates come from the speech record, by the same rule that collects code artifacts
-  ([`code_versions.py`](file:///d:/MultiAgentDebateOrchestration/app/code_versions.py)): same language,
+  ([`services/code_versions.py`](file:///d:/MultiAgentDebateOrchestration/app/services/code_versions.py)): same language,
   written before this code, each distinct code once. Artifacts carry no link to their earlier versions, so the
   closest match by shared words is only a suggestion: `비교 기준` lists every candidate with its turn, round,
   speaker and similarity, and under 20% similar a note says it may be different code. If the record cannot be
@@ -1072,7 +1072,7 @@ were replaced by a 16 ms timer and scrolling made instant in the page.
 
 [`diff_viewer.py`](file:///d:/MultiAgentDebateOrchestration/app/ui/components/diff_viewer.py) draws the diff for
 both the code tabs and the turn changes dialog ([Workspace Checkpoints §2](../orchestration/workspace-checkpoints.md#2-seeing-and-reverting));
-[`app/code_diff.py`](file:///d:/MultiAgentDebateOrchestration/app/code_diff.py) computes it and knows nothing about the screen.
+[`app/common/code_diff.py`](file:///d:/MultiAgentDebateOrchestration/app/common/code_diff.py) computes it and knows nothing about the screen.
 
 - **`통합` / `좌우`** redraw the same diff without recomputing it. The choice is kept per screen area. Code tabs
   start unified because the panel is narrow; the dialog and `크게 보기` start side by side.
@@ -1203,7 +1203,7 @@ separate window, one entry per write tool call, so a person can watch where an a
 
 - **What is recorded**: when `write_file`, `write_workspace_file`, `append_workspace_file` or `edit_file` passes tool
   security, the tool loop reads the target just before the call and, if the call succeeds, again right after
-  ([app/agents/write_diff.py](file:///d:/MultiAgentDebateOrchestration/app/agents/write_diff.py)). The same conditions as the
+  ([app/agents/llm/write_diff.py](file:///d:/MultiAgentDebateOrchestration/app/agents/llm/write_diff.py)). The same conditions as the
   write probe apply: trusted server, loopback, not `dryRun`, path inside the workspace. The result goes to
   `tool_calls.file_change`: path, counts and a unified diff with three lines of context, or why it was not compared
   (binary, too large, unreadable, unchanged). File contents are not stored. Denied and failed calls are not compared,

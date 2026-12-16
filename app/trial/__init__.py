@@ -4,8 +4,8 @@
 곳은 네 군데뿐입니다.
 
 * `app/config.py` — `trial` 설정과 `app.llm_concurrency`.
-* `app/agents/llm_gate.py` — 서버 전체의 LLM 동시 요청 상한과 대기열.
-* `app/security.py` — 토큰 없는 원격 접속을 방문자로 받는 통로(`GuestGate`).
+* `app/agents/llm/gate.py` — 서버 전체의 LLM 동시 요청 상한과 대기열.
+* `app/common/security.py` — 토큰 없는 원격 접속을 방문자로 받는 통로(`GuestGate`).
 * `app/main.py` — 이 패키지를 붙이는 자리.
 
 나머지는 모두 여기 있습니다. 템플릿으로 **잠긴 대화**를 미리 만들어 엔진에 넘기므로, 엔진은

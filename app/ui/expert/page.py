@@ -14,7 +14,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 from nicegui import run as ng_run, ui
 from sqlalchemy import select
 
-from app.about import APP_NAME, APP_SHORT_NAME
+from app.common.about import APP_NAME, APP_SHORT_NAME
 from app.agents.media import attachment_notices
 from app.agents.personas import effective_personas, resync_agent_configs, session_roster_agents
 from app.agents.skills import scan_skills
@@ -27,10 +27,10 @@ from app.orchestration.runner import get_debate_runner
 from app.orchestration.session_title import DEFAULT_SESSION_TITLE
 from app.orchestration.strategies import resolve_strategy_name
 from app.orchestration.turns import unfinished_turn
-from app.session_fork import ForkError, fork_session
-from app.code_versions import CodeVersion
-from app.session_ops import discard_turn, session_code_versions
-from app.session_records import latest_session_id
+from app.services.session_fork import ForkError, fork_session
+from app.services.code_versions import CodeVersion
+from app.services.session_ops import discard_turn, session_code_versions
+from app.services.session_records import latest_session_id
 from app.ui.attention import ATTENTION_JS, WaitingTabTitle, WaitingWatcher
 from app.ui.components.artifact_viewer import ArtifactViewer, merge_artifacts
 from app.ui.components.chat_feed.feed import ChatFeed, FeedActions
@@ -60,9 +60,9 @@ from app.ui.shared.turn_controls import (
     approver_of,
     is_server_pc_viewer,
 )
-from app.routes import MOBILE_PAGE
+from app.common.routes import MOBILE_PAGE
 from app.ui.theme import CUSTOM_CSS, FAVICON_SVG
-from app.workspace_files import (
+from app.workdir.files import (
     MentionReport,
     UPLOAD_SUBDIR,
     agents_for_mentions,
@@ -728,7 +728,7 @@ class ExpertPage:
         await self.skill_draft.open(self.current_session_id, turn_id)
 
     async def on_fork_turn(self, turn_id: str) -> None:
-        """현재 턴 시점으로 대화 세션을 분기(Fork)하여 생성하고 이동합니다 (`app/session_fork.py`)."""
+        """현재 턴 시점으로 대화 세션을 분기(Fork)하여 생성하고 이동합니다 (`app/services/session_fork.py`)."""
         source = self.current_session_id
         if not source:
             return

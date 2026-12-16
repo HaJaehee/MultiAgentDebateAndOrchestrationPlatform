@@ -35,7 +35,7 @@ from app.orchestration.graph import (
     parse_graph,
     validate_graph,
 )
-from app import graph_store
+from app.common import graph_store
 from app.orchestration import graph_files
 from tests.fake_llm import FakeLLMCaller
 

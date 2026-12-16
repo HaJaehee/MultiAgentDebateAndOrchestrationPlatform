@@ -49,12 +49,12 @@ from app.config import (
     set_skill_enabled_in_conf_file,
 )
 from app.database.session import get_session_factory
-from app.errors import ConfigError, UserInputError
+from app.common.errors import ConfigError, UserInputError
 from app.mcp.manager import MCPManager
 from app.mcp.pool import get_runtime_pool
 from app.orchestration.runner import get_debate_runner
 from app.orchestration.tool_audit import AUDIT_PAGE_SIZE, BlockedCall, blocked_tool_calls
-from app.security import TOKEN_ENV
+from app.common.security import TOKEN_ENV
 
 logger = logging.getLogger(__name__)
 

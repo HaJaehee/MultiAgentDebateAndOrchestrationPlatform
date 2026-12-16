@@ -277,7 +277,7 @@ def test_adr035_records_keep_pointers_not_payloads(mado, media):
 
 @pytest.mark.adr(35)
 def test_adr035_deepseek_reads_the_document_and_the_picture(mado, media):
-    from app.agents.llm_loop import ATTACHMENTS_REJECTED_NOTICE
+    from app.agents.llm.loop import ATTACHMENTS_REJECTED_NOTICE
 
     answer = next((m for m in media["messages"] if m.sender_key == "rt_viewer" and _kind(m) == "speech"
                    and m.turn_id == media["turns"][0].id), None)

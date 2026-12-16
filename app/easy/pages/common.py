@@ -16,7 +16,7 @@ from nicegui import ui
 
 from app.agents.base import style_for_agent
 from app.config import get_config
-from app.routes import EASY_HOME, TRIAL_HOME, TRIAL_LOGIN_PATH, TRIAL_LOGOUT_PATH
+from app.common.routes import EASY_HOME, TRIAL_HOME, TRIAL_LOGIN_PATH, TRIAL_LOGOUT_PATH
 from app.trial.web import current_visitor, is_owner
 from app.ui.components.model_status import build_model_status_button
 from app.ui.shared.page import page_setup

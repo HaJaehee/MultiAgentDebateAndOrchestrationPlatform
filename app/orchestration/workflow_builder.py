@@ -38,9 +38,9 @@ from app.agents.draft import (
     require_complete,
     sanitize_draft,
 )
-from app.agents.llm import LLMCaller
+from app.agents.llm.caller import LLMCaller
 from app.agents.pool import AgentPool, get_agent_pool, reload_agent_pool
-from app.agents.reasoning import strip_reasoning_trace
+from app.agents.llm.reasoning import strip_reasoning_trace
 from app.config import (
     DEFAULT_CONFIG_PATH,
     ORCHESTRATOR_KEY,
@@ -48,7 +48,7 @@ from app.config import (
     add_agents_to_conf_file,
     get_config,
 )
-from app.errors import ConfigError, UserInputError
+from app.common.errors import ConfigError, UserInputError
 from app.orchestration.graph_files import free_graph_id, save_graph
 from app.orchestration.artifacts import format_roster
 from app.orchestration.graph import GraphNode, GraphSpec

@@ -6,7 +6,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.config import AgentConfig, RootConfig, active_config_path, get_config, load_config, resolve_env_vars
-from app.errors import ConfigError
+from app.common.errors import ConfigError
 
 # conf.json is gitignored; fall back to the committed template on a fresh clone.
 CONFIG_PATH = "conf.json" if Path("conf.json").exists() else "conf.example.json"

@@ -364,7 +364,7 @@ A working example to copy is [consensus_voting.py](../../docs/examples/plugins/s
    agent keys are user-defined and a key you hardcode today may not exist tomorrow.
    One object serves every conversation, so keep per-debate state out of its attributes.
 2. The loader adds it to `STRATEGY_MAP`. It appears in the web UI dropdown, the headless API, the built-in MCP server
-   and `app.bench`. It cannot take a built-in or legacy name: stored conversations hold those. If it does not appear,
+   and `app.services.bench`. It cannot take a built-in or legacy name: stored conversations hold those. If it does not appear,
    the reason is in the log, in `GET /api/plugins` and on an amber icon next to the strategy selector.
 3. If your strategy needs an LLM call to pick speakers, set
    `orchestrator_selects_speakers = True` instead of calling the model from the strategy —

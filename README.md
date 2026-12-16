@@ -181,7 +181,7 @@ python docs/render_user_manual.py
 | **Email** | lovesm135@naver.com |
 | **License** | LGPL-3.0-or-later ([LICENSE.md](LICENSE.md)) |
 
-버전 정보는 [`app/about.py`](app/about.py) 한 곳에서 단일 관리되며, 헬스체크 API를 통해서도 확인할 수 있습니다:
+버전 정보는 [`app/common/about.py`](app/common/about.py) 한 곳에서 단일 관리되며, 헬스체크 API를 통해서도 확인할 수 있습니다:
 
 ```bash
 curl -s localhost:8000/api/health

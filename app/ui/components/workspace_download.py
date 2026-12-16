@@ -24,7 +24,7 @@ from typing import Callable, Dict, List
 from nicegui import app as nicegui_app
 from nicegui import run, ui
 
-from app.workspace_files import (
+from app.workdir.files import (
     MAX_ZIP_BYTES,
     MAX_ZIP_FILES,
     WorkspaceDownloadError,

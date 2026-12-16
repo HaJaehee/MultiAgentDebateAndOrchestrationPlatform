@@ -11,7 +11,7 @@ from pydantic import ValidationError
 from app.config.env import resolve_env_vars
 from app.config.paths import DEFAULT_CONFIG_PATH
 from app.config.schema import RootConfig
-from app.errors import ConfigError
+from app.common.errors import ConfigError
 
 
 COMMENT_KEY_PREFIX = "//"

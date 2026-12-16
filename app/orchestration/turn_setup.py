@@ -7,11 +7,11 @@ from pathlib import Path
 from typing import Any, Awaitable, Callable, Coroutine, Dict, List, Optional
 
 from app.agents.base import Agent
-from app.agents.llm_context import context_budget
+from app.agents.llm.context import context_budget
 from app.agents.personas import frozen_agents, prepare_agents_for_turn
 from app.config import DEFAULT_SUB_DEBATE_ROUNDS, SKILL_NAME_PATTERN, clamp_sub_debate_rounds
 from app.database.models import SessionModel
-from app.events import EventCallback
+from app.common.events import EventCallback
 from app.orchestration import plan_gate, project_instructions, turns
 from app.orchestration.context import EngineContext
 from app.orchestration.control import TurnControl

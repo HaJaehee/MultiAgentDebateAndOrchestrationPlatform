@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from app.orchestration.strategies import get_strategy
-from app.timestamps import to_local
+from app.common.timestamps import to_local
 
 # 대화를 열 때 그리는 최근 턴 수. 폰은 카드가 많으면 버티지 못하고, 잠들었다 깨면 화면을
 # 처음부터 다시 그리므로 적게 시작합니다. "이전 턴 더 보기" 한 번에 이만큼 더 그립니다.

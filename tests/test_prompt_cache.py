@@ -1,4 +1,4 @@
-"""Claude 프롬프트 캐시 제어 마커 주입 및 캐시 효율 검증 (app/agents/llm_prompt_cache.py, ADR-045).
+"""Claude 프롬프트 캐시 제어 마커 주입 및 캐시 효율 검증 (app/agents/llm/prompt_cache.py, ADR-045).
 
 1. **마커 주입 대상 엔드포인트 판별** — Anthropic·Bedrock·Vertex·Azure 경로의 Claude 모델만 대상. 타 공급자 요청은 페이로드 불변 유지.
 2. **후보 위치 및 한도 검증** — 시스템 프롬프트, 도구 정의, 목표 메시지, 마지막 자체 발언, 도구 루프 끝. 단일 요청당 4개 상한 엄수.
@@ -20,12 +20,12 @@ import pytest
 from litellm.llms.anthropic.chat.transformation import AnthropicConfig
 from litellm.llms.bedrock.chat.converse_transformation import AmazonConverseConfig
 
-from app.agents import llm_usage
+from app.agents.llm import usage as llm_usage
 from app.agents.base import Agent
-from app.agents.llm import LLMCaller
-from app.agents.llm_context import fit_tool_loop_context, merge_consecutive_roles
-from app.agents.llm_fallback import substitute_for
-from app.agents.llm_prompt_cache import (
+from app.agents.llm.caller import LLMCaller
+from app.agents.llm.context import fit_tool_loop_context, merge_consecutive_roles
+from app.agents.llm.fallback import substitute_for
+from app.agents.llm.prompt_cache import (
     MAX_CACHE_MARKS,
     cache_mark,
     mark_goal,

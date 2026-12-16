@@ -20,7 +20,7 @@ MultiAgentDebateOrchestration/
 │   ├── memory_scoped/        세션별 격리 지식 그래프 (공식 memory 포크)
 │   └── anythingllm_kb/       AnythingLLM 사내 문서 검색 (kb)
 │
-├── bench/                    전략 비교 시나리오 (python -m app.bench)
+├── bench/                    전략 비교 시나리오 (python -m app.services.bench)
 │
 ├── conf.example.json         설정 템플릿 (저장소에 커밋)
 ├── conf.json                 실제 설정 (gitignore)
@@ -55,32 +55,36 @@ SQLite WAL 모드가 정상 동작하지 않아(데이터 파일 손상 위험) 
 
 ```text
 app/
-├── about.py                          22   앱 이름·버전·저작자 (단일 출처)
 ├── main.py                          265   조립: FastAPI 서버, lifespan(시작·종료 순서), 화면·라우터·접근 제어, CLI
-├── api.py                           296   HTTP 엔드포인트 /api/* · /agent-icon
-├── routes.py                         22   화면 주소 (체험·쉬운 화면)
-├── events.py                        115   토론 이벤트 이름표 EventType
-├── plugins.py                       224   토론 전략 및 호스트 도구 플러그인 로더 (디렉터리 및 엔트리포인트 지원, ADR-042)
-├── tool_rules.py                    125   도구 보안 규칙 문법 (read(경로) · net(호스트) …)
-├── timestamps.py                    176   발언·턴·보고서 시각 표기 (화면·문서·보고서 공용)
-├── session_ops.py                   593   세션 롤백·이어받기, 피드 기록 조회, 유휴 작업 공간 유지보수
-├── export.py                        239   대화 → 마크다운 문서
-├── export_mermaid/                        Mermaid → StarUML·HTML 변환 (외부 의존 없음)
+├── common/                                잎 계층: 다른 패키지를 거의 모르는 작은 도구 (설정만 읽음)
+│   ├── about.py                      22   앱 이름·버전·저작자 (단일 출처)
+│   ├── routes.py                     22   화면 주소 (체험·쉬운 화면)
+│   ├── events.py                    115   토론 이벤트 이름표 EventType
+│   ├── tool_rules.py                125   도구 보안 규칙 문법 (read(경로) · net(호스트) …)
+│   ├── timestamps.py                176   발언·턴·보고서 시각 표기 (화면·문서·보고서 공용)
+│   ├── security.py                  782   원격 접속 토큰, 접근 제어 미들웨어
+│   ├── code_diff.py                 234   코드 Diff 연산 엔진 (git diff 파싱, 인라인 단어 강조)
+│   ├── errors.py                     44   예외 분류의 뿌리 MadoError (모든 계층이 올리고 잡음)
+│   └── graph_store.py                14   그래프 파일 폴더 위치 data/graphs/ (외부 구동기가 경로로 쓰는 고정 표면)
+├── mermaid/                               Mermaid → StarUML·HTML 변환 (외부 의존 없음)
+│   ├── lint.py                      491   다이어그램 문법 검사·복구
 │   ├── staruml.py                   954   StarUML .mdj 변환 (순서도·클래스·시퀀스)
 │   └── standalone_html.py           715   독립 실행형 HTML 과 SVG 정리 함수
-├── mermaid_lint.py                  491   다이어그램 문법 검사·복구
-├── workspace_files.py               797   작업 공간 파일 목록·@언급·업로드·다운로드 (경로 안전장치)
-├── diagnostics.py                   394   이벤트 루프 정체 스택·브라우저 끊김 보고
-├── security.py                      782   원격 접속 토큰, 접근 제어 미들웨어
-├── headless.py                      256   헤드리스 토론 실행 코어 (REST·MCP 공용)
-├── mcp_server.py                    180   내장 MCP 서버 엔드포인트 /mcp
-├── workspace_checkpoint.py          465   작업 공간 턴 체크포인트·라운드 구간 스냅샷·롤백·세션 분기 내보내기·보존 및 GC 압축
-├── code_diff.py                     234   코드 Diff 연산 엔진 (git diff 파싱, 인라인 단어 강조)
-├── code_versions.py                  96   세션 발언 기반 코드 버전 추출 및 비교 추천 엔진
-├── session_fork.py                  291   대화 세션 분기(Fork), 비교 데이터 구성 및 결론 평가
-├── bench.py                         811   전략 벤치마크 하네스 python -m app.bench — 검사·채점·모델 행렬·실행 비교 (ADR-055)
-├── modelcheck.py                     75   모델 적합성 점검 명령줄 python -m app.modelcheck (ADR-054)
-├── graph_store.py                    14   그래프 파일 폴더 위치 data/graphs/ (외부 구동기가 경로로 쓰는 고정 표면)
+├── workdir/                               엔진 보조: 에이전트 작업 공간 도구
+│   ├── files.py                     797   작업 공간 파일 목록·@언급·업로드·다운로드 (경로 안전장치)
+│   └── checkpoint.py                465   작업 공간 턴 체크포인트·라운드 구간 스냅샷·롤백·세션 분기 내보내기·보존 및 GC 압축
+├── services/                              엔진 위 서비스 (화면을 모름)
+│   ├── api.py                       296   HTTP 엔드포인트 /api/* · /agent-icon
+│   ├── plugins.py                   224   토론 전략 및 호스트 도구 플러그인 로더 (디렉터리 및 엔트리포인트 지원, ADR-042)
+│   ├── session_ops.py               593   세션 롤백·이어받기, 피드 기록 조회, 유휴 작업 공간 유지보수
+│   ├── export.py                    239   대화 → 마크다운 문서
+│   ├── diagnostics.py               394   이벤트 루프 정체 스택·브라우저 끊김 보고
+│   ├── headless.py                  256   헤드리스 토론 실행 코어 (REST·MCP 공용)
+│   ├── mcp_server.py                180   내장 MCP 서버 엔드포인트 /mcp
+│   ├── code_versions.py              96   세션 발언 기반 코드 버전 추출 및 비교 추천 엔진
+│   ├── session_fork.py              291   대화 세션 분기(Fork), 비교 데이터 구성 및 결론 평가
+│   ├── bench.py                     811   전략 벤치마크 하네스 python -m app.services.bench — 검사·채점·모델 행렬·실행 비교 (ADR-055)
+│   └── modelcheck.py                 75   모델 적합성 점검 명령줄 python -m app.services.modelcheck (ADR-054)
 │
 ├── config/
 │   ├── __init__.py                  137   공개 API (앱은 app.config 로 가져다 씀)
@@ -106,27 +110,29 @@ app/
 │   ├── draft.py                     306   에이전트 설계도 및 프롬프트 빌더, 관리자 설정 저장
 │   ├── catalog.py                   155   도구 및 스킬 카탈로그 메타데이터 및 선택 목록
 │   ├── media.py                     454   입력 모달리티 처리: LLM 요청 직전 멀티모달 파일 주입 및 도구 반환 미디어 처리 (ADR-035)
-│   ├── llm.py                       469   LLMCaller: 호출, 폴백 판단, 단일 호출 실행
-│   ├── llm_loop.py                  630   도구 루프 (ToolLoop 상태 + 단계별 함수)
-│   ├── write_probe.py               159   중단된 파일 쓰기의 디스크 반영 여부 해시 검증 (ADR-046)
-│   ├── llm_request.py               170   시스템 프롬프트·LiteLLM 인자
-│   ├── llm_prompt_cache.py          147   Claude 프롬프트 캐시 마커 주입 (ADR-045)
-│   ├── llm_tool_calls.py            281   도구 호출 한 번: 읽기·판정·실행·기록
-│   ├── llm_recovery.py              568   잘린 답·빈 답·새어 나온 도구 호출 되살리기
-│   ├── llm_context.py               464   토큰 어림, 컨텍스트 창 맞춤
-│   ├── llm_budget.py                271   도구 상한·응답 한도 안내
-│   ├── llm_tools.py                 271   도구 명칭 해석, 파일 생성 및 부분 수정 프롬프트 지침
-│   ├── tool_loading.py              299   도구 스키마 온디맨드 지연 로딩: 스키마 분할, 동적 로드 및 세션 유지 (ADR-039)
-│   ├── tool_compaction.py           130   과거 대용량 파일 읽기 결과의 스텁(Stub) 압축 최적화 (ADR-040)
-│   ├── llm_fingerprint.py           101   거절 시 요청 지문
-│   ├── llm_usage.py                 180   토큰 및 LLM 실행 시간 계측
-│   ├── llm_types.py                  51   LLMUnavailableError, 콜백 형식
-│   ├── reasoning.py                  86   사고 과정 떼기·결론 찾기
-│   ├── llm_gate.py                  218   서버 전체·연결별 LLM 동시 요청 상한 (ADR-056)
-│   ├── llm_fallback.py              350   연결 실패 시 폴백 — 전역 모델, 지정 순서 폴백 체인 (ADR-030, ADR-056)
-│   ├── connection.py                174   모델 연결 ID, 실패 분류
-│   ├── model_status.py              394   모델 연결 상태 확인
-│   └── model_check.py               990   모델 적합성 점검 — 도구 호출·추론 분리·잘림 감지·컨텍스트 창 크기, 권고 적용 (ADR-054, ADR-056)
+│   ├── llm/                               에이전트의 LLM 호출 (models/ 를 모름)
+│   │   ├── caller.py                469   LLMCaller: 호출, 폴백 판단, 단일 호출 실행
+│   │   ├── loop.py                  630   도구 루프 (ToolLoop 상태 + 단계별 함수)
+│   │   ├── write_probe.py           159   중단된 파일 쓰기의 디스크 반영 여부 해시 검증 (ADR-046)
+│   │   ├── request.py               170   시스템 프롬프트·LiteLLM 인자
+│   │   ├── prompt_cache.py          147   Claude 프롬프트 캐시 마커 주입 (ADR-045)
+│   │   ├── tool_calls.py            281   도구 호출 한 번: 읽기·판정·실행·기록
+│   │   ├── recovery.py              568   잘린 답·빈 답·새어 나온 도구 호출 되살리기
+│   │   ├── context.py               464   토큰 어림, 컨텍스트 창 맞춤
+│   │   ├── budget.py                271   도구 상한·응답 한도 안내
+│   │   ├── tools.py                 271   도구 명칭 해석, 파일 생성 및 부분 수정 프롬프트 지침
+│   │   ├── tool_loading.py          299   도구 스키마 온디맨드 지연 로딩: 스키마 분할, 동적 로드 및 세션 유지 (ADR-039)
+│   │   ├── tool_compaction.py       130   과거 대용량 파일 읽기 결과의 스텁(Stub) 압축 최적화 (ADR-040)
+│   │   ├── fingerprint.py           101   거절 시 요청 지문
+│   │   ├── usage.py                 180   토큰 및 LLM 실행 시간 계측
+│   │   ├── types.py                  51   LLMUnavailableError, 콜백 형식
+│   │   ├── reasoning.py              86   사고 과정 떼기·결론 찾기
+│   │   ├── gate.py                  218   서버 전체·연결별 LLM 동시 요청 상한 (ADR-056)
+│   │   ├── fallback.py              350   연결 실패 시 폴백 — 전역 모델, 지정 순서 폴백 체인 (ADR-030, ADR-056)
+│   │   └── connection.py            174   모델 연결 ID, 실패 분류
+│   └── models/                            모델 목록·연결 점검·상태 판 (llm/ 위)
+│       ├── status.py                394   모델 연결 상태 확인
+│       └── check.py                 990   모델 적합성 점검 — 도구 호출·추론 분리·잘림 감지·컨텍스트 창 크기, 권고 적용 (ADR-054, ADR-056)
 │
 ├── mcp/
 │   ├── client.py                    746   stdio·HTTP 세션 하나, 도구 검색·실행
@@ -185,8 +191,8 @@ app/
 │   ├── models.py                    396   SQLAlchemy ORM
 │   └── session.py                   406   비동기 엔진·세션 팩토리, init_db, 컬럼 이관, PostgreSQL 설정
 │
-├── easy/                              비엔지니어 화면 /trial/easy (ADR-029)
-├── trial/                             체험 서버 /trial
+├── easy/                                  비엔지니어 화면 /trial/easy (ADR-029)
+├── trial/                                 체험 서버 /trial
 │
 └── ui/
     ├── run_binding.py                94   화면이 토론에 붙는 구독 (세 화면 공용)
@@ -206,22 +212,22 @@ app/
     ├── mention_input.py             221   입력창 @언급 창 (브라우저 스크립트)
     ├── diagnostics_script.py        120   브라우저 진단 보고 스크립트
     ├── math_markdown.py             266   LaTeX → MathML 마크다운
-    ├── components/roster/         5,655   로스터 패널 (control 이 조립 · state · changes · agent_cards · agent_admin · add_agent_dialog · agent_dialogs · mcp_panel · skills_panel · workspace_row · session_settings · ledger_panel · graph_row · builder_dialog · widgets · common)
-    ├── components/chat_feed/      3,218   토론 피드 (feed 가 조립 · cards · approvals · decisions · mentions · speech_actions · common)
-    ├── components/agent_builder_chat.py   111   도우미와 대화해 설계도를 채우는 부분 (전문가·쉬운 화면 공용)
+    ├── components/roster/                 5,655   로스터 패널 (control 이 조립 · state · changes · agent_cards · agent_admin · add_agent_dialog · agent_dialogs · mcp_panel · skills_panel · workspace_row · session_settings · ledger_panel · graph_row · builder_dialog · widgets · common)
+    ├── components/chat_feed/              3,218   토론 피드 (feed 가 조립 · cards · approvals · decisions · mentions · speech_actions · common)
+    ├── components/agent_builder_chat.py 111   도우미와 대화해 설계도를 채우는 부분 (전문가·쉬운 화면 공용)
     ├── components/sidebar.py        850   세션 목록
-    ├── components/artifact_viewer.py   405   산출물 탭, 복사·다운로드
-    ├── components/agent_appearance.py   257   카드 색·아이콘 편집기
+    ├── components/artifact_viewer.py 405   산출물 탭, 복사·다운로드
+    ├── components/agent_appearance.py 257   카드 색·아이콘 편집기
     ├── components/model_status.py   258   모델 연결 상태 버튼과 창, 항목별 적합성 점검 버튼·결과·권고 적용
     ├── components/access_token.py   352   원격 접속 토큰 버튼
-    ├── components/workspace_download.py   224   작업 공간 파일 다운로드 창
+    ├── components/workspace_download.py 224   작업 공간 파일 다운로드 창
     ├── components/turn_changes.py   221   턴 파일 변경 내역(Diff) 및 롤백 다이얼로그
-    ├── components/usage_chart.py   444   토큰·시간 미니 차트 및 상세 분석 다이얼로그 (ADR-048)
-    ├── components/diff_viewer.py   199   코드 변경점 뷰어 (Unified / Split 뷰 지원)
+    ├── components/usage_chart.py    444   토큰·시간 미니 차트 및 상세 분석 다이얼로그 (ADR-048)
+    ├── components/diff_viewer.py    199   코드 변경점 뷰어 (Unified / Split 뷰 지원)
     ├── components/code_compare.py   155   산출물 코드 탭 버전 간 Diff 비교 컴포넌트
-    ├── components/skill_draft_dialog.py   97   스킬 초안 생성 및 편집 창
+    ├── components/skill_draft_dialog.py 97   스킬 초안 생성 및 편집 창
     ├── components/graph_canvas.py   217   그래프 편집 캔버스
-    └── components/quiet_splitter.py    98   드래그가 가벼운 스플리터
+    └── components/quiet_splitter.py  98   드래그가 가벼운 스플리터
 ```
 
 총 49,738줄.

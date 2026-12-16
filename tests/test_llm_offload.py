@@ -16,10 +16,10 @@ from typing import Any, Dict, List
 
 import pytest
 
-import app.agents.llm as llm_module
+import app.agents.llm.caller as llm_module
 from app.agents.base import Agent
-from app.agents.llm import LLMCaller
-from app.agents.llm_usage import measuring
+from app.agents.llm.caller import LLMCaller
+from app.agents.llm.usage import measuring
 
 BUILD_SECONDS = 0.5
 

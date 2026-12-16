@@ -11,7 +11,7 @@
 * 로그인은 서명한 쿠키(`mado_trial`)로 7일 유지됩니다. 쿠키에는 방문자 id 와 발급 시각만
   들어가고, 서명 키는 `data/trial/secret.key` 에 처음 한 번 만들어 둡니다.
 
-주인 토큰(`app/security.py`)과는 서로 모릅니다. 방문자 쿠키로는 주인 화면에 들어갈 수 없고,
+주인 토큰(`app/common/security.py`)과는 서로 모릅니다. 방문자 쿠키로는 주인 화면에 들어갈 수 없고,
 주인이라도 체험 화면을 쓰려면 방문자로 로그인합니다 (자기 대화만 보이는 화면이니까요).
 """
 
@@ -39,7 +39,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import DATA_DIR
-from app.timestamps import as_utc
+from app.common.timestamps import as_utc
 from app.trial.models import TrialUserModel
 
 logger = logging.getLogger(__name__)

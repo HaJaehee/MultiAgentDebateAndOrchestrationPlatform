@@ -1,6 +1,6 @@
 # LLM Integration & LiteLLM Gateway
 
-The MADO: Multi-Agent Debate & Orchestration Platform integrates with Large Language Models via [LiteLLM](https://github.com/BerriAI/litellm), managed by the [`LLMCaller`](file:///d:/MultiAgentDebateOrchestration/app/agents/llm.py) class in [app/agents/llm.py](file:///d:/MultiAgentDebateOrchestration/app/agents/llm.py).
+The MADO: Multi-Agent Debate & Orchestration Platform integrates with Large Language Models via [LiteLLM](https://github.com/BerriAI/litellm), managed by the [`LLMCaller`](file:///d:/MultiAgentDebateOrchestration/app/agents/llm/caller.py) class in [app/agents/llm/caller.py](file:///d:/MultiAgentDebateOrchestration/app/agents/llm/caller.py).
 
 ---
 
@@ -21,8 +21,8 @@ flowchart LR
     LiteLLM --> Gateway[Corporate LLM Gateway / Proxy]
 ```
 
-### Parameter Mapping ([app/agents/llm_request.py](file:///d:/MultiAgentDebateOrchestration/app/agents/llm_request.py))
-[`build_completion_kwargs()`](file:///d:/MultiAgentDebateOrchestration/app/agents/llm_request.py) translates agent settings into LiteLLM parameters:
+### Parameter Mapping ([app/agents/llm/request.py](file:///d:/MultiAgentDebateOrchestration/app/agents/llm/request.py))
+[`build_completion_kwargs()`](file:///d:/MultiAgentDebateOrchestration/app/agents/llm/request.py) translates agent settings into LiteLLM parameters:
 - `model`: e.g. `"openai/gpt-4o"`, `"anthropic/claude-3-5-sonnet-20241022"`, `"ollama_chat/qwen2.5-coder:14b"`.
 - `api_base`: Base endpoint URL.
 - `api_key`: API token. For keyless local endpoints (Ollama, vLLM, LM Studio) that expect a non-empty string, a dummy token (`sk-no-key-required`) is provided automatically.
@@ -35,7 +35,7 @@ flowchart LR
 
 ## 2. The Multi-Turn Tool Calling Loop & Real-Time Streaming
 
-When an agent has access to MCP tools, [`_run_litellm_loop()`](file:///d:/MultiAgentDebateOrchestration/app/agents/llm_loop.py) runs an autonomous observation-thought loop up to `max_tool_iterations` (default: 30):
+When an agent has access to MCP tools, [`_run_litellm_loop()`](file:///d:/MultiAgentDebateOrchestration/app/agents/llm/loop.py) runs an autonomous observation-thought loop up to `max_tool_iterations` (default: 30):
 
 ```mermaid
 sequenceDiagram
@@ -58,7 +58,7 @@ sequenceDiagram
     Caller-->>Caller: Return Final Text & Tool Logs
 ```
 
-The loop lives in [app/agents/llm_loop.py](file:///d:/MultiAgentDebateOrchestration/app/agents/llm_loop.py) as `ToolLoopMixin`, part of
+The loop lives in [app/agents/llm/loop.py](file:///d:/MultiAgentDebateOrchestration/app/agents/llm/loop.py) as `ToolLoopMixin`, part of
 `LLMCaller`. Everything it carries from round to round — the messages as sent, the call limit, the
 effective context window, the text segments so far, the tool logs, leak retries — is one `ToolLoop` object.
 The same object is what each checkpoint saves (`snapshot`) and what a resumed speech restores (`restore`),
@@ -84,12 +84,12 @@ so the two cannot drift apart. One round is a fixed sequence of steps:
    Usage is recorded back on the loop as before. Tests: `tests/test_llm_offload.py`.
 3. **Tool Execution Streaming**: As each tool executes, the `on_tool_call` asynchronous callback dispatches events to the UI, rendering an accordion widget in the chat feed before the agent's text response finishes generating.
 4. **Nothing in the loop may end the turn** (v0.5.0). Malformed `tool_calls` are absorbed by
-   [`_parse_tool_call()`](file:///d:/MultiAgentDebateOrchestration/app/agents/llm_tool_calls.py) — object or dict
+   [`_parse_tool_call()`](file:///d:/MultiAgentDebateOrchestration/app/agents/llm/tool_calls.py) — object or dict
    shape, broken argument JSON, and a missing `tool_call_id` (which would make the *next*
    request a 400). Tool failures come back as `role: "tool"` observations via
-   [`_execute_tool_safely()`](file:///d:/MultiAgentDebateOrchestration/app/agents/llm_tool_calls.py), and a dead
+   [`_execute_tool_safely()`](file:///d:/MultiAgentDebateOrchestration/app/agents/llm/tool_calls.py), and a dead
    UI callback cannot discard the observation of a tool that actually ran
-   ([`_notify_tool_call()`](file:///d:/MultiAgentDebateOrchestration/app/agents/llm_tool_calls.py)). Only
+   ([`_notify_tool_call()`](file:///d:/MultiAgentDebateOrchestration/app/agents/llm/tool_calls.py)). Only
    `CancelledError` propagates. See
    [MCP Resilience §4](file:///d:/MultiAgentDebateOrchestration/wiki/mcp/error-handling-resilience.md).
 
@@ -108,9 +108,9 @@ classifies 500 as retryable, so a deterministic request-shape error was also ret
 surfacing. All that reached the log was the exception string, which said nothing about the request.
 
 When the endpoint will not say why, the remaining evidence is our own. Every hard failure in
-[`_complete_once()`](file:///d:/MultiAgentDebateOrchestration/app/agents/llm.py) — streaming and the
+[`_complete_once()`](file:///d:/MultiAgentDebateOrchestration/app/agents/llm/caller.py) — streaming and the
 non-streaming retry both refused — now logs a
-[`request_fingerprint()`](file:///d:/MultiAgentDebateOrchestration/app/agents/llm_fingerprint.py):
+[`request_fingerprint()`](file:///d:/MultiAgentDebateOrchestration/app/agents/llm/fingerprint.py):
 
 ```
 Request fingerprint for Senior Python Engineer (model=openai/qwen3-27b, api_base=http://gateway/v1):
@@ -166,7 +166,7 @@ never inspected before, so being cut off was invisible. Since v0.6.1.2 two cases
 (see "Reaching the limit with readable calls" below): arguments that would not parse mean the call
 really was cut and did not run; `length` with readable arguments means the calls **did** run.
 
-[`_assistant_turn()`](file:///d:/MultiAgentDebateOrchestration/app/agents/llm_tool_calls.py) replaces the verbatim
+[`_assistant_turn()`](file:///d:/MultiAgentDebateOrchestration/app/agents/llm/tool_calls.py) replaces the verbatim
 `model_dump()`: every tool call is re-serialised from the arguments **we actually executed**, so
 what leaves the process is always valid JSON. Unreadable arguments become a short
 `{"_unreadable": "인자 N자를 읽지 못해 생략했습니다"}` — sending 14KB of truncated JSON back tells
@@ -227,7 +227,7 @@ the same sizes.
 same failure next round with a slightly smaller chunk, because the thinking still takes its third.
 When reasoning is at least `REASONING_HEAVY_SHARE` (25%) of the response's output — measured in
 characters with the same yardstick as `completion_budget_report`, so the log and the notice agree —
-[`reasoning_heavy_note()`](file:///d:/MultiAgentDebateOrchestration/app/agents/llm_budget.py) adds one paragraph:
+[`reasoning_heavy_note()`](file:///d:/MultiAgentDebateOrchestration/app/agents/llm/budget.py) adds one paragraph:
 keep the reasoning short and call the tool, and do not draft the file inside the reasoning (that
 writes the same text twice). Below the threshold nothing is added; telling a model that barely
 thinks to think less is noise. JSON escaping inflates argument sizes, so the share errs low —
@@ -253,7 +253,7 @@ that cannot, is the difference between advice that works and advice that loops. 
 `edit_file` is also told that if it was changing part of an existing file, it should send only that part
 with `edit_file` (§2.5).
 
-**Which append tool, and which write tool to pair it with** ([`file_tools()`](file:///d:/MultiAgentDebateOrchestration/app/agents/llm_tools.py)).
+**Which append tool, and which write tool to pair it with** ([`file_tools()`](file:///d:/MultiAgentDebateOrchestration/app/agents/llm/tools.py)).
 `APPEND_TOOLS` is a priority list, not a set. The sandbox's `append_workspace_file` (AirgappedPySandbox
 v0.8.0) comes first because it is the only real append: the filesystem server's `edit_file` is
 find-and-replace, and used as "append" it inserts at the **first** match of a repeated line (`);`,
@@ -301,7 +301,7 @@ for new or small files, and their prompts say to prefer targeted edits. The mode
 clever about length; the tool surface simply does not invite a 14KB one-shot. Our architect tried
 one because `write_file` was in its hand and nothing had said otherwise.
 
-So [`file_writing_guidance()`](file:///d:/MultiAgentDebateOrchestration/app/agents/llm_tools.py) adds two lines
+So [`file_writing_guidance()`](file:///d:/MultiAgentDebateOrchestration/app/agents/llm/tools.py) adds two lines
 to the system prompt of agents that hold a file-writing tool — resolved by name tail, the same rule
 as `truncation_advice()`, and shaped the same three ways (append by name; split into several files
 when only an overwriting tool exists; nothing at all when the agent has no file tool, so a critic's
@@ -317,7 +317,7 @@ append tool is named, and which write tool goes with it, is decided as in §2.2;
 the next chunk.
 
 **Changing part of a file that already exists** has its own rule,
-[`file_editing_guidance()`](file:///d:/MultiAgentDebateOrchestration/app/agents/llm_tools.py), given only to
+[`file_editing_guidance()`](file:///d:/MultiAgentDebateOrchestration/app/agents/llm/tools.py), given only to
 agents that hold `edit_file` (found by name tail, so a sandbox-only agent's prompt does not grow, and read-only
 mode removes it along with the tool). The writing rule above answers "how do I get a long file out?". It never
 said what to do when three lines of a large file change, so models resent the whole file; that output is time
@@ -361,7 +361,7 @@ debate turn that used tools first is continued the same way; the piece is concat
 *truncated* segment, not onto the text from an earlier tool iteration, which stays a separate
 paragraph. Synthesis, speaker selection, diagram repair and specialist turns all reach it through
 the one `call_agent()` path.
-[`_finish_truncated_answer()`](file:///d:/MultiAgentDebateOrchestration/app/agents/llm_recovery.py) appends what was
+[`_finish_truncated_answer()`](file:///d:/MultiAgentDebateOrchestration/app/agents/llm/recovery.py) appends what was
 written so far as an `assistant` turn, adds `CONTINUE_ANSWER_INSTRUCTION`, and calls again — up to
 `max_continuations` times (default 2, ceiling 10, `0` disables it).
 
@@ -505,7 +505,7 @@ Sequential Thinking enforces deliberate reasoning before answering. Configured i
 
 ### `show_steps` decides what *people* see, not what models read
 
-When `show_steps = false`, [`_apply_show_steps()`](file:///d:/MultiAgentDebateOrchestration/app/agents/llm_request.py)
+When `show_steps = false`, [`_apply_show_steps()`](file:///d:/MultiAgentDebateOrchestration/app/agents/llm/request.py)
 strips intermediate thought steps from the recorded turn, keeping only the text after
 `## 최종 결론` / `## Final Conclusion`.
 
@@ -521,7 +521,7 @@ speaker's context. Two things followed.
   characters. Those characters were all `Thought 1: ...` preamble, so **the conclusion never
   made it in at all.**
 
-[`strip_reasoning_trace()`](file:///d:/MultiAgentDebateOrchestration/app/agents/reasoning.py) removes the
+[`strip_reasoning_trace()`](file:///d:/MultiAgentDebateOrchestration/app/agents/llm/reasoning.py) removes the
 trace at every point where a turn body becomes part of a prompt — next-speaker context,
 synthesis transcript, planning prompt, speaker selection, task dispatch — while the database
 and the timeline keep the full text. It handles both shapes: the `## 최종 결론` marker used by
@@ -542,7 +542,7 @@ Measured on a synthetic transcript (5 thoughts + conclusion, 3 specialists × 3 
 ## 4. Unreachable Endpoints Fail Loudly
 
 There is no offline simulator. When an agent cannot reach its endpoint,
-[`call_agent()`](file:///d:/MultiAgentDebateOrchestration/app/agents/llm.py) raises
+[`call_agent()`](file:///d:/MultiAgentDebateOrchestration/app/agents/llm/caller.py) raises
 `LLMUnavailableError` carrying the model, endpoint label, and the underlying error.
 
 The engine catches it per speaker and records a message with `msg_type="error"` that
@@ -557,7 +557,7 @@ arrived before the connection dropped is kept above the failure notice.
 
 ### 4.1. Falling back to the global model (opt-in, ADR-030)
 
-[app/agents/llm_fallback.py](file:///d:/MultiAgentDebateOrchestration/app/agents/llm_fallback.py).
+[app/agents/llm/fallback.py](file:///d:/MultiAgentDebateOrchestration/app/agents/llm/fallback.py).
 Agents can run on different models. When one of those connections dies, `llm.fallback.enabled` lets the
 global `llm` connection answer in its place. That is a real model answering, not an invented turn — but *who
 answered changed*, and that must be as visible as a failure. So it is off by default, an agent can refuse it
@@ -637,7 +637,7 @@ prompt caching). Before a speech the engine folds old messages into the summary,
 arrive as digests with long code referenced, so the trim rarely fires. See
 [Conversation Memory](../orchestration/context-memory.md).
 
-**The budget** ([`context_budget()`](file:///d:/MultiAgentDebateOrchestration/app/agents/llm_context.py)) is
+**The budget** ([`context_budget()`](file:///d:/MultiAgentDebateOrchestration/app/agents/llm/context.py)) is
 
 ```
 max_context_window − effective max_tokens − 512 − tool definitions
@@ -698,7 +698,7 @@ Sections 5.1 and 5.2 run once, before the loop. The loop then keeps appending �
 message per iteration plus one `tool` result per call, and a single tool output can be tens of
 kilobytes. Two things that were handled correctly before the loop were getting undone inside it.
 
-**The in-loop trim did not merge.** [`fit_tool_loop_context()`](file:///d:/MultiAgentDebateOrchestration/app/agents/llm_context.py)
+**The in-loop trim did not merge.** [`fit_tool_loop_context()`](file:///d:/MultiAgentDebateOrchestration/app/agents/llm/context.py)
 drops whole `assistant(tool_calls) + tool results` blocks, oldest first — never a bare `tool`
 message, which would be a 400 of its own. But its elision notice is a `user` message inserted
 directly after the head (`system` + the goal, also `user`), and unlike the pre-loop path its
@@ -713,7 +713,7 @@ drop both. If a dropped block held it, it is restored inside the notice (clipped
 
 **The wrap-up call dropped `tools` while the history still held tool blocks.** When the tool
 budget runs out — or when the user declines to widen the context and chooses to wrap up —
-[`_wrap_up_without_tools()`](file:///d:/MultiAgentDebateOrchestration/app/agents/llm_recovery.py) asks for a
+[`_wrap_up_without_tools()`](file:///d:/MultiAgentDebateOrchestration/app/agents/llm/recovery.py) asks for a
 final answer with no further tool use. It used to do that by omitting `tools` entirely. The
 intent was right: hand a model the list after telling it the budget is gone and it calls a tool
 anyway, and that call is discarded unexecuted.
@@ -732,7 +732,7 @@ still passes `"auto"`.
 
 ### 5.4. Sending only the tool definitions that get used (ADR-039)
 
-[app/agents/tool_loading.py](file:///d:/MultiAgentDebateOrchestration/app/agents/tool_loading.py). §5.1 made the
+[app/agents/llm/tool_loading.py](file:///d:/MultiAgentDebateOrchestration/app/agents/llm/tool_loading.py). §5.1 made the
 budget count tool definitions; this makes there be fewer of them. The design copies
 [skills](skills.md#1-progressive-disclosure): a one-line catalog per request, the full text on demand.
 
@@ -791,7 +791,7 @@ shows that before a debate, and `tool_loading.enabled: false` is the setting for
 
 ### 5.5. Compacting stale file reads (ADR-040)
 
-[app/agents/tool_compaction.py](file:///d:/MultiAgentDebateOrchestration/app/agents/tool_compaction.py). §5.3 keeps the
+[app/agents/llm/tool_compaction.py](file:///d:/MultiAgentDebateOrchestration/app/agents/llm/tool_compaction.py). §5.3 keeps the
 loop inside the window by dropping whole blocks, which also loses what the model wrote around those calls. A file read
 can usually be repeated, so it goes first. `_fit_loop_context()` calls `compact_loop_messages()` before it asks the
 person or trims anything; if compacting makes the request fit, neither happens.
@@ -849,7 +849,7 @@ round. Tests: `tests/test_tool_compaction.py`.
 
 ## 6. Usage Metering (v1.5)
 
-[app/agents/llm_usage.py](file:///d:/MultiAgentDebateOrchestration/app/agents/llm_usage.py) counts tokens and
+[app/agents/llm/usage.py](file:///d:/MultiAgentDebateOrchestration/app/agents/llm/usage.py) counts tokens and
 LLM time per speech and per turn, so cost, throughput and the effect of changes (early end, strategies,
 the [bench](../operations/bench.md)) can be measured.
 
@@ -892,7 +892,7 @@ Tests: `tests/test_llm_usage.py`, `tests/test_usage_report.py`.
 
 ## 7. Claude Prompt Cache Markers (ADR-045)
 
-[app/agents/llm_prompt_cache.py](file:///d:/MultiAgentDebateOrchestration/app/agents/llm_prompt_cache.py)
+[app/agents/llm/prompt_cache.py](file:///d:/MultiAgentDebateOrchestration/app/agents/llm/prompt_cache.py)
 adds `cache_control` markers to requests on Claude connections. LiteLLM turns them into Anthropic blocks
 or Bedrock `cachePoint`s. Where they go and why is in
 [Conversation Memory §2.5](../orchestration/context-memory.md#25-prompt-caching).
@@ -938,8 +938,8 @@ model of the cache's prefix rules. Change the prompt assembly and it fails if a 
 
 ## 8. Checking a Model Before It Joins a Debate (ADR-054)
 
-[app/agents/model_check.py](file:///d:/MultiAgentDebateOrchestration/app/agents/model_check.py) ·
-[app/modelcheck.py](file:///d:/MultiAgentDebateOrchestration/app/modelcheck.py). The connection status dialog
+[app/agents/models/check.py](file:///d:/MultiAgentDebateOrchestration/app/agents/models/check.py) ·
+[app/services/modelcheck.py](file:///d:/MultiAgentDebateOrchestration/app/services/modelcheck.py). The connection status dialog
 ([UI Components §1.3.8](../ui/components.md#138-model-connection-status)) says whether a model answers. Sections 2
 and 5 of this page are a list of things that went wrong with models that *did* answer: tool calls leaking into the
 text, an answer trapped in `reasoning_content`, a 400 on consecutive `user` turns, a window smaller than the
@@ -947,9 +947,9 @@ setting. Each was found in the middle of a debate. On a closed network a new mod
 logs have to be carried out by hand, so the same questions are now asked on the day the model arrives.
 
 ```bash
-python -m app.modelcheck                  # every connection in conf.json
-python -m app.modelcheck --agent coder    # only the connection that agent uses (repeatable)
-python -m app.modelcheck --json           # for scripts; exit code 1 when any check failed
+python -m app.services.modelcheck                  # every connection in conf.json
+python -m app.services.modelcheck --agent coder    # only the connection that agent uses (repeatable)
+python -m app.services.modelcheck --json           # for scripts; exit code 1 when any check failed
 ```
 
 The same check runs from the `적합성 점검` button on each row of the connection status dialog (owner only, one
@@ -1013,7 +1013,7 @@ requests for the large server next to it wait in the same line.
 
 `agents.<key>.max_concurrency` (default 0, unlimited; inherited from `llm.max_concurrency`) limits concurrent
 requests on **that agent's connection**. `ConnectionGates` in
-[app/agents/llm_gate.py](file:///d:/MultiAgentDebateOrchestration/app/agents/llm_gate.py) keeps one FIFO line per
+[app/agents/llm/gate.py](file:///d:/MultiAgentDebateOrchestration/app/agents/llm/gate.py) keeps one FIFO line per
 `connection_id`, so two agents on the same model share a line and an agent on another model does not.
 
 * **The request brings the limit.** Nothing is configured per connection. Each request asks whether fewer requests

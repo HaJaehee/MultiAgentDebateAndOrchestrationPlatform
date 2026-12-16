@@ -18,7 +18,7 @@ from sqlalchemy import select
 
 from app.database.models import SessionModel, TurnModel
 from app.database.session import get_session_factory, init_db
-from app.events import EventType
+from app.common.events import EventType
 from app.mcp import pool as pool_module
 from app.mcp.pool import MCPRuntimePool, RuntimeCapacityError, RuntimeWaitAborted, get_runtime_pool
 from app.orchestration.engine import OrchestratorEngine

@@ -27,7 +27,7 @@ FastAPI 엔드포인트는 **조회 전용**입니다. 토론 진행과 설정 �
 `event_loop` 은 서버 이벤트 루프가 1초 넘게 붙잡혔던 기록의 요약입니다 (횟수, 가장 긴 시간, 마지막 위치).
 자세한 스택은 `data/diagnostics/stalls.log` 에 있습니다. `MADO_DIAGNOSTICS=0` 으로 감시를 끄면 `null` 입니다.
 
-`version` 과 `author` 는 [`app/about.py`](../../../app/about.py) 한 곳에서 옵니다.
+`version` 과 `author` 는 [`app/common/about.py`](../../../app/common/about.py) 한 곳에서 옵니다.
 FastAPI 메타데이터, 화면 헤더 배지, 정보 모달(우측 상단 **ⓘ**)이 같은 값을
 읽으므로 버전을 올릴 때 한 곳만 고치면 됩니다.
 

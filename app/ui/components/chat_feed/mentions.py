@@ -7,7 +7,7 @@ from typing import Any, Callable, Optional
 from nicegui import ui
 
 from app.ui.components.chat_feed.common import MentionProvider, UploadHandler
-from app.workspace_files import MAX_UPLOAD_BYTES, UPLOAD_SUBDIR, format_size, mention_token
+from app.workdir.files import MAX_UPLOAD_BYTES, UPLOAD_SUBDIR, format_size, mention_token
 
 
 logger = logging.getLogger(__name__)

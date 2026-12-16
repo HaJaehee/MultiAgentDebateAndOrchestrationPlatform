@@ -12,7 +12,8 @@ MADOWarGame(D:\\MADOWarGame) 의 구동기는 MADO 를 수정하지 않고 아�
 쓰고, 프롬프트의 글자와 사이드바 카드의 모양으로 상황을 알아봅니다. 그런 기대도 여기서 고정합니다
 (아래 "글자와 화면 모양" 절).
 
-MADOWarGame 커밋 9e4ecf5 (2026-12-03) 의 구동기를 기준으로 맞췄습니다.
+MADOWarGame 커밋 9e4ecf5 (2026-12-03) 의 구동기를 기준으로 맞췄습니다. 2026-12-17 모듈 재배치
+(`app.agents.llm` 패키지, `app.common`·`app.services` 등) 때 경로를 옮기고 구동기도 같은 날 고쳤습니다.
 """
 
 import inspect
@@ -50,7 +51,7 @@ def test_personas_surface():
 
 def test_llm_caller_is_subclassable_at_the_completion_seam():
     """FakeBrain 은 `LLMCaller` 를 상속해 모델을 부르는 한 군데만 갈아 끼웁니다."""
-    from app.agents.llm import LLMCaller
+    from app.agents.llm.caller import LLMCaller
 
     assert _params(LLMCaller.__init__) == ["mcp_manager"]
     assert inspect.signature(LLMCaller.__init__).parameters["mcp_manager"].default is None
@@ -115,7 +116,7 @@ def test_runner_surface():
 def test_remaining_module_surface():
     from app.database.models import SessionAgentModel, SessionModel
     from app.database.session import init_db
-    from app.graph_store import graphs_dir
+    from app.common.graph_store import graphs_dir
     from app.mcp.pool import MCPRuntimePool, get_runtime_pool
     from app.orchestration.turns import failed_agents
 
@@ -221,7 +222,7 @@ def test_strategy_names_the_driver_stores():
 
 def test_message_added_event_name():
     """`match.py` 는 엔진 이벤트를 문자열 `"message_added"` 로 거릅니다."""
-    from app.events import EventType
+    from app.common.events import EventType
 
     assert EventType.MESSAGE_ADDED == "message_added"
 
@@ -232,7 +233,7 @@ def test_message_added_event_name():
 @pytest.mark.asyncio
 async def test_model_check_surface():
     """`check_connections` 와 MADOWarGame 의 `test_precheck.py` 가 쓰는 점검기 표면."""
-    from app.agents import model_check as mc
+    from app.agents.models import check as mc
 
     assert _params(mc.targets_for_agents)[:2] == ["keys", "config"]
     assert inspect.iscoroutinefunction(mc.check_target)
@@ -255,7 +256,7 @@ async def test_model_check_surface():
 
 def test_decision_caller_surface():
     """참모의 척도 질문 (`MadoBridge.score`)."""
-    from app.agents.decision import DecisionAnswer, DecisionCaller, DecisionQuestion, DecisionResponse
+    from app.agents.llm.decision import DecisionAnswer, DecisionCaller, DecisionQuestion, DecisionResponse
 
     DecisionCaller()  # 인자 없이 만듭니다
     assert inspect.iscoroutinefunction(DecisionCaller.evaluate)
@@ -272,8 +273,8 @@ def test_decision_caller_surface():
 
 
 def test_fork_and_compare_surface():
-    from app.routes import compare_url
-    from app.session_fork import ForkResult, fork_session
+    from app.common.routes import compare_url
+    from app.services.session_fork import ForkResult, fork_session
 
     assert inspect.iscoroutinefunction(fork_session)
     assert len(_params(fork_session)) == 3  # (db, 원본 대화 id, 턴 id) 를 위치 인자로
@@ -325,7 +326,7 @@ def test_wargame_graph_file_passes_and_skips_the_ledger_between_steps():
     MADOWarGame `tests/test_mado_profile.py` 의 두 시험과 같은 표면입니다 (`parse_graph`·`validate_graph`·
     `GraphScheduler`·`GraphRunner.heading_to_end`).
     """
-    from app.graph_store import graphs_dir
+    from app.common.graph_store import graphs_dir
     from app.orchestration.graph import GraphScheduler, parse_graph, validate_graph
     from app.orchestration.phases.graph import GraphRunner
 

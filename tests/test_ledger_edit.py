@@ -22,7 +22,7 @@ from app.orchestration import context_memory as memory
 from app.orchestration import ledger_edit, turns
 from app.orchestration.ledger_edit import LedgerEditError, LedgerItem, LedgerSection
 from app.orchestration.state import DebateMessage, DebateState
-from app.session_fork import fork_session
+from app.services.session_fork import fork_session
 from app.ui.components.roster.ledger_panel import LedgerPanelComponent
 from app.ui.components.roster.state import RosterState
 from tests.fake_llm import FakeLLMCaller

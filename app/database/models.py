@@ -207,11 +207,11 @@ class TurnModel(Base):
     # 해당 턴의 LLM 토큰 및 호출 소요 시간 총합 (`app/agents/llm_usage.Usage` 구조). 발언과 보조 호출을 모두 합산하며,
     # 단계 전환 시마다 갱신 저장되어 중단되거나 실패한 턴에도 누적값이 보존됩니다.
     usage: Mapped[Optional[Any]] = mapped_column(JSON, nullable=True)
-    # 작업 공간 체크포인트 (`app/workspace_checkpoint.py`): `{"start": 커밋, "end": 커밋, "changed": 변경 파일 수}`.
+    # 작업 공간 체크포인트 (`app/workdir/checkpoint.py`): `{"start": 커밋, "end": 커밋, "changed": 변경 파일 수}`.
     # 체크포인트 커밋은 워크스페이스 저장소의 `refs/mado/turns/<턴 id>/{start,end}` 참조로 관리됩니다 (git 미설치 또는 비저장소는 NULL).
     checkpoint: Mapped[Optional[Any]] = mapped_column(JSON, nullable=True)
     # 턴 완료 시점의 대화 기억 스냅샷 (`decision_ledger`·`ledger_through_id`·`transcript_summary`·`summary_through_id`).
-    # 세션 분기(fork, `app/session_fork.py`) 시 분기 기준 턴 시점의 기억을 복원하는 데 사용됩니다.
+    # 세션 분기(fork, `app/services/session_fork.py`) 시 분기 기준 턴 시점의 기억을 복원하는 데 사용됩니다.
     memory: Mapped[Optional[Any]] = mapped_column(JSON, nullable=True)
     # 사용자가 해당 턴의 결론에 남긴 평가 정보 `{"score": 1 | -1, "note": "...", "at": ISO 시각}` (세션 비교 화면, v1.5).
     rating: Mapped[Optional[Any]] = mapped_column(JSON, nullable=True)
@@ -251,7 +251,7 @@ class SpeechDraftModel(Base):
     graph_node_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
     # 발언이 실제로 시작된 시각. 이어 간 발언의 카드는 처음 시작한 시각부터 셉니다.
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
-    # 도구 루프의 상태 (`app/agents/llm_loop.py` 의 `SPEECH_STATE_VERSION`)와, 그 발언이 이미 기록한
+    # 도구 루프의 상태 (`app/agents/llm/loop.py` 의 `SPEECH_STATE_VERSION`)와, 그 발언이 이미 기록한
     # 도구 호출의 id (`tool_record_ids`).
     state: Mapped[Any] = mapped_column(JSON, default=dict)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)
@@ -422,7 +422,7 @@ class ToolCallRecordModel(Base):
     risk: Mapped[str] = mapped_column(String(20), default="", nullable=False)
     rule: Mapped[str] = mapped_column(Text, default="", nullable=False)
     approver: Mapped[str] = mapped_column(String(20), default="", nullable=False)
-    # 쓰기 도구가 파일에 남긴 변경 내역 (`app/agents/write_diff.py`, ADR-066). 비교 대상 쓰기 호출이 아니거나 실패·거부된 호출(및 이전 기록)은 NULL.
+    # 쓰기 도구가 파일에 남긴 변경 내역 (`app/agents/llm/write_diff.py`, ADR-066). 비교 대상 쓰기 호출이 아니거나 실패·거부된 호출(및 이전 기록)은 NULL.
     #   {path, new_file, added, removed, diff(변경 구간 ±3줄의 unified diff) | note(비교 생략·변경 없음 사유)}
     file_change: Mapped[Optional[Any]] = mapped_column(JSON(none_as_null=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)

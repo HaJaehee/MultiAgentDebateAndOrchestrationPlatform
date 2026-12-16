@@ -1,7 +1,7 @@
 """코드 변경점(Diff) 뷰어 컴포넌트: Unified(통합) 및 Split(좌우) 뷰, 라인 및 단어 단위 하이라이트 (ADR-043).
 
 턴 변경 내역 다이얼로그, 산출물 뷰어 코드 탭, 피드의 쓰기 도구 카드, 파일 변경 내역 창(ADR-066)에서 공통으로 사용됩니다.
-공용 피드 카드에서 참조하므로 화면 공용 계층(`SHARED_UI`)에 속하며 전문가 화면 전용 모듈을 참조하지 않습니다. Diff 연산은 `app/code_diff.py`, CSS 스타일은 `theme.py`의 `.mado-diff` 클래스를 참조합니다.
+공용 피드 카드에서 참조하므로 화면 공용 계층(`SHARED_UI`)에 속하며 전문가 화면 전용 모듈을 참조하지 않습니다. Diff 연산은 `app/common/code_diff.py`, CSS 스타일은 `theme.py`의 `.mado-diff` 클래스를 참조합니다.
 
 * 대용량 Diff 렌더링 최적화를 위해 개별 UI 컴포넌트 대신 단일 HTML 문자열로 생성합니다.
   모든 텍스트는 `_escape`를 거치며, 모델 생성물 및 작업 공간 파일의 신뢰할 수 없는 입력을 안전하게 이스케이프합니다.
@@ -16,7 +16,7 @@ from typing import Any, Awaitable, Callable, Dict, List, Mapping, Optional, Sequ
 
 from nicegui import run, ui
 
-from app.code_diff import ADD, DEL, NEW_FILE_PREVIEW_LINES, DiffHunk, DiffLine, FileDiff, parse_unified
+from app.common.code_diff import ADD, DEL, NEW_FILE_PREVIEW_LINES, DiffHunk, DiffLine, FileDiff, parse_unified
 
 UNIFIED, SPLIT = "unified", "split"
 
@@ -126,7 +126,7 @@ def render_diff(diff: FileDiff, mode: str, old_label: str = "", new_label: str =
 
 # ---------------------------------------------------------------- 개별 쓰기 도구 변경 렌더링 (ADR-066)
 
-# `app/agents/write_diff.py`의 `note` 코드별 안내 문구. UI 계층은 에이전트 계층을 import하지 않으므로 문자열 리터럴로 매핑합니다.
+# `app/agents/llm/write_diff.py`의 `note` 코드별 안내 문구. UI 계층은 에이전트 계층을 import하지 않으므로 문자열 리터럴로 매핑합니다.
 _CHANGE_NOTES = {
     "binary": "바이너리 파일이라 내용을 비교할 수 없습니다.",
     "too_large": "파일이 너무 커서 비교하지 않았습니다. 파일을 직접 열어 확인해 주세요.",

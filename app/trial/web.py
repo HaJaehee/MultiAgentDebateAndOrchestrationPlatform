@@ -2,7 +2,7 @@
 
 로그인은 NiceGUI 화면이 아니라 폼 POST 로 받습니다. 쿠키는 HTTP 응답으로만 심을 수 있는데,
 NiceGUI 화면의 버튼은 웹소켓 위에서 돌아서 응답 헤더를 만들 수 없습니다. 주인 토큰 로그인
-(`app/security.py`)과 같은 방식입니다.
+(`app/common/security.py`)과 같은 방식입니다.
 
 교차 출처 POST 는 바깥 미들웨어가 이미 막습니다 (Origin 검사).
 """
@@ -19,8 +19,8 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from app.config import get_config
 from app.database.session import get_session_factory
-from app.routes import TRIAL_HOME, TRIAL_LOGIN_PATH, TRIAL_LOGOUT_PATH
-from app.security import LOGIN_PATH as OWNER_LOGIN_PATH, VIEWER_OWNER, viewer_role
+from app.common.routes import TRIAL_HOME, TRIAL_LOGIN_PATH, TRIAL_LOGOUT_PATH
+from app.common.security import LOGIN_PATH as OWNER_LOGIN_PATH, VIEWER_OWNER, viewer_role
 from app.trial.auth import (
     MAX_NAME_LENGTH,
     MAX_PIN_LENGTH,

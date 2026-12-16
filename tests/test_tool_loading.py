@@ -6,20 +6,20 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import pytest
 
-from app.agents import llm as llm_module
-from app.agents import tool_loading
+from app.agents.llm import caller as llm_module
+from app.agents.llm import tool_loading
 from app.agents.base import Agent
-from app.agents.llm import LLMCaller
-from app.agents.llm_budget import truncation_advice
-from app.agents.llm_context import context_budget
-from app.agents.llm_tools import (
+from app.agents.llm.caller import LLMCaller
+from app.agents.llm.budget import truncation_advice
+from app.agents.llm.context import context_budget
+from app.agents.llm.tools import (
     binary_file_guidance,
     file_editing_guidance,
     file_writing_guidance,
     memory_search_tool,
     memory_write_tool,
 )
-from app.agents.tool_loading import (
+from app.agents.llm.tool_loading import (
     CALLED_BEFORE_LOADING_NOTE,
     CATALOG_LINE_CHARS,
     LOAD_TOOLS_TOOL,
@@ -531,7 +531,7 @@ def test_the_reserved_prefix_is_refused_when_adding_a_server(tmp_path):
         json.dumps({"agents": {"orchestrator": {"name": "O", "role": "R", "model": "openai/gpt-4o"}}}),
         encoding="utf-8",
     )
-    from app.errors import UserInputError
+    from app.common.errors import UserInputError
 
     with pytest.raises(UserInputError, match="예약"):
         add_mcp_server_to_conf_file("tools", "node", [], {}, True, conf)
@@ -549,7 +549,7 @@ def test_the_screen_label_names_the_tools():
 @pytest.mark.asyncio
 async def test_the_speech_counts_load_calls_and_loaded_schemas(monkeypatch):
     """불러오기 1회당 LLM 호출 한 차례를 더 소모합니다. 실제 모델이 얼마나 자주 호출하는지 보려면 횟수를 세어야 합니다."""
-    from app.agents.llm_usage import measuring
+    from app.agents.llm.usage import measuring
 
     _install(monkeypatch, [
         ("", [(LOAD_TOOLS_TOOL, {"names": ["git__git_log", "git__git_show"]})]),
@@ -566,7 +566,7 @@ async def test_the_speech_counts_load_calls_and_loaded_schemas(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_tools_that_were_already_sent_are_not_counted_as_loads(monkeypatch):
-    from app.agents.llm_usage import measuring
+    from app.agents.llm.usage import measuring
 
     _install(monkeypatch, [("", [("filesystem__read_text_file", {"path": "a.py"})]), ("끝", [])])
     with measuring() as usage:
@@ -578,7 +578,7 @@ async def test_tools_that_were_already_sent_are_not_counted_as_loads(monkeypatch
 @pytest.mark.asyncio
 async def test_a_resumed_speech_does_not_count_its_restored_tools_again(monkeypatch):
     """중단된 발언을 이어 갈 때 복원하는 도구는 새로 불러온 것으로 치지 않습니다."""
-    from app.agents.llm_usage import measuring
+    from app.agents.llm.usage import measuring
 
     saved: List[Dict[str, Any]] = []
     _install(monkeypatch, [("", [(LOAD_TOOLS_TOOL, {"names": ["git__git_log"]})]), ("끝", [])])

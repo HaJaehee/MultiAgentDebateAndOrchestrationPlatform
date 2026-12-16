@@ -176,7 +176,7 @@ the rule for `diagnostician`; the confirm dialog says so.
 
 The add dialog's **LLM 설정** and the card's **모델** dialog (System 2) share one picker,
 [app/ui/components/model_picker.py](file:///d:/MultiAgentDebateOrchestration/app/ui/components/model_picker.py), backed by
-[app/agents/model_catalog.py](file:///d:/MultiAgentDebateOrchestration/app/agents/model_catalog.py). It replaces four
+[app/agents/models/catalog.py](file:///d:/MultiAgentDebateOrchestration/app/agents/models/catalog.py). It replaces four
 free-text fields (model, provider, API URL, a plaintext key override) that required knowing LiteLLM's
 `provider/model` spelling and the name of the right `.env` variable.
 
@@ -206,7 +206,7 @@ exists. Labels carry the product name: `OpenAI (ChatGPT · GPT)`, `Anthropic (Cl
 its LiteLLM built-in list is shown instead, and a note under the connection names the variable to add. An entry
 saved that way (`api_key: "${ANTHROPIC_API_KEY}"` with the variable still empty) reopens on that provider, not on the
 global connection. Variable names and default addresses follow LiteLLM
-([model_catalog.py](file:///d:/MultiAgentDebateOrchestration/app/agents/model_catalog.py) `PROVIDERS`). Cohere chat
+([models/catalog.py](file:///d:/MultiAgentDebateOrchestration/app/agents/models/catalog.py) `PROVIDERS`). Cohere chat
 models are listed under `cohere_chat` in the built-in list, which is now read for `cohere`.
 
 **Models** (second dropdown, searchable): `✎ 모델 직접 입력` is always the first entry, then the server's live

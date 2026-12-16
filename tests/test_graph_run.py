@@ -174,7 +174,7 @@ def test_the_turn_to_draw_is_the_running_one_or_the_last_graph_turn():
 
 
 def test_the_markdown_export_names_the_node_of_each_speech():
-    from app.export import build_session_markdown
+    from app.services.export import build_session_markdown
 
     session = {"title": "그래프", "strategy": "graph_debate", "graph_snapshot": parse_graph(example()).dump()}
     base = {"sender_key": "coder", "sender_name": "Senior Engineer", "sender_role": "Impl", "msg_type": "agent"}

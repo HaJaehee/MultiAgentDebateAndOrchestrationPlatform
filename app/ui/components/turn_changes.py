@@ -4,7 +4,7 @@
 변경된 파일 목록에서 항목을 선택하면 Unified/Split 뷰로 변경 사항(Diff)을 확인할 수 있으며(`DiffViewer`, ADR-043),
 라운드 경계 스냅샷이 존재하는 턴은 턴 전체 및 개별 라운드별 구간을 선택하여 조회할 수 있습니다.
 `이 턴 되돌리기`를 통해 해당 턴에서 변경된 모든 파일을 턴 시작 전 상태로 안전하게 복원합니다
-(`app/workspace_checkpoint.py`, `app/session_ops.revert_turn_files`).
+(`app/workdir/checkpoint.py`, `app/session_ops.revert_turn_files`).
 
 * 해당 대화 세션이 실행 중인 동안에는 충돌 방지를 위해 되돌리기가 제한됩니다.
 * 턴 완료 이후 외부에서 추가로 수정된 파일이 발견되면 롤백을 중단하고 충돌 파일 목록을 안내합니다.
@@ -19,11 +19,11 @@ from typing import Any, Callable, Coroutine, Dict, List, Optional
 
 from nicegui import run, ui
 
-from app.code_diff import parse_unified
-from app.session_ops import TurnChanges, revert_turn_files, turn_changes, turn_file_diff
-from app.timestamps import to_local
+from app.common.code_diff import parse_unified
+from app.services.session_ops import TurnChanges, revert_turn_files, turn_changes, turn_file_diff
+from app.common.timestamps import to_local
 from app.ui.components.diff_viewer import SPLIT, DiffViewer
-from app.workspace_checkpoint import FileChange, Segment
+from app.workdir.checkpoint import FileChange, Segment
 
 logger = logging.getLogger(__name__)
 

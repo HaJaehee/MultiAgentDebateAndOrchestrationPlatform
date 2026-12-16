@@ -19,7 +19,7 @@ from app.database.models import (
     SpeechCommentModel,
     utc_now,
 )
-from app.errors import UserInputError
+from app.common.errors import UserInputError
 
 MAX_QUOTE_CHARS = 1000
 MAX_COMMENT_CHARS = 4000

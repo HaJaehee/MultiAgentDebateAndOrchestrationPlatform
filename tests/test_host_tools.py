@@ -14,7 +14,7 @@ from typing import Any, Dict, Iterator, List, Optional, Sequence, Tuple
 import pytest
 
 from app.agents import host_tools as host_tools_module
-from app.agents import llm as llm_module
+from app.agents.llm import caller as llm_module
 from app.agents.ask_user import ASK_USER_TOOL, asking
 from app.agents.base import Agent
 from app.agents.consultation import CONSULT_AGENT_TOOL, consultation_scope
@@ -32,9 +32,9 @@ from app.agents.host_tools import (
     run_host_tool,
     unregister_host_tool,
 )
-from app.agents.llm import LLMCaller
+from app.agents.llm.caller import LLMCaller
 from app.agents.skills import LOAD_SKILL_TOOL
-from app.agents.tool_loading import LOAD_TOOLS_TOOL
+from app.agents.llm.tool_loading import LOAD_TOOLS_TOOL
 from app.config import RESERVED_SERVER_NAMES, RootConfig
 from app.mcp.client import clip_tool_output
 from app.mcp.policy import ToolMeta, UNKNOWN, profile_call

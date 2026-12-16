@@ -1,6 +1,6 @@
 """발언 모아 보기 창의 필터링 규칙 테스트 (`app/ui/focus/filter.py`)."""
 
-from app.events import EventType
+from app.common.events import EventType
 from app.ui.focus.filter import FocusFilter, latest_turn_id, parse_agent_keys, speaker_line
 
 

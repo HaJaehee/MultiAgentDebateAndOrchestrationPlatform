@@ -34,7 +34,7 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 from sqlalchemy import func, insert, select
 
 from app.database.models import LedgerRevisionModel, new_id, utc_now
-from app.events import EventCallback, EventType
+from app.common.events import EventCallback, EventType
 from app.orchestration import context_memory as memory
 
 logger = logging.getLogger(__name__)

@@ -10,9 +10,9 @@ from typing import Any, Callable, Dict, List, Optional, Sequence
 
 from app.agents.base import Agent
 from app.agents.media import MODALITY_LABELS
-from app.agents.reasoning import NATIVE_REASONING_HEADER, strip_reasoning_trace
+from app.agents.llm.reasoning import NATIVE_REASONING_HEADER, strip_reasoning_trace
 from app.agents.skills import visible_skill_names
-from app.mermaid_lint import diagram_kind, STYLE_LINE_RE
+from app.mermaid.lint import diagram_kind, STYLE_LINE_RE
 
 # 코드 펜스를 여는 줄. 줄 머리(들여쓰기 허용)의 ``` 또는 ~~~ 세 개 이상, 언어, 그리고
 # 뒤따르는 정보 문자열(```` ```mermaid title="흐름" ````). 백틱 펜스의 정보에는 백틱이

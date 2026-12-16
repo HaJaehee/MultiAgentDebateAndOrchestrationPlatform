@@ -11,8 +11,8 @@ from typing import TYPE_CHECKING, Awaitable, Callable, Dict, Optional
 
 from nicegui import ui
 
-from app.agents.llm_usage import usage_line
-from app.events import TURN_END_EVENTS, Event, EventType, runtime_queue_label
+from app.agents.llm.usage import usage_line
+from app.common.events import TURN_END_EVENTS, Event, EventType, runtime_queue_label
 from app.orchestration import project_instructions
 from app.orchestration.graph_run import GraphRunTracker, node_labels
 from app.ui.components.sidebar import event_changes_session_list

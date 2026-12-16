@@ -16,9 +16,9 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence
 from sqlalchemy import select, update
 
 from app.agents.base import Agent
-from app.agents.connection import CONNECTION_FIELDS, connection_id, global_entry
-from app.agents.llm_fallback import substitute_for
-from app.agents.reasoning import strip_reasoning_trace
+from app.agents.llm.connection import CONNECTION_FIELDS, connection_id, global_entry
+from app.agents.llm.fallback import substitute_for
+from app.agents.llm.reasoning import strip_reasoning_trace
 from app.config import LLMConfig
 from app.database.models import (
     TURN_RUNNING,
@@ -28,7 +28,7 @@ from app.database.models import (
     TurnModel,
     utc_now,
 )
-from app.errors import UserInputError
+from app.common.errors import UserInputError
 from app.orchestration import turns
 from app.orchestration.record_fields import field_of
 

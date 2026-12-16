@@ -41,7 +41,7 @@ from app.config import (
     strip_comment_keys,
     write_conf_file,
 )
-from app.errors import UserInputError
+from app.common.errors import UserInputError
 
 logger = logging.getLogger(__name__)
 

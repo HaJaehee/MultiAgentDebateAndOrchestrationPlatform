@@ -232,7 +232,7 @@ Get-Content MANIFEST.txt | Where-Object { $_ -notmatch '^#' } | ForEach-Object {
 **1단계: 적합성 점검 (1분, 요청 8건).** 설치본에 이미 포함되어 있습니다.
 
 ```bat
-python_runtime\python.exe -m app.modelcheck
+python_runtime\python.exe -m app.services.modelcheck
 ```
 
 도구 호출이 `tool_calls`로 반환되는지, 추론이 본문과 분리되어 오는지, 잘린 응답을 알려 주는지, 서버의 컨텍스트 창이 설정보다
@@ -262,8 +262,8 @@ python_runtime\python.exe -m pytest real_llm_tests -m acceptance -q -p no:cachep
 시나리오 파일에 요청 하나와 변형들을 작성하고, `matrix`로 에이전트별 모델 목록을 지정하면 조합마다 한 턴씩 실행합니다.
 
 ```bat
-python_runtime\python.exe -m app.bench run bench\small-impl.json
-python_runtime\python.exe -m app.bench diff data\bench\<이전>\result.json data\bench\<이후>\result.json
+python_runtime\python.exe -m app.services.bench run bench\small-impl.json
+python_runtime\python.exe -m app.services.bench diff data\bench\<이전>\result.json data\bench\<이후>\result.json
 ```
 
 보고서(`data/bench/<실행 ID>/report.md`)에는 토큰·소요 시간과 함께 **검사**(만든 스크립트가 실제로 동작하는지 같은 결정적 확인)와

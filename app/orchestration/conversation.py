@@ -10,15 +10,15 @@ from typing import Any, Dict, List, Optional
 from sqlalchemy import update
 
 from app.agents.base import Agent
-from app.agents.llm_context import context_budget, estimate_tokens
-from app.agents.llm_tools import memory_search_tool
-from app.agents.reasoning import strip_reasoning_trace
+from app.agents.llm.context import context_budget, estimate_tokens
+from app.agents.llm.tools import memory_search_tool
+from app.agents.llm.reasoning import strip_reasoning_trace
 from app.database.models import SessionModel, TurnModel
-from app.events import EventCallback, EventType
+from app.common.events import EventCallback, EventType
 from app.orchestration import context_memory as memory, diagnostic_loop, ledger_history, observed, plan_gate, turns
 from app.orchestration.context import EngineContext
 from app.orchestration.state import DebateMessage, DebateState
-from app.workspace_files import mention_token
+from app.workdir.files import mention_token
 
 logger = logging.getLogger(__name__)
 
@@ -133,7 +133,7 @@ class ConversationMemory:
             await db.execute(
                 update(SessionModel).where(SessionModel.id == state.session_id).values(**values)
             )
-            # 해당 턴 완료 시점의 대화 기억을 턴 레코드에도 보관합니다 (세션 분기 시 과거 기억 복원용, `app/session_fork.py`).
+            # 해당 턴 완료 시점의 대화 기억을 턴 레코드에도 보관합니다 (세션 분기 시 과거 기억 복원용, `app/services/session_fork.py`).
             if state.turn_id:
                 await db.execute(update(TurnModel).where(TurnModel.id == state.turn_id).values(memory=remembered))
             await db.commit()

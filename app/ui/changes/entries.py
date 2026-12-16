@@ -12,7 +12,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Dict, Iterable, List, Optional
 
-from app.agents.write_probe import WRITE_MODES
+from app.agents.llm.write_probe import WRITE_MODES
 from app.mcp.policy import KNOWN_TOOLS
 from app.ui.focus.filter import latest_turn_id
 
@@ -39,7 +39,7 @@ class ChangeEntry:
     tool_name: str
     status: str
     path: str
-    # 성공한 호출의 파일 변경 정보 (`app/agents/write_diff.py`). 미적용 호출이거나 저장된 변경 내역이 없으면(이전 기록·비교 비대상 호출 등) None.
+    # 성공한 호출의 파일 변경 정보 (`app/agents/llm/write_diff.py`). 미적용 호출이거나 저장된 변경 내역이 없으면(이전 기록·비교 비대상 호출 등) None.
     change: Optional[Dict[str, Any]]
 
     @property

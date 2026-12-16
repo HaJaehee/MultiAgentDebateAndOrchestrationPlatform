@@ -21,7 +21,7 @@ from app.orchestration import context_memory as memory
 from app.orchestration import turns
 from app.orchestration.engine import OrchestratorEngine
 from app.orchestration.state import DebateMessage
-from app.session_ops import continue_session, strip_speech_refs
+from app.services.session_ops import continue_session, strip_speech_refs
 from app.ui.math_markdown import render_markdown
 from tests.test_context_memory import DB_URL, Recorder, _make_session, _pool
 
@@ -187,7 +187,7 @@ async def test_continuing_a_conversation_drops_speech_numbers_from_the_ledger():
 
 
 def test_the_export_header_carries_the_speech_number():
-    from app.export import build_session_markdown
+    from app.services.export import build_session_markdown
 
     md = build_session_markdown(
         {"title": "T", "strategy": "sequential_debate"},

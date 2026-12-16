@@ -25,7 +25,7 @@ from typing import List, Optional
 from nicegui import run, ui
 
 from app.config import PROJECT_ROOT
-from app.security import (
+from app.common.security import (
     LOCKOUT_SECONDS,
     LOGOUT_PATH,
     MAX_FAILURES,

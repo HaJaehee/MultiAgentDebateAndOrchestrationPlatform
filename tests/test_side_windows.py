@@ -16,7 +16,7 @@ from nicegui import ui
 
 from app.database.models import MessageModel, SessionModel
 from app.database.session import get_session_factory, init_db
-from app.events import EventType
+from app.common.events import EventType
 from app.ui.changes.page import ChangesPage
 from app.ui.focus.page import FocusPage
 from app.ui.mobile.page import MobileSessionPage

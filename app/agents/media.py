@@ -23,7 +23,7 @@ from typing import Any, Dict, Iterable, Iterator, List, Optional, Sequence, Tupl
 
 from app.config import INPUT_MODALITIES
 from app.mcp.client import MAX_TOOL_OUTPUT_CHARS, clip_tool_output
-from app.workspace_files import WorkspacePathError, format_size, safe_workspace_path
+from app.workdir.files import WorkspacePathError, format_size, safe_workspace_path
 
 logger = logging.getLogger(__name__)
 

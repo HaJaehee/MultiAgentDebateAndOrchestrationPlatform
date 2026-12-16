@@ -47,7 +47,7 @@ async def _finish(run, timeout: float) -> None:
 
 @pytest.fixture(scope="module")
 def waiting(mado):
-    from app.events import WAITING_CHANNEL
+    from app.common.events import WAITING_CHANNEL
     from app.orchestration.runner import get_debate_runner
 
     async def go():
@@ -276,7 +276,8 @@ def test_adr044_stopping_while_in_line_leaves_no_turn_behind(mado, queued):
 @pytest.mark.adr(44)
 def test_adr044_expired_checkpoints_are_dropped_db_first(mado, queued):
     """보존 기준을 0 으로 좁혀 방금 끝난 턴을 "만료" 로 만들고, 유휴 훅이 부르는 것과 같은 정리를 돌립니다."""
-    from app import session_ops, workspace_checkpoint
+    from app.services import session_ops
+    from app.workdir import checkpoint as workspace_checkpoint
 
     first = queued["first"]
     workspace = mado.workspaces / "queue-first"

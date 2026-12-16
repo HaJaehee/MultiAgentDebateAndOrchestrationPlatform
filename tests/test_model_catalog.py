@@ -1,4 +1,4 @@
-"""모델 고르기 (app/agents/model_catalog.py, app/ui/components/model_picker.py).
+"""모델 고르기 (app/agents/models/catalog.py, app/ui/components/model_picker.py).
 
 1. `.env` 의 Provider 키와 이미 적힌 OpenAI 호환 서버가 연결 후보가 되고, 키는 값이 아니라 `${VAR}` 참조로만 다룬다.
 2. 에이전트에 적힌 값을 어느 연결·모델로 볼지 정한다 (비어 있게 풀리는 참조는 상속으로 본다).
@@ -12,10 +12,10 @@ import httpx
 import pytest
 from nicegui import ui
 
-from app.agents import model_catalog as mc
-from app.agents.model_status import ModelStatus
+from app.agents.models import catalog as mc
+from app.agents.models.status import ModelStatus
 from app.config import LLMConfig
-from app.errors import UserInputError
+from app.common.errors import UserInputError
 from app.ui.components import model_picker as mp
 
 GEMINI_SECRET = "AIza-gemini-secret-value-0001"

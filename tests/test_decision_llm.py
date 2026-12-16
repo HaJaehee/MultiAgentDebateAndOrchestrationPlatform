@@ -23,16 +23,17 @@ import httpx
 import pytest
 from nicegui import ui
 
-from app import api as api_module
-from app import graph_store
+from app.services import api as api_module
+from app.common import graph_store
 from app.orchestration import graph_files
-from app.agents import llm_fallback, llm_usage, model_status
+from app.agents.llm import fallback as llm_fallback, usage as llm_usage
+from app.agents.models import status as model_status
 from app.agents import pool as pool_module
 from app.agents.base import Agent
-from app.agents.connection import AUTH, MODEL, OK, RATE_LIMITED, SERVER_ERROR, classify
-from app.agents.decision import DecisionCaller, DecisionHTTPStatusError, DecisionQuestion
-from app.agents.llm import LLMCaller
-from app.agents.llm_types import LLMUnavailableError
+from app.agents.llm.connection import AUTH, MODEL, OK, RATE_LIMITED, SERVER_ERROR, classify
+from app.agents.llm.decision import DecisionCaller, DecisionHTTPStatusError, DecisionQuestion
+from app.agents.llm.caller import LLMCaller
+from app.agents.llm.types import LLMUnavailableError
 from app.agents.pool import AgentPool, get_agent_pool
 from app.config import (
     PROJECT_ROOT,

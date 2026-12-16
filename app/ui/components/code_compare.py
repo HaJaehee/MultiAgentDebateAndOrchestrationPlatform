@@ -11,8 +11,8 @@ from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
 
 from nicegui import run, ui
 
-from app.code_diff import diff_texts
-from app.code_versions import CodeVersion, artifact_versions, earlier_versions
+from app.common.code_diff import diff_texts
+from app.services.code_versions import CodeVersion, artifact_versions, earlier_versions
 from app.ui.components.diff_viewer import SPLIT, UNIFIED, DiffViewer
 
 logger = logging.getLogger(__name__)

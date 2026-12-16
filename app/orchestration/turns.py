@@ -47,14 +47,14 @@ from app.database.models import (
     TurnModel,
     utc_now,
 )
-from app.agents.llm_loop import SPEECH_STATE_VERSION
-from app.agents.llm_usage import Usage
+from app.agents.llm.loop import SPEECH_STATE_VERSION
+from app.agents.llm.usage import Usage
 from app.mcp.manager import compose_scope
 from app.mcp.policy import EARLIER_RESULTS_SOURCE, wrap_untrusted
 from app.orchestration.graph import Activation, GraphScheduler, GraphSpec
 from app.orchestration.graph_run import OUTPUT_PORTS
 from app.orchestration.record_fields import field_of
-from app.timestamps import _as_datetime
+from app.common.timestamps import _as_datetime
 
 logger = logging.getLogger(__name__)
 

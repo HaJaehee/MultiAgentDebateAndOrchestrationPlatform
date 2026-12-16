@@ -23,11 +23,11 @@ from typing import Any, Dict, List, Optional, Tuple
 import pytest
 from sqlalchemy import select
 
-import app.agents.llm as llm_module
-from app.agents import write_probe
+import app.agents.llm.caller as llm_module
+from app.agents.llm import write_probe
 from app.agents.base import Agent
-from app.agents.llm import LLMCaller
-from app.agents.llm_loop import (
+from app.agents.llm.caller import LLMCaller
+from app.agents.llm.loop import (
     FILES_DRIFTED_NOTICE,
     SPEECH_STATE_VERSION,
     UNKNOWN_TOOL_RESULT,

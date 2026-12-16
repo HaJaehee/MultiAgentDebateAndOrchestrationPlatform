@@ -31,7 +31,7 @@ from app.database.models import (
 )
 from app.database.session import get_session_factory, init_db
 from app.mcp.manager import carry_over_memory_graph
-from app.session_ops import (
+from app.services.session_ops import (
     HANDOFF_TITLE_SUFFIX,
     build_handoff_note,
     continue_session,
@@ -297,7 +297,7 @@ def test_carrying_onto_itself_is_refused():
 @pytest.mark.asyncio
 async def test_a_failed_graph_copy_does_not_stop_the_handoff(monkeypatch):
     """그래프를 못 옮겼다고 새 대화를 못 만들 이유는 없습니다."""
-    import app.session_ops as ops
+    import app.services.session_ops as ops
 
     def _explode(*a, **kw):
         raise OSError("disk on fire")

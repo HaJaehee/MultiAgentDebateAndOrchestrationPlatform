@@ -109,8 +109,8 @@ sequenceDiagram
 
 | Concern | Location |
 | :--- | :--- |
-| Session/persona/note creation | [`continue_session()`](file:///d:/MultiAgentDebateOrchestration/app/session_ops.py) |
-| Note text | [`build_handoff_note()`](file:///d:/MultiAgentDebateOrchestration/app/session_ops.py) |
+| Session/persona/note creation | [`continue_session()`](file:///d:/MultiAgentDebateOrchestration/app/services/session_ops.py) |
+| Note text | [`build_handoff_note()`](file:///d:/MultiAgentDebateOrchestration/app/services/session_ops.py) |
 | Graph directory resolution | [`memory_graph_dir()`](file:///d:/MultiAgentDebateOrchestration/app/mcp/manager.py) — finds whichever server declares `MEMORY_GRAPH_DIR`, so renaming the server key does not break it |
 | Graph copy | [`carry_over_memory_graph()`](file:///d:/MultiAgentDebateOrchestration/app/mcp/manager.py) |
 | UI entry point | `»` (새 대화로 이어가기) button per session card in [`SessionSidebar`](file:///d:/MultiAgentDebateOrchestration/app/ui/components/sidebar.py) |
@@ -132,7 +132,7 @@ sequenceDiagram
 Continuing (above) **drops** the transcript and keeps the conclusion — the remedy for a full context.
 Forking is the opposite: it **keeps everything up to a chosen turn** and lets that point be replayed with
 another strategy, other participants or other models, then compared side by side.
-Code: [app/session_fork.py](file:///d:/MultiAgentDebateOrchestration/app/session_fork.py).
+Code: [app/services/session_fork.py](file:///d:/MultiAgentDebateOrchestration/app/services/session_fork.py).
 
 | | Continue (`»`) | Fork (conclusion card, `call_split`) |
 | :--- | :--- | :--- |

@@ -14,7 +14,7 @@ from nicegui import ui
 
 from app.agents.catalog import Option
 from app.agents.draft import AgentDraft, ask_builder, merge_draft, sanitize_draft, split_reply, streaming_text, with_draft
-from app.agents.llm_types import LLMUnavailableError
+from app.agents.llm.types import LLMUnavailableError
 from app.ui.math_markdown import MathMarkdown
 
 logger = logging.getLogger(__name__)

@@ -1,4 +1,4 @@
-"""모델 적합성 점검 (app/agents/model_check.py, app/modelcheck.py, ADR-054).
+"""모델 적합성 점검 (app/agents/models/check.py, app/services/modelcheck.py, ADR-054).
 
 실제 LiteLLM이 로컬 모의 서버를 호출하도록 해 검증합니다. 모의 서버는 모델 이름으로 "어떤 서버인지"를 결정합니다.
 
@@ -20,10 +20,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import httpx
 import pytest
 
-from app.agents import model_check as mc
-from app.agents import model_status as ms
-from app.agents.llm_gate import LLMGate
-from app.agents.tool_loading import LOAD_TOOLS_TOOL
+from app.agents.models import check as mc
+from app.agents.models import status as ms
+from app.agents.llm.gate import LLMGate
+from app.agents.llm.tool_loading import LOAD_TOOLS_TOOL
 from app.config import DecisionLLMConfig, RootConfig
 
 SHARED_KEY = "sk-shared-secret-0001"
@@ -612,7 +612,7 @@ def restore_config():
 async def test_the_command_line_prints_a_report_and_exits_by_the_worst_result(
     server, gate, tmp_path, capsys, restore_config,
 ):
-    from app import modelcheck
+    from app.services import modelcheck
 
     assert await modelcheck._main(["--config", _write_conf(tmp_path, server, "good")]) == 0  # noqa: SLF001
     out = capsys.readouterr().out
@@ -626,7 +626,7 @@ async def test_the_command_line_prints_a_report_and_exits_by_the_worst_result(
 
 @pytest.mark.asyncio
 async def test_the_command_line_can_pick_agents_and_rejects_unknown_ones(server, gate, tmp_path, capsys, restore_config):
-    from app import modelcheck
+    from app.services import modelcheck
 
     conf = _write_conf(tmp_path, server, "good", agents={
         "orchestrator": {"name": "Orchestrator", "role": "Moderator"},

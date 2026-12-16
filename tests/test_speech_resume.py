@@ -21,11 +21,11 @@ from typing import Any, Dict, List, Optional
 import pytest
 from sqlalchemy import select
 
-import app.agents.llm as llm_module
-from app.agents import llm_usage
+import app.agents.llm.caller as llm_module
+from app.agents.llm import usage as llm_usage
 from app.agents.base import Agent
-from app.agents.llm import LLMCaller
-from app.agents.llm_loop import (
+from app.agents.llm.caller import LLMCaller
+from app.agents.llm.loop import (
     RESUMED_SPEECH_NOTICE,
     SPEECH_STATE_VERSION,
     UNKNOWN_TOOL_RESULT,
@@ -43,7 +43,7 @@ from app.database.session import get_session_factory, init_db
 from app.orchestration import turns
 from app.orchestration.control import TurnControl
 from app.orchestration.usage_report import load_usage_report
-from app.session_ops import discard_turn
+from app.services.session_ops import discard_turn
 from tests.fake_llm import FakeLLMCaller
 from tests.test_turn_resume import DB_URL, REQUEST, _engine, _session
 

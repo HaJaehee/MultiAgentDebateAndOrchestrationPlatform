@@ -20,17 +20,17 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 from nicegui import ui
 from sqlalchemy import select
 
-from app.about import APP_SHORT_NAME
+from app.common.about import APP_SHORT_NAME
 from app.agents.personas import session_roster_agents
 from app.agents.pool import get_agent_pool
 from app.database.models import ArtifactModel, SessionModel
-from app.events import Event, EventType
-from app.headless import list_sessions
+from app.common.events import Event, EventType
+from app.services.headless import list_sessions
 from app.orchestration.graph_run import node_labels
 from app.orchestration.runner import get_debate_runner
 from app.orchestration.turn_run import TurnRun, WaitingRequest
-from app.routes import MOBILE_PAGE, mobile_url
-from app.security import LOGOUT_PATH, client_is_local
+from app.common.routes import MOBILE_PAGE, mobile_url
+from app.common.security import LOGOUT_PATH, client_is_local
 from app.ui.attention import WaitingTabTitle, waiting_text
 from app.ui.components.artifact_viewer import ArtifactViewer
 from app.ui.components.chat_feed.cards import CardTimeline

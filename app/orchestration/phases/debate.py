@@ -14,11 +14,11 @@ import logging
 from typing import TYPE_CHECKING, Any, Awaitable, Callable, Dict, List, Optional, Set, Tuple
 
 from app.agents.base import Agent
-from app.agents.llm_context import context_budget
-from app.agents.llm_types import LLMUnavailableError
-from app.agents.reasoning import strip_reasoning_trace
+from app.agents.llm.context import context_budget
+from app.agents.llm.types import LLMUnavailableError
+from app.agents.llm.reasoning import strip_reasoning_trace
 from app.config import ORCHESTRATOR_KEY
-from app.events import EventType
+from app.common.events import EventType
 from app.orchestration import context_memory as memory, diagnostic_loop, ledger_history, turns
 from app.orchestration.phases.base import PhaseExecutor
 from app.orchestration.phases.graph import GraphRunner

@@ -45,7 +45,7 @@ from app.config import (
     strip_comment_keys,
 )
 from app.database.models import SessionAgentModel, SessionModel
-from app.errors import ConfigError, UserInputError
+from app.common.errors import ConfigError, UserInputError
 from app.trial.models import TrialSessionModel
 
 

@@ -64,7 +64,7 @@ class TurnControl:
     """단일 턴의 정지 요청 및 개입 메모를 관리하는 제어 큐."""
 
     def __init__(self, *, attended: bool = True) -> None:
-        # 사용자가 UI에서 이 턴을 대화형으로 모니터링하며 응답할 수 있는지 여부 (attended). API 및 MCP를 통한 헤드리스 실행은 기본 False입니다 (`app/api.py`).
+        # 사용자가 UI에서 이 턴을 대화형으로 모니터링하며 응답할 수 있는지 여부 (attended). API 및 MCP를 통한 헤드리스 실행은 기본 False입니다 (`app/services/api.py`).
         # False인 경우 대화형 승인 다이얼로그(계획/도구 승인, 에이전트 질문 등)를 띄우지 않고 무인 실행 규칙을 따릅니다 (단, 외부 중단 및 개입 메모는 수신 가능).
         self.attended = attended
         self._stop_requested = False

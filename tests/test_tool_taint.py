@@ -1,4 +1,4 @@
-"""외부 콘텐츠 보안 래퍼 표시 및 발언 단위 오염 추적 테스트 (`app/mcp/policy.py`, `app/agents/llm_loop.py`, ADR-047).
+"""외부 콘텐츠 보안 래퍼 표시 및 발언 단위 오염 추적 테스트 (`app/mcp/policy.py`, `app/agents/llm/loop.py`, ADR-047).
 
 설계 불변식(Design Invariants) 및 검증 목표:
 
@@ -18,16 +18,16 @@ from typing import Any, Dict, List, Sequence
 
 import pytest
 
-import app.agents.llm_tool_calls as tool_calls_module
+import app.agents.llm.tool_calls as tool_calls_module
 import app.orchestration.tool_gate as gate_module
 from app.agents.base import Agent
 from app.agents.consultation import CONSULT_AGENT_TOOL, consultation_scope
-from app.agents.llm import LLMCaller
-from app.agents.llm_loop import ToolLoop
+from app.agents.llm.caller import LLMCaller
+from app.agents.llm.loop import ToolLoop
 from app.agents.media import TOOL_MEDIA_HEADER
-from app.agents.tool_compaction import compacted_output
+from app.agents.llm.tool_compaction import compacted_output
 from app.config import RootConfig
-from app.events import EventType
+from app.common.events import EventType
 from app.mcp import manager as manager_module
 from app.mcp.manager import MCPManager
 from app.mcp.policy import (
@@ -56,7 +56,7 @@ from app.mcp.policy import (
 from app.orchestration import turns
 from app.orchestration.control import TurnControl
 from app.orchestration.tool_gate import ToolGate
-from app.tool_rules import parse_rules
+from app.common.tool_rules import parse_rules
 from tests.test_tool_loading import _install
 
 ROOT = Path(os.path.abspath("mado-install"))

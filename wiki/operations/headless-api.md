@@ -3,7 +3,7 @@
 A debate used to start only from a page (or, for MADOWarGame, by importing the engine). v1.5 adds two
 doors that need no browser, so scripts, CI jobs and other agents (Claude Code, an IDE) can hand MADO a
 question and read back the conclusion. Both are thin layers over one service,
-[app/headless.py](file:///d:/MultiAgentDebateOrchestration/app/headless.py).
+[app/services/headless.py](file:///d:/MultiAgentDebateOrchestration/app/services/headless.py).
 
 ---
 
@@ -42,7 +42,7 @@ web page (the same conversation shows the running turn as usual).
 
 ## 3. MCP server — `/mcp`
 
-[app/mcp_server.py](file:///d:/MultiAgentDebateOrchestration/app/mcp_server.py) exposes MADO itself as a
+[app/services/mcp_server.py](file:///d:/MultiAgentDebateOrchestration/app/services/mcp_server.py) exposes MADO itself as a
 streamable-HTTP MCP server (FastMCP, stateless) mounted at `/mcp`:
 
 | Tool | Purpose |

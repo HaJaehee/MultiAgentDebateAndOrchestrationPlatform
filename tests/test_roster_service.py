@@ -14,7 +14,7 @@ import pytest
 
 from app.agents import pool as pool_module
 from app.config import ConfigEditError, get_config, read_conf_file
-from app.errors import ConfigError
+from app.common.errors import ConfigError
 from app.orchestration import roster_service
 from app.orchestration.roster_service import Notice, RosterService, agent_admin_lock_reason
 

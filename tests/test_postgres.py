@@ -47,7 +47,7 @@ from app.easy.models import EasySessionModel
 from app.mcp import protected as mcp_protected
 from app.orchestration.engine import OrchestratorEngine
 from app.orchestration.tool_audit import blocked_tool_calls
-from app.timestamps import as_utc
+from app.common.timestamps import as_utc
 from app.trial import store as trial_store
 from app.trial.models import TrialFeedbackModel, TrialSessionModel, TrialUserModel
 from tests.fake_llm import FakeLLMCaller

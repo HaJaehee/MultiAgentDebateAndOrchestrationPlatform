@@ -24,21 +24,21 @@ from pydantic import ValidationError
 
 from app.agents import media
 from app.agents.base import Agent
-from app.agents.llm import LLMCaller
-from app.agents.llm_context import (
+from app.agents.llm.caller import LLMCaller
+from app.agents.llm.context import (
     estimate_tokens,
     fit_context_window,
     fit_tool_loop_context,
     merge_consecutive_roles,
 )
-from app.agents.llm_recovery import AnswerRecoveryMixin
+from app.agents.llm.recovery import AnswerRecoveryMixin
 from app.config import AgentConfig, read_conf_file, set_agent_allowed_modalities_in_conf_file, write_conf_file
 from app.database.models import TurnModel
 from app.database.session import get_session_factory
-from app.errors import UserInputError
+from app.common.errors import UserInputError
 from app.mcp.client import MCPClientConnection, ToolMedia, ToolOutput
 from app.orchestration.control import TurnControl
-from app.workspace_files import MentionAgent, expand_mentions
+from app.workdir.files import MentionAgent, expand_mentions
 from tests.fake_llm import FakeLLMCaller
 from tests.test_interaction import HookedCaller
 from tests.test_resilience import _engine, _make_session
@@ -408,7 +408,7 @@ async def test_a_rejected_attachment_does_not_lose_the_speech(workspace: Path):
 async def test_a_rejection_without_attachments_still_fails_as_before(workspace: Path):
     rejected = litellm.BadRequestError("bad request", model="m", llm_provider="openai")
     _sent, fake = _capture([rejected])
-    from app.agents.llm_types import LLMUnavailableError
+    from app.agents.llm.types import LLMUnavailableError
 
     with patch("litellm.acompletion", side_effect=fake), pytest.raises(LLMUnavailableError):
         await LLMCaller(mcp_manager=_NoTools(workspace)).call_agent(_agent(), [{"role": "user", "content": "요청"}])

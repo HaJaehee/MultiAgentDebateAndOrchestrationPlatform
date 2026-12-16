@@ -12,7 +12,7 @@ import json
 
 import pytest
 
-from app.agents import model_catalog as mc
+from app.agents.models import catalog as mc
 from app.config import LLMConfig
 from app.config import env as env_module
 from app.config.env import DotenvReload, DotenvState, load_dotenv_into, reload_dotenv

@@ -20,7 +20,7 @@ import pytest
 
 from app.agents import skills as skills_module
 from app.agents.base import Agent
-from app.agents.llm import LLMCaller
+from app.agents.llm.caller import LLMCaller
 from app.agents.skills import (
     LOAD_SKILL_TOOL,
     READ_SKILL_FILE_TOOL,
@@ -45,7 +45,7 @@ from app.config import (
     set_skill_enabled_in_conf_file,
     write_conf_file,
 )
-from app.errors import UserInputError
+from app.common.errors import UserInputError
 from app.orchestration.conversation import ConversationMemory
 
 

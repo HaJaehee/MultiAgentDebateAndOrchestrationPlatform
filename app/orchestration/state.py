@@ -3,7 +3,7 @@ from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field
 
 from app.agents.ask_user import MAX_QUESTIONS_PER_TURN
-from app.agents.llm_usage import Usage
+from app.agents.llm.usage import Usage
 
 
 class ArtifactItem(BaseModel):
@@ -56,7 +56,7 @@ class DebateMessage(BaseModel):
     # 이 기록이 턴의 흐름에서 맡은 자리 (`MessageModel.turn_meta`, `app/orchestration/turns.py`).
     turn_meta: Optional[Dict[str, Any]] = None
     # 모델 실행 메타데이터 (`MessageModel.llm_meta`): 폴백 모델 적용 여부(`fallback` 등),
-    # 해당 발언의 소모 토큰 및 호출 소요 시간(`usage`, `app/agents/llm_usage.py`). 메타데이터가 없으면 None.
+    # 해당 발언의 소모 토큰 및 호출 소요 시간(`usage`, `app/agents/llm/usage.py`). 메타데이터가 없으면 None.
     llm_meta: Optional[Dict[str, Any]] = None
 
     @property

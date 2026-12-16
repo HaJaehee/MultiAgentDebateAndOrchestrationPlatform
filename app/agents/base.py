@@ -161,13 +161,13 @@ class Agent(BaseModel):
     timeout: Optional[float] = None
     num_retries: int = 0
     drop_params: bool = True
-    # Claude 연동 프롬프트 캐시 마커 설정 (`app/agents/llm_prompt_cache.py`). 캐시 수명(TTL)을 지정하며 `"off"`이면 비활성화됩니다.
+    # Claude 연동 프롬프트 캐시 마커 설정 (`app/agents/llm/prompt_cache.py`). 캐시 수명(TTL)을 지정하며 `"off"`이면 비활성화됩니다.
     prompt_cache: Literal["off", "5m", "1h"] = "5m"
     extra_headers: Dict[str, str] = Field(default_factory=dict)
     extra_body: Dict[str, Any] = Field(default_factory=dict)
     max_tool_iterations: int = 30
     max_continuations: int = 2
-    # 이 에이전트가 사용하는 단일 연결에 동시에 보낼 수 있는 요청 수 상한입니다. 0이면 제한하지 않습니다 (`app/agents/llm_gate.py`).
+    # 이 에이전트가 사용하는 단일 연결에 동시에 보낼 수 있는 요청 수 상한입니다. 0이면 제한하지 않습니다 (`app/agents/llm/gate.py`).
     max_concurrency: int = 0
     allowed_mcp_servers: List[str] = Field(default_factory=list)
     allowed_skills: List[str] = Field(default_factory=list)

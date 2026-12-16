@@ -15,7 +15,7 @@ SYSTEM2_KEYS = ["answer", "reasoning", "stream", "length", "roles", "tools", "to
 
 
 def _targets():
-    from app.agents.model_status import collect_targets
+    from app.agents.models.status import collect_targets
     from app.config import get_config
 
     config = get_config()
@@ -23,7 +23,7 @@ def _targets():
 
 
 def test_every_live_connection_gets_a_full_profile(mado):
-    from app.agents import model_check as mc
+    from app.agents.models import check as mc
 
     config, targets = _targets()
     mado.check("ADR-054", "점검할 연결이 하나 이상 있음", bool(targets), [t.model for t in targets])

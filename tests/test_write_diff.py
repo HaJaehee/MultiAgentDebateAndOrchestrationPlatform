@@ -12,10 +12,10 @@ from typing import Any, Dict, List
 
 import pytest
 
-from app.agents import write_diff
-from app.agents.llm import LLMCaller
-from app.code_diff import NEW_FILE_PREVIEW_LINES, parse_unified
-from app.events import EventType
+from app.agents.llm import write_diff
+from app.agents.llm.caller import LLMCaller
+from app.common.code_diff import NEW_FILE_PREVIEW_LINES, parse_unified
+from app.common.events import EventType
 from app.mcp.policy import ToolMeta
 from app.orchestration.recording import TurnRecorder
 from app.ui.changes.entries import ChangeFilter, call_key, entry_for, status_text, write_tool

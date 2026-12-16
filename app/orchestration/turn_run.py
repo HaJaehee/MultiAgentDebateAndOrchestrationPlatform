@@ -5,7 +5,7 @@
 화면이 죽으면 그 큐만 버려집니다. 이 모듈은 화면을 모릅니다.
 
 이벤트마다 스냅샷을 어떻게 바꾸는지는 `_reduces(...)` 로 등록한 메서드 하나씩입니다. 새 이벤트가
-스냅샷에 남아야 하면 여기에 하나를 더합니다 (이름표는 `app.events.EventType`).
+스냅샷에 남아야 하면 여기에 하나를 더합니다 (이름표는 `app.common.events.EventType`).
 """
 
 from __future__ import annotations
@@ -15,9 +15,9 @@ import logging
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional, Set
 
-from app.agents.llm_usage import usage_line
+from app.agents.llm.usage import usage_line
 from app.config import resolve_workspace_dir
-from app.events import DECISION_RESOLVED, WAITING_CHANNEL, WAITING_EVENTS, Event, EventType, runtime_queue_label
+from app.common.events import DECISION_RESOLVED, WAITING_CHANNEL, WAITING_EVENTS, Event, EventType, runtime_queue_label
 from app.orchestration.control import TurnControl
 from app.orchestration.event_bus import BaseEventBus, get_event_bus
 from app.orchestration.graph_run import GraphRunTracker

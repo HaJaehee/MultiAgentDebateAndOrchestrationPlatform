@@ -16,11 +16,11 @@ from typing import Any, Dict, List, Optional, Tuple
 import pytest
 from sqlalchemy import select
 
-from app import graph_store
+from app.common import graph_store
 from app.orchestration import graph_files
-from app.agents.llm_types import LLMUnavailableError
+from app.agents.llm.types import LLMUnavailableError
 from app.agents.pool import AgentPool
-from app.bench import load_scenario
+from app.services.bench import load_scenario
 from app.config import AgentConfig
 from app.database.models import MessageModel, SessionModel, TurnModel
 from app.database.session import get_session_factory, init_db

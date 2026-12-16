@@ -190,7 +190,7 @@ broken one the user can see and report.
 
 ### 3.1. Why the linter is deliberately incomplete
 
-[`app/mermaid_lint.py`](file:///d:/MultiAgentDebateOrchestration/app/mermaid_lint.py) is **not** a
+[`app/mermaid/lint.py`](file:///d:/MultiAgentDebateOrchestration/app/mermaid/lint.py) is **not** a
 Mermaid parser. Reimplementing the grammar in Python is a losing race, and a Node renderer
 cannot be shipped in the air-gapped bundle. Each rule was instead calibrated against the real
 `mermaid.parse()` running in a browser.

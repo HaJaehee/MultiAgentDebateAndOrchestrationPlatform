@@ -8,11 +8,11 @@ from fastapi import Request
 from fastapi.responses import RedirectResponse
 from nicegui import ui
 
-from app.agents.llm_gate import get_llm_gate
+from app.agents.llm.gate import get_llm_gate
 from app.config import get_config
 from app.database.session import get_session_factory
 from app.orchestration.runner import get_debate_runner
-from app.routes import TRIAL_LOGIN_PATH
+from app.common.routes import TRIAL_LOGIN_PATH
 from app.trial.catalog import official_templates
 from app.trial.pages.common import avatars, header
 from app.trial.store import (

@@ -3,7 +3,7 @@
 Agents create and edit files in the workspace through tools. People need to see what one turn changed
 and undo it if it went wrong — without that, `auto` tool mode is a gamble. The workspace is already a
 git repository (`ensure_workspace`), so the host records snapshots there.
-Code: [app/workspace_checkpoint.py](file:///d:/MultiAgentDebateOrchestration/app/workspace_checkpoint.py).
+Code: [app/workdir/checkpoint.py](file:///d:/MultiAgentDebateOrchestration/app/workdir/checkpoint.py).
 
 ## 1. Snapshots that stay out of the agents' git history
 

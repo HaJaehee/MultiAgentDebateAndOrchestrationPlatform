@@ -17,7 +17,7 @@ import uuid
 import pytest
 
 from app.agents.base import Agent
-from app.agents.llm_context import (
+from app.agents.llm.context import (
     CONTEXT_PRESSURE_BANDS,
     context_headroom,
     context_pressure_notice,
@@ -26,7 +26,7 @@ from app.agents.llm_context import (
     estimate_tokens,
     fit_tool_loop_context,
 )
-from app.agents.llm_tools import memory_search_tool, memory_write_tool
+from app.agents.llm.tools import memory_search_tool, memory_write_tool
 from app.agents.pool import AgentPool
 from app.config import AgentConfig
 from app.database.models import SessionModel
@@ -380,7 +380,7 @@ async def test_every_request_of_a_long_tool_loop_carries_the_ledger_and_the_inst
     from types import SimpleNamespace
     from unittest.mock import AsyncMock, patch
 
-    from app.agents.llm import LLMCaller
+    from app.agents.llm.caller import LLMCaller
 
     sent = []
     calls = {"n": 0}
@@ -700,7 +700,7 @@ async def test_the_tool_loop_survives_a_context_overflow():
     from types import SimpleNamespace
     from unittest.mock import AsyncMock, patch
 
-    from app.agents.llm import LLMCaller
+    from app.agents.llm.caller import LLMCaller
 
     sent = []
     calls = {"n": 0}
@@ -766,7 +766,7 @@ async def test_the_loop_asks_before_it_starts_losing_observations():
     from types import SimpleNamespace
     from unittest.mock import AsyncMock, patch
 
-    from app.agents.llm import LLMCaller
+    from app.agents.llm.caller import LLMCaller
 
     asked = []
 
