@@ -9,7 +9,7 @@ import re
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, Iterable, Iterator, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, Iterable, Iterator, List, Mapping, Optional, Sequence, Tuple
 
 from pydantic import ValidationError
 
@@ -671,9 +671,7 @@ def _normalize_decision_llm_dict(raw: Optional[Dict[str, Any]]) -> Dict[str, Any
     """`decision_llm` 입력 딕셔너리를 검증하고 정규화합니다(빈 문자열 항목 제외)."""
     if not raw:
         return {}
-    unknown = [k for k in raw if k not in DECISION_LLM_FIELDS]
-    if unknown:
-        raise ConfigEditError(f"알 수 없는 결정 LLM 항목입니다: {', '.join(sorted(unknown))}")
+    _reject_unknown(raw, DECISION_LLM_FIELDS, "알 수 없는 결정 LLM 항목입니다")
     cleaned: Dict[str, Any] = {}
     for field in DECISION_LLM_FIELDS:
         if field not in raw:
@@ -818,53 +816,28 @@ def _new_agent_block(
     allowed_skills: Optional[List[str]] = None,
     decision_llm: Optional[Dict[str, Any]] = None,
 ) -> Tuple[str, Dict[str, Any]]:
-    """새 에이전트의 (키, conf.json 블록) 튜플을 반환합니다. 파일 I/O 없이 입력값 유효성만 검증합니다."""
+    """새 에이전트의 (키, conf.json 블록) 튜플을 반환합니다. 파일 I/O 없이 입력값 유효성만 검증합니다.
+
+    검사 순서가 곧 화면에 먼저 보이는 오류입니다: 키 → 이름·역할 → MCP 서버 → 스킬 → 모델 설정 →
+    단계적 사고 → 결정 LLM → 진영. 값을 파일 모양으로 바꾸다 실패하는 것(`_scalar_value`)은 그 뒤입니다.
+    """
     key = _require_key(agent_key, "에이전트 키")
-
-    name = (name or "").strip()
-    role = (role or "").strip()
-    if not name:
-        raise ConfigEditError("에이전트 이름은 비워 둘 수 없습니다.")
-    if not role:
-        raise ConfigEditError("에이전트 역할은 비워 둘 수 없습니다.")
-
-    servers = [
-        _require_key(s, "MCP 서버 이름")
-        for s in (allowed_mcp_servers or [])
-        if s and s.strip()
-    ]
-    skills = list(dict.fromkeys(
-        require_skill_name(s) for s in (allowed_skills or []) if s and s.strip()
-    ))
-
+    name = _required_text(name, "에이전트 이름")
+    role = _required_text(role, "에이전트 역할")
+    servers = [_require_key(s, "MCP 서버 이름") for s in _filled(allowed_mcp_servers)]
+    skills = list(dict.fromkeys(require_skill_name(s) for s in _filled(allowed_skills)))
     overrides = dict(overrides or {})
-    unknown = [k for k in overrides if k not in AGENT_OVERRIDE_FIELDS]
-    if unknown:
-        raise ConfigEditError(f"모르는 설정 항목입니다: {', '.join(sorted(unknown))}")
-
+    _reject_unknown(overrides, AGENT_OVERRIDE_FIELDS, "모르는 설정 항목입니다")
     thinking = dict(sequential_thinking or {})
-    unknown_st = [k for k in thinking if k not in SEQUENTIAL_THINKING_FIELDS]
-    if unknown_st:
-        raise ConfigEditError(f"모르는 단계적 사고 항목입니다: {', '.join(sorted(unknown_st))}")
-
+    _reject_unknown(thinking, SEQUENTIAL_THINKING_FIELDS, "모르는 단계적 사고 항목입니다")
     decision = _normalize_decision_llm_dict(decision_llm)
-
-    if debate_stance not in DEBATE_STANCES:
-        raise ConfigEditError(
-            f"'{debate_stance}'은(는) 사용할 수 없는 진영입니다. "
-            f"{' | '.join(DEBATE_STANCES)} 중에서 선택하세요."
-        )
+    _require_stance(debate_stance)
 
     block: Dict[str, Any] = {"name": name, "role": role}
     if not enabled:
         block["enabled"] = False
-    for field, value in (("card_color", card_color), ("icon", icon)):
-        text = (value or "").strip()
-        if text:
-            block[field] = text
-    for field in AGENT_OVERRIDE_FIELDS:
-        if field in overrides:
-            block[field] = _scalar_value(field, overrides[field])
+    block.update(_appearance(card_color=card_color, icon=icon))
+    block.update(_known_fields(overrides, AGENT_OVERRIDE_FIELDS, _scalar_value))
     if debate_stance != "neutral":
         block["debate_stance"] = debate_stance
     block["allowed_mcp_servers"] = servers
@@ -873,18 +846,55 @@ def _new_agent_block(
     if (system_prompt or "").strip():
         block["system_prompt"] = _text_value(system_prompt)
     if thinking:
-        block["sequential_thinking"] = {
-            field: _scalar_value(field, thinking[field])
-            for field in SEQUENTIAL_THINKING_FIELDS
-            if field in thinking
-        }
+        block["sequential_thinking"] = _known_fields(thinking, SEQUENTIAL_THINKING_FIELDS, _scalar_value)
     if decision:
-        block["decision_llm"] = {
-            field: decision[field]
-            for field in DECISION_LLM_FIELDS
-            if field in decision
-        }
+        block["decision_llm"] = _known_fields(decision, DECISION_LLM_FIELDS)
     return key, block
+
+
+def _filled(names: Optional[List[str]]) -> List[str]:
+    """목록에서 빈 칸·공백뿐인 항목을 뺍니다 (화면의 빈 줄)."""
+    return [s for s in (names or []) if s and s.strip()]
+
+
+def _required_text(value: Optional[str], what: str) -> str:
+    text = (value or "").strip()
+    if not text:
+        raise ConfigEditError(f"{what}은 비워 둘 수 없습니다.")
+    return text
+
+
+def _reject_unknown(fields: Iterable[str], allowed: Sequence[str], message: str) -> None:
+    """`allowed` 에 없는 항목이 있으면 `message: 항목, 항목` (이름순) 으로 거절합니다."""
+    unknown = [k for k in fields if k not in allowed]
+    if unknown:
+        raise ConfigEditError(f"{message}: {', '.join(sorted(unknown))}")
+
+
+def _require_stance(stance: str) -> None:
+    if stance not in DEBATE_STANCES:
+        raise ConfigEditError(
+            f"'{stance}'은(는) 사용할 수 없는 진영입니다. "
+            f"{' | '.join(DEBATE_STANCES)} 중에서 선택하세요."
+        )
+
+
+def _appearance(**values: Optional[str]) -> Dict[str, str]:
+    """카드 외형 값 중 비어 있지 않은 것 (앞뒤 공백 제거)."""
+    return {field: text for field, text in ((f, (v or "").strip()) for f, v in values.items()) if text}
+
+
+def _known_fields(
+    values: Mapping[str, Any],
+    order: Sequence[str],
+    convert: Optional[Callable[[str, Any], Any]] = None,
+) -> Dict[str, Any]:
+    """`order` 순서대로, `values` 에 있는 항목만 (`convert` 가 있으면 파일에 쓸 값으로 바꿔서)."""
+    return {
+        field: convert(field, values[field]) if convert else values[field]
+        for field in order
+        if field in values
+    }
 
 def set_agent_enabled_in_conf_file(
     agent_key: str,
@@ -1003,9 +1013,7 @@ def _decision_block(comments: Dict[str, Any], enabled: bool, values: Dict[str, A
     return ordered
 
 def _require_known(fields: Iterable[str], what: str) -> None:
-    unknown = [k for k in fields if k not in SYSTEM2_SWITCHABLE_FIELDS]
-    if unknown:
-        raise ConfigEditError(f"알 수 없는 LLM {what} 항목입니다: {', '.join(sorted(unknown))}")
+    _reject_unknown(fields, SYSTEM2_SWITCHABLE_FIELDS, f"알 수 없는 LLM {what} 항목입니다")
 
 
 def _apply_system2(agent: Dict[str, Any], overrides: Dict[str, Any], clears: List[str]) -> None:
