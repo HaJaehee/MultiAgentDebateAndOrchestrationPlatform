@@ -11,7 +11,7 @@ import uuid
 from contextlib import asynccontextmanager
 from functools import partial
 from pathlib import Path
-from typing import Any, AsyncIterator, Awaitable, Callable, Dict, List, Optional
+from typing import Any, AsyncIterator, Awaitable, Callable, Dict, List, Optional, Set, Tuple
 
 from sqlalchemy import delete, select, update
 
@@ -419,88 +419,22 @@ class OrchestratorEngine:
         *,
         usage: Optional[Usage] = None,
     ) -> DebateState:
-        """`resume_turn` 의 본문. 런타임은 이미 빌린 상태로 들어옵니다."""
+        """`resume_turn` 의 본문. 런타임은 이미 빌린 상태로 들어옵니다.
+
+        기록으로 턴을 다시 세우고(`_rebuild_turn`), 끊긴 시간을 적어 다시 열고(`_reopen_turn`), 이어 쓸 발언 초안을
+        고른 뒤(`_take_resume_drafts`), 끊긴 발언을 안내합니다. 그다음 `finish` 면 바로 합성하고, 아니면 커널을
+        되살리고 남은 토론을 이어 간 뒤(`_continue_debate`) 합성합니다.
+        """
         async with self.session_factory() as db:
             session_model = await db.get(SessionModel, session_id)
             turn = await db.get(TurnModel, turn_id)
             if session_model is None or turn is None:
                 raise ValueError("이어 갈 턴을 찾지 못했습니다.")
-            config = dict(turn.config or {})
-
-            # 그래프는 그 턴이 시작될 때 고정해 둔 것입니다. 파일은 그 사이 바뀌었을 수 있습니다.
-            # 오케스트레이터가 그린 그래프는 턴의 기록에 있어 토론에 들어갈 때 읽습니다 (`GraphDrafter`).
-            graph_spec: Optional[GraphSpec] = None
-            if get_strategy(resolve_strategy_name(config.get("strategy"))).uses_graph_file:
-                if not session_model.graph_snapshot:
-                    raise GraphTurnError("이 턴이 돌던 그래프의 기록이 없어 다시 세울 수 없습니다.")
-                graph_spec = parse_graph(session_model.graph_snapshot)
-            setup = await self.preparer.setup(
-                db, session_model, control=control, on_event=on_event,
-                config=config, graph_spec=graph_spec,
+            setup, state, opening = await self._rebuild_turn(
+                db, session_model, turn, workspace, control=control, on_event=on_event, usage=usage,
             )
-
-            history = await self.recorder.load_history(db, session_id, tools_for_turn=turn_id)
-            start = next((i for i, m in enumerate(history) if m.id == turn.opening_message_id), None)
-            if start is None:
-                raise ValueError("이 턴을 연 요청이 기록에 없어 다시 세울 수 없습니다.")
-            opening = history[start]
-
-            state = new_state(session_id, opening.content, workspace, setup)
-            state.turn_id = turn_id
-            if usage is not None:
-                # 중단 전까지 누적된 사용량에 이어서 측정합니다.
-                usage.add(Usage.of(turn.usage))
-                state.usage = usage
-            state.messages = history
-            state.turn_message_start = start
-            self.conversation.load_memory(state, session_model)
-            restore_turn_state(state)
-
-            # 끊긴 채로 있던 시간을 셉니다. 보고서의 총 경과에 "그중 서버 중단" 으로 함께 적습니다.
-            orphans = (await db.execute(
-                select(ToolCallRecordModel)
-                .where(ToolCallRecordModel.turn_id == turn_id, ToolCallRecordModel.message_id.is_(None))
-                .order_by(ToolCallRecordModel.created_at)
-            )).scalars().all()
-            stopped_at = turns.last_activity(turn, state.messages[start:], [o.created_at for o in orphans])
-            paused = int((utc_now() - stopped_at).total_seconds()) if stopped_at is not None else 0
-            server_restarted = turn.status == TURN_INTERRUPTED
-            turn.status = TURN_RUNNING
-            turn.error = ""
-            turn.paused_seconds = int(turn.paused_seconds or 0) + max(0, paused)
-            turn.resumed_count = int(turn.resumed_count or 0) + 1
-            await db.commit()
-            state.paused_seconds = turn.paused_seconds
-            state.resumed_count = turn.resumed_count
-            if on_event:
-                # 끊기기 전의 기록도 싣습니다. 러너의 스냅샷이 턴 전체를 들고 있어야, 이어 가는 중에
-                # 새로고침한 화면이 그래프 진행 표시를 처음부터 다시 그립니다.
-                await on_event({
-                    "type": EventType.TURN_OPENED, "turn_id": turn_id, "resumed": True, "mode": mode,
-                    "messages": [m.model_dump() for m in state.messages[start:]],
-                })
-
-            # 도구 단위로 이어 갈 발언의 초안 (ADR-025). 이어 가기에서만 씁니다 — 결론 내기는 발언을
-            # 더 하지 않으므로, 초안이 들고 있던 도구 기록도 아래의 "끊김" 안내로 돌립니다.
-            drafts = (await db.execute(
-                select(SpeechDraftModel).where(SpeechDraftModel.turn_id == turn_id)
-            )).scalars().all()
-            usable = [
-                d for d in drafts
-                if mode != "finish" and (d.state or {}).get("version") == SPEECH_STATE_VERSION
-            ]
-            state.resume_drafts = {
-                turns.draft_key(d.agent_key, d.kind, d.round_number, d.graph_node_id): {
-                    "id": d.id, "agent_key": d.agent_key, "kind": d.kind, "started_at": d.started_at,
-                    "state": d.state,
-                }
-                for d in usable
-            }
-            owned = {rid for d in usable for rid in (d.state or {}).get("tool_record_ids") or []}
-            stale = [d.id for d in drafts if d not in usable]
-            if stale:
-                await db.execute(delete(SpeechDraftModel).where(SpeechDraftModel.id.in_(stale)))
-                await db.commit()
+            orphans, server_restarted = await self._reopen_turn(db, turn, state, mode, on_event=on_event)
+            owned = await self._take_resume_drafts(db, state, turn_id, mode)
 
             # 미완료 발언에서 실행된 도구 로그는 "중단됨" 안내와 연계됩니다. 해당 발언 본문은
             # DB에 커밋되지 않아 보존되지 않음을 명시합니다. 턴 재개 시 해당 에이전트가 재발언할 때
@@ -530,45 +464,169 @@ class OrchestratorEngine:
                 # 토론은 끝났고 합성만 남았습니다. 정지로 덜 논의된 턴이었는지는 턴 기록이 압니다.
                 stopped_early = bool(turn.stopped_early)
             else:
-                # 계획이 기록되기 전에 끊겼으면 계획부터 다시 합니다.
-                plan_expected = state.orchestrated and (setup.graph_spec is None or setup.graph_spec.start.plan)
-                if plan_expected and not turns.count_kind(state.messages[start:], turns.KIND_PLAN):
-                    await self.planning_phase.plan(db, state, setup, on_event=on_event, control=control)
-                # 승인을 받기 전에 끊긴 턴은 (답이 없어 멈춰 둔 턴도) 승인부터 다시 받습니다
-                # (ADR-028). 토론에 들어간 뒤에 끊긴 턴은 이미 승인됐거나 승인 없이 시작한 것입니다.
-                if (
-                    turn.phase in ("planning", "approval")
-                    and state.plan_index is not None and state.approval_index is None
-                ):
-                    await self.planning_phase.approve_plan(
-                        db, state, setup, state.messages[state.plan_index],
-                        on_event=on_event, control=control,
-                    )
-                await self.recorder.set_turn(db, state, phase="debating")
-                # 중단되기 전의 발언들을 장부에 먼저 반영하고 재개합니다 (라운드 도중 중단되었을 경우
-                # 해당 라운드 내용이 아직 장부에 없을 수 있습니다). 신규 발언이 없다면 호출하지 않습니다.
-                await self.conversation.update_ledger(
-                    db=db, state=state, orchestrator=setup.orchestrator, on_event=on_event, reason="재개",
-                    kind=ledger_history.KIND_RESUME,
+                stopped_early = await self._continue_debate(
+                    db, state, setup, turn, opening, workspace, redo, control=control, on_event=on_event,
                 )
-                stopped_early = await self._run_debate(
-                    db, state, setup,
-                    session_id=session_id, turn_id=turn_id, workspace=workspace,
-                    start_id=(
-                        state.messages[state.plan_index].id
-                        if state.plan_index is not None else opening.id
-                    ),
-                    control=control, on_event=on_event,
-                    resume=True, redo=redo,
-                )
-                # 정지 등으로 다시 불리지 않은 발언의 초안은, 그 도구 기록을 "끊김" 안내로 돌립니다.
-                # 합성의 초안은 바로 아래 합성이 씁니다.
-                await self.recorder.settle_drafts(db, state, setup, on_event=on_event, keep=(turns.KIND_SYNTHESIS,))
             await self.synthesis_phase.conclude(
                 db, state, setup, stopped_early=stopped_early, turn_started_at=opening.started_at,
                 control=control, on_event=on_event,
             )
             return state
+
+    async def _rebuild_turn(
+        self,
+        db,
+        session_model: SessionModel,
+        turn: TurnModel,
+        workspace: Path,
+        *,
+        control: Optional[TurnControl],
+        on_event: Optional[EventCallback],
+        usage: Optional[Usage],
+    ) -> Tuple[TurnSetup, DebateState, DebateMessage]:
+        """`(구성, 상태, 턴을 연 요청)`. 그 턴이 시작될 때의 구성(`TurnModel.config`)과 기록으로 상태를 다시 세웁니다.
+
+        `state.turn_message_start` 가 이 턴의 첫 발언 위치입니다.
+        """
+        config = dict(turn.config or {})
+        # 그래프는 그 턴이 시작될 때 고정해 둔 것입니다. 파일은 그 사이 바뀌었을 수 있습니다.
+        # 오케스트레이터가 그린 그래프는 턴의 기록에 있어 토론에 들어갈 때 읽습니다 (`GraphDrafter`).
+        graph_spec: Optional[GraphSpec] = None
+        if get_strategy(resolve_strategy_name(config.get("strategy"))).uses_graph_file:
+            if not session_model.graph_snapshot:
+                raise GraphTurnError("이 턴이 돌던 그래프의 기록이 없어 다시 세울 수 없습니다.")
+            graph_spec = parse_graph(session_model.graph_snapshot)
+        setup = await self.preparer.setup(
+            db, session_model, control=control, on_event=on_event,
+            config=config, graph_spec=graph_spec,
+        )
+
+        history = await self.recorder.load_history(db, session_model.id, tools_for_turn=turn.id)
+        start = next((i for i, m in enumerate(history) if m.id == turn.opening_message_id), None)
+        if start is None:
+            raise ValueError("이 턴을 연 요청이 기록에 없어 다시 세울 수 없습니다.")
+        opening = history[start]
+
+        state = new_state(session_model.id, opening.content, workspace, setup)
+        state.turn_id = turn.id
+        if usage is not None:
+            # 중단 전까지 누적된 사용량에 이어서 측정합니다.
+            usage.add(Usage.of(turn.usage))
+            state.usage = usage
+        state.messages = history
+        state.turn_message_start = start
+        self.conversation.load_memory(state, session_model)
+        restore_turn_state(state)
+        return setup, state, opening
+
+    async def _reopen_turn(
+        self, db, turn: TurnModel, state: DebateState, mode: str, *, on_event: Optional[EventCallback],
+    ) -> Tuple[List[ToolCallRecordModel], bool]:
+        """턴을 다시 '실행 중' 으로 적고 알립니다. `(발언에 붙지 못한 도구 기록, 서버가 다시 시작돼 끊긴 턴인지)`.
+
+        끊긴 채로 있던 시간을 셉니다. 보고서의 총 경과에 "그중 서버 중단" 으로 함께 적습니다.
+        """
+        start = state.turn_message_start
+        orphans = list((await db.execute(
+            select(ToolCallRecordModel)
+            .where(ToolCallRecordModel.turn_id == turn.id, ToolCallRecordModel.message_id.is_(None))
+            .order_by(ToolCallRecordModel.created_at)
+        )).scalars().all())
+        stopped_at = turns.last_activity(turn, state.messages[start:], [o.created_at for o in orphans])
+        paused = int((utc_now() - stopped_at).total_seconds()) if stopped_at is not None else 0
+        server_restarted = turn.status == TURN_INTERRUPTED
+        turn.status = TURN_RUNNING
+        turn.error = ""
+        turn.paused_seconds = int(turn.paused_seconds or 0) + max(0, paused)
+        turn.resumed_count = int(turn.resumed_count or 0) + 1
+        await db.commit()
+        state.paused_seconds = turn.paused_seconds
+        state.resumed_count = turn.resumed_count
+        if on_event:
+            # 끊기기 전의 기록도 싣습니다. 러너의 스냅샷이 턴 전체를 들고 있어야, 이어 가는 중에
+            # 새로고침한 화면이 그래프 진행 표시를 처음부터 다시 그립니다.
+            await on_event({
+                "type": EventType.TURN_OPENED, "turn_id": turn.id, "resumed": True, "mode": mode,
+                "messages": [m.model_dump() for m in state.messages[start:]],
+            })
+        return orphans, server_restarted
+
+    @staticmethod
+    async def _take_resume_drafts(db, state: DebateState, turn_id: str, mode: str) -> Set[str]:
+        """도구 단위로 이어 갈 발언의 초안을 `state.resume_drafts` 에 싣고, 그 초안이 가진 도구 기록 id 를 돌려줍니다 (ADR-025).
+
+        이어 가기에서만 씁니다 — 결론 내기는 발언을 더 하지 않으므로, 초안이 들고 있던 도구 기록도 "끊김" 안내로
+        돌립니다. 쓰지 않는 초안(결론 내기, 옛 형식)은 지웁니다.
+        """
+        drafts = (await db.execute(
+            select(SpeechDraftModel).where(SpeechDraftModel.turn_id == turn_id)
+        )).scalars().all()
+        usable = [
+            d for d in drafts
+            if mode != "finish" and (d.state or {}).get("version") == SPEECH_STATE_VERSION
+        ]
+        state.resume_drafts = {
+            turns.draft_key(d.agent_key, d.kind, d.round_number, d.graph_node_id): {
+                "id": d.id, "agent_key": d.agent_key, "kind": d.kind, "started_at": d.started_at,
+                "state": d.state,
+            }
+            for d in usable
+        }
+        stale = [d.id for d in drafts if d not in usable]
+        if stale:
+            await db.execute(delete(SpeechDraftModel).where(SpeechDraftModel.id.in_(stale)))
+            await db.commit()
+        return {rid for d in usable for rid in (d.state or {}).get("tool_record_ids") or []}
+
+    async def _continue_debate(
+        self,
+        db,
+        state: DebateState,
+        setup: TurnSetup,
+        turn: TurnModel,
+        opening: DebateMessage,
+        workspace: Path,
+        redo: Any,
+        *,
+        control: Optional[TurnControl],
+        on_event: Optional[EventCallback],
+    ) -> bool:
+        """합성 전에 끊긴 턴의 남은 부분(계획, 승인, 토론)을 이어 갑니다. 정지 등으로 일찍 끝났으면 True."""
+        # 계획이 기록되기 전에 끊겼으면 계획부터 다시 합니다.
+        plan_expected = state.orchestrated and (setup.graph_spec is None or setup.graph_spec.start.plan)
+        if plan_expected and not turns.count_kind(state.messages[state.turn_message_start:], turns.KIND_PLAN):
+            await self.planning_phase.plan(db, state, setup, on_event=on_event, control=control)
+        # 승인을 받기 전에 끊긴 턴은 (답이 없어 멈춰 둔 턴도) 승인부터 다시 받습니다
+        # (ADR-028). 토론에 들어간 뒤에 끊긴 턴은 이미 승인됐거나 승인 없이 시작한 것입니다.
+        if (
+            turn.phase in ("planning", "approval")
+            and state.plan_index is not None and state.approval_index is None
+        ):
+            await self.planning_phase.approve_plan(
+                db, state, setup, state.messages[state.plan_index],
+                on_event=on_event, control=control,
+            )
+        await self.recorder.set_turn(db, state, phase="debating")
+        # 중단되기 전의 발언들을 장부에 먼저 반영하고 재개합니다 (라운드 도중 중단되었을 경우
+        # 해당 라운드 내용이 아직 장부에 없을 수 있습니다). 신규 발언이 없다면 호출하지 않습니다.
+        await self.conversation.update_ledger(
+            db=db, state=state, orchestrator=setup.orchestrator, on_event=on_event, reason="재개",
+            kind=ledger_history.KIND_RESUME,
+        )
+        stopped_early = await self._run_debate(
+            db, state, setup,
+            session_id=turn.session_id, turn_id=turn.id, workspace=workspace,
+            start_id=(
+                state.messages[state.plan_index].id
+                if state.plan_index is not None else opening.id
+            ),
+            control=control, on_event=on_event,
+            resume=True, redo=redo,
+        )
+        # 정지 등으로 다시 불리지 않은 발언의 초안은, 그 도구 기록을 "끊김" 안내로 돌립니다.
+        # 합성의 초안은 바로 아래 합성이 씁니다.
+        await self.recorder.settle_drafts(db, state, setup, on_event=on_event, keep=(turns.KIND_SYNTHESIS,))
+        return stopped_early
 
     async def _run_debate(
         self,
