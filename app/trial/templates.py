@@ -45,7 +45,7 @@ from app.config import (
     strip_comment_keys,
 )
 from app.database.models import SessionAgentModel, SessionModel
-from app.errors import UserInputError
+from app.errors import ConfigError, UserInputError
 from app.trial.models import TrialSessionModel
 
 
@@ -234,7 +234,7 @@ def load_official_templates(directory: Path, pool: Optional[AgentPool] = None) -
                 problems = pool_problems(template, pool)
                 if problems:
                     raise TemplateError(problems[0])
-        except (TemplateError, ValueError, OSError) as exc:
+        except (TemplateError, ConfigError) as exc:
             load.errors[path.name] = str(exc)
             continue
         load.templates[template.id] = template

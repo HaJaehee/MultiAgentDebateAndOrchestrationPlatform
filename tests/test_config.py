@@ -3,7 +3,10 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from app.config import AgentConfig, RootConfig, load_config, resolve_env_vars
+from pydantic import ValidationError
+
+from app.config import AgentConfig, RootConfig, active_config_path, get_config, load_config, resolve_env_vars
+from app.errors import ConfigError
 
 # conf.json is gitignored; fall back to the committed template on a fresh clone.
 CONFIG_PATH = "conf.json" if Path("conf.json").exists() else "conf.example.json"
@@ -71,3 +74,41 @@ def test_bare_keys_must_not_start_with_a_digit_or_hyphen(name, ok):
     from app.config import BARE_KEY_PATTERN
 
     assert bool(BARE_KEY_PATTERN.fullmatch(name)) is ok
+
+
+# ---------------------------------------------------------------- 읽기 실패는 ConfigError (wiki module-boundaries §6.10)
+
+
+@pytest.mark.parametrize("text, cause, words", [
+    (None, FileNotFoundError, "설정 파일이 없습니다"),
+    ('{"agents": ', ValueError, "JSON 문법"),
+    ("[]", None, "최상위는 JSON 객체"),
+    ('{"agents": {"coder": {"name": "C", "role": "R"}}}', ValidationError, "설정이 올바르지 않습니다"),
+])
+def test_a_conf_that_cannot_be_used_is_a_config_error(tmp_path: Path, text, cause, words):
+    path = tmp_path / "conf.json"
+    if text is not None:
+        path.write_text(text, encoding="utf-8")
+    with pytest.raises(ConfigError, match=words) as caught:
+        load_config(path)
+    assert not isinstance(caught.value, (ValueError, OSError)), "except ValueError 로 잘못 잡히지 않게"
+    if cause is not None:
+        assert isinstance(caught.value.__cause__, cause)
+
+
+def test_a_failed_reload_keeps_the_config_in_use(tmp_path: Path):
+    from app.config import loader
+
+    good = tmp_path / "good.json"
+    good.write_text('{"agents": {"orchestrator": {"name": "O", "role": "R"}}}', encoding="utf-8")
+    bad = tmp_path / "bad.json"
+    bad.write_text("{", encoding="utf-8")
+    saved = (loader._config, loader._config_path)
+    try:
+        before = get_config(reload=True, config_path=good)
+        with pytest.raises(ConfigError):
+            get_config(reload=True, config_path=bad)
+        assert get_config() is before
+        assert active_config_path() == good.resolve()
+    finally:
+        loader._config, loader._config_path = saved

@@ -25,7 +25,7 @@ from app.config import (
     strip_comment_keys,
     write_conf_file,
 )
-from app.errors import UserInputError
+from app.errors import ConfigError, UserInputError
 from app.mcp.manager import MCPManager
 
 FIXTURE_SERVER = str(Path(__file__).parent / "fixtures" / "stateful_mcp_server.py")
@@ -227,7 +227,7 @@ def test_broken_json_says_where_it_broke(tmp_path: Path):
     path = tmp_path / "conf.json"
     path.write_text('{\n  "app": {\n    "port": 8000,\n  }\n}\n', encoding="utf-8")
 
-    with pytest.raises(ValueError) as err:
+    with pytest.raises(ConfigError) as err:
         read_conf_file(path)
     assert "줄 4" in str(err.value)
 

@@ -6,9 +6,12 @@ import os
 from pathlib import Path
 from typing import Any, Dict, Optional
 
+from pydantic import ValidationError
+
 from app.config.env import resolve_env_vars
 from app.config.paths import DEFAULT_CONFIG_PATH
 from app.config.schema import RootConfig
+from app.errors import ConfigError
 
 
 COMMENT_KEY_PREFIX = "//"
@@ -31,19 +34,26 @@ def read_conf_file(config_path: str | Path) -> Dict[str, Any]:
     환경변수 치환도 하지 않습니다. 화면이 보는 값은 이미 풀린 값이라, 그대로
     되쓰면 해석된 API 키가 파일에 평문으로 박히고 .env 를 바꿔도 따라오지 않게
     됩니다. 파일을 고치는 쪽은 늘 이 함수가 돌려준 원문을 손봅니다.
+
+    파일이 없거나 읽을 수 없거나 JSON 이 아니면 `ConfigError` 입니다.
     """
     path = Path(config_path)
-    # utf-8-sig: 윈도우 편집기가 붙이는 BOM 을 조용히 걷어냅니다.
-    text = path.read_text(encoding="utf-8-sig")
+    try:
+        # utf-8-sig: 윈도우 편집기가 붙이는 BOM 을 조용히 걷어냅니다.
+        text = path.read_text(encoding="utf-8-sig")
+    except FileNotFoundError as exc:
+        raise ConfigError(f"설정 파일이 없습니다: {path.resolve()}") from exc
+    except (OSError, UnicodeDecodeError) as exc:
+        raise ConfigError(f"{path} 를 읽지 못했습니다: {exc}") from exc
     try:
         data = json.loads(text)
     except json.JSONDecodeError as exc:
-        raise ValueError(
+        raise ConfigError(
             f"{path} 의 JSON 문법이 잘못되었습니다 "
             f"(줄 {exc.lineno}, 칸 {exc.colno}): {exc.msg}"
         ) from exc
     if not isinstance(data, dict):
-        raise ValueError(f"{path} 의 최상위는 JSON 객체여야 합니다.")
+        raise ConfigError(f"{path} 의 최상위는 JSON 객체여야 합니다.")
     return data
 
 def write_conf_file(config_path: str | Path, data: Dict[str, Any]) -> None:
@@ -59,14 +69,18 @@ def write_conf_file(config_path: str | Path, data: Dict[str, Any]) -> None:
     os.replace(tmp, path)
 
 def load_config(config_path: str | Path = DEFAULT_CONFIG_PATH) -> RootConfig:
-    path = Path(config_path)
-    if not path.exists():
-        raise FileNotFoundError(f"Configuration file not found at: {path.resolve()}")
+    """설정 파일을 읽어 검증합니다. 파일이 없거나, JSON 이 아니거나, 검증에 실패하면 `ConfigError` 입니다.
 
+    원래 예외(`ValidationError` 등)는 `__cause__` 에 남습니다.
+    """
+    path = Path(config_path)
     raw_dict = strip_comment_keys(read_conf_file(path))
 
     resolved_dict = resolve_env_vars(raw_dict)
-    config = RootConfig.model_validate(resolved_dict)
+    try:
+        config = RootConfig.model_validate(resolved_dict)
+    except ValidationError as exc:
+        raise ConfigError(f"{path} 의 설정이 올바르지 않습니다:\n{exc}") from exc
     config.raw_mcp_servers = raw_dict.get("mcp_servers") or {}
     return config
 
@@ -78,6 +92,7 @@ _config: Optional[RootConfig] = None
 _config_path: Optional[Path] = None
 
 def get_config(reload: bool = False, config_path: str | Path = DEFAULT_CONFIG_PATH) -> RootConfig:
+    """전역 설정. 처음 부를 때와 `reload=True` 일 때 파일을 읽습니다 (실패하면 `ConfigError`, 기존 설정은 그대로)."""
     global _config, _config_path
     if _config is None or reload:
         _config = load_config(config_path)

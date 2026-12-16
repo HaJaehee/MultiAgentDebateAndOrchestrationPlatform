@@ -352,8 +352,13 @@ Steps:
    and decision pickers raise `UserInputError`, and the dialogs that showed their message catch it.
    `RosterService.write_conf` shows a `UserInputError` as a warning without a stack trace; any other failure stays an
    error with the trace in the log.
-3. `ConfigError` from the config loader; `RosterService` catches it instead of `Exception` where it only guarded
-   against a broken `conf.json`.
+3. `ConfigError` from the config loader: `read_conf_file` and `load_config` raise it for a missing or unreadable
+   file, broken JSON, and a failed validation (the `ValidationError` stays as `__cause__`); `get_config(reload=True)`
+   keeps the config in use when it fails. `RosterService` catches `ConfigError` instead of `Exception` where it only
+   guarded against a broken `conf.json` (agent and tool-security reads, the MCP fingerprint, and `reload_conf`, which
+   now logs it as a warning without a stack trace). The trial templates, the workflow builder, the skill draft dialog
+   and the easy builder name it next to the categories they already caught. The broad catches that also guard a
+   running MCP runtime or the skill folder (`mcp_view`, `runtime_status`, `skills_view`) stay as they were.
 
 Not done yet: one handler for the screens and one for the REST/MCP API that map a category to a notice or an HTTP
 status (then `HeadlessError.status` goes away), and a ratchet test for broad `except Exception`.

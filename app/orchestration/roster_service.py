@@ -49,7 +49,7 @@ from app.config import (
     set_skill_enabled_in_conf_file,
 )
 from app.database.session import get_session_factory
-from app.errors import UserInputError
+from app.errors import ConfigError, UserInputError
 from app.mcp.manager import MCPManager
 from app.mcp.pool import get_runtime_pool
 from app.orchestration.runner import get_debate_runner
@@ -146,7 +146,7 @@ class RosterService:
         """conf.json에 정의된 전체 에이전트 구성을 조회합니다 (비활성화 에이전트 포함)."""
         try:
             return dict(get_config().agents)
-        except Exception as e:  # noqa: BLE001 - 화면은 설정 오류로 죽지 않아야 합니다
+        except ConfigError as e:  # 화면은 깨진 conf.json 으로 죽지 않아야 합니다
             logger.warning(f"Could not read agents from conf.json: {e}")
             return {}
 
@@ -154,7 +154,7 @@ class RosterService:
         """conf.json의 `agents.<key>` 원본(환경 변수 치환 전, 주석 키 제외)을 조회합니다."""
         try:
             return read_raw_agent_entry(agent_key, self.conf_path())
-        except Exception as e:  # noqa: BLE001
+        except (ConfigError, UserInputError) as e:  # 깨진 conf.json, 키 형식이 틀린 에이전트
             logger.warning(f"Could not read raw agent entry '{agent_key}' from conf.json: {e}")
             return {}
 
@@ -162,7 +162,7 @@ class RosterService:
         """conf.json의 `agents` 원본 전체(환경 변수 치환 전)를 조회합니다. 모델 선택기가 기존 연결 후보를 수집할 때 사용합니다."""
         try:
             agents = read_conf_file(self.conf_path()).get("agents")
-        except Exception as e:  # noqa: BLE001
+        except ConfigError as e:
             logger.warning(f"Could not read agents from conf.json: {e}")
             return {}
         return dict(agents) if isinstance(agents, dict) else {}
@@ -172,7 +172,7 @@ class RosterService:
         """현재 설정된 도구 보안 모드를 반환합니다. 오류 발생 시 안전한 기본값을 반환합니다."""
         try:
             return get_config().tool_security.mode
-        except Exception:  # noqa: BLE001
+        except ConfigError:
             return "default"
 
     @staticmethod
@@ -180,7 +180,7 @@ class RosterService:
         """현재 적용 중인 전역 도구 보안 설정을 조회합니다. 조회 실패 시 None을 반환합니다."""
         try:
             return get_config().tool_security
-        except Exception as e:  # noqa: BLE001 - 화면은 설정 오류로 죽지 않아야 합니다
+        except ConfigError as e:  # 화면은 깨진 conf.json 으로 죽지 않아야 합니다
             logger.warning(f"Could not read tool_security from conf.json: {e}")
             return None
 
@@ -253,7 +253,7 @@ class RosterService:
         """현재 활성화된 MCP 서버 구성 지문을 반환합니다. 값이 변경되면 서버 프로세스를 재시작해야 합니다."""
         try:
             servers = get_config().enabled_mcp_servers
-        except Exception:  # noqa: BLE001
+        except ConfigError:
             return {}
         return {
             name: (cfg.command, tuple(cfg.args), tuple(sorted(cfg.env.items())))
@@ -441,8 +441,8 @@ class RosterService:
 
         try:
             get_config(reload=True, config_path=self.conf_path())
-        except Exception as e:  # noqa: BLE001 - 손상된 설정으로 인해 앱이 중단되지 않아야 합니다
-            logger.error(f"Could not reload conf.json: {e}", exc_info=True)
+        except ConfigError as e:  # 파일을 고칠 사람에게 알릴 일이라 스택은 남기지 않습니다
+            logger.warning(f"Could not reload conf.json: {e}")
             return ReloadResult(None, (Notice(
                 f"conf.json을 읽지 못했습니다. 실행 중인 설정은 그대로입니다: {e}", "negative", multi_line=True,
             ),))

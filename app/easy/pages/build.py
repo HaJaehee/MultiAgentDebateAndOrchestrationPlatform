@@ -14,11 +14,12 @@ from fastapi import Request
 from nicegui import ui
 
 from app.agents.catalog import Option, server_options, skill_options
-from app.agents.draft import AgentDraft, SaveRefused, agent_key_for, conf_block, save_owner_agent
+from app.agents.draft import AgentDraft, agent_key_for, conf_block, save_owner_agent
 from app.config import get_config
 from app.database.session import get_session_factory
 from app.easy.pages.common import Viewer, agent_avatar, easy_header, easy_setup, resolve_viewer
 from app.easy.sessions import save_guest_agent
+from app.errors import UserInputError
 from app.orchestration.runner import get_debate_runner
 from app.routes import EASY_BUILD, EASY_HOME, EASY_RUN
 from app.ui.components.agent_builder_chat import EXAMPLES, GREETING, BuilderChat
@@ -177,7 +178,7 @@ class BuilderScreen(BuilderChat):
                 async with get_session_factory()() as db:
                     row = await save_guest_agent(db, self.viewer.user_id, draft)
                 ref, where = f"my:{row.id}", "내 에이전트 목록"
-        except SaveRefused as exc:
+        except UserInputError as exc:  # SaveRefused, 편집기의 ConfigEditError
             ui.notify(str(exc), type="warning", multi_line=True)
             return
         except Exception as exc:  # noqa: BLE001 - 설정 파일 오류 등을 사용자에게 알립니다

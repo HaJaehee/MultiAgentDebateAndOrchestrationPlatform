@@ -14,6 +14,7 @@ import pytest
 
 from app.agents import pool as pool_module
 from app.config import ConfigEditError, get_config, read_conf_file
+from app.errors import ConfigError
 from app.orchestration import roster_service
 from app.orchestration.roster_service import Notice, RosterService, agent_admin_lock_reason
 
@@ -267,7 +268,7 @@ async def test_a_failed_restart_is_reported_but_the_agents_are_still_updated(con
 
 
 def _broken_config(*_a, **_k):
-    raise ValueError("읽지 못합니다")
+    raise ConfigError("읽지 못합니다")
 
 
 def test_reads_fall_back_when_the_config_cannot_be_read(monkeypatch, runtimes):

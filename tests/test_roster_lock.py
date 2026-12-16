@@ -17,6 +17,7 @@ import pytest
 
 from nicegui import ui
 
+from app.errors import ConfigError
 from app.orchestration import roster_service
 from app.ui.components.roster.control import AgentRosterControl
 
@@ -62,6 +63,7 @@ class _StubPool:
 class _StubConfig:
     """MCP 서버가 없는 설정."""
 
+    agents: dict = {}
     mcp_servers: dict = {}
     enabled_mcp_servers: dict = {}
 
@@ -274,7 +276,7 @@ async def test_broken_conf_leaves_the_running_setup_untouched(roster, monkeypatc
 
     def get_config(*args, **kwargs):
         if kwargs.get("reload"):
-            raise ValueError("JSON 문법 오류")
+            raise ConfigError("JSON 문법 오류")
         return _StubConfig()
 
     reloaded: List[int] = []
@@ -335,6 +337,7 @@ class _ServerConfig:
 
 
 class _ConfigWithServers:
+    agents: dict = {}
     mcp_servers = {"filesystem": _ServerConfig()}
     enabled_mcp_servers = mcp_servers
 
