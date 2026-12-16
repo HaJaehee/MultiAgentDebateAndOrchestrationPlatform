@@ -17,16 +17,16 @@ from app.agents.llm_types import LLMUnavailableError
 from app.agents.llm_context import context_budget
 from app.agents.reasoning import strip_reasoning_trace
 from app.database.models import TurnModel
-from app.events import EventCallback, EventType
+from app.events import EventType
 from app.orchestration import context_memory as memory
 from app.orchestration import plan_gate, turns
-from app.orchestration.control import TurnControl, asks_human
+from app.orchestration.control import asks_human
 from app.orchestration.phases.base import PhaseExecutor
 from app.orchestration.state import DebateMessage, DebateState
 from app.orchestration.tool_gate import reads_only_speech
 
 if TYPE_CHECKING:
-    from app.orchestration.turn_setup import TurnSetup
+    from app.orchestration.turn_setup import TurnScope
 
 logger = logging.getLogger(__name__)
 
@@ -42,15 +42,12 @@ class PlanningPhaseExecutor(PhaseExecutor):
 
     async def plan(
         self,
-        db: Any,
-        state: DebateState,
-        setup: "TurnSetup",
+        scope: "TurnScope",
         *,
-        on_event: Optional[EventCallback],
-        control: Optional[TurnControl],
         revision: Optional[str] = None,
     ) -> Optional[DebateMessage]:
         """오케스트레이터가 이번 턴의 목표와 역할 분담을 수립합니다. 계획 단계를 건너뛰는 그래프인 경우 None을 반환합니다."""
+        db, state, setup, control, on_event = scope.db, scope.state, scope.setup, scope.control, scope.on_event
         orchestrator_agent = setup.orchestrator
         user_prompt = state.user_prompt
         state.status = "planning"
@@ -151,15 +148,11 @@ class PlanningPhaseExecutor(PhaseExecutor):
 
     async def approve_plan(
         self,
-        db: Any,
-        state: DebateState,
-        setup: "TurnSetup",
+        scope: "TurnScope",
         plan_message: Optional[DebateMessage],
-        *,
-        on_event: Optional[EventCallback],
-        control: Optional[TurnControl],
     ) -> Optional[DebateMessage]:
         """수립된 계획을 사용자에게 제시하고 승인을 받습니다. 토론 시작의 기준이 될 계획 발언 메시지를 반환합니다."""
+        db, state, setup, control, on_event = scope.db, scope.state, scope.setup, scope.control, scope.on_event
         settings = plan_gate.plan_approval_settings()
         specialists = [a for a in setup.active_agents if a.key != "orchestrator"]
         if (
@@ -182,9 +175,7 @@ class PlanningPhaseExecutor(PhaseExecutor):
         waiting = plan_gate.pending_revision(state.messages, state.turn_message_start)
         while True:
             if waiting is not None:
-                revised = await self.plan(
-                    db, state, setup, on_event=on_event, control=control, revision=waiting,
-                )
+                revised = await self.plan(scope, revision=waiting)
                 waiting = None
                 if revised is not None and revised.msg_type != "error":
                     plan_message = revised
@@ -196,9 +187,7 @@ class PlanningPhaseExecutor(PhaseExecutor):
             if control.stop_requested:
                 return plan_message
 
-            proposed = await self.plan_proposal(
-                db, state, setup, plan_message, specialists, on_event=on_event,
-            )
+            proposed = await self.plan_proposal(scope, plan_message, specialists)
             request = await control.ask_plan_approval(
                 agent_key=orchestrator.key,
                 agent_name=orchestrator.name,
@@ -296,15 +285,12 @@ class PlanningPhaseExecutor(PhaseExecutor):
 
     async def plan_proposal(
         self,
-        db: Any,
-        state: DebateState,
-        setup: "TurnSetup",
+        scope: "TurnScope",
         plan_message: DebateMessage,
         specialists: List[Agent],
-        *,
-        on_event: Optional[EventCallback],
     ) -> List[Dict[str, Any]]:
         """계획에 따른 전문가별 업무 분담표(태스크 목록)를 생성합니다. 이미 저장된 분담표가 있으면 재요청하지 않고 기존 값을 반환합니다."""
+        db, state, setup, on_event = scope.db, scope.state, scope.setup, scope.on_event
         config = await self.turn_config(db, state)
         saved = (config or {}).get("plan_gate") or {}
         if saved.get("plan_id") == plan_message.id:

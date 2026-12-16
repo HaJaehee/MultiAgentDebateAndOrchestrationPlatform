@@ -289,7 +289,7 @@ async def test_a_spent_token_budget_opens_nothing():
     await _run(llm, sid)
     assert llm.asked() == 1, "예산이 남아 있으면 엽니다"
 
-    from app.orchestration.turn_setup import TurnSetup
+    from app.orchestration.turn_setup import TurnScope, TurnSetup
     from app.orchestration.state import DebateState
 
     agents = _pool().list_all()
@@ -300,7 +300,7 @@ async def test_a_spent_token_budget_opens_nothing():
     )
     state = DebateState(session_id="s", user_prompt="p", decision_ledger=OPEN_LEDGER)
     state.usage.prompt_tokens = 10
-    assert await runner.open_if_needed(None, state, setup, 1, control=None, on_event=None) is None
+    assert await runner.open_if_needed(TurnScope(None, state, setup, None, None), 1) is None
 
 
 @pytest.mark.asyncio

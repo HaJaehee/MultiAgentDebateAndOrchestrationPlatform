@@ -7,7 +7,7 @@ import json
 import logging
 import re
 from datetime import datetime, timedelta
-from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
+from typing import TYPE_CHECKING, Any, Awaitable, Callable, Dict, List, Optional, Tuple
 
 from sqlalchemy import update
 
@@ -18,7 +18,6 @@ from app.agents.reasoning import strip_reasoning_trace
 from app.database.models import SessionModel, order_time
 from app.events import EventCallback, EventType
 from app.orchestration import context_memory as memory, ledger_history, observed, turns
-from app.orchestration.control import TurnControl
 from app.orchestration.graph import (
     CARRY_LABELS,
     Activation,
@@ -30,6 +29,9 @@ from app.orchestration.graph import (
 from app.orchestration.graph_files import load_graph
 from app.orchestration.phases.base import PhaseExecutor
 from app.orchestration.state import DebateMessage, DebateState
+
+if TYPE_CHECKING:
+    from app.orchestration.turn_setup import TurnScope
 
 logger = logging.getLogger(__name__)
 
@@ -121,16 +123,8 @@ class GraphRunner(PhaseExecutor):
 
     async def run_graph(
         self,
+        scope: "TurnScope",
         *,
-        db: Any,
-        state: DebateState,
-        spec: GraphSpec,
-        orchestrator: Agent,
-        active_agents: List[Agent],
-        parallel_limit: int,
-        max_visits: int,
-        control: Optional[TurnControl],
-        on_event: Optional[EventCallback],
         start_value: List[str],
         replay: Optional[turns.GraphReplay] = None,
         redo: Optional[Dict[str, List[Dict[str, Any]]]] = None,
@@ -142,6 +136,7 @@ class GraphRunner(PhaseExecutor):
         `between_steps(단계)` 는 단계를 마치고 장부를 갱신한 뒤, 다음 단계로 가기 전에 부릅니다 (서브 토론).
         `mark_boundary(name)` 콜백은 그래프 단계 개시 시점에 호출됩니다 (작업 공간 경계 스냅샷 기록 및 슬롯 양보, ADR-043/044).
         """
+        db, state, control, on_event, spec, orchestrator, active_agents, max_visits = scope.db, scope.state, scope.control, scope.on_event, scope.setup.graph_spec, scope.setup.orchestrator, scope.setup.active_agents, scope.setup.max_rounds
         agents = {a.key: a for a in active_agents}
         redo = redo if redo is not None else {}
         scheduler = replay.scheduler if replay is not None else GraphScheduler(spec, max_visits)
@@ -176,16 +171,10 @@ class GraphRunner(PhaseExecutor):
             state.current_round = step
             if replay.pending:
                 await self.finish_graph_step(
-                    db=db,
-                    state=state,
-                    spec=spec,
+                    scope,
                     replay=replay,
                     agents=agents,
-                    orchestrator=orchestrator,
-                    parallel_limit=parallel_limit,
                     max_steps=max_steps,
-                    control=control,
-                    on_event=on_event,
                     redo=redo,
                     between_steps=between_steps,
                 )
@@ -276,23 +265,17 @@ class GraphRunner(PhaseExecutor):
                 })
 
             outputs = await self.run_graph_step(
-                db=db,
-                state=state,
-                spec=spec,
+                scope,
                 scheduler=scheduler,
                 activations=activations,
                 agents=agents,
-                orchestrator=orchestrator,
                 step=step,
-                parallel_limit=parallel_limit,
-                control=control,
-                on_event=on_event,
                 redo=redo,
             )
             for activation in activations:
                 port, value = outputs[activation.node.id]
                 scheduler.deliver(activation.node.id, port, value)
-            await self.after_graph_step(db, state, spec, scheduler, orchestrator, step, control, on_event, between_steps)
+            await self.after_graph_step(scope, scheduler, step, between_steps)
 
     @staticmethod
     def heading_to_end(spec: GraphSpec, scheduler: GraphScheduler) -> bool:
@@ -301,16 +284,12 @@ class GraphRunner(PhaseExecutor):
 
     async def after_graph_step(
         self,
-        db: Any,
-        state: DebateState,
-        spec: GraphSpec,
+        scope: "TurnScope",
         scheduler: GraphScheduler,
-        orchestrator: Agent,
         step: int,
-        control: Optional[TurnControl],
-        on_event: Optional[EventCallback],
         between_steps: Optional[Callable[[int], Awaitable[None]]] = None,
     ) -> None:
+        db, state, control, on_event, spec, orchestrator = scope.db, scope.state, scope.control, scope.on_event, scope.setup.graph_spec, scope.setup.orchestrator
         if not self.heading_to_end(spec, scheduler) and not (control is not None and control.stop_requested):
             await self.conversation.update_ledger(
                 db=db, state=state, orchestrator=orchestrator, on_event=on_event, reason=f"Step {step}",
@@ -321,21 +300,16 @@ class GraphRunner(PhaseExecutor):
 
     async def finish_graph_step(
         self,
+        scope: "TurnScope",
         *,
-        db: Any,
-        state: DebateState,
-        spec: GraphSpec,
         replay: turns.GraphReplay,
         agents: Dict[str, Agent],
-        orchestrator: Agent,
-        parallel_limit: int,
         max_steps: int,
-        control: Optional[TurnControl],
-        on_event: Optional[EventCallback],
         redo: Dict[str, List[Dict[str, Any]]],
         between_steps: Optional[Callable[[int], Awaitable[None]]] = None,
     ) -> None:
         """중단된 그래프 단계를 이어서 실행합니다."""
+        state, on_event = scope.state, scope.on_event
         step = replay.step
         pending = replay.pending
         if on_event:
@@ -357,24 +331,18 @@ class GraphRunner(PhaseExecutor):
         ]})
         outputs = dict(replay.outputs)
         outputs.update(await self.run_graph_step(
-            db=db,
-            state=state,
-            spec=spec,
+            scope,
             scheduler=replay.scheduler,
             activations=pending,
             agents=agents,
-            orchestrator=orchestrator,
             step=step,
-            parallel_limit=parallel_limit,
-            control=control,
-            on_event=on_event,
             view=view,
             redo=redo,
         ))
         for activation in replay.activations:
             port, value = outputs[activation.node.id]
             replay.scheduler.deliver(activation.node.id, port, value)
-        await self.after_graph_step(db, state, spec, replay.scheduler, orchestrator, step, control, on_event, between_steps)
+        await self.after_graph_step(scope, replay.scheduler, step, between_steps)
 
     @staticmethod
     async def graph_finished(on_event: Optional[EventCallback], reason: str, steps: int) -> None:
@@ -383,22 +351,17 @@ class GraphRunner(PhaseExecutor):
 
     async def run_graph_step(
         self,
+        scope: "TurnScope",
         *,
-        db: Any,
-        state: DebateState,
-        spec: GraphSpec,
         scheduler: GraphScheduler,
         activations: List[Activation],
         agents: Dict[str, Agent],
-        orchestrator: Agent,
         step: int,
-        parallel_limit: int,
-        control: Optional[TurnControl],
-        on_event: Optional[EventCallback],
         view: Optional[DebateState] = None,
         redo: Optional[Dict[str, List[Dict[str, Any]]]] = None,
     ) -> Dict[str, Tuple[str, List[str]]]:
         """현재 단계의 노드들을 동시 실행하고, 노드별 (출력 핀, 결과값) 튜플 목록을 반환합니다."""
+        db, state, control, on_event, spec, orchestrator, parallel_limit = scope.db, scope.state, scope.control, scope.on_event, scope.setup.graph_spec, scope.setup.orchestrator, scope.setup.parallel_limit
         redo = redo if redo is not None else {}
         prompts: Dict[str, List[Dict[str, Any]]] = {}
         for activation in activations:
@@ -433,13 +396,9 @@ class GraphRunner(PhaseExecutor):
             async with semaphore:
                 if node.type == "gate":
                     return await self.run_gate(
-                        db=db,
-                        state=state,
-                        spec=spec,
+                        scope,
                         activation=activation,
-                        orchestrator=orchestrator,
                         step=step,
-                        on_event=on_event,
                         db_lock=db_lock,
                         created_at=created_at,
                     )
@@ -645,18 +604,15 @@ class GraphRunner(PhaseExecutor):
 
     async def run_gate(
         self,
+        scope: "TurnScope",
         *,
-        db: Any,
-        state: DebateState,
-        spec: GraphSpec,
         activation: Activation,
-        orchestrator: Agent,
         step: int,
-        on_event: Optional[EventCallback],
         db_lock: asyncio.Lock,
         created_at: datetime,
     ) -> Tuple[str, List[str]]:
         """조건 분기를 위한 판정 노드를 실행합니다."""
+        db, state, on_event, orchestrator = scope.db, scope.state, scope.on_event, scope.setup.orchestrator
         node = activation.node
         judge = self.conversation.tool_less(orchestrator)
         by_id = {m.id: m for m in state.messages}

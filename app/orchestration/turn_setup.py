@@ -79,6 +79,24 @@ class TurnSetup:
         }
 
 
+@dataclass(frozen=True)
+class TurnScope:
+    """한 턴 동안 단계 실행기들이 함께 들고 다니는 것.
+
+    계획·토론·서브 토론·그래프·병렬 라운드·합성·커널 재현의 단계는 모두 같은 DB 세션, 턴 상태, 턴 구성,
+    정지·승인 통로, 이벤트 콜백을 씁니다. 엔진이 턴을 열 때 하나 만들어 내려보내고, 단계는 여기서 꺼내 씁니다.
+    오케스트레이터·참여자·그래프처럼 턴 구성에 있는 값도 `setup` 에서 읽습니다.
+
+    `setup` 은 같은 객체를 가리킵니다. 오케스트레이터가 그래프를 그리면(`setup.graph_spec`) 그 뒤 단계도 그것을 봅니다.
+    """
+
+    db: Any
+    state: DebateState
+    setup: TurnSetup
+    control: Optional[TurnControl]
+    on_event: Optional[EventCallback]
+
+
 def clean_skill_designations(
     designations: Optional[Dict[str, Any]], active_keys: List[str],
 ) -> Dict[str, List[str]]:

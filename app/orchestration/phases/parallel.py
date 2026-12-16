@@ -5,18 +5,20 @@ from __future__ import annotations
 import asyncio
 import logging
 from datetime import timedelta
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Set, Tuple
 
 from app.agents.base import Agent
 from app.agents.llm_types import LLMUnavailableError
 from app.database.models import order_time
-from app.events import EventCallback, EventType
+from app.events import EventType
 from app.orchestration import turns
-from app.orchestration.control import TurnControl
 from app.orchestration.phases.base import PhaseExecutor
 from app.orchestration.phases.routing import parse_assignments
 from app.orchestration.state import DebateMessage, DebateState
 from app.orchestration.strategies import BaseDebateStrategy, instruction_for_turn, speakers_for_round
+
+if TYPE_CHECKING:
+    from app.orchestration.turn_setup import TurnScope
 
 logger = logging.getLogger(__name__)
 
@@ -26,22 +28,16 @@ class ParallelRoundRunner(PhaseExecutor):
 
     async def run_parallel_round(
         self,
+        scope: "TurnScope",
         *,
-        db: Any,
-        state: DebateState,
         strategy: BaseDebateStrategy,
-        orchestrator: Agent,
-        active_agents: List[Agent],
         round_num: int,
-        custom_instructions: str,
-        parallel_limit: int,
-        control: Optional[TurnControl],
-        on_event: Optional[EventCallback],
         resume: Optional[turns.RoundRecord] = None,
         done: Optional[Set[str]] = None,
         redo: Optional[Dict[str, List[Dict[str, Any]]]] = None,
     ) -> bool:
         """한 라운드를 병렬로 실행합니다. 정지 요청으로 라운드가 중단되었으면 True를 반환합니다."""
+        db, state, control, on_event, orchestrator, active_agents, custom_instructions, parallel_limit = scope.db, scope.state, scope.control, scope.on_event, scope.setup.orchestrator, scope.setup.active_agents, scope.setup.custom_instructions, scope.setup.parallel_limit
         if resume is not None and resume.merged:
             return False
         redo = redo if redo is not None else {}
@@ -74,15 +70,10 @@ class ParallelRoundRunner(PhaseExecutor):
                 )
 
             assignments = await self.dispatch_parallel_tasks(
-                db=db,
-                state=state,
+                scope,
                 strategy=strategy,
-                orchestrator=orchestrator,
                 candidates=candidates,
                 round_num=round_num,
-                custom_instructions=custom_instructions,
-                parallel_limit=parallel_limit,
-                on_event=on_event,
             )
         if not assignments:
             return False
@@ -178,32 +169,19 @@ class ParallelRoundRunner(PhaseExecutor):
         if control is not None and control.stop_requested:
             return True
 
-        await self.merge_parallel_round(
-            db=db,
-            state=state,
-            orchestrator=orchestrator,
-            assignments=assignments,
-            round_num=round_num,
-            custom_instructions=custom_instructions,
-            control=control,
-            on_event=on_event,
-        )
+        await self.merge_parallel_round(scope, assignments=assignments, round_num=round_num)
         return False
 
     async def dispatch_parallel_tasks(
         self,
+        scope: "TurnScope",
         *,
-        db: Any,
-        state: DebateState,
         strategy: BaseDebateStrategy,
-        orchestrator: Agent,
         candidates: List[Agent],
         round_num: int,
-        custom_instructions: str,
-        parallel_limit: int,
-        on_event: Optional[EventCallback],
     ) -> List[Tuple[Agent, str]]:
         """이번 라운드의 에이전트별 태스크 분배 결과를 저장 및 반환합니다."""
+        db, state, on_event, orchestrator, custom_instructions, parallel_limit = scope.db, scope.state, scope.on_event, scope.setup.orchestrator, scope.setup.custom_instructions, scope.setup.parallel_limit
         fallback = [(agent, "") for agent in candidates]
 
         async def _fall_back(why: str) -> List[Tuple[Agent, str]]:
@@ -340,17 +318,13 @@ class ParallelRoundRunner(PhaseExecutor):
 
     async def merge_parallel_round(
         self,
+        scope: "TurnScope",
         *,
-        db: Any,
-        state: DebateState,
-        orchestrator: Agent,
         assignments: List[Tuple[Agent, str]],
         round_num: int,
-        custom_instructions: str,
-        control: Optional[TurnControl],
-        on_event: Optional[EventCallback],
     ) -> DebateMessage:
         """라운드 끝의 취합 발언."""
+        db, state, control, on_event, orchestrator, custom_instructions = scope.db, scope.state, scope.control, scope.on_event, scope.setup.orchestrator, scope.setup.custom_instructions
         state.current_speaker = orchestrator.name
         if on_event:
             await on_event({

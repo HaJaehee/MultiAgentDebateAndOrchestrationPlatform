@@ -30,13 +30,12 @@ from app.orchestration.artifacts import (
     normalize_mermaid,
     synthesis_has_content,
 )
-from app.orchestration.control import TurnControl
 from app.orchestration.phases.base import PhaseExecutor
 from app.orchestration.state import ArtifactItem, DebateMessage, DebateState
 from app.timestamps import report_completed_line, to_local
 
 if TYPE_CHECKING:
-    from app.orchestration.turn_setup import TurnSetup
+    from app.orchestration.turn_setup import TurnScope
 
 logger = logging.getLogger(__name__)
 
@@ -47,14 +46,10 @@ class SynthesisPhaseExecutor(PhaseExecutor):
 
     async def conclude(
         self,
-        db: Any,
-        state: DebateState,
-        setup: "TurnSetup",
+        scope: "TurnScope",
         *,
         stopped_early: bool,
         turn_started_at: Optional[datetime],
-        control: Optional[TurnControl],
-        on_event: Optional[EventCallback],
     ) -> None:
         """최종 합성 보고서 작성, 산출물 추출, 결정 장부 갱신 및 턴 완료 처리를 수행합니다.
 
@@ -62,32 +57,26 @@ class SynthesisPhaseExecutor(PhaseExecutor):
         (`_record_artifacts`) → 장부·개입·기억을 정리하고 턴 닫기(`_finish_turn`).
         오케스트레이터가 없는 턴(단일 에이전트 채팅, ADR-067)은 합성·산출물·장부 없이 닫습니다 (`close_without_synthesis`).
         """
+        db, state, on_event = scope.db, scope.state, scope.on_event
         if not state.orchestrated:
-            await self.close_without_synthesis(
-                db, state, setup, stopped_early=stopped_early, control=control, on_event=on_event,
-            )
+            await self.close_without_synthesis(scope, stopped_early=stopped_early)
             return
-        await self._enter_synthesis(db, state, setup, stopped_early=stopped_early, control=control, on_event=on_event)
-        synth_message, failure_reason = await self._write_synthesis(
-            db, state, setup, turn_started_at=turn_started_at, on_event=on_event,
-        )
+        await self._enter_synthesis(scope, stopped_early=stopped_early)
+        synth_message, failure_reason = await self._write_synthesis(scope, turn_started_at=turn_started_at)
         synthesis_failed = bool(failure_reason)
         await self._record_artifacts(
             db, state, synth_message, failure_reason, turn_started_at=turn_started_at, on_event=on_event,
         )
-        await self._finish_turn(db, state, setup, synthesis_failed, control=control, on_event=on_event)
+        await self._finish_turn(scope, synthesis_failed)
 
     async def _enter_synthesis(
         self,
-        db: Any,
-        state: DebateState,
-        setup: "TurnSetup",
+        scope: "TurnScope",
         *,
         stopped_early: bool,
-        control: Optional[TurnControl],
-        on_event: Optional[EventCallback],
     ) -> None:
         """남은 개입을 반영하고, 턴을 '합성 중' 으로 적고 알립니다."""
+        db, state, setup, control, on_event = scope.db, scope.state, scope.setup, scope.control, scope.on_event
         await self.recorder.apply_interjections(
             db=db,
             state=state,
@@ -115,14 +104,12 @@ class SynthesisPhaseExecutor(PhaseExecutor):
 
     async def _write_synthesis(
         self,
-        db: Any,
-        state: DebateState,
-        setup: "TurnSetup",
+        scope: "TurnScope",
         *,
         turn_started_at: Optional[datetime],
-        on_event: Optional[EventCallback],
     ) -> Tuple[DebateMessage, str]:
         """오케스트레이터가 최종 보고서를 씁니다. `(발언, 실패 이유)` — 성공이면 이유는 빈 문자열입니다."""
+        db, state, setup, on_event = scope.db, scope.state, scope.setup, scope.on_event
         orchestrator_agent = setup.orchestrator
         custom_instructions = setup.custom_instructions
 
@@ -221,15 +208,11 @@ class SynthesisPhaseExecutor(PhaseExecutor):
 
     async def _finish_turn(
         self,
-        db: Any,
-        state: DebateState,
-        setup: "TurnSetup",
+        scope: "TurnScope",
         synthesis_failed: bool,
-        *,
-        control: Optional[TurnControl],
-        on_event: Optional[EventCallback],
     ) -> None:
         """장부를 마지막으로 고치고, 늦게 온 개입은 다음 턴으로 넘기고, 기억을 저장한 뒤 턴을 완료로 닫습니다."""
+        db, state, setup, control, on_event = scope.db, scope.state, scope.setup, scope.control, scope.on_event
         await self.conversation.update_ledger(
             db=db,
             state=state,
@@ -306,19 +289,16 @@ class SynthesisPhaseExecutor(PhaseExecutor):
 
     async def close_without_synthesis(
         self,
-        db: Any,
-        state: DebateState,
-        setup: "TurnSetup",
+        scope: "TurnScope",
         *,
         stopped_early: bool,
-        control: Optional[TurnControl],
-        on_event: Optional[EventCallback],
     ) -> None:
         """오케스트레이터가 없는 턴을 닫습니다 (ADR-067). 전문가의 답이 곧 이 턴의 답입니다.
 
         합성 보고서도, 산출물도, 결정 장부 갱신도 없습니다. 대화 기억(넘친 기록의 요약)은 저장합니다 — 다음 턴의
         맥락이 이어져야 합니다. 답이 끝난 뒤 도착한 개입은 받아 줄 차례가 없으므로 기록만 하고 다음 턴으로 넘깁니다.
         """
+        db, state, setup, control, on_event = scope.db, scope.state, scope.setup, scope.control, scope.on_event
         state.stopped_early = stopped_early
         deferred = await self.recorder.apply_interjections(
             db=db,

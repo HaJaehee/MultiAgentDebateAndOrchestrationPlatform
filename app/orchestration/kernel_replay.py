@@ -30,14 +30,13 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from app import workspace_checkpoint
 from app.agents.base import Agent
-from app.events import EventCallback
 from app.mcp.pool import get_runtime_pool
 from app.orchestration import turns
 from app.orchestration.context import EngineContext
 from app.orchestration.control import TurnControl
 from app.orchestration.recording import TurnRecorder
 from app.orchestration.state import DebateState
-from app.orchestration.turn_setup import TurnSetup
+from app.orchestration.turn_setup import TurnScope, TurnSetup
 
 logger = logging.getLogger(__name__)
 
@@ -113,15 +112,11 @@ class KernelReplayer:
 
     async def replay(
         self,
-        db,
-        state: DebateState,
-        setup: TurnSetup,
+        scope: TurnScope,
         workspace: Path,
-        *,
-        control: Optional[TurnControl],
-        on_event: Optional[EventCallback],
     ) -> Dict[str, str]:
         """해당 턴의 코드 셀들을 재실행합니다. 반환값은 {에이전트 키: 모델 안내 문구} 맵입니다."""
+        db, state, setup, control = scope.db, scope.state, scope.setup, scope.control
         turn_messages = state.messages[state.turn_message_start:]
         cells = await turns.turn_kernel_cells(db, state.session_id, state.turn_id, turn_messages)
         if not cells:
@@ -151,7 +146,7 @@ class KernelReplayer:
             finally:
                 restored = await self._restore_files(workspace, before)
 
-        await self._record(db, state, setup, kernels, restored, on_event)
+        await self._record(scope, kernels, restored)
         return self._notes(kernels)
 
     def _refusal(self, state: DebateState, workspace: Path) -> str:
@@ -230,14 +225,12 @@ class KernelReplayer:
 
     async def _record(
         self,
-        db,
-        state: DebateState,
-        setup: TurnSetup,
+        scope: TurnScope,
         kernels: List[_Kernel],
         restored: str,
-        on_event: Optional[EventCallback],
     ) -> None:
         """코드 재실행 결과를 피드 이벤트 카드로 기록하고 재실행된 도구 이력을 연결합니다."""
+        db, state, setup, on_event = scope.db, scope.state, scope.setup, scope.on_event
         calls = [item for kernel in kernels for item in kernel.calls]
 
         async def _link(note_id: str) -> None:

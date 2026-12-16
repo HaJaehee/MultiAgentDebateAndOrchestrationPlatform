@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import logging
 import uuid
-from typing import TYPE_CHECKING, Any, List, Optional, Tuple
+from typing import TYPE_CHECKING, List, Optional, Tuple
 
 from app.agents.base import Agent
 from app.agents.llm_types import LLMUnavailableError
@@ -26,7 +26,7 @@ from app.orchestration.state import DebateState
 from app.orchestration.strategies import order_by_priority, specialists_of
 
 if TYPE_CHECKING:
-    from app.orchestration.turn_setup import TurnSetup
+    from app.orchestration.turn_setup import TurnScope, TurnSetup
 
 logger = logging.getLogger(__name__)
 
@@ -36,13 +36,10 @@ class GraphDrafter(PhaseExecutor):
 
     async def graph_for_turn(
         self,
-        db: Any,
-        state: DebateState,
-        setup: "TurnSetup",
-        *,
-        on_event: Optional[EventCallback],
+        scope: "TurnScope",
     ) -> GraphSpec:
         """이 턴에 돌 그래프를 정해 기록하고 고정합니다. 끊겼던 턴이면 기록된 것을 그대로 돌려줍니다."""
+        db, state, setup, on_event = scope.db, scope.state, scope.setup, scope.on_event
         recorded = turns.drawn_graph(state.messages[state.turn_message_start:])
         if recorded is not None:
             return parse_graph(recorded)

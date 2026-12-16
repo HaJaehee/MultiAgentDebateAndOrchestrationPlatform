@@ -21,17 +21,16 @@ from app.agents.base import Agent
 from app.agents.llm_types import LLMUnavailableError
 from app.agents.reasoning import strip_reasoning_trace
 from app.config import DEFAULT_PEER_TOOL_ITERATIONS, PEERS_TOOL_PREFIX
-from app.events import EventCallback, EventType
+from app.events import EventType
 from app.orchestration import context_memory as memory
 from app.orchestration import ledger_history, observed, turns
-from app.orchestration.control import TurnControl
 from app.orchestration.phases.base import PhaseExecutor
 from app.orchestration.phases.routing import parse_sub_debate
 from app.orchestration.state import DebateMessage, DebateState
 from app.orchestration.strategies import specialists_of
 
 if TYPE_CHECKING:
-    from app.orchestration.turn_setup import TurnSetup
+    from app.orchestration.turn_setup import TurnScope, TurnSetup
 
 logger = logging.getLogger(__name__)
 
@@ -57,36 +56,29 @@ class SubDebateRunner(PhaseExecutor):
 
     async def run_if_needed(
         self,
-        db: Any,
-        state: DebateState,
-        setup: "TurnSetup",
+        scope: "TurnScope",
         boundary: int,
         *,
-        control: Optional[TurnControl],
-        on_event: Optional[EventCallback],
         redo: Optional[Dict[str, List[Dict[str, Any]]]] = None,
     ) -> None:
         """`boundary` 경계의 서브 토론. 이미 닫혔으면 아무것도 하지 않고, 끊겼으면 이어 갑니다."""
+        state, setup = scope.state, scope.setup
         if not setup.sub_debates:
             return
         record = turns.sub_debate_at(state.messages[state.turn_message_start:], boundary)
         if record is None:
-            record = await self.open_if_needed(db, state, setup, boundary, control=control, on_event=on_event)
+            record = await self.open_if_needed(scope, boundary)
         if record is None or record.concluded:
             return
-        await self.run(db, state, setup, boundary, record, control=control, on_event=on_event, redo=redo)
+        await self.run(scope, boundary, record, redo=redo)
 
     async def open_if_needed(
         self,
-        db: Any,
-        state: DebateState,
-        setup: "TurnSetup",
+        scope: "TurnScope",
         boundary: int,
-        *,
-        control: Optional[TurnControl],
-        on_event: Optional[EventCallback],
     ) -> Optional[turns.SubDebateRecord]:
         """열 이유가 있으면 오케스트레이터에게 묻고, 연다고 하면 기록합니다. 안 열면 None."""
+        db, state, setup, control, on_event = scope.db, scope.state, scope.setup, scope.control, scope.on_event
         if control is not None and control.stop_requested:
             return None
         candidates = specialists_of(setup.active_agents)
@@ -174,17 +166,14 @@ class SubDebateRunner(PhaseExecutor):
 
     async def run(
         self,
-        db: Any,
-        state: DebateState,
-        setup: "TurnSetup",
+        scope: "TurnScope",
         boundary: int,
         record: turns.SubDebateRecord,
         *,
-        control: Optional[TurnControl],
-        on_event: Optional[EventCallback],
         redo: Optional[Dict[str, List[Dict[str, Any]]]] = None,
     ) -> None:
         """남은 발언을 돌리고 결론을 씁니다. 한 사람이 응답하지 못하거나 예산을 다 쓰면 거기까지로 결론을 냅니다."""
+        db, state, setup, control, on_event = scope.db, scope.state, scope.setup, scope.control, scope.on_event
         redo = redo if redo is not None else {}
         by_key = {a.key: a for a in setup.active_agents}
         pair = [by_key[key] for key in record.agents if key in by_key]
@@ -234,10 +223,7 @@ class SubDebateRunner(PhaseExecutor):
 
         if control is not None and control.stop_requested:
             return
-        await self.conclude(
-            db, state, setup, boundary, record.issue, exchange,
-            issue_no=record.issue_no, control=control, on_event=on_event,
-        )
+        await self.conclude(scope, boundary, record.issue, exchange, issue_no=record.issue_no)
 
     @staticmethod
     def budget_spent(state: DebateState, setup: "TurnSetup") -> bool:
@@ -312,18 +298,15 @@ class SubDebateRunner(PhaseExecutor):
 
     async def conclude(
         self,
-        db: Any,
-        state: DebateState,
-        setup: "TurnSetup",
+        scope: "TurnScope",
         boundary: int,
         issue: str,
         exchange: List[DebateMessage],
         *,
         issue_no: Optional[int] = None,
-        control: Optional[TurnControl],
-        on_event: Optional[EventCallback],
     ) -> None:
         """오케스트레이터가 서브 토론 결론을 작성하고 결정 장부에 반영합니다. 전문가 응답이 없으면 결론 없이 종료합니다."""
+        db, state, setup, control, on_event = scope.db, scope.state, scope.setup, scope.control, scope.on_event
         heading = issue_heading(issue, issue_no)
         spoken = [m for m in exchange if m.msg_type != "error"]
         if not spoken:

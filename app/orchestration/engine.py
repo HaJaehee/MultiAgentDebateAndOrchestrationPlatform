@@ -50,7 +50,7 @@ from app.orchestration.recording import TurnRecorder
 from app.orchestration.speech import SpeechRunner
 from app.orchestration.state import DebateMessage, DebateState
 from app.orchestration.strategies import get_strategy, resolve_strategy_name
-from app.orchestration.turn_setup import TurnPreparer, TurnSetup, new_state, restore_turn_state
+from app.orchestration.turn_setup import TurnPreparer, TurnScope, TurnSetup, new_state, restore_turn_state
 
 logger = logging.getLogger(__name__)
 
@@ -325,6 +325,7 @@ class OrchestratorEngine:
             # 2. Initialize Debate State
             state = new_state(session_id, user_prompt, workspace, setup)
             state.turn_id = turn_id
+            scope = TurnScope(db, state, setup, control, on_event)
             if usage is not None:
                 state.usage = usage
 
@@ -380,32 +381,26 @@ class OrchestratorEngine:
             # 오케스트레이터를 쓰지 않는 전략(단일 에이전트 채팅, ADR-067)은 계획과 승인 없이 곧바로 발언합니다.
             plan_message = None
             if state.orchestrated:
-                plan_message = await self.planning_phase.plan(db, state, setup, on_event=on_event, control=control)
+                plan_message = await self.planning_phase.plan(scope)
 
                 # 4-b. 계획 승인 (ADR-028). 사용자가 계획을 검토·승인하기 전에는 토론 발언을 개시하지 않습니다.
                 # 수정을 요청하면 계획이 다시 쓰이므로, 토론은 여기서 돌려받은 계획에서 시작합니다.
-                plan_message = await self.planning_phase.approve_plan(
-                    db, state, setup, plan_message, on_event=on_event, control=control,
-                )
+                plan_message = await self.planning_phase.approve_plan(scope, plan_message)
 
             # 5. Phase 2: Multi-Round Specialist Debate Loop
             await self.recorder.set_turn(db, state, phase="debating")
             stopped_early = await self._run_debate(
-                db, state, setup,
-                session_id=session_id, turn_id=turn_id, workspace=workspace,
-                start_id=(
-                    plan_message.id
+                scope,
+                session_id=session_id,
+                turn_id=turn_id,
+                workspace=workspace,
+                start_id=plan_message.id
                     if plan_message is not None and plan_message.msg_type != "error"
-                    else opening.id
-                ),
-                control=control, on_event=on_event,
+                    else opening.id,
             )
 
             # 6. Phase 3: Final Consensus & Artifact Synthesis (오케스트레이터가 없는 턴은 합성 없이 마칩니다)
-            await self.synthesis_phase.conclude(
-                db, state, setup, stopped_early=stopped_early, turn_started_at=turn_started_at,
-                control=control, on_event=on_event,
-            )
+            await self.synthesis_phase.conclude(scope, stopped_early=stopped_early, turn_started_at=turn_started_at)
             return state
 
     async def _resume_turn(
@@ -433,6 +428,7 @@ class OrchestratorEngine:
             setup, state, opening = await self._rebuild_turn(
                 db, session_model, turn, workspace, control=control, on_event=on_event, usage=usage,
             )
+            scope = TurnScope(db, state, setup, control, on_event)
             orphans, server_restarted = await self._reopen_turn(db, turn, state, mode, on_event=on_event)
             owned = await self._take_resume_drafts(db, state, turn_id, mode)
 
@@ -447,29 +443,23 @@ class OrchestratorEngine:
                 # 정지와 같은 의미입니다. 기록된 발언만으로 합성하고, 합의로 적지 않습니다.
                 state.interrupted = True
                 await self.recorder.set_turn(db, state, phase="debating")
-                await self.synthesis_phase.conclude(
-                    db, state, setup, stopped_early=True, turn_started_at=opening.started_at,
-                    control=control, on_event=on_event,
-                )
+                await self.synthesis_phase.conclude(scope, stopped_early=True, turn_started_at=opening.started_at)
                 return state
 
             if not turns.can_continue(setup.strategy_name, turn.phase):
                 raise ValueError("이 전략의 턴은 아직 이어서 진행할 수 없습니다. 지금까지로 결론을 내거나 버려 주십시오.")
 
-            await self._restore_kernels(
-                db, state, setup, workspace, mode, server_restarted, control=control, on_event=on_event,
-            )
+            await self._restore_kernels(scope, workspace, mode, server_restarted)
 
             if turn.phase == "synthesizing":
                 # 토론은 끝났고 합성만 남았습니다. 정지로 덜 논의된 턴이었는지는 턴 기록이 압니다.
                 stopped_early = bool(turn.stopped_early)
             else:
-                stopped_early = await self._continue_debate(
-                    db, state, setup, turn, opening, workspace, redo, control=control, on_event=on_event,
-                )
+                stopped_early = await self._continue_debate(scope, turn, opening, workspace, redo)
             await self.synthesis_phase.conclude(
-                db, state, setup, stopped_early=stopped_early, turn_started_at=opening.started_at,
-                control=control, on_event=on_event,
+                scope,
+                stopped_early=stopped_early,
+                turn_started_at=opening.started_at,
             )
             return state
 
@@ -580,32 +570,25 @@ class OrchestratorEngine:
 
     async def _continue_debate(
         self,
-        db,
-        state: DebateState,
-        setup: TurnSetup,
+        scope: TurnScope,
         turn: TurnModel,
         opening: DebateMessage,
         workspace: Path,
         redo: Any,
-        *,
-        control: Optional[TurnControl],
-        on_event: Optional[EventCallback],
     ) -> bool:
         """합성 전에 끊긴 턴의 남은 부분(계획, 승인, 토론)을 이어 갑니다. 정지 등으로 일찍 끝났으면 True."""
+        db, state, setup, on_event = scope.db, scope.state, scope.setup, scope.on_event
         # 계획이 기록되기 전에 끊겼으면 계획부터 다시 합니다.
         plan_expected = state.orchestrated and (setup.graph_spec is None or setup.graph_spec.start.plan)
         if plan_expected and not turns.count_kind(state.messages[state.turn_message_start:], turns.KIND_PLAN):
-            await self.planning_phase.plan(db, state, setup, on_event=on_event, control=control)
+            await self.planning_phase.plan(scope)
         # 승인을 받기 전에 끊긴 턴은 (답이 없어 멈춰 둔 턴도) 승인부터 다시 받습니다
         # (ADR-028). 토론에 들어간 뒤에 끊긴 턴은 이미 승인됐거나 승인 없이 시작한 것입니다.
         if (
             turn.phase in ("planning", "approval")
             and state.plan_index is not None and state.approval_index is None
         ):
-            await self.planning_phase.approve_plan(
-                db, state, setup, state.messages[state.plan_index],
-                on_event=on_event, control=control,
-            )
+            await self.planning_phase.approve_plan(scope, state.messages[state.plan_index])
         await self.recorder.set_turn(db, state, phase="debating")
         # 중단되기 전의 발언들을 장부에 먼저 반영하고 재개합니다 (라운드 도중 중단되었을 경우
         # 해당 라운드 내용이 아직 장부에 없을 수 있습니다). 신규 발언이 없다면 호출하지 않습니다.
@@ -614,14 +597,14 @@ class OrchestratorEngine:
             kind=ledger_history.KIND_RESUME,
         )
         stopped_early = await self._run_debate(
-            db, state, setup,
-            session_id=turn.session_id, turn_id=turn.id, workspace=workspace,
-            start_id=(
-                state.messages[state.plan_index].id
-                if state.plan_index is not None else opening.id
-            ),
-            control=control, on_event=on_event,
-            resume=True, redo=redo,
+            scope,
+            session_id=turn.session_id,
+            turn_id=turn.id,
+            workspace=workspace,
+            start_id=state.messages[state.plan_index].id
+                if state.plan_index is not None else opening.id,
+            resume=True,
+            redo=redo,
         )
         # 정지 등으로 다시 불리지 않은 발언의 초안은, 그 도구 기록을 "끊김" 안내로 돌립니다.
         # 합성의 초안은 바로 아래 합성이 씁니다.
@@ -630,16 +613,12 @@ class OrchestratorEngine:
 
     async def _run_debate(
         self,
-        db,
-        state: DebateState,
-        setup: TurnSetup,
+        scope: TurnScope,
         *,
         session_id: str,
         turn_id: str,
         workspace: Path,
         start_id: str,
-        control: Optional[TurnControl],
-        on_event: Optional[EventCallback],
         resume: bool = False,
         redo: Optional[Dict[str, List[Dict[str, Any]]]] = None,
     ) -> bool:
@@ -648,6 +627,7 @@ class OrchestratorEngine:
         새 턴과 이어 가는 턴이 함께 씁니다. `start_id` 는 토론이 시작되는 메시지(계획 또는 첫
         유저 메시지)입니다. 사용자가 멈췄으면 True 를 돌려줍니다.
         """
+        state, setup, on_event = scope.state, scope.setup, scope.on_event
         with consultation_scope(
             setup.active_agents,
             pool=setup.consult_pool,
@@ -659,9 +639,10 @@ class OrchestratorEngine:
             on_event=on_event,
         ):
             stopped_early = await self.debate_phase.debate(
-                db, state, setup, control=control, on_event=on_event,
+                scope,
                 start_value=[start_id],
-                resume=resume, redo=redo,
+                resume=resume,
+                redo=redo,
                 mark_boundary=partial(self._round_boundary, workspace, session_id, turn_id, on_event),
             )
         await self._mark_boundary(workspace, turn_id, workspace_checkpoint.DEBATE_END)
@@ -669,15 +650,10 @@ class OrchestratorEngine:
 
     async def _restore_kernels(
         self,
-        db,
-        state: DebateState,
-        setup: TurnSetup,
+        scope: TurnScope,
         workspace: Path,
         mode: str,
         server_restarted: bool,
-        *,
-        control: Optional[TurnControl],
-        on_event: Optional[EventCallback],
     ) -> None:
         """커널 복구 전략을 수립하고, 초안을 통해 재개되는 발언 프롬프트에 커널 상태를 전달합니다 (ADR-046).
 
@@ -685,8 +661,9 @@ class OrchestratorEngine:
         해당 변수가 메모리에 존재한다고 오판하기 때문입니다. 단, 런타임 예외로 중단된 턴은 프로세스 커널이 살아있으므로
         `continue` 모드 시 추가 경고를 생략합니다.
         """
+        db, state = scope.db, scope.state
         if mode == "replay":
-            notes = await self.kernel_replayer.replay(db, state, setup, workspace, control=control, on_event=on_event)
+            notes = await self.kernel_replayer.replay(scope, workspace)
         elif server_restarted:
             cells = await turns.turn_kernel_cells(
                 db, state.session_id, state.turn_id, state.messages[state.turn_message_start:],

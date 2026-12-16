@@ -83,6 +83,15 @@ and the phase executors (`phases/`) share one `EngineContext` and never import t
 Before this split the phase executors called back into the engine 111 times, and the engine delegated
 straight back to them.
 
+What one turn carries through its phases is one `TurnScope` (`turn_setup.py`, next to `TurnSetup`): the DB session, the
+turn state, the turn's setup, the stop/approval control and the event callback. The engine makes it when it opens or
+resumes a turn (`_run_turn`, `_resume_turn`) and hands it to planning, debate, sub-debates, graph and parallel rounds,
+synthesis and kernel replay. Values that live in the setup — orchestrator, participants, custom instructions, parallel
+limit, the graph — are read from `scope.setup`, not passed beside it. Each step unpacks only what it uses on its first
+line. Before 2026-12-17, 45 functions took `db`, `state` and `on_event` side by side, and run_graph took fifteen
+arguments. The services below the phases (`recording`, `speech`, `conversation`) keep their `db=…, state=…` keywords:
+they are also called outside a turn (speech retry, tests) and with a copied state (`prompt_state`, `view`).
+
 ## 3. Screens
 
 `app/ui/` holds two kinds of modules, and every module must be listed as one of them

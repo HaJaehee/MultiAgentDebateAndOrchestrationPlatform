@@ -18,9 +18,8 @@ from app.agents.llm_context import context_budget
 from app.agents.llm_types import LLMUnavailableError
 from app.agents.reasoning import strip_reasoning_trace
 from app.config import ORCHESTRATOR_KEY
-from app.events import EventCallback, EventType
+from app.events import EventType
 from app.orchestration import context_memory as memory, diagnostic_loop, ledger_history, turns
-from app.orchestration.control import TurnControl
 from app.orchestration.phases.base import PhaseExecutor
 from app.orchestration.phases.graph import GraphRunner
 from app.orchestration.phases.graph_drafting import GraphDrafter
@@ -36,7 +35,7 @@ from app.orchestration.strategies import (
 )
 
 if TYPE_CHECKING:
-    from app.orchestration.turn_setup import TurnSetup
+    from app.orchestration.turn_setup import TurnScope
 
 logger = logging.getLogger(__name__)
 
@@ -54,12 +53,8 @@ class DebatePhaseExecutor(PhaseExecutor):
 
     async def debate(
         self,
-        db: Any,
-        state: DebateState,
-        setup: "TurnSetup",
+        scope: "TurnScope",
         *,
-        control: Optional[TurnControl],
-        on_event: Optional[EventCallback],
         start_value: List[str],
         resume: bool = False,
         redo: Optional[Dict[str, List[Dict[str, Any]]]] = None,
@@ -69,9 +64,9 @@ class DebatePhaseExecutor(PhaseExecutor):
 
         `mark_boundary(name)` 콜백은 라운드/단계 개시 시점에 호출됩니다 (작업 공간 경계 스냅샷 기록 및 슬롯 양보, ADR-043/044).
         """
+        db, state, setup, control, on_event = scope.db, scope.state, scope.setup, scope.control, scope.on_event
         redo = dict(redo or {})
         strategy = get_strategy(setup.strategy_name)
-        orchestrator_agent = setup.orchestrator
         max_rounds = setup.max_rounds
         state.status = "debating"
 
@@ -80,15 +75,13 @@ class DebatePhaseExecutor(PhaseExecutor):
         )
 
         async def _sub_debate(boundary: int) -> None:
-            await self.sub_debates.run_if_needed(
-                db, state, setup, boundary, control=control, on_event=on_event, redo=redo,
-            )
+            await self.sub_debates.run_if_needed(scope, boundary, redo=redo)
 
         # 오케스트레이터가 그리는 전략은 여기서 그래프가 정해집니다. 이어 가는 턴은 기록된 그래프를 씁니다.
         if strategy.draws_graph and setup.graph_spec is None:
             if control is not None and control.stop_requested:
                 return True
-            setup.graph_spec = await self.drafter.graph_for_turn(db, state, setup, on_event=on_event)
+            setup.graph_spec = await self.drafter.graph_for_turn(scope)
 
         stopped_early = False
         if setup.graph_spec is not None:
@@ -101,15 +94,7 @@ class DebatePhaseExecutor(PhaseExecutor):
                     state.messages[state.turn_message_start:],
                 )
             return await self.graph.run_graph(
-                db=db,
-                state=state,
-                spec=setup.graph_spec,
-                orchestrator=orchestrator_agent,
-                active_agents=setup.active_agents,
-                parallel_limit=setup.parallel_limit,
-                max_visits=max_rounds,
-                control=control,
-                on_event=on_event,
+                scope,
                 start_value=start_value,
                 replay=replay,
                 redo=redo,
@@ -159,31 +144,20 @@ class DebatePhaseExecutor(PhaseExecutor):
 
             if strategy.orchestrator_dispatches_parallel:
                 stopped_early = await self.parallel.run_parallel_round(
-                    db=db,
-                    state=state,
+                    scope,
                     strategy=strategy,
-                    orchestrator=orchestrator_agent,
-                    active_agents=setup.active_agents,
                     round_num=round_num,
-                    custom_instructions=setup.custom_instructions,
-                    parallel_limit=setup.parallel_limit,
-                    control=control,
-                    on_event=on_event,
                     resume=record if resuming_round else None,
                     done=spoken if resuming_round else None,
                     redo=redo,
                 )
             else:
                 stopped_early = await self._run_sequential_round(
-                    db,
-                    state,
-                    setup,
+                    scope,
                     strategy,
                     round_num,
                     nominated=record.nominated if resuming_round else None,
                     skip=spoken if resuming_round else set(),
-                    control=control,
-                    on_event=on_event,
                     redo=redo,
                 )
 
@@ -192,14 +166,10 @@ class DebatePhaseExecutor(PhaseExecutor):
 
             if round_num < max_rounds and not (control is not None and control.stop_requested):
                 ending, round_ledger = await self._close_round(
-                    db,
-                    state,
-                    setup,
+                    scope,
                     round_num,
-                    on_event=on_event,
                     previous=round_ledger,
                     round_ledgers=round_ledgers,
-                    control=control,
                 )
                 if ending is not None:
                     stopped_early = ending == turns.EARLY_END_BUDGET
@@ -209,16 +179,12 @@ class DebatePhaseExecutor(PhaseExecutor):
 
     async def _run_sequential_round(
         self,
-        db: Any,
-        state: DebateState,
-        setup: "TurnSetup",
+        scope: "TurnScope",
         strategy: BaseDebateStrategy,
         round_num: int,
         *,
         nominated: Optional[List[str]],
         skip: Set[str],
-        control: Optional[TurnControl],
-        on_event: Optional[EventCallback],
         redo: Dict[str, List[Dict[str, Any]]],
     ) -> bool:
         """순서대로 발언하는 라운드 하나. 사용자가 멈추면 True 를 돌려줍니다.
@@ -226,21 +192,13 @@ class DebatePhaseExecutor(PhaseExecutor):
         `nominated` 는 이어 가는 라운드에서 이미 정해 둔 발언자 키 목록이고, 없으면 새로 고릅니다.
         `skip` 은 이어 가는 라운드에서 이미 발언을 마친 에이전트 키입니다.
         """
+        db, state, setup, control, on_event = scope.db, scope.state, scope.setup, scope.control, scope.on_event
         orchestrator_agent = setup.orchestrator
         if nominated is not None:
             by_key = {a.key: a for a in setup.active_agents}
             speakers = [by_key[key] for key in nominated if key in by_key]
         else:
-            speakers = await self.select_speakers(
-                db=db,
-                state=state,
-                strategy=strategy,
-                orchestrator=orchestrator_agent,
-                active_agents=setup.active_agents,
-                round_num=round_num,
-                custom_instructions=setup.custom_instructions,
-                on_event=on_event,
-            )
+            speakers = await self.select_speakers(scope, strategy=strategy, round_num=round_num)
 
         for speaker_index, agent in enumerate(speakers):
             if agent.key in skip:
@@ -289,15 +247,11 @@ class DebatePhaseExecutor(PhaseExecutor):
 
     async def _close_round(
         self,
-        db: Any,
-        state: DebateState,
-        setup: "TurnSetup",
+        scope: "TurnScope",
         round_num: int,
         *,
-        on_event: Optional[EventCallback],
         previous: Optional[str],
         round_ledgers: Optional[Dict[int, str]] = None,
-        control: Optional[TurnControl] = None,
     ) -> Tuple[Optional[str], Optional[str]]:
         """라운드를 종료하고 결정 장부를 갱신한 뒤, 조기 종료 조건을 검사합니다.
 
@@ -308,6 +262,7 @@ class DebatePhaseExecutor(PhaseExecutor):
         * 합의 수렴(converged): 직전 라운드와 현재 라운드의 결정 장부 모두 미해결 쟁점이 없고 추가 결정 사항이
           발생하지 않아 조기 종료합니다 (합의 완료로 정상 처리).
         """
+        db, state, setup, control, on_event = scope.db, scope.state, scope.setup, scope.control, scope.on_event
         updated = await self.conversation.update_ledger(
             db=db, state=state, orchestrator=setup.orchestrator, on_event=on_event, reason=f"Round {round_num}",
             kind=ledger_history.KIND_ROUND,
@@ -349,20 +304,18 @@ class DebatePhaseExecutor(PhaseExecutor):
                     )
                     if report is not None:
                         await self._record_stagnation(
-                            db, state, setup, report,
-                            remaining_rounds=remaining, current_ledger=current, on_event=on_event,
+                            scope,
+                            report,
+                            remaining_rounds=remaining,
+                            current_ledger=current,
                         )
                 if report is not None:
                     await self._redesign_plan(
-                        db,
-                        state,
-                        setup,
+                        scope,
                         report,
                         remaining_rounds=remaining,
                         current_ledger=current,
                         stances=stances,
-                        on_event=on_event,
-                        control=control,
                     )
             return None, current
 
@@ -389,16 +342,14 @@ class DebatePhaseExecutor(PhaseExecutor):
 
     async def _record_stagnation(
         self,
-        db: Any,
-        state: DebateState,
-        setup: "TurnSetup",
+        scope: "TurnScope",
         report: diagnostic_loop.StagnationReport,
         *,
         remaining_rounds: int,
         current_ledger: Optional[str],
-        on_event: Optional[EventCallback],
     ) -> None:
         """외부 관찰자가 감지한 정체 상황을 안내 메시지로 기록하고 알립니다 (ADR-049). 이 안내 메시지가 동일 라운드의 중복 판정을 방지합니다."""
+        db, state, setup, on_event = scope.db, scope.state, scope.setup, scope.on_event
         logger.info(
             f"Session {state.session_id}: escalating to redesign after round {report.round_number} "
             f"(streak={report.streak}, signatures={list(report.signatures)})"
@@ -426,16 +377,12 @@ class DebatePhaseExecutor(PhaseExecutor):
 
     async def _redesign_plan(
         self,
-        db: Any,
-        state: DebateState,
-        setup: "TurnSetup",
+        scope: "TurnScope",
         report: diagnostic_loop.StagnationReport,
         *,
         remaining_rounds: int,
         current_ledger: Optional[str],
         stances: Dict[str, str],
-        on_event: Optional[EventCallback],
-        control: Optional[TurnControl],
     ) -> None:
         """오케스트레이터가 정체 상태를 타개할 재설계 계획을 수립하여 기존 계획을 대체합니다 (ADR-049).
 
@@ -443,6 +390,7 @@ class DebatePhaseExecutor(PhaseExecutor):
         넘깁니다. 계획 승인(ADR-028)은 토론 시작 전의 진입 관문이므로 여기서는 다시 승인을 요구하지 않습니다. 기존 승인은 그것이 가리키던
         원본 계획에만 유효하므로 승인된 분담도 함께 초기화합니다 (`turn_setup.restore_turn_state`와 동일한 기준).
         """
+        db, state, setup, control, on_event = scope.db, scope.state, scope.setup, scope.control, scope.on_event
         planner = self.conversation.tool_less(setup.orchestrator)
         state.status = "planning"
         state.current_speaker = planner.name
@@ -514,17 +462,13 @@ class DebatePhaseExecutor(PhaseExecutor):
 
     async def select_speakers(
         self,
+        scope: "TurnScope",
         *,
-        db: Any,
-        state: DebateState,
         strategy: BaseDebateStrategy,
-        orchestrator: Agent,
-        active_agents: List[Agent],
         round_num: int,
-        custom_instructions: str,
-        on_event: Optional[EventCallback],
     ) -> List[Agent]:
         """이번 라운드의 발언 대상자와 발언 순서를 결정합니다."""
+        db, state, on_event, orchestrator, active_agents, custom_instructions = scope.db, scope.state, scope.on_event, scope.setup.orchestrator, scope.setup.active_agents, scope.setup.custom_instructions
         fallback, problem = speakers_for_round(strategy, active_agents, round_num, state)
 
         async def _fall_back(why: str) -> List[Agent]:
