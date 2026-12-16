@@ -20,7 +20,7 @@ from app.ui.components.chat_feed.approvals import ApprovalCards, PlanApprovalCar
 from app.ui.components.chat_feed.cards import CardTimeline
 from app.ui.components.chat_feed.common import unfinished_turn_text
 from app.ui.components.chat_feed.decisions import DecisionBar, UnfinishedTurnBar
-from app.ui.components.chat_feed.feed import ChatFeed
+from app.ui.components.chat_feed.feed import ChatFeed, FeedActions
 from app.ui.components.chat_feed.mentions import MentionUpload
 
 
@@ -402,7 +402,7 @@ async def _noop(*_args):
 
 
 def test_the_feed_hides_the_unfinished_bar_while_busy_and_shows_it_after():
-    feed = ChatFeed(_noop, on_resume_turn=_noop, on_interject=_noop)
+    feed = ChatFeed(FeedActions(_noop, on_resume_turn=_noop, on_interject=_noop))
     feed.build_ui()
     feed.set_unfinished_turn(INFO)
     assert feed.unfinished.bar.visible is True
@@ -417,8 +417,13 @@ def test_the_feed_hides_the_unfinished_bar_while_busy_and_shows_it_after():
 def test_ending_a_debate_clears_every_open_question():
     answered: List[Any] = []
     feed = ChatFeed(
-        _noop, on_decision=_recorder(answered, "d"), on_tool_approval=_recorder(answered, "a", True),
-        on_user_question=_recorder(answered, "q", True), on_plan_approval=_recorder(answered, "p", True),
+        FeedActions(
+            _noop,
+            on_decision=_recorder(answered, "d"),
+            on_tool_approval=_recorder(answered, "a", True),
+            on_user_question=_recorder(answered, "q", True),
+            on_plan_approval=_recorder(answered, "p", True),
+        ),
     )
     feed.build_ui()
     feed.set_busy(True, "진행 중")
@@ -437,8 +442,13 @@ def test_ending_a_debate_clears_every_open_question():
 def test_the_feed_draws_the_run_events_every_screen_shares():
     """세 화면이 같은 이벤트를 받으면 피드가 같은 카드를 그립니다 (`ChatFeed.apply_run_event`)."""
     feed = ChatFeed(
-        _noop, on_stop=_noop, on_decision=_noop, on_tool_approval=_recorder([], "a", True),
-        on_plan_approval=_recorder([], "p", True),
+        FeedActions(
+            _noop,
+            on_stop=_noop,
+            on_decision=_noop,
+            on_tool_approval=_recorder([], "a", True),
+            on_plan_approval=_recorder([], "p", True),
+        ),
     )
     feed.build_ui()
     feed.set_busy(True, "진행 중")
@@ -470,7 +480,7 @@ def test_the_feed_draws_the_run_events_every_screen_shares():
 
 
 def test_the_plan_card_rejects_through_the_feeds_abort_dialog():
-    feed = ChatFeed(_noop, on_abort=_noop, on_plan_approval=_recorder([], "p", True))
+    feed = ChatFeed(FeedActions(_noop, on_abort=_noop, on_plan_approval=_recorder([], "p", True)))
     feed.build_ui()
     feed.set_busy(True, "진행 중")
     assert feed.plan.can_abort is True
@@ -482,15 +492,17 @@ def test_the_plan_card_rejects_through_the_feeds_abort_dialog():
 
 def test_the_status_bar_offers_focus_and_changes_only_when_the_screen_gives_them():
     """'발언 모아 보기' 와 '파일 변경 내역' 은 여는 콜백을 받은 화면(전문가 화면)의 상태 막대에만 놓입니다."""
-    plain = ChatFeed(_noop)
+    plain = ChatFeed(FeedActions(_noop))
     plain.build_ui()
     assert plain.focus_button is None and plain.changes_button is None
 
     opened = []
     feed = ChatFeed(
-        _noop,
-        on_open_focus_picker=lambda: opened.append("focus"),
-        on_open_changes=lambda: opened.append("changes"),
+        FeedActions(
+            _noop,
+            on_open_focus_picker=lambda: opened.append("focus"),
+            on_open_changes=lambda: opened.append("changes"),
+        ),
     )
     feed.build_ui()
     bar = feed.timeline.scroll.follow_button.parent_slot.parent
@@ -505,7 +517,7 @@ def test_plan_bars_take_the_colours_the_timeline_knows():
     from app.agents.base import Agent
     from app.config import AgentConfig
 
-    feed = ChatFeed(_noop)
+    feed = ChatFeed(FeedActions(_noop))
     feed.set_agent_styles([Agent.from_config("critic", AgentConfig(name="C", role="R", card_color="#c2185b"))])
     assert feed.plan.style_for("critic")["badge_color"] == "#c2185b"
 
@@ -668,15 +680,15 @@ def test_old_conversations_show_counts_without_a_trend():
 
 
 def test_only_the_feed_that_asks_for_it_has_the_strip():
-    assert ChatFeed(_noop).ledger_strip is None
-    feed = ChatFeed(_noop, show_ledger_strip=True)
+    assert ChatFeed(FeedActions(_noop)).ledger_strip is None
+    feed = ChatFeed(FeedActions(_noop), show_ledger_strip=True)
     feed.build_ui()
     assert feed.ledger_strip.row is not None and feed.ledger_strip.row.visible is False
     feed.add_ledger_revision(_rev("t1", 1, "round", [1]))
     assert feed.ledger_strip.row.visible is True
     feed.clear()
     assert feed.ledger_strip.revisions == [] and feed.ledger_strip.row.visible is False
-    ChatFeed(_noop).add_ledger_revision(_rev("t1", 1, "round", [1]))   # 요약 띠가 비활성화된 경우 조용히 무시합니다
+    ChatFeed(FeedActions(_noop)).add_ledger_revision(_rev("t1", 1, "round", [1]))   # 요약 띠가 비활성화된 경우 조용히 무시합니다
 
 
 def test_the_reveal_script_waits_until_the_target_stops_moving():
@@ -700,7 +712,7 @@ async def test_debate_events_drive_the_strip_on_the_expert_page(ui_page, monkeyp
 
     monkeypatch.setattr(ui, "notify", lambda *a, **k: None)
     run = SimpleNamespace(turn_id="t1", user_prompt="", session_id="s")
-    feed = ChatFeed(_noop, show_ledger_strip=True)
+    feed = ChatFeed(FeedActions(_noop), show_ledger_strip=True)
     with ui_page:
         feed.build_ui()
     page = SimpleNamespace(
@@ -917,9 +929,9 @@ def test_retrying_a_speech_in_a_folded_group_opens_that_group():
 
 
 def test_the_feed_wires_round_chips_to_its_groups():
-    feed = ChatFeed(_noop, show_ledger_strip=True, group_rounds=True)
+    feed = ChatFeed(FeedActions(_noop), show_ledger_strip=True, group_rounds=True)
     assert feed.ledger_strip.on_reveal_round == feed.timeline.reveal_round
-    assert ChatFeed(_noop, show_ledger_strip=True).ledger_strip.on_reveal_round is None
+    assert ChatFeed(FeedActions(_noop), show_ledger_strip=True).ledger_strip.on_reveal_round is None
     feed.build_ui()
     feed.render_all([_gm("a1", 1)])
     feed.add_ledger_revision({"id": "r1", "turn_id": "t1", "round": 1, "kind": "round",

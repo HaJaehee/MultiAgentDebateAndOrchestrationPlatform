@@ -33,7 +33,7 @@ from app.session_ops import discard_turn, session_code_versions
 from app.session_records import latest_session_id
 from app.ui.attention import ATTENTION_JS, WaitingTabTitle, WaitingWatcher
 from app.ui.components.artifact_viewer import ArtifactViewer, merge_artifacts
-from app.ui.components.chat_feed.feed import ChatFeed
+from app.ui.components.chat_feed.feed import ChatFeed, FeedActions
 from app.ui.components.chat_feed.common import CITATION_JS, reveal_js
 from app.ui.components.chat_feed.speech_actions import SPEECH_COMMENT_JS
 from app.ui.components.quiet_splitter import SPLITTER_FREEZE_JS, QuietSplitter
@@ -123,36 +123,41 @@ class ExpertPage:
 
         self.roster_control = AgentRosterControl(self.on_config_changed, self.on_resync_agents)
         self.chat_feed = ChatFeed(
-            self.on_send_message, on_interject=self.on_interject, on_stop=self.on_stop, on_abort=self.on_abort,
-            on_decision=self.on_decision,
-            on_tool_approval=self.on_tool_approval,
-            on_plan_approval=self.on_plan_approval,
-            viewer_is_local=self.viewer_is_local,
-            mention_provider=self.mention_provider,
-            on_upload_file=self.on_upload_file,
-            upload_destination=self.upload_destination,
-            on_resume_turn=self.on_resume_turn,
-            on_discard_turn=self.on_discard_turn,
-            on_open_turn_changes=self.open_turn_changes,
-            on_user_question=self.on_user_question,
-            on_fork_turn=self.on_fork_turn,
-            on_draft_skill=self.on_draft_skill,
-            on_retry_speech=self.revisions.on_retry_speech,
-            retry_options=self.revisions.retry_options,
-            on_restore_version=self.revisions.on_restore_version,
-            on_add_comment=self.revisions.on_add_comment,
-            on_delete_comment=self.revisions.on_delete_comment,
-            render_turn_usage=self.render_turn_usage,
+            FeedActions(
+                self.on_send_message,
+                on_interject=self.on_interject,
+                on_stop=self.on_stop,
+                on_abort=self.on_abort,
+                on_decision=self.on_decision,
+                on_tool_approval=self.on_tool_approval,
+                on_plan_approval=self.on_plan_approval,
+                viewer_is_local=self.viewer_is_local,
+                mention_provider=self.mention_provider,
+                on_upload_file=self.on_upload_file,
+                upload_destination=self.upload_destination,
+                on_resume_turn=self.on_resume_turn,
+                on_discard_turn=self.on_discard_turn,
+                on_open_turn_changes=self.open_turn_changes,
+                on_user_question=self.on_user_question,
+                on_fork_turn=self.on_fork_turn,
+                on_draft_skill=self.on_draft_skill,
+                on_retry_speech=self.revisions.on_retry_speech,
+                retry_options=self.revisions.retry_options,
+                on_restore_version=self.revisions.on_restore_version,
+                on_add_comment=self.revisions.on_add_comment,
+                on_delete_comment=self.revisions.on_delete_comment,
+                render_turn_usage=self.render_turn_usage,
+                on_open_ledger=self.open_ledger,
+                on_focus_agent=lambda key: open_focus_window(self.current_session_id, [key]),
+                on_open_focus_picker=self.roster_control.open_focus_picker,
+                on_open_changes=lambda: open_changes_window(self.current_session_id, []),
+                on_open_change=lambda key, message_id, n: open_changes_window(
+                    self.current_session_id, [key], f"{message_id}:{n}",
+                ),
+            ),
             show_ledger_strip=True,
-            on_open_ledger=self.open_ledger,
             group_rounds=True,
             link_citations=True,
-            on_focus_agent=lambda key: open_focus_window(self.current_session_id, [key]),
-            on_open_focus_picker=self.roster_control.open_focus_picker,
-            on_open_changes=lambda: open_changes_window(self.current_session_id, []),
-            on_open_change=lambda key, message_id, n: open_changes_window(
-                self.current_session_id, [key], f"{message_id}:{n}",
-            ),
         )
         # 결론으로 스킬 초안을 만드는 창. 초안은 토론과 같은 호출기로 씁니다 (바꿔 끼운 호출기도 그대로).
         self.skill_draft = SkillDraftDialog(

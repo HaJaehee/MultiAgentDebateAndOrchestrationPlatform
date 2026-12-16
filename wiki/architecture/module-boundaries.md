@@ -291,7 +291,11 @@ flowchart TD
 and assembles `CardTimeline` (`cards.py` — the card ledger, streaming and reveal; one card is drawn by `speech_card.py`, updated by
 `card_updates.py`, folded by `card_folding.py`, its tool accordions by `tool_cards.py`), `ApprovalCards` and `PlanApprovalCard` (`approvals.py`), `DecisionBar`
 and `UnfinishedTurnBar` (`decisions.py`) and `MentionUpload` (`mentions.py`). Three screens use it, so its public
-methods stay on `ChatFeed` and delegate to the pieces. `CardTimeline` owns the message column, so `alive` is its
+methods stay on `ChatFeed` and delegate to the pieces. What the feed asks back of its screen comes in one `FeedActions`
+(`feed.py`, a dataclass of optional callbacks grouped by the piece that uses them); the constructor's other arguments
+(`show_ledger_strip`, `group_rounds`, `link_citations`) only decide how it looks. Before 2026-12-17 the constructor took
+34 keyword arguments of both kinds. A new callback is a field on `FeedActions`; a screen that leaves it `None` does not
+get the button or card that needs it. `CardTimeline` owns the message column, so `alive` is its
 answer.
 
 What the feed draws for a debate event is decided once, in `ChatFeed.apply_run_event`: speech cards (stream start and

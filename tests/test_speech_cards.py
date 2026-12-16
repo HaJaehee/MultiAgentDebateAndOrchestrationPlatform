@@ -13,7 +13,7 @@ import pytest
 from app.orchestration.turns import KIND_PLAN, KIND_SPEECH
 from app.ui.components.chat_feed.cards import CardTimeline
 from app.ui.components.chat_feed.common import SPEECH_ATTRIBUTE, speech_versions, version_caption
-from app.ui.components.chat_feed.feed import ChatFeed
+from app.ui.components.chat_feed.feed import ChatFeed, FeedActions
 from app.ui.components.chat_feed.speech_actions import SpeechActions
 from app.ui.run_binding import RunBinding
 
@@ -295,7 +295,7 @@ async def _noop(*_args):
 
 
 def test_a_single_speech_run_offers_only_a_cancel():
-    feed = ChatFeed(_noop, on_interject=_noop, on_stop=_noop, on_abort=_noop)
+    feed = ChatFeed(FeedActions(_noop, on_interject=_noop, on_stop=_noop, on_abort=_noop))
     feed.build_ui()
 
     feed.set_single_speech(True)
@@ -315,7 +315,7 @@ def test_a_single_speech_run_offers_only_a_cancel():
 async def test_cancelling_a_single_speech_asks_nothing_but_a_debate_abort_still_does(ui_page):
     calls: List[Any] = []
     with ui_page:
-        feed = ChatFeed(_noop, on_interject=_noop, on_stop=_noop, on_abort=_recorder(calls, "abort"))
+        feed = ChatFeed(FeedActions(_noop, on_interject=_noop, on_stop=_noop, on_abort=_recorder(calls, "abort")))
         feed.build_ui()
         feed.set_busy(True, "토론 중")
         await feed._handle_abort_click()

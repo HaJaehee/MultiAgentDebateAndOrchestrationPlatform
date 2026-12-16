@@ -43,7 +43,7 @@ from app.trial.store import (
 from app.trial.web import Visitor, current_visitor, is_owner
 from app.ui.attention import WaitingTabTitle
 from app.ui.clipboard import copy_to_clipboard
-from app.ui.components.chat_feed.feed import ChatFeed
+from app.ui.components.chat_feed.feed import ChatFeed, FeedActions
 from app.ui.math_markdown import MathMarkdown
 from app.ui.run_binding import RunBinding
 from app.ui.shared.page import (
@@ -143,12 +143,14 @@ class TrialSessionScreen:
                 with ui.tab_panel("debate").classes("p-0 pt-2"):
                     with ui.element("div").classes("w-full h-[72vh] min-h-[420px]"):
                         self.feed = ChatFeed(
-                            on_send_message=self.send,
-                            on_interject=self.interject,
-                            on_stop=self.stop,
-                            on_decision=self.decide,
-                            on_plan_approval=self.approve_plan,
-                            on_resume_turn=self.resume,
+                            FeedActions(
+                                on_send_message=self.send,
+                                on_interject=self.interject,
+                                on_stop=self.stop,
+                                on_decision=self.decide,
+                                on_plan_approval=self.approve_plan,
+                                on_resume_turn=self.resume,
+                            ),
                         )
                         self.feed.build_ui()
                     self.feed.set_agent_styles(agents)

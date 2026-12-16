@@ -44,7 +44,7 @@ from app.orchestration.turns import unfinished_turn
 from app.routes import EASY_HOME
 from app.ui.attention import WaitingTabTitle
 from app.ui.clipboard import copy_to_clipboard
-from app.ui.components.chat_feed.feed import ChatFeed
+from app.ui.components.chat_feed.feed import ChatFeed, FeedActions
 from app.ui.math_markdown import MathMarkdown
 from app.ui.run_binding import RunBinding
 from app.ui.shared.page import MARKDOWN_EXTRAS, disabled_page, empty_state, footer_notice
@@ -155,14 +155,16 @@ class EasySessionScreen:
                         with ui.tab_panel("feed").classes("p-0 pt-2"):
                             with ui.element("div").classes("w-full h-[72vh] min-h-[420px]"):
                                 self.feed = ChatFeed(
-                                    on_send_message=self.send,
-                                    on_interject=self.interject,
-                                    on_stop=self.stop,
-                                    on_decision=self.decide,
-                                    on_tool_approval=self.approve_tool if self.viewer.owner else None,
-                                    on_plan_approval=self.approve_plan,
-                                    viewer_is_local=self.viewer_is_local,
-                                    on_resume_turn=self.resume,
+                                    FeedActions(
+                                        on_send_message=self.send,
+                                        on_interject=self.interject,
+                                        on_stop=self.stop,
+                                        on_decision=self.decide,
+                                        on_tool_approval=self.approve_tool if self.viewer.owner else None,
+                                        on_plan_approval=self.approve_plan,
+                                        viewer_is_local=self.viewer_is_local,
+                                        on_resume_turn=self.resume,
+                                    ),
                                 )
                                 self.feed.build_ui()
                             self.feed.set_agent_styles(self.agent_list)

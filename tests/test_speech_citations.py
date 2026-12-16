@@ -235,12 +235,12 @@ def test_the_citation_script_stops_the_hash_jump_first():
 
 
 def _feed():
-    from app.ui.components.chat_feed.feed import ChatFeed
+    from app.ui.components.chat_feed.feed import ChatFeed, FeedActions
 
     async def noop(*_a):
         return None
 
-    feed = ChatFeed(noop, show_ledger_strip=True, group_rounds=True, link_citations=True)
+    feed = ChatFeed(FeedActions(noop), show_ledger_strip=True, group_rounds=True, link_citations=True)
     feed.build_ui()
     return feed
 
@@ -259,12 +259,12 @@ def test_cards_carry_their_number_and_render_links(monkeypatch):
     assert 'href="#mado-ref-S3"' in feed.timeline._cards_by_id["m2"]["markdown"]._props["innerHTML"]
     assert feed.timeline._cards_by_speech_no[4]["id"] == "m2"
 
-    from app.ui.components.chat_feed.feed import ChatFeed
+    from app.ui.components.chat_feed.feed import ChatFeed, FeedActions
 
     async def noop(*_a):
         return None
 
-    plain = ChatFeed(noop)
+    plain = ChatFeed(FeedActions(noop))
     plain.build_ui()
     plain.render_all([_card_msg("m1", 3, content="[S3]")])
     assert "mado-ref" not in plain.timeline._cards_by_id["m1"]["markdown"]._props["innerHTML"], "초급자 모드 및 라이트 뷰에서는 링크 변환 없이 일반 텍스트로 표시"

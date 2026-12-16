@@ -26,7 +26,7 @@ from app.ui.components.chat_feed.common import (
 )
 from app.ui.components.chat_feed.card_updates import apply_clamp
 from app.ui.components.chat_feed.cards import CardTimeline
-from app.ui.components.chat_feed.feed import ChatFeed
+from app.ui.components.chat_feed.feed import ChatFeed, FeedActions
 from app.ui.math_markdown import render_markdown
 from app.ui.shared.page import MARKDOWN_EXTRAS
 
@@ -380,7 +380,7 @@ async def test_sending_something_means_watching_the_result():
     async def record(text):
         sent.append(text)
 
-    feed = ChatFeed(record, on_interject=record, on_stop=record)
+    feed = ChatFeed(FeedActions(record, on_interject=record, on_stop=record))
     # 화면 없이 입력칸만 흉내 냅니다 (`alive` 가 False 라 나머지는 그냥 지나갑니다).
     feed.input_field = SimpleNamespace(value="다음 라운드도 부탁합니다")
     feed.timeline.scroll.detach()
@@ -397,7 +397,7 @@ async def test_sending_does_not_close_the_card_being_read():
     async def noop(*_args):
         pass
 
-    feed = ChatFeed(noop, on_interject=noop, on_stop=noop)
+    feed = ChatFeed(FeedActions(noop, on_interject=noop, on_stop=noop))
     feed.input_field = SimpleNamespace(value="계속 진행하세요")
     feed.timeline.folding.toggle(_card("m1"))
 

@@ -6,6 +6,7 @@
 
 import re
 import time
+from dataclasses import dataclass
 from typing import Any, Callable, Coroutine, Dict, Iterable, List, Optional
 
 from nicegui import ui
@@ -50,56 +51,68 @@ def _payload(event: Event) -> Dict[str, Any]:
     """카드에 넘길 이벤트 내용 (`type` 을 뺀 것)."""
     return {k: v for k, v in event.items() if k != "type"}
 
+
+@dataclass
+class FeedActions:
+    """피드가 자기를 띄운 화면에 되묻는 일들.
+
+    세 화면(전문가·체험·쉬운 화면)이 저마다 필요한 것만 채웁니다. 비워 둔(None) 일은 피드가 그 버튼이나
+    카드를 그리지 않거나 잠가 둡니다 — 예를 들어 `on_interject` 가 없으면 토론 중에 입력칸을 잠그고,
+    `on_stop` 이 없으면 정지 버튼을 숨깁니다. 어느 부품이 쓰는지에 따라 묶어 적었습니다.
+    """
+
+    # 입력·정지·긴급 종료 (`ChatFeed` 자신). 긴급 종료는 요청 자체가 틀렸을 때, 결과를 남기지 않고 되돌립니다.
+    on_send_message: Callable[[str], Coroutine[None, None, None]]
+    on_interject: Optional[Callable[[str], Coroutine[None, None, None]]] = None
+    on_stop: Optional[Callable[[], Coroutine[None, None, None]]] = None
+    on_abort: Optional[Callable[[], Coroutine[None, None, None]]] = None
+    # 상태 막대의 '발언 모아 보기' 와 '파일 변경 내역' 버튼. 받은 화면(전문가 화면)만 그 버튼을 둡니다.
+    on_open_focus_picker: Optional[Callable[[], Any]] = None
+    on_open_changes: Optional[Callable[[], Any]] = None
+    # 답을 기다리는 줄 (`DecisionBar`, `UnfinishedTurnBar`)
+    on_decision: Optional[Callable[[int, str], Coroutine[None, None, None]]] = None
+    on_resume_turn: Optional[Callable[[str, str], Coroutine[None, None, None]]] = None
+    on_discard_turn: Optional[Callable[[str], Coroutine[None, None, None]]] = None
+    # 승인 카드 (`ApprovalCards`, `PlanApprovalCard`)
+    on_tool_approval: Optional[ToolApprovalHandler] = None
+    on_user_question: Optional[Callable[[str, str], Coroutine[None, None, bool]]] = None
+    viewer_is_local: Optional[Callable[[], bool]] = None
+    on_plan_approval: Optional[PlanApprovalHandler] = None
+    # @언급·업로드 (`MentionUpload`)
+    mention_provider: Optional[MentionProvider] = None
+    on_upload_file: Optional[UploadHandler] = None
+    upload_destination: Optional[Callable[[], str]] = None
+    # 발언 카드 (`CardTimeline`)
+    on_open_turn_changes: Optional[Callable[[str], Coroutine[None, None, None]]] = None
+    on_fork_turn: Optional[Callable[[str], Coroutine[None, None, None]]] = None
+    on_draft_skill: Optional[Callable[[str], Coroutine[None, None, None]]] = None
+    on_restore_version: Optional[Callable[[str, int], Coroutine[None, None, None]]] = None
+    on_delete_comment: Optional[Callable[[str], Coroutine[None, None, bool]]] = None
+    render_turn_usage: Optional[Callable[[str], None]] = None
+    on_focus_agent: Optional[Callable[[str], Any]] = None
+    on_open_change: Optional[Callable[[str, str, int], Any]] = None
+    # 발언 다시 실행과 의견 (`SpeechActions`, ADR-036)
+    on_retry_speech: Optional[RetryHandler] = None
+    retry_options: Optional[RetryOptionsProvider] = None
+    on_add_comment: Optional[CommentHandler] = None
+    # 결정 장부 요약 띠 (`LedgerStrip`). `on_reveal_round` 를 비우고 라운드를 묶으면 타임라인이 맡습니다.
+    on_open_ledger: Optional[OpenLedger] = None
+    on_reveal_round: Optional[RevealRound] = None
+
+
 class ChatFeed:
     """Interactive multi-agent debate timeline with styled chat bubbles and collapsible MCP tool logs."""
 
     def __init__(
         self,
-        on_send_message: Callable[[str], Coroutine[None, None, None]],
-        on_interject: Optional[Callable[[str], Coroutine[None, None, None]]] = None,
-        on_stop: Optional[Callable[[], Coroutine[None, None, None]]] = None,
-        on_abort: Optional[Callable[[], Coroutine[None, None, None]]] = None,
-        on_decision: Optional[Callable[[int, str], Coroutine[None, None, None]]] = None,
-        on_tool_budget: Optional[Callable[[int, str], Coroutine[None, None, None]]] = None,
-        on_tool_approval: Optional[ToolApprovalHandler] = None,
-        on_plan_approval: Optional[PlanApprovalHandler] = None,
-        viewer_is_local: Optional[Callable[[], bool]] = None,
-        mention_provider: Optional[MentionProvider] = None,
-        on_upload_file: Optional[UploadHandler] = None,
-        upload_destination: Optional[Callable[[], str]] = None,
-        on_resume_turn: Optional[Callable[[str, str], Coroutine[None, None, None]]] = None,
-        on_discard_turn: Optional[Callable[[str], Coroutine[None, None, None]]] = None,
-        on_open_turn_changes: Optional[Callable[[str], Coroutine[None, None, None]]] = None,
-        on_user_question: Optional[Callable[[str, str], Coroutine[None, None, bool]]] = None,
-        on_fork_turn: Optional[Callable[[str], Coroutine[None, None, None]]] = None,
-        on_draft_skill: Optional[Callable[[str], Coroutine[None, None, None]]] = None,
-        on_retry_speech: Optional[RetryHandler] = None,
-        retry_options: Optional[RetryOptionsProvider] = None,
-        on_restore_version: Optional[Callable[[str, int], Coroutine[None, None, None]]] = None,
-        on_add_comment: Optional[CommentHandler] = None,
-        on_delete_comment: Optional[Callable[[str], Coroutine[None, None, bool]]] = None,
-        render_turn_usage: Optional[Callable[[str], None]] = None,
+        actions: FeedActions,
+        *,
         show_ledger_strip: bool = False,
-        on_open_ledger: Optional[OpenLedger] = None,
-        on_reveal_round: Optional[RevealRound] = None,
         group_rounds: bool = False,
         link_citations: bool = False,
-        on_focus_agent: Optional[Callable[[str], Any]] = None,
-        on_open_change: Optional[Callable[[str, str, int], Any]] = None,
-        on_open_focus_picker: Optional[Callable[[], Any]] = None,
-        on_open_changes: Optional[Callable[[], Any]] = None,
     ):
-        self.on_send_message = on_send_message
-        # 토론 실행 도중 전달된 개입 입력 및 정지 요청 핸들러. 미지정 시
-        # 예전처럼 토론 중에는 입력을 잠그고 정지 버튼도 숨깁니다.
-        self.on_interject = on_interject
-        self.on_stop = on_stop
-        # 요청 자체가 틀렸을 때. 정지와 달리 결과를 남기지 않고 되돌립니다.
-        self.on_abort = on_abort
-        # '발언 모아 보기' 에이전트 선택 창과 '파일 변경 내역' 창을 여는 콜백. 받은 화면(전문가 화면)만
-        # 상태 막대에 그 버튼을 둡니다 (로스터 머리줄의 같은 버튼과 같은 일).
-        self.on_open_focus_picker = on_open_focus_picker
-        self.on_open_changes = on_open_changes
+        """`actions` 는 화면에 되묻는 일, 나머지는 피드의 모양입니다 (전문가 화면만 켭니다)."""
+        self.actions = actions
         self.focus_button: Optional[ui.button] = None
         self.changes_button: Optional[ui.button] = None
         self.status_bar: Optional[ui.row] = None
@@ -128,49 +141,51 @@ class ChatFeed:
         self._status_text: str = ""
 
         self.timeline = CardTimeline(
-            on_open_turn_changes=on_open_turn_changes, on_fork_turn=on_fork_turn, on_draft_skill=on_draft_skill,
+            on_open_turn_changes=actions.on_open_turn_changes, on_fork_turn=actions.on_fork_turn,
+            on_draft_skill=actions.on_draft_skill,
             on_retry_speech=(
-                (lambda message_id: self.speech_actions.open_retry(message_id)) if on_retry_speech else None
+                (lambda message_id: self.speech_actions.open_retry(message_id)) if actions.on_retry_speech else None
             ),
-            on_restore_version=on_restore_version,
-            on_delete_comment=on_delete_comment,
-            render_turn_usage=render_turn_usage,
+            on_restore_version=actions.on_restore_version,
+            on_delete_comment=actions.on_delete_comment,
+            render_turn_usage=actions.render_turn_usage,
             group_rounds=group_rounds,
             link_citations=link_citations,
-            on_focus_agent=on_focus_agent,
-            on_open_change=on_open_change,
+            on_focus_agent=actions.on_focus_agent,
+            on_open_change=actions.on_open_change,
         )
         self.speech_actions = SpeechActions(
             alive=lambda: self.alive,
             can_comment=self.timeline.can_comment,
             on_comment_saved=self.timeline.add_comment,
-            on_add_comment=on_add_comment,
-            retry_options=retry_options,
-            on_retry_speech=on_retry_speech,
+            on_add_comment=actions.on_add_comment,
+            retry_options=actions.retry_options,
+            on_retry_speech=actions.on_retry_speech,
         )
-        self.decisions = DecisionBar(alive=lambda: self.alive, on_decision=on_decision or on_tool_budget)
+        self.decisions = DecisionBar(alive=lambda: self.alive, on_decision=actions.on_decision)
         self.unfinished = UnfinishedTurnBar(
             alive=lambda: self.alive, is_busy=lambda: self.is_busy,
-            on_resume_turn=on_resume_turn, on_discard_turn=on_discard_turn,
+            on_resume_turn=actions.on_resume_turn, on_discard_turn=actions.on_discard_turn,
         )
         self.approvals = ApprovalCards(
-            alive=lambda: self.alive, on_tool_approval=on_tool_approval, on_user_question=on_user_question,
-            viewer_is_local=viewer_is_local,
+            alive=lambda: self.alive, on_tool_approval=actions.on_tool_approval,
+            on_user_question=actions.on_user_question, viewer_is_local=actions.viewer_is_local,
         )
         self.plan = PlanApprovalCard(
             alive=lambda: self.alive, style_for=self.timeline.style_for, request_abort=self._handle_abort,
-            can_abort=on_abort is not None, on_plan_approval=on_plan_approval,
+            can_abort=actions.on_abort is not None, on_plan_approval=actions.on_plan_approval,
         )
         self.mentions = MentionUpload(
-            alive=lambda: self.alive, input_field=lambda: self.input_field, mention_provider=mention_provider,
-            on_upload_file=on_upload_file, upload_destination=upload_destination,
+            alive=lambda: self.alive, input_field=lambda: self.input_field, mention_provider=actions.mention_provider,
+            on_upload_file=actions.on_upload_file, upload_destination=actions.upload_destination,
         )
         # 결정 장부 요약 띠 컴포넌트 (전문가 화면 전용). 라운드 묶음이 활성화된 경우 띠의
         # 라운드 칩 클릭 시 해당 라운드 묶음 위치로 스크롤합니다.
+        on_reveal_round = actions.on_reveal_round
         if on_reveal_round is None and group_rounds:
             on_reveal_round = self.timeline.reveal_round
         self.ledger_strip: Optional[LedgerStrip] = (
-            LedgerStrip(on_open_ledger=on_open_ledger, on_reveal_round=on_reveal_round)
+            LedgerStrip(on_open_ledger=actions.on_open_ledger, on_reveal_round=on_reveal_round)
             if show_ledger_strip else None
         )
 
@@ -199,15 +214,15 @@ class ChatFeed:
                         self.elapsed_badge = ui.badge("", color="indigo-9").props("dense text-[12px]")
                         self.elapsed_badge.set_visibility(False)
                     with ui.row().classes("items-center gap-2 flex-shrink-0"):
-                        if self.on_open_focus_picker is not None:
+                        if self.actions.on_open_focus_picker is not None:
                             self.focus_button = (
-                                ui.button(FOCUS_BUTTON_LABEL, icon=FOCUS_BUTTON_ICON, on_click=self.on_open_focus_picker)
+                                ui.button(FOCUS_BUTTON_LABEL, icon=FOCUS_BUTTON_ICON, on_click=self.actions.on_open_focus_picker)
                                 .props("flat dense no-caps color=indigo-4 size=12px")
                                 .tooltip(FOCUS_BUTTON_TOOLTIP)
                             )
-                        if self.on_open_changes is not None:
+                        if self.actions.on_open_changes is not None:
                             self.changes_button = (
-                                ui.button(CHANGES_BUTTON_LABEL, icon=CHANGES_BUTTON_ICON, on_click=self.on_open_changes)
+                                ui.button(CHANGES_BUTTON_LABEL, icon=CHANGES_BUTTON_ICON, on_click=self.actions.on_open_changes)
                                 .props("flat dense no-caps color=teal-4 size=12px")
                                 .tooltip(CHANGES_BUTTON_TOOLTIP)
                             )
@@ -342,31 +357,31 @@ class ChatFeed:
         self.timeline.scroll.reattach()
 
         if self.is_busy:
-            if self.on_interject is None or self._single_speech:
+            if self.actions.on_interject is None or self._single_speech:
                 return
             self.input_field.value = ""
-            await self.on_interject(text)
+            await self.actions.on_interject(text)
             return
 
         self.input_field.value = ""
         self.set_busy(True, "토론 준비 중...")
-        await self.on_send_message(text)
+        await self.actions.on_send_message(text)
 
     async def _handle_stop(self) -> None:
-        if not self.is_busy or self.on_stop is None or self._stop_pending:
+        if not self.is_busy or self.actions.on_stop is None or self._stop_pending:
             return
         # 요청이 반영되기까지 진행 중인 발언 하나가 남아 있을 수 있습니다.
         # 그동안 버튼을 눌러 봐야 할 일이 없으므로 잠가 둡니다.
         self.set_stop_pending(True)
-        await self.on_stop()
+        await self.actions.on_stop()
 
     async def _handle_enter(self, e) -> None:
         await self._handle_send()
 
     async def _handle_abort_click(self) -> None:
         """상태 줄의 긴급 종료. 다시 실행 중이면 지울 기록이 없으므로 묻지 않고 끊습니다."""
-        if self._single_speech and self.is_busy and self.on_abort is not None:
-            await self.on_abort()
+        if self._single_speech and self.is_busy and self.actions.on_abort is not None:
+            await self.actions.on_abort()
             return
         self._handle_abort()
 
@@ -378,7 +393,7 @@ class ChatFeed:
 
     def _handle_abort(self) -> None:
         """확인 창을 엽니다. 실제 삭제는 확인을 받은 뒤에."""
-        if not self.is_busy or self.on_abort is None:
+        if not self.is_busy or self.actions.on_abort is None:
             return
         if self.abort_dialog is not None:
             self.abort_dialog.open()
@@ -386,9 +401,9 @@ class ChatFeed:
     async def _confirm_abort(self) -> None:
         if self.abort_dialog is not None:
             self.abort_dialog.close()
-        if self.on_abort is None:
+        if self.actions.on_abort is None:
             return
-        await self.on_abort()
+        await self.actions.on_abort()
 
     def set_busy(self, busy: bool, status_text: str = "", round_info: str = "") -> None:
         if not self.alive:
@@ -406,7 +421,7 @@ class ChatFeed:
         self.is_busy = busy
         # 개입 통로가 연결돼 있으면 토론 중에도 입력을 열어 둡니다. 그때 보낸 글은
         # 새 턴이 아니라 진행 중인 토론으로 들어갑니다.
-        can_interject = busy and self.on_interject is not None and not self._single_speech
+        can_interject = busy and self.actions.on_interject is not None and not self._single_speech
         if self.send_button:
             self.send_button.disable() if (busy and not can_interject) else self.send_button.enable()
             self.send_button.props(
@@ -418,9 +433,9 @@ class ChatFeed:
                 f'placeholder="{INTERJECT_PLACEHOLDER if can_interject else IDLE_PLACEHOLDER}"'
             )
         if self.stop_button:
-            self.stop_button.set_visibility(busy and self.on_stop is not None and not self._single_speech)
+            self.stop_button.set_visibility(busy and self.actions.on_stop is not None and not self._single_speech)
         if self.abort_button:
-            self.abort_button.set_visibility(busy and self.on_abort is not None)
+            self.abort_button.set_visibility(busy and self.actions.on_abort is not None)
         if not busy:
             self.set_stop_pending(False)
             # 끝난 토론에는 답할 곳이 없습니다. 눌러도 아무 일이 없는 버튼을
