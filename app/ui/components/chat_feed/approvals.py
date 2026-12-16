@@ -324,151 +324,181 @@ class PlanApprovalCard:
         if self._card is not None and request_id and self._card.get("id") == request_id:
             return
         self.clear_plan_approval()
-        if not info or not request_id or self.on_plan_approval is None:
-            return
-        if not self.alive() or self.column is None or self.column.is_deleted:
+        if not info or not self._can_draw_plan(request_id):
             return
 
-        entry: Dict[str, Any] = {"id": request_id, "info": dict(info), "tasks": []}
-        revision = int(info.get("revision") or 0)
-        notice = str(info.get("notice") or "")
-
+        entry: Dict[str, Any] = {"id": request_id, "info": dict(info)}
         with self.column:
             with ui.column().classes(PLAN_CARD_CLASSES) as card:
-                with ui.row().classes("w-full items-center gap-2 flex-nowrap"):
-                    ui.icon("fact_check", size="sm").classes("text-emerald-300 flex-shrink-0")
-                    ui.label(
-                        f"계획 승인 — {info.get('agent_name', '오케스트레이터')}"
-                    ).classes("font-semibold text-emerald-100 min-w-0 truncate")
-                    if revision:
-                        ui.badge(f"수정 {revision}회", color="teal-8").props("dense")
-                    ui.space()
-                    entry["countdown"] = ui.label("").classes(
-                        f"{COUNTDOWN_CLASSES} text-emerald-300"
-                    )
-                ui.label(
-                    "승인하시기 전에는 어떤 전문가도 발언하지 않습니다. 태스크와 완료 기준은 여기서 "
-                    "직접 고쳐 그대로 승인하실 수 있습니다."
-                ).classes("text-emerald-100")
-                if notice:
-                    ui.label(notice).classes("text-amber-300 font-semibold")
-                plan_body = str(info.get("plan") or "").strip()
-                if plan_body:
-                    # 피드의 오케스트레이터 발언과 같은 글입니다. 카드와 피드를 오가지 않고 읽습니다.
-                    # 펼친 채로 엽니다 — 승인하려는 것이 이 글이라, 접어 두면 읽지 않고 누르게 됩니다.
-                    with ui.expansion("계획 본문 보기", icon="article", value=True).classes(
-                        "w-full text-xs text-slate-300"
-                    ):
-                        MathMarkdown(plan_body, extras=FEED_MARKDOWN_EXTRAS).classes(
-                            "text-xs text-slate-200"
-                        )
-
-                for task in info.get("tasks") or []:
-                    if not isinstance(task, dict) or not task.get("agent"):
-                        continue
-                    row: Dict[str, Any] = {"agent": str(task["agent"])}
-                    who = str(task.get("name") or task["agent"])
-                    if task.get("role"):
-                        who += f" ({task['role']})"
-                    proposed = str(task.get("task") or "")
-                    alternatives = [str(a) for a in task.get("alternatives") or [] if str(a).strip()]
-                    # 첫 섹션 뒤부터 위에 빈 줄을 둡니다 (`entry["tasks"]` 에는 앞서 그린 섹션이 있습니다).
-                    # 세로 막대는 그 전문가의 색입니다 — 피드의 발언 카드·로스터 카드의 아바타와 같은
-                    # 색이라, 이름을 읽기 전에 누구의 섹션인지 알아봅니다.
-                    bar_class, bar_style = background_paint(self.style_for(row["agent"])["color"])
-                    with ui.column().classes(
-                        PLAN_TASK_CLASSES + (f" {PLAN_TASK_GAP}" if entry["tasks"] else "")
-                    ):
-                        ui.element("div").classes(
-                            f"{PLAN_TASK_BAR_CLASSES} {bar_class}".strip()
-                        ).style(bar_style)
-                        ui.label(who).classes("font-semibold text-slate-100")
-                        row["task"] = ui.textarea(
-                            label="태스크", value=proposed,
-                        ).props("outlined dense dark autogrow rows=1").classes(
-                            "w-full text-xs"
-                        ).tooltip(PLAN_TASK_HINT)
-                        if alternatives:
-                            # 고른 글이 태스크 칸에 들어갑니다. 그 뒤에 더 고쳐 쓸 수도 있습니다.
-                            choices = [proposed] + alternatives
-                            labels = {0: f"권장: {proposed}"}
-                            labels.update({i: f"대안 {i}: {text}" for i, text in enumerate(alternatives, 1)})
-                            ui.radio(
-                                labels, value=0,
-                                on_change=lambda e, box=row["task"], options=choices: box.set_value(
-                                    options[int(e.value or 0)]
-                                ),
-                            ).props(f"dense dark {PLAN_RADIO_SIZE}").classes("text-xs text-slate-300")
-                        # 비어 있는 필드를 기본 노출하면 필수 입력처럼 보일 수 있으므로 완료 기준과 피드백은
-                        # 버튼으로 기본 축소해 두고 사용자가 명시적으로 열 때만 표시합니다. 제안된 완료 기준이 있으면
-                        # 해당 필드는 초기부터 노출합니다.
-                        done_when = str(task.get("done_when") or "")
-                        with ui.row().classes("w-full items-center gap-1.5"):
-                            if not done_when:
-                                ui.button(
-                                    "완료 기준 추가", icon="add",
-                                    on_click=lambda _e, r=row: self._toggle_plan_field(r["done_when"]),
-                                ).props(PLAN_TOGGLE_PROPS).classes("font-bold").tooltip(
-                                    PLAN_DONE_WHEN_HINT
-                                )
-                            ui.button(
-                                "의견", icon="chat_bubble_outline",
-                                on_click=lambda _e, r=row: self._toggle_plan_field(r["comment"]),
-                            ).props(PLAN_TOGGLE_PROPS).classes("font-bold").tooltip(PLAN_COMMENT_HINT)
-                        row["done_when"] = ui.input(
-                            label="태스크 완료 기준", value=done_when,
-                        ).props("outlined dense dark").classes("w-full text-xs").tooltip(
-                            PLAN_DONE_WHEN_HINT
-                        )
-                        row["done_when"].set_visibility(bool(done_when))
-                        row["comment"] = ui.input(
-                            label="의견",
-                            on_change=lambda _e: self._refresh_plan_buttons(),
-                        ).props("outlined dense dark").classes("w-full text-xs").tooltip(
-                            PLAN_COMMENT_HINT
-                        )
-                        row["comment"].set_visibility(False)
-                    entry["tasks"].append(row)
-
+                entry["countdown"] = self._plan_header(info)
+                self._plan_intro(info)
+                entry["tasks"] = self._plan_tasks(info)
                 entry["comment"] = ui.textarea(
                     label="계획 전체에 대한 의견",
                     on_change=lambda _e: self._refresh_plan_buttons(),
                 ).props("outlined dense dark autogrow rows=1").classes("w-full text-xs").tooltip(
                     PLAN_COMMENT_HINT
                 )
-
-                with ui.row().classes("w-full items-center gap-1 flex-wrap justify-end"):
-                    ui.label(
-                        "의견을 적으면 [승인] 대신 [수정 요청] 버튼이 나타납니다."
-                    ).classes("text-slate-400 mr-auto")
-                    entry["approve"] = ui.button(
-                        "승인", icon="check",
-                        on_click=lambda _e: self._answer_plan("approve"),
-                    ).props(f"unelevated dense no-caps color=emerald-7 {DECISION_BUTTON_SIZE}").tooltip(
-                        "위 태스크와 완료 기준 그대로 토론을 시작합니다. 직접 고치신 내용이 그대로 반영됩니다."
-                    )
-                    entry["revise"] = ui.button(
-                        "수정 요청", icon="edit_note",
-                        on_click=lambda _e: self._answer_plan("revise"),
-                    ).props(f"unelevated dense no-caps color=amber-8 {DECISION_BUTTON_SIZE}").tooltip(
-                        "적으신 의견과 고치신 내용을 오케스트레이터에게 전달하여 계획을 다시 쓰게 합니다. "
-                        "다시 쓴 계획으로 승인 카드가 한 번 더 열립니다."
-                    )
-                    if self.can_abort:
-                        # 거부는 긴급 종료와 같은 일입니다. 받을 곳이 없는 화면(체험 서버)에는
-                        # 버튼을 두지 않습니다 — 그곳에서는 정지가 같은 자리를 맡습니다.
-                        ui.element("div").classes("w-3")
-                        ui.button(
-                            "거부", icon="undo", on_click=lambda _e: self.request_abort(),
-                        ).props(f"flat dense no-caps color=red-4 {DECISION_BUTTON_SIZE}").tooltip(
-                            "이 요청과 계획을 기록에서 지우고, 요청 내용을 입력창으로 되돌립니다."
-                        )
+                entry["approve"], entry["revise"] = self._plan_actions()
 
         entry["card"] = card
         self._card = entry
         self.column.set_visibility(True)
         self._refresh_plan_buttons()
         self.tick_countdown()
+
+    def _can_draw_plan(self, request_id: str) -> bool:
+        """그릴 수 있는가: 요청 id 와 답을 받을 곳이 있고, 화면이 살아 있습니다."""
+        return (
+            bool(request_id)
+            and self.on_plan_approval is not None
+            and self.alive()
+            and self.column is not None
+            and not self.column.is_deleted
+        )
+
+    def _plan_tasks(self, info: Dict[str, Any]) -> List[Dict[str, Any]]:
+        """전문가별 섹션 (전문가 키가 없는 항목은 건너뜁니다)."""
+        rows: List[Dict[str, Any]] = []
+        for task in info.get("tasks") or []:
+            if isinstance(task, dict) and task.get("agent"):
+                rows.append(self._plan_task(task, first=not rows))
+        return rows
+
+    def _plan_header(self, info: Dict[str, Any]) -> ui.label:
+        """제목 줄: 누구의 계획인지, 몇 번째 수정인지, 남은 시간 (그 라벨을 돌려줍니다)."""
+        revision = int(info.get("revision") or 0)
+        with ui.row().classes("w-full items-center gap-2 flex-nowrap"):
+            ui.icon("fact_check", size="sm").classes("text-emerald-300 flex-shrink-0")
+            ui.label(
+                f"계획 승인 — {info.get('agent_name', '오케스트레이터')}"
+            ).classes("font-semibold text-emerald-100 min-w-0 truncate")
+            if revision:
+                ui.badge(f"수정 {revision}회", color="teal-8").props("dense")
+            ui.space()
+            return ui.label("").classes(f"{COUNTDOWN_CLASSES} text-emerald-300")
+
+    def _plan_intro(self, info: Dict[str, Any]) -> None:
+        """안내 문장, 엔진이 붙인 알림, 그리고 승인하려는 계획 본문."""
+        ui.label(
+            "승인하시기 전에는 어떤 전문가도 발언하지 않습니다. 태스크와 완료 기준은 여기서 "
+            "직접 고쳐 그대로 승인하실 수 있습니다."
+        ).classes("text-emerald-100")
+        notice = str(info.get("notice") or "")
+        if notice:
+            ui.label(notice).classes("text-amber-300 font-semibold")
+        plan_body = str(info.get("plan") or "").strip()
+        if plan_body:
+            # 피드의 오케스트레이터 발언과 같은 글입니다. 카드와 피드를 오가지 않고 읽습니다.
+            # 펼친 채로 엽니다 — 승인하려는 것이 이 글이라, 접어 두면 읽지 않고 누르게 됩니다.
+            with ui.expansion("계획 본문 보기", icon="article", value=True).classes(
+                "w-full text-xs text-slate-300"
+            ):
+                MathMarkdown(plan_body, extras=FEED_MARKDOWN_EXTRAS).classes(
+                    "text-xs text-slate-200"
+                )
+
+    def _plan_task(self, task: Dict[str, Any], *, first: bool) -> Dict[str, Any]:
+        """전문가 한 명의 섹션. 태스크·완료 기준·의견 칸을 담은 행을 돌려줍니다."""
+        row: Dict[str, Any] = {"agent": str(task["agent"])}
+        who = str(task.get("name") or task["agent"])
+        if task.get("role"):
+            who += f" ({task['role']})"
+        proposed = str(task.get("task") or "")
+        alternatives = [str(a) for a in task.get("alternatives") or [] if str(a).strip()]
+        # 첫 섹션 뒤부터 위에 빈 줄을 둡니다.
+        # 세로 막대는 그 전문가의 색입니다 — 피드의 발언 카드·로스터 카드의 아바타와 같은
+        # 색이라, 이름을 읽기 전에 누구의 섹션인지 알아봅니다.
+        bar_class, bar_style = background_paint(self.style_for(row["agent"])["color"])
+        with ui.column().classes(PLAN_TASK_CLASSES + ("" if first else f" {PLAN_TASK_GAP}")):
+            ui.element("div").classes(
+                f"{PLAN_TASK_BAR_CLASSES} {bar_class}".strip()
+            ).style(bar_style)
+            ui.label(who).classes("font-semibold text-slate-100")
+            row["task"] = ui.textarea(
+                label="태스크", value=proposed,
+            ).props("outlined dense dark autogrow rows=1").classes(
+                "w-full text-xs"
+            ).tooltip(PLAN_TASK_HINT)
+            if alternatives:
+                self._plan_alternatives(row["task"], proposed, alternatives)
+            # 비어 있는 필드를 기본 노출하면 필수 입력처럼 보일 수 있으므로 완료 기준과 피드백은
+            # 버튼으로 기본 축소해 두고 사용자가 명시적으로 열 때만 표시합니다. 제안된 완료 기준이 있으면
+            # 해당 필드는 초기부터 노출합니다.
+            done_when = str(task.get("done_when") or "")
+            self._plan_task_toggles(row, with_done_when=not done_when)
+            row["done_when"] = ui.input(
+                label="태스크 완료 기준", value=done_when,
+            ).props("outlined dense dark").classes("w-full text-xs").tooltip(
+                PLAN_DONE_WHEN_HINT
+            )
+            row["done_when"].set_visibility(bool(done_when))
+            row["comment"] = ui.input(
+                label="의견",
+                on_change=lambda _e: self._refresh_plan_buttons(),
+            ).props("outlined dense dark").classes("w-full text-xs").tooltip(
+                PLAN_COMMENT_HINT
+            )
+            row["comment"].set_visibility(False)
+        return row
+
+    @staticmethod
+    def _plan_alternatives(box: Any, proposed: str, alternatives: List[str]) -> None:
+        """권장안과 대안 중 하나를 고르면 그 글이 태스크 칸에 들어갑니다. 그 뒤에 더 고쳐 쓸 수도 있습니다."""
+        choices = [proposed] + alternatives
+        labels = {0: f"권장: {proposed}"}
+        labels.update({i: f"대안 {i}: {text}" for i, text in enumerate(alternatives, 1)})
+        ui.radio(
+            labels, value=0,
+            on_change=lambda e, box=box, options=choices: box.set_value(
+                options[int(e.value or 0)]
+            ),
+        ).props(f"dense dark {PLAN_RADIO_SIZE}").classes("text-xs text-slate-300")
+
+    def _plan_task_toggles(self, row: Dict[str, Any], *, with_done_when: bool) -> None:
+        """접어 둔 칸을 여는 버튼: 완료 기준(제안된 것이 없을 때만)과 의견."""
+        with ui.row().classes("w-full items-center gap-1.5"):
+            if with_done_when:
+                ui.button(
+                    "완료 기준 추가", icon="add",
+                    on_click=lambda _e, r=row: self._toggle_plan_field(r["done_when"]),
+                ).props(PLAN_TOGGLE_PROPS).classes("font-bold").tooltip(
+                    PLAN_DONE_WHEN_HINT
+                )
+            ui.button(
+                "의견", icon="chat_bubble_outline",
+                on_click=lambda _e, r=row: self._toggle_plan_field(r["comment"]),
+            ).props(PLAN_TOGGLE_PROPS).classes("font-bold").tooltip(PLAN_COMMENT_HINT)
+
+    def _plan_actions(self) -> Tuple[ui.button, ui.button]:
+        """맨 아래 줄: 승인 · 수정 요청 (의견이 있으면 둘 중 하나만 보입니다) · 거부. (승인, 수정 요청) 을 돌려줍니다."""
+        with ui.row().classes("w-full items-center gap-1 flex-wrap justify-end"):
+            ui.label(
+                "의견을 적으면 [승인] 대신 [수정 요청] 버튼이 나타납니다."
+            ).classes("text-slate-400 mr-auto")
+            approve = ui.button(
+                "승인", icon="check",
+                on_click=lambda _e: self._answer_plan("approve"),
+            ).props(f"unelevated dense no-caps color=emerald-7 {DECISION_BUTTON_SIZE}").tooltip(
+                "위 태스크와 완료 기준 그대로 토론을 시작합니다. 직접 고치신 내용이 그대로 반영됩니다."
+            )
+            revise = ui.button(
+                "수정 요청", icon="edit_note",
+                on_click=lambda _e: self._answer_plan("revise"),
+            ).props(f"unelevated dense no-caps color=amber-8 {DECISION_BUTTON_SIZE}").tooltip(
+                "적으신 의견과 고치신 내용을 오케스트레이터에게 전달하여 계획을 다시 쓰게 합니다. "
+                "다시 쓴 계획으로 승인 카드가 한 번 더 열립니다."
+            )
+            if self.can_abort:
+                # 거부는 긴급 종료와 같은 일입니다. 받을 곳이 없는 화면(체험 서버)에는
+                # 버튼을 두지 않습니다 — 그곳에서는 정지가 같은 자리를 맡습니다.
+                ui.element("div").classes("w-3")
+                ui.button(
+                    "거부", icon="undo", on_click=lambda _e: self.request_abort(),
+                ).props(f"flat dense no-caps color=red-4 {DECISION_BUTTON_SIZE}").tooltip(
+                    "이 요청과 계획을 기록에서 지우고, 요청 내용을 입력창으로 되돌립니다."
+                )
+        return approve, revise
 
     @staticmethod
     def _toggle_plan_field(box: Any) -> None:
