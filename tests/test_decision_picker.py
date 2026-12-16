@@ -262,6 +262,27 @@ def test_the_conf_editor_accepts_a_typed_backend_and_refuses_a_bad_name():
         _normalize_decision_llm_dict({"backend": "mado"})
 
 
+def test_every_bad_model_setting_is_refused_as_user_input(tmp_path):
+    """숫자 아닌 수치, 검증에 걸리는 기존 블록도 `ValueError` 가 아니라 사람이 고칠 입력 오류입니다 (§6.10)."""
+    import json
+
+    from app.config import set_agent_limits_in_conf_file, set_agent_model_settings_in_conf_file
+
+    conf = tmp_path / "conf.json"
+    conf.write_text(json.dumps({"agents": {
+        "orchestrator": {"name": "O", "role": "R"},
+        "coder": {"name": "C", "role": "R", "decision_llm": "jev"},
+    }}), encoding="utf-8")
+    before = conf.read_text(encoding="utf-8")
+    with pytest.raises(UserInputError, match="숫자"):
+        set_agent_model_settings_in_conf_file("coder", decision_llm={"threshold": "abc"}, config_path=conf)
+    with pytest.raises(UserInputError, match="decision_llm"):
+        set_agent_model_settings_in_conf_file("coder", system2_overrides={"model": "x/y"}, config_path=conf)
+    with pytest.raises(UserInputError, match="숫자"):
+        set_agent_limits_in_conf_file("coder", max_tokens="many", config_path=conf)
+    assert conf.read_text(encoding="utf-8") == before
+
+
 @pytest.mark.asyncio
 async def test_a_typed_backend_is_called_over_the_systemone_http_api(monkeypatch):
     from app.agents.decision import DecisionCaller, DecisionQuestion

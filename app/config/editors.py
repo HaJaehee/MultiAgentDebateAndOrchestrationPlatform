@@ -150,6 +150,19 @@ def _set_or_drop(block: Dict[str, Any], field: str, value: Any) -> None:
     else:
         block.pop(field, None)
 
+def _number(value: Any, what: str) -> float:
+    """화면에서 온 숫자 입력. 숫자가 아니면 `ConfigEditError` (`float()` 의 `ValueError` 는 버그와 구분되지 않습니다)."""
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        raise ConfigEditError(f"{what}는 숫자여야 합니다: {value!r}") from None
+
+def _where_and_why(exc: ValidationError) -> str:
+    """`(위치): 이유` — 첫 검증 오류만. 전체 오류에는 환경변수가 풀린 입력값(API 키 등)이 들어갈 수 있어 빼고 전합니다."""
+    error = exc.errors(include_input=False)[0]
+    where = ".".join(str(part) for part in error.get("loc", ()))
+    return f"({where}): {error.get('msg')}"
+
 def _text_value(value: Any) -> Any:
     """여러 줄 텍스트는 문자열 배열로 직렬화합니다.
 
@@ -455,7 +468,7 @@ def set_agent_peer_consultation_in_conf_file(
         targets = list(dict.fromkeys(_require_key(t, "자문 대상 에이전트 키") for t in targets))
         if key in targets:
             raise ConfigEditError("자기 자신은 자문 대상이 될 수 없습니다.")
-    limit = int(max_tool_iterations)
+    limit = int(_number(max_tool_iterations, "자문 도구 상한"))
     if not 0 <= limit <= TOOL_ITERATION_CEILING:
         raise ConfigEditError(f"자문 도구 상한은 0~{TOOL_ITERATION_CEILING} 사이여야 합니다.")
 
@@ -553,7 +566,7 @@ def set_agent_limits_in_conf_file(
     """
     values = {"max_tokens": max_tokens, "max_context_window": max_context_window}
     for name, value in values.items():
-        if value is not None and (isinstance(value, bool) or int(value) <= 0):
+        if value is not None and (isinstance(value, bool) or _number(value, name) <= 0):
             raise ConfigEditError(f"{name}는 양의 정수여야 합니다: {value!r}")
 
     with _editing_agent(agent_key, config_path) as agent:
@@ -677,13 +690,13 @@ def _normalize_decision_llm_dict(raw: Optional[Dict[str, Any]]) -> Dict[str, Any
                     raise ConfigEditError(str(exc)) from exc
         elif field == "threshold":
             if not is_blank(value):
-                threshold = float(value)
+                threshold = _number(value, "결정 LLM threshold")
                 if not 0.0 <= threshold <= 1.0:
                     raise ConfigEditError("결정 LLM threshold는 0.0~1.0 사이여야 합니다.")
                 cleaned["threshold"] = threshold
         elif field == "timeout":
             if not is_blank(value):
-                timeout = float(value)
+                timeout = _number(value, "결정 LLM timeout")
                 if timeout <= 0:
                     raise ConfigEditError("결정 LLM timeout은 0보다 커야 합니다.")
                 cleaned["timeout"] = int(timeout) if timeout.is_integer() else timeout
@@ -787,10 +800,7 @@ def add_agent_blocks_to_conf_file(
         try:
             RootConfig.model_validate(resolve_env_vars(strip_comment_keys(data)))
         except ValidationError as exc:
-            # 전체 오류에는 환경변수가 풀린 입력값(API 키 등)이 들어갈 수 있어, 위치와 이유만 전합니다.
-            error = exc.errors(include_input=False)[0]
-            where = ".".join(str(part) for part in error.get("loc", ()))
-            raise ConfigEditError(f"추가 후 전체 설정이 올바르지 않습니다 ({where}): {error.get('msg')}") from None
+            raise ConfigEditError(f"추가 후 전체 설정이 올바르지 않습니다 {_where_and_why(exc)}") from None
     return keys
 
 def _new_agent_block(
@@ -1108,4 +1118,7 @@ def set_agent_model_settings_in_conf_file(
         probe = resolve_env_vars(strip_comment_keys(agent))
         probe.setdefault("name", key)
         probe.setdefault("role", key)
-        AgentConfig.model_validate(probe)
+        try:
+            AgentConfig.model_validate(probe)
+        except ValidationError as exc:
+            raise ConfigEditError(f"에이전트 '{key}' 의 설정이 올바르지 않습니다 {_where_and_why(exc)}") from None
