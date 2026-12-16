@@ -126,7 +126,7 @@ is fixed but left in the list also fails the test, so the list can only shrink.
   code outside this repository relies on. The MADOWarGame driver (`wargame/driver/mado_bridge.py`, `fake_brain.py`,
   `mado_host.py`, `whatif.py`, and its tests `test_mado_profile.py`, `test_precheck.py`) uses MADO without changing
   it. It changes only together with that driver. Checked against MADOWarGame commit `9e4ecf5` (2026-12-03); the
-  paths below were moved on 2026-12-17 with the matching driver patch (§6.16).
+  paths below were moved on 2026-12-17 with the matching driver patch, MADOWarGame commit `497aa6f` (§6.16).
 
   | What the driver relies on | Where in MADO |
   | :--- | :--- |
@@ -567,6 +567,6 @@ only in `tests/test_layering.py`.
 - The command lines are now `python -m app.services.bench` and `python -m app.services.modelcheck`.
 - Package `__init__` files are empty apart from a docstring, except `mermaid/` (the four names it already exported).
   Nothing is re-exported under the old names (6.2).
-- The MADOWarGame driver was patched in the same change (`fake_brain.py`, `mado_bridge.py`, `whatif.py`,
+- The MADOWarGame driver was patched in the same change (commit `497aa6f`: `fake_brain.py`, `mado_bridge.py`, `whatif.py`,
   `precheck.py`, `tests/test_precheck.py`, comments in `timing.py` and `wargame/__init__.py`), and its whole suite
   (382 tests) passed against this tree.

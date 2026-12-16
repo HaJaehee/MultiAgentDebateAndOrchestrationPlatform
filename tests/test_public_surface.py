@@ -13,7 +13,8 @@ MADOWarGame(D:\\MADOWarGame) 의 구동기는 MADO 를 수정하지 않고 아�
 (아래 "글자와 화면 모양" 절).
 
 MADOWarGame 커밋 9e4ecf5 (2026-12-03) 의 구동기를 기준으로 맞췄습니다. 2026-12-17 모듈 재배치
-(`app.agents.llm` 패키지, `app.common`·`app.services` 등) 때 경로를 옮기고 구동기도 같은 날 고쳤습니다.
+(`app.agents.llm` 패키지, `app.common`·`app.services` 등) 때 경로를 옮기고 구동기도 같은 날 고쳤습니다
+(MADOWarGame 커밋 497aa6f).
 """
 
 import inspect
