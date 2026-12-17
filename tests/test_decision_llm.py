@@ -47,10 +47,12 @@ from app.common.paths import PROJECT_ROOT
 from app.database.models import SessionModel
 from app.database.session import get_session_factory, init_db
 from app.orchestration.memory import context_memory as memory
-from app.orchestration import roster_service
+from app.services import roster_apply, roster_reads
 from app.orchestration.engine import OrchestratorEngine
 from app.orchestration.graphs.graph import parse_graph
-from app.orchestration.roster_service import RosterService
+from app.services.roster_apply import RosterApply
+from app.services.roster_reads import RosterReads
+from app.services.roster_writes import RosterWrites
 from app.ui.components.roster.agent_cards import AgentCardsComponent
 from app.ui.components.roster.agent_dialogs import AgentDialogs
 from app.ui.components.roster.changes import RosterChanges
@@ -769,36 +771,38 @@ async def test_agent_pool_ui_switches_models_and_respects_lock(
     monkeypatch.setattr(loader, "_config_path", None)
     monkeypatch.setattr(pool_module, "_agent_pool", None)
     get_config(reload=True, config_path=conf_path)
-    monkeypatch.setattr(roster_service, "get_debate_runner", lambda: _IdleRunner())
-    monkeypatch.setattr(roster_service, "get_runtime_pool", lambda: _NoopRuntimes())
+    monkeypatch.setattr(roster_reads, "get_debate_runner", lambda: _IdleRunner())
+    monkeypatch.setattr(roster_reads, "get_runtime_pool", lambda: _NoopRuntimes())
+    monkeypatch.setattr(roster_apply, "get_runtime_pool", lambda: _NoopRuntimes())
 
     notifications: List[str] = []
     monkeypatch.setattr(ui, "notify", lambda message, **kw: notifications.append(str(message)))
 
-    service = RosterService()
-    state = RosterState(agent_pool=service.agent_pool())
+    reads, writes, apply = RosterReads(), RosterWrites(), RosterApply()
+    state = RosterState(agent_pool=reads.agent_pool())
 
     cards_holder: Dict[str, AgentCardsComponent] = {}
 
     def _on_applied() -> None:
-        state.agent_pool = service.agent_pool()
+        state.agent_pool = reads.agent_pool()
         state.sync_with_pool()
         if "cards" in cards_holder and cards_holder["cards"].built:
             cards_holder["cards"].fill(state.roster_agents())
 
     changes = RosterChanges(
         state,
-        service,
+        reads,
+        apply,
         alive=lambda: True,
         toast_host=lambda: None,
         on_lock_changed=lambda: None,
         on_applied=_on_applied,
         on_write_failed=lambda: None,
     )
-    dialogs = AgentDialogs(state, service, changes)
+    dialogs = AgentDialogs(state, reads, writes, changes)
     cards = AgentCardsComponent(
         state,
-        service,
+        writes,
         changes,
         open_tools=lambda _: None,
         open_skills=lambda _: None,

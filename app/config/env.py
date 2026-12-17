@@ -115,7 +115,7 @@ def reload_dotenv(
     - `.env` 파일이 삭제된 경우 `.env`에서 불러왔던 변수를 모두 제거합니다.
 
     conf.json의 `${VAR}` 참조는 설정 로드 시점에 치환되므로, 이 함수만으로는 에이전트 구성에 반영되지 않습니다.
-    호출 측에서 이어서 설정을 다시 불러와야 합니다 (`RosterService.reload_env`).
+    호출 측에서 이어서 설정을 다시 불러와야 합니다 (`RosterApply.reload_env`).
     """
     environ = os.environ if environ is None else environ
     state = _STATE if state is None else state

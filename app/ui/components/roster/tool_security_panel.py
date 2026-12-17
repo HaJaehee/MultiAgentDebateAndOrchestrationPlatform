@@ -8,7 +8,8 @@ from typing import Any, Callable, Coroutine, Dict, Optional, Tuple
 from nicegui import ui
 
 from app.config import DEFAULT_TOOL_DENY_RULES, FIXED_TOOL_ASK_RULES
-from app.orchestration.roster_service import RosterService
+from app.services.roster_reads import RosterReads
+from app.services.roster_writes import RosterWrites
 from app.orchestration.gates.tool_audit import AUDIT_PAGE_SIZE, BlockedCall
 from app.common.timestamps import to_local
 from app.ui.components.roster.state import RosterState
@@ -68,13 +69,15 @@ class ToolSecurityDialog:
     def __init__(
         self,
         state: RosterState,
-        service: RosterService,
+        reads: RosterReads,
+        writes: RosterWrites,
         *,
         viewer_is_local: Callable[[], bool],
         on_open_call: Callable[[str, Optional[str]], Coroutine[None, None, None]],
     ):
         self.state = state
-        self.service = service
+        self.reads = reads
+        self.writes = writes
         self.viewer_is_local = viewer_is_local
         self.on_open_call = on_open_call
         self._dialog: Optional[ui.dialog] = None
@@ -131,7 +134,7 @@ class ToolSecurityDialog:
         if body is None or body.is_deleted:
             return
         body.clear()
-        security = self.service.tool_security()
+        security = self.reads.tool_security()
         local = bool(self.viewer_is_local())
         with body:
             if security is None:
@@ -264,7 +267,7 @@ class ToolSecurityDialog:
 
     def _warn_if_shadowed(self, effect: str, rule: str) -> None:
         """같은 규칙이 먼저 보는 칸에 있으면 방금 적은 줄은 효력이 없습니다. 조용히 두면 고장으로 읽힙니다."""
-        security = self.service.tool_security()
+        security = self.reads.tool_security()
         for stronger, title, *_ in RULE_SECTIONS:
             if stronger == effect:
                 return
@@ -279,7 +282,7 @@ class ToolSecurityDialog:
         rule = (text or "").strip()
         if not rule or not self._writable():
             return
-        written, added = self._write(lambda: self.service.add_tool_rule(effect, rule))
+        written, added = self._write(lambda: self.writes.add_tool_rule(effect, rule))
         if not written:
             return
         # 알림을 먼저 띄웁니다. 다시 그리면 방금 누른 버튼이 지워져 그 자리에서 알림을 띄울 수 없습니다.
@@ -305,7 +308,7 @@ class ToolSecurityDialog:
         if new_rule == old_rule:
             self.cancel()
             return
-        written, replaced = self._write(lambda: self.service.replace_tool_rule(effect, old_rule, new_rule))
+        written, replaced = self._write(lambda: self.writes.replace_tool_rule(effect, old_rule, new_rule))
         if not written:
             return
         if replaced:
@@ -326,7 +329,7 @@ class ToolSecurityDialog:
     def remove_rule(self, effect: str, rule: str) -> None:
         if not self._writable():
             return
-        written, removed = self._write(lambda: self.service.remove_tool_rule(effect, rule))
+        written, removed = self._write(lambda: self.writes.remove_tool_rule(effect, rule))
         if written:
             if removed:
                 ui.notify(f"conf.json 에서 지웠습니다: {rule}", type="info", position="bottom-right")
@@ -337,7 +340,7 @@ class ToolSecurityDialog:
     def restore_defaults(self) -> None:
         if not self._writable():
             return
-        written, added = self._write(self.service.restore_default_deny_rules)
+        written, added = self._write(self.writes.restore_default_deny_rules)
         if written:
             ui.notify(f"기본 거부 규칙 {len(added)}개를 되돌렸습니다.", type="positive", position="bottom-right")
         self.render_rules()
@@ -379,7 +382,7 @@ class ToolSecurityDialog:
             return
         session_id = self.state.session_id if self._only_this_session else None
         try:
-            calls, total = await self.service.blocked_calls(session_id, self._decision, self._limit)
+            calls, total = await self.reads.blocked_calls(session_id, self._decision, self._limit)
         except Exception as e:  # noqa: BLE001 - 기록을 못 읽어도 창은 열려야 합니다
             logger.warning(f"Could not read blocked tool calls: {e}", exc_info=True)
             ui.notify(f"보안 감사 기록을 읽지 못했습니다: {e}", type="warning", position="bottom-right")

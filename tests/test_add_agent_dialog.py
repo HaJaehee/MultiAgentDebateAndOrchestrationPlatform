@@ -100,7 +100,7 @@ def notes(monkeypatch) -> List[str]:
 @pytest.fixture
 def dialog():
     service, changes = FakeService(), FakeChanges()
-    dlg = AddAgentDialog(service, changes, get_config())
+    dlg = AddAgentDialog(service, service, changes, get_config())
     dlg.open()
     return dlg, service, changes
 

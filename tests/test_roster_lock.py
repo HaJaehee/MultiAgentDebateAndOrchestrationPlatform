@@ -18,7 +18,7 @@ import pytest
 from nicegui import ui
 
 from app.common.errors import ConfigError
-from app.orchestration import roster_service
+from app.services import roster_apply, roster_reads, roster_writes
 from app.ui.components.roster.control import AgentRosterControl
 
 
@@ -105,8 +105,9 @@ class _FakePool:
 def roster(monkeypatch):
     runner = _FakeRunner([])
     manager = _FakeManager()
-    monkeypatch.setattr(roster_service, "get_debate_runner", lambda: runner)
-    monkeypatch.setattr(roster_service, "get_runtime_pool", lambda: _FakePool(manager))
+    monkeypatch.setattr(roster_reads, "get_debate_runner", lambda: runner)
+    monkeypatch.setattr(roster_reads, "get_runtime_pool", lambda: _FakePool(manager))
+    monkeypatch.setattr(roster_apply, "get_runtime_pool", lambda: _FakePool(manager))
     monkeypatch.setattr(ui, "notify", lambda *a, **k: None)
 
     control = AgentRosterControl()
@@ -156,7 +157,7 @@ def test_a_running_debate_locks_the_controls(roster):
 async def test_locked_toggle_never_reaches_the_conf_file(roster, monkeypatch):
     control, runner, manager = roster
     writes: List[tuple] = []
-    monkeypatch.setattr(roster_service, "set_mcp_server_enabled_in_conf_file",
+    monkeypatch.setattr(roster_writes, "set_mcp_server_enabled_in_conf_file",
         lambda *args, **kwargs: writes.append(args),
     )
 
@@ -171,7 +172,7 @@ async def test_locked_toggle_never_reaches_the_conf_file(roster, monkeypatch):
 async def test_toggle_writes_and_reloads_once_the_debate_is_over(roster, monkeypatch):
     control, runner, manager = roster
     writes: List[tuple] = []
-    monkeypatch.setattr(roster_service, "set_mcp_server_enabled_in_conf_file",
+    monkeypatch.setattr(roster_writes, "set_mcp_server_enabled_in_conf_file",
         lambda *args, **kwargs: writes.append(args),
     )
 
@@ -257,8 +258,9 @@ async def test_reload_is_refused_while_a_debate_runs(roster, monkeypatch):
             rereads.append("reload")
         return _StubConfig()
 
-    monkeypatch.setattr(roster_service, "get_config", get_config)
-    monkeypatch.setattr(roster_service, "reload_agent_pool", lambda: reloaded.append(1))
+    monkeypatch.setattr(roster_reads, "get_config", get_config)
+    monkeypatch.setattr(roster_apply, "get_config", get_config)
+    monkeypatch.setattr(roster_apply, "reload_agent_pool", lambda: reloaded.append(1))
 
     runner.running = ["session-a"]
     await control.admin.on_reload_conf()
@@ -280,8 +282,9 @@ async def test_broken_conf_leaves_the_running_setup_untouched(roster, monkeypatc
         return _StubConfig()
 
     reloaded: List[int] = []
-    monkeypatch.setattr(roster_service, "get_config", get_config)
-    monkeypatch.setattr(roster_service, "reload_agent_pool", lambda: reloaded.append(1))
+    monkeypatch.setattr(roster_reads, "get_config", get_config)
+    monkeypatch.setattr(roster_apply, "get_config", get_config)
+    monkeypatch.setattr(roster_apply, "reload_agent_pool", lambda: reloaded.append(1))
 
     await control.admin.on_reload_conf()
 
@@ -294,16 +297,17 @@ async def test_broken_conf_leaves_the_running_setup_untouched(roster, monkeypatc
 async def test_servers_restart_only_when_their_config_changed(roster, monkeypatch):
     """에이전트만 바뀌었으면 MCP 서버를 다시 띄우지 않습니다 (몇 초를 버립니다)."""
     control, _, manager = roster
-    monkeypatch.setattr(roster_service, "get_config", lambda *a, **k: _StubConfig())
-    monkeypatch.setattr(roster_service, "reload_agent_pool",
+    monkeypatch.setattr(roster_reads, "get_config", lambda *a, **k: _StubConfig())
+    monkeypatch.setattr(roster_apply, "get_config", lambda *a, **k: _StubConfig())
+    monkeypatch.setattr(roster_apply, "reload_agent_pool",
                         lambda: _StubPool(["orchestrator", "researcher"]))
 
-    monkeypatch.setattr(control.service, "mcp_fingerprint", lambda: {"git": ("python", (), ())})
+    monkeypatch.setattr(control.apply, "mcp_fingerprint", lambda: {"git": ("python", (), ())})
     await control.admin.on_reload_conf()
     assert manager.reloads == 0
 
     fingerprints = iter([{"git": ("python", (), ())}, {"git": ("node", (), ())}])
-    monkeypatch.setattr(control.service, "mcp_fingerprint", lambda: next(fingerprints))
+    monkeypatch.setattr(control.apply, "mcp_fingerprint", lambda: next(fingerprints))
     await control.admin.on_reload_conf()
     assert manager.reloads == 1, "MCP 구성이 바뀌었으면 서버도 맞춰야 합니다"
 
@@ -311,10 +315,11 @@ async def test_servers_restart_only_when_their_config_changed(roster, monkeypatc
 @pytest.mark.asyncio
 async def test_reload_picks_up_a_newly_added_agent(roster, monkeypatch):
     control, _, _ = roster
-    monkeypatch.setattr(roster_service, "get_config", lambda *a, **k: _StubConfig())
-    monkeypatch.setattr(roster_service, "reload_agent_pool",
+    monkeypatch.setattr(roster_reads, "get_config", lambda *a, **k: _StubConfig())
+    monkeypatch.setattr(roster_apply, "get_config", lambda *a, **k: _StubConfig())
+    monkeypatch.setattr(roster_apply, "reload_agent_pool",
                         lambda: _StubPool(["orchestrator", "architect", "researcher"]))
-    monkeypatch.setattr(control.service, "mcp_fingerprint", lambda: {})
+    monkeypatch.setattr(control.apply, "mcp_fingerprint", lambda: {})
     control.state.selected_agents = {"orchestrator": True, "architect": True}
 
     await control.admin.on_reload_conf()
@@ -370,13 +375,16 @@ def test_a_workspace_without_a_runtime_shows_nothing_running(roster, monkeypatch
     안 떠 있는데 말입니다.
     """
     control, _, _ = roster
-    monkeypatch.setattr(roster_service, "get_config", lambda *a, **k: _ConfigWithServers())
-    monkeypatch.setattr(roster_service, "get_runtime_pool",
+    monkeypatch.setattr(roster_reads, "get_config", lambda *a, **k: _ConfigWithServers())
+    monkeypatch.setattr(roster_apply, "get_config", lambda *a, **k: _ConfigWithServers())
+    monkeypatch.setattr(roster_reads, "get_runtime_pool",
+                        lambda: _LateStartPool(_ConnectedManager()))
+    monkeypatch.setattr(roster_apply, "get_runtime_pool",
                         lambda: _LateStartPool(_ConnectedManager()))
 
     control.mcp.refresh_status()
 
-    assert control.service.runtime(control.state.workspace_dir) is None
+    assert control.reads.runtime(control.state.workspace_dir) is None
     assert control.mcp.status_seen == (), "뜨지 않은 런타임의 상태가 그려졌습니다"
 
 
@@ -389,8 +397,10 @@ def test_the_chip_follows_a_runtime_that_starts_mid_debate(roster, monkeypatch):
     """
     control, runner, _ = roster
     pool = _LateStartPool(_ConnectedManager())
-    monkeypatch.setattr(roster_service, "get_config", lambda *a, **k: _ConfigWithServers())
-    monkeypatch.setattr(roster_service, "get_runtime_pool", lambda: pool)
+    monkeypatch.setattr(roster_reads, "get_config", lambda *a, **k: _ConfigWithServers())
+    monkeypatch.setattr(roster_apply, "get_config", lambda *a, **k: _ConfigWithServers())
+    monkeypatch.setattr(roster_reads, "get_runtime_pool", lambda: pool)
+    monkeypatch.setattr(roster_apply, "get_runtime_pool", lambda: pool)
 
     # 토론이 시작됩니다 — 아직 서버는 뜨기 전.
     runner.running = ["session-a"]

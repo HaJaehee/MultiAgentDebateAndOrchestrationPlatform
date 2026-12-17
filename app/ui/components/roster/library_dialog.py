@@ -8,7 +8,8 @@ from typing import List, Optional, Tuple
 from nicegui import ui
 
 from app.agents.library import LibraryAgent
-from app.orchestration.roster_service import RosterService
+from app.services.roster_reads import RosterReads
+from app.services.roster_writes import RosterWrites
 from app.common.routes import LIBRARY_PAGE
 from app.ui.components.agent_library import CopyDialog, LibraryBrowser, render_issues
 from app.ui.components.roster.changes import RosterChanges
@@ -20,15 +21,16 @@ logger = logging.getLogger(__name__)
 class LibraryAddComponent:
     """버튼과 선택 대화상자. 대화상자는 처음 열 때 한 번만 생성하고, 열 때마다 파일을 다시 읽습니다."""
 
-    def __init__(self, state: RosterState, service: RosterService, changes: RosterChanges):
+    def __init__(self, state: RosterState, reads: RosterReads, writes: RosterWrites, changes: RosterChanges):
         self.state = state
-        self.service = service
+        self.reads = reads
+        self.writes = writes
         self.changes = changes
         self.button: Optional[ui.button] = None
         self.tooltip: Optional[ui.tooltip] = None
         self.host: Optional[ui.element] = None
         self.dialog: Optional[ui.dialog] = None
-        self.copy_dialog = CopyDialog(service, self._copy)
+        self.copy_dialog = CopyDialog(reads, self._copy)
 
     def build_button(self) -> None:
         self.button = ui.button(
@@ -77,7 +79,7 @@ class LibraryAddComponent:
     async def open(self) -> None:
         if self.changes.blocked_for_agent_admin():
             return
-        view = await self.service.library_view()
+        view = await self.reads.library_view()
         if self.host is None or self.host.is_deleted:
             return
         if self.dialog is None:
@@ -93,6 +95,6 @@ class LibraryAddComponent:
         self.dialog.close()
         names = ", ".join(agent.name for agent, _ in items[:3]) + (" 등" if len(items) > 3 else "")
         await self.changes.apply_agent_change(
-            lambda: self.service.copy_from_library(items),
+            lambda: self.writes.copy_from_library(items),
             f"라이브러리에서 에이전트 {len(items)}개를 추가하였습니다: {names}",
         )

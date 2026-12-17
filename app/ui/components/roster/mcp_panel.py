@@ -10,7 +10,8 @@ from nicegui import ui
 from app.agents.consultation import PEERS_TOOL_BADGE
 from app.agents.host_tools import assignable_plugin_tools
 from app.common.names import PEERS_TOOL_PREFIX
-from app.orchestration.roster_service import RosterService
+from app.services.roster_reads import RosterReads
+from app.services.roster_writes import RosterWrites
 from app.ui.components.roster.changes import RosterChanges
 from app.ui.components.roster.common import MCP_CHIP_CLASSES, peers_chip_tooltip
 from app.ui.components.roster.state import RosterState
@@ -20,13 +21,14 @@ logger = logging.getLogger(__name__)
 
 
 class McpPanelComponent:
-    """MCP 서버 칸. 상태는 `RosterState`, conf.json 은 `RosterService`, 절차는 `RosterChanges` 가 맡습니다."""
+    """MCP 서버 칸. 상태는 `RosterState`, 조회는 `RosterReads`, conf.json 쓰기는 `RosterWrites`, 절차는 `RosterChanges` 가 맡습니다."""
 
     def __init__(
-        self, state: RosterState, service: RosterService, changes: RosterChanges, *, alive: Callable[[], bool],
+        self, state: RosterState, reads: RosterReads, writes: RosterWrites, changes: RosterChanges, *, alive: Callable[[], bool],
     ):
         self.state = state
-        self.service = service
+        self.reads = reads
+        self.writes = writes
         self.changes = changes
         self.alive = alive
         self.row: Optional[ui.row] = None
@@ -97,7 +99,7 @@ class McpPanelComponent:
         if self.row is None or self.row.is_deleted:
             return
 
-        status, configured = self.service.mcp_view(self.state.workspace_dir)
+        status, configured = self.reads.mcp_view(self.state.workspace_dir)
 
         # 방금 그린 것을 기억해 둡니다. 타이머가 이 값과 비교해 바뀐 때만 다시
         # 그립니다 (`sync_runtime`).
@@ -199,7 +201,7 @@ class McpPanelComponent:
         """
         if not self.alive() or self.row is None or self.row.is_deleted:
             return
-        status = self.service.runtime_status(self.state.workspace_dir)
+        status = self.reads.runtime_status(self.state.workspace_dir)
         if status is None or self.status_fingerprint(status) == self.status_seen:
             return
         self.refresh_status()
@@ -228,7 +230,7 @@ class McpPanelComponent:
             self.refresh_status()
             return
         await self.changes.apply_conf_change(
-            lambda: self.service.set_mcp_enabled(server_name, enabled),
+            lambda: self.writes.set_mcp_enabled(server_name, enabled),
             f"'{server_name}' 서버를 {'활성화하였습니다' if enabled else '비활성화하였습니다'}.",
         )
 
@@ -335,7 +337,7 @@ class McpPanelComponent:
                     transport = transport_sel.value or "auto"
                     dialog.close()
                     await self.changes.apply_conf_change(
-                        lambda: self.service.add_remote_mcp_server(name, url, headers, transport, enabled),
+                        lambda: self.writes.add_remote_mcp_server(name, url, headers, transport, enabled),
                         f"'{name}' 원격 서버를 추가하였습니다." + ("" if enabled else " (비활성 상태)"),
                     )
                     return
@@ -360,7 +362,7 @@ class McpPanelComponent:
 
                 dialog.close()
                 await self.changes.apply_conf_change(
-                    lambda: self.service.add_local_mcp_server(name, command, args, env, enabled),
+                    lambda: self.writes.add_local_mcp_server(name, command, args, env, enabled),
                     f"'{name}' 서버를 추가하였습니다." + ("" if enabled else " (비활성 상태)"),
                 )
 
@@ -401,7 +403,7 @@ class McpPanelComponent:
             async def do_delete() -> None:
                 dialog.close()
                 await self.changes.apply_conf_change(
-                    lambda: self.service.remove_mcp_server(server_name),
+                    lambda: self.writes.remove_mcp_server(server_name),
                     f"'{server_name}' 서버를 삭제하였습니다.",
                 )
 
@@ -413,7 +415,7 @@ class McpPanelComponent:
 
     async def on_reconnect(self) -> None:
         """연결되지 않은 MCP 서버를 다시 띄웁니다."""
-        runtime = self.service.runtime(self.state.workspace_dir)
+        runtime = self.reads.runtime(self.state.workspace_dir)
         if runtime is None:
             # 이 대화의 폴더에는 아직 서버 묶음이 없습니다. 여기서 띄워 버리면
             # 아무도 반납하지 않는 런타임이 남아 다음 대화의 자리를 먹습니다.

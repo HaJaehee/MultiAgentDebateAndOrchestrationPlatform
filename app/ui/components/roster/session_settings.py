@@ -8,7 +8,7 @@ from nicegui import ui
 
 from app.config import MAX_SUB_DEBATE_ROUNDS, clamp_sub_debate_rounds
 from app.mcp.policy import MODE_LABELS, MODES
-from app.orchestration.roster_service import RosterService
+from app.services.roster_reads import RosterReads
 from app.orchestration.strategies import STRATEGY_MAP
 from app.services.plugins import plugin_problems
 from app.ui.components.roster.changes import RosterChanges
@@ -106,7 +106,7 @@ class SessionSettingsComponent:
     def __init__(
         self,
         state: RosterState,
-        service: RosterService,
+        reads: RosterReads,
         changes: RosterChanges,
         *,
         tool_rules: ToolRulesDialog,
@@ -115,7 +115,7 @@ class SessionSettingsComponent:
         on_parallel_changed: Callable[[], None],
     ):
         self.state = state
-        self.service = service
+        self.reads = reads
         self.changes = changes
         self.tool_rules = tool_rules
         self.on_open_tool_security = on_open_tool_security
@@ -341,7 +341,7 @@ class SessionSettingsComponent:
 
     def tool_mode_options(self) -> Dict[str, str]:
         """보안 모드 선택지 딕셔너리를 반환합니다. 빈 문자열 키는 conf.json의 전역 기본값을 의미하며 현재 설정값을 병기합니다."""
-        default = self.service.default_tool_mode()
+        default = self.reads.default_tool_mode()
         options = {"": f"설정 기본값 ({MODE_LABELS.get(default, default)})"}
         options.update({mode: MODE_LABELS[mode] for mode in MODES})
         return options

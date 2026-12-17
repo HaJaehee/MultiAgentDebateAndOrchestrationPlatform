@@ -1,6 +1,7 @@
 """로스터 패널의 조립: 하위 컴포넌트를 만들어 서로 잇고, 화면에 차례로 놓습니다.
 
-컴포넌트들은 서로를 모릅니다. 같은 `RosterState`·`RosterService`·`RosterChanges` 와 콜백만 생성자로 받으므로 혼자
+컴포넌트들은 서로를 모릅니다. 같은 `RosterState`·`RosterChanges`, 필요한 서비스(`RosterReads`·`RosterWrites`·`RosterApply`)와
+콜백만 생성자로 받으므로 혼자
 만들어 시험할 수 있고, 무엇이 무엇을 다시 그리는지는 이 파일의 콜백 하나하나로 읽힙니다.
 """
 
@@ -12,7 +13,9 @@ from nicegui import ui
 
 from app.agents.base import Agent
 from app.config import DEFAULT_SUB_DEBATE_ROUNDS
-from app.orchestration.roster_service import RosterService
+from app.services.roster_apply import RosterApply
+from app.services.roster_reads import RosterReads
+from app.services.roster_writes import RosterWrites
 from app.ui.components.roster.agent_admin import AgentAdminComponent
 from app.ui.components.roster.agent_cards import AgentCardsComponent
 from app.ui.components.roster.agent_dialogs import AgentDialogs
@@ -46,10 +49,14 @@ class AgentRosterControl:
         on_config_changed: Optional[Callable[[], Coroutine[None, None, None]]] = None,
         on_resync_agents: Optional[Callable[[], Coroutine[None, None, None]]] = None,
         *,
-        service: Optional[RosterService] = None,
+        reads: Optional[RosterReads] = None,
+        writes: Optional[RosterWrites] = None,
+        apply: Optional[RosterApply] = None,
     ):
-        self.service = service or RosterService()
-        self.state = RosterState(agent_pool=self.service.agent_pool())
+        self.reads = reads or RosterReads()
+        self.writes = writes or RosterWrites()
+        self.apply = apply or RosterApply()
+        self.state = RosterState(agent_pool=self.reads.agent_pool())
         # 작업 공간 파일 다운로드 창을 여는 쪽과 대화 규칙을 저장하는 쪽 (화면이 채웁니다).
         self.on_open_workspace_download: Optional[Callable[[], Coroutine[None, None, None]]] = None
         self.on_tool_rules_changed: Optional[
@@ -77,7 +84,7 @@ class AgentRosterControl:
         self.persona_badge: Optional[ui.badge] = None
 
         self.changes = RosterChanges(
-            self.state, self.service,
+            self.state, self.reads, self.apply,
             alive=lambda: self.alive,
             toast_host=lambda: self.expansion,
             on_lock_changed=self._on_lock_changed,
@@ -85,18 +92,18 @@ class AgentRosterControl:
             on_write_failed=lambda: self.mcp.refresh_status(),
             on_config_changed=on_config_changed,
         )
-        self.mcp = McpPanelComponent(self.state, self.service, self.changes, alive=lambda: self.alive)
-        self.skills = SkillsPanelComponent(self.service)
-        self.dialogs = AgentDialogs(self.state, self.service, self.changes)
+        self.mcp = McpPanelComponent(self.state, self.reads, self.writes, self.changes, alive=lambda: self.alive)
+        self.skills = SkillsPanelComponent(self.reads, self.writes)
+        self.dialogs = AgentDialogs(self.state, self.reads, self.writes, self.changes)
         self.admin = AgentAdminComponent(
-            self.state, self.service, self.changes,
+            self.state, self.reads, self.writes, self.apply, self.changes,
             alive=lambda: self.alive,
             on_resync_agents=on_resync_agents,
             on_reloaded=self._on_conf_reloaded,
         )
-        self.library = LibraryAddComponent(self.state, self.service, self.changes)
+        self.library = LibraryAddComponent(self.state, self.reads, self.writes, self.changes)
         self.cards = AgentCardsComponent(
-            self.state, self.service, self.changes,
+            self.state, self.writes, self.changes,
             open_tools=self.dialogs.open_tools,
             open_skills=self.dialogs.open_skills,
             open_modalities=self.dialogs.open_modalities,
@@ -107,26 +114,26 @@ class AgentRosterControl:
             open_model=self.dialogs.open_model_settings,
         )
         self.workspace = WorkspaceRowComponent(
-            self.state, self.service, self.changes,
+            self.state, self.reads, self.changes,
             on_changed=self.mcp.refresh_status,
             on_open_download=self._open_workspace_download,
         )
         self.tool_rules = ToolRulesDialog(self.state, on_changed=self._save_tool_rules)
         self.tool_security = ToolSecurityDialog(
-            self.state, self.service,
+            self.state, self.reads, self.writes,
             viewer_is_local=lambda: self.viewer_is_local(),
             on_open_call=self._open_tool_call,
         )
         self.settings = SessionSettingsComponent(
-            self.state, self.service, self.changes,
+            self.state, self.reads, self.changes,
             tool_rules=self.tool_rules,
             on_open_tool_security=self.tool_security.open,
             on_strategy_changed=self._on_strategy_changed,
             on_parallel_changed=self.cards.refresh_order_preview,
         )
-        self.ledger = LedgerPanelComponent(self.state, self.service, on_save=self._save_ledger)
+        self.ledger = LedgerPanelComponent(self.state, self.reads, on_save=self._save_ledger)
         self.graph = GraphRowComponent(
-            self.state, self.service, self.changes,
+            self.state, self.reads, self.changes,
             refresh_cards=self.refresh_agent_cards,
             update_summary=self.update_summary_badge,
         )
@@ -312,7 +319,7 @@ class AgentRosterControl:
             return
         if personas is not None:
             self.state.current_personas = personas
-        self.state.agent_pool = self.service.agent_pool()
+        self.state.agent_pool = self.reads.agent_pool()
         agents = self.state.roster_agents()
         self.cards.fill(agents)
         self.admin.refresh_disabled()
@@ -454,7 +461,7 @@ class AgentRosterControl:
         # 고치던 장부는 지금 대화의 것입니다. 다른 대화나 새로 읽은 기록 위에 남기지 않습니다.
         self.ledger.discard_draft()
         self.state.apply_session(
-            self.service.agent_pool(), active_keys, strategy, max_rounds, instructions, parallel_limit,
+            self.reads.agent_pool(), active_keys, strategy, max_rounds, instructions, parallel_limit,
             converge_early, token_budget, ask_user, session_id, workspace_dir, personas_locked, personas,
             known_keys, session_agents, tool_mode, sub_debates, sub_debate_rounds,
             project_instructions=project_instructions,

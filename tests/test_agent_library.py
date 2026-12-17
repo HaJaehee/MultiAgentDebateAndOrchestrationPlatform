@@ -32,7 +32,10 @@ from app.agents.library import (
 )
 from app.config import add_agent_blocks_to_conf_file, load_config, read_conf_file, write_conf_file
 from app.common.errors import UserInputError
-from app.orchestration.roster_service import Notice, RosterService
+from app.services.roster_apply import Notice, RosterApply
+from app.services import roster_reads
+from app.services.roster_reads import RosterReads
+from app.services.roster_writes import RosterWrites
 from app.ui import library_page as page_module
 from app.ui.components.agent_library import CopyDialog, LibraryBrowser, copy_notes, key_problem
 from app.ui.library_page import LibraryEditDialog, LibraryPage
@@ -319,11 +322,11 @@ def test_a_refused_copy_does_not_reveal_resolved_secrets(conf, monkeypatch):
 
 
 def test_the_service_refuses_the_same_key_twice(conf, view, monkeypatch):
-    service = RosterService()
-    monkeypatch.setattr(service, "conf_path", lambda: str(conf))
+    monkeypatch.setattr(roster_reads, "conf_path", lambda: str(conf))
+    writes = RosterWrites()
     with pytest.raises(ValueError, match="두 번"):
-        service.copy_from_library([(view.agents[0], "x"), (view.agents[1], "x")])
-    service.copy_from_library([(view.agents[0], "x"), (view.agents[1], "y")])
+        writes.copy_from_library([(view.agents[0], "x"), (view.agents[1], "x")])
+    writes.copy_from_library([(view.agents[0], "x"), (view.agents[1], "y")])
     assert {"x", "y"} <= set(read_conf_file(conf)["agents"])
 
 
@@ -620,7 +623,9 @@ async def test_a_row_that_cannot_be_drawn_does_not_blank_the_list(ui_page, view,
     assert "a.json/reviewer 항목을 표시하지 못했습니다" in text and "작가" in text
 
 
-class PageService(RosterService):
+class PageService(RosterReads, RosterApply):
+    """페이지의 조회와 반영. 쓰기는 진짜 `RosterWrites` 가 `roster_reads.conf_path` 로 이 conf 에 합니다."""
+
     def __init__(self, root: Path, conf_path: Path):
         self.root, self.conf, self.lock, self.applied = root, conf_path, "", []
 
@@ -653,6 +658,7 @@ def page_parts(lib, conf, monkeypatch):
     notes = []
     monkeypatch.setattr(page_module, "_notify", lambda message, level="positive": notes.append((level, message)))
     monkeypatch.setattr(ui, "notify", lambda message, **kw: notes.append((kw.get("type"), message)))
+    monkeypatch.setattr(roster_reads, "conf_path", lambda: str(conf))
     return PageService(lib, conf), notes
 
 
@@ -661,7 +667,7 @@ async def test_the_page_opens_with_only_broken_files(ui_page, lib, page_parts):
     service, _ = page_parts
     _write(lib, "broken.json", "{")
     with ui_page:
-        page = LibraryPage(service)
+        page = LibraryPage(service, RosterWrites(), service)
         await page.build()
         assert page.issues_box.visible and "broken.json" in _texts(page.issues_box)
         page.edit_dialog.open(page.view)
@@ -672,7 +678,7 @@ async def test_the_page_opens_with_only_broken_files(ui_page, lib, page_parts):
 async def test_the_page_adds_edits_and_deletes(ui_page, lib, page_parts):
     service, notes = page_parts
     with ui_page:
-        page = LibraryPage(service)
+        page = LibraryPage(service, RosterWrites(), service)
         await page.build()
         form: LibraryEditDialog = page.edit_dialog
 
@@ -711,7 +717,7 @@ async def test_the_page_copies_to_the_pool_unless_a_debate_is_running(ui_page, l
     service, notes = page_parts
     _write(lib, "a.json", {"agents": {"critic": _agent(name="비평가", tags=["t"]), "other": _agent()}})
     with ui_page:
-        page = LibraryPage(service)
+        page = LibraryPage(service, RosterWrites(), service)
         await page.build()
         critic, other = page.view.agents
         service.lock = "토론 중"

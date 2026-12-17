@@ -18,7 +18,8 @@ from app.agents.personas import (
     persona_from_agent,
 )
 from app.agents.pool import get_agent_pool, reload_agent_pool
-from app.orchestration.roster_service import RosterService
+from app.services.roster_apply import RosterApply
+from app.services.roster_writes import RosterWrites
 from app.orchestration.run.runner import get_debate_runner
 from app.services.session_records import SessionRecords
 from app.ui.components.agent_appearance import AgentAppearanceEditor
@@ -171,8 +172,8 @@ def create_personas_page() -> None:
             fields["badge"].set_visibility(True)
 
             # 서버가 읽고 있는 설정 파일(`--config`)에 적고, 다시 읽은 설정으로 에이전트 풀을 갱신합니다.
-            refused = RosterService.write_conf(
-                lambda: RosterService().save_persona(agent_key, name, role, prompt, look.card_color, look.icon)
+            refused = RosterApply.write_conf(
+                lambda: RosterWrites.save_persona(agent_key, name, role, prompt, look.card_color, look.icon)
             )
             if refused is not None:
                 ui.notify(

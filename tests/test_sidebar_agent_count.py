@@ -18,7 +18,7 @@ from app.agents.pool import AgentPool
 from app.config import AgentConfig
 from app.database.models import SessionModel
 from app.orchestration.graphs.graph import graph_from_card_order
-from app.orchestration import roster_service
+from app.services import roster_reads
 from app.ui.components.roster.control import AgentRosterControl
 from app.services import session_records
 from app.services.session_records import active_agent_count
@@ -102,7 +102,7 @@ def roster_control(monkeypatch) -> AgentRosterControl:
         key: AgentConfig(name=key.title(), role=key, model="openai/gpt-4o-mini", api_key="sk-test")
         for key in FIVE
     })
-    monkeypatch.setattr(roster_service, "get_agent_pool", lambda: pool)
+    monkeypatch.setattr(roster_reads, "get_agent_pool", lambda: pool)
     control = AgentRosterControl()
     control.summary_badge = FakeBadge()
     return control

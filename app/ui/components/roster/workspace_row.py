@@ -9,7 +9,7 @@ from typing import Callable, Coroutine, Optional
 from nicegui import ui
 
 from app.config import resolve_workspace_dir
-from app.orchestration.roster_service import RosterService
+from app.services.roster_reads import RosterReads
 from app.ui.components.roster.changes import RosterChanges
 from app.ui.components.roster.state import RosterState
 
@@ -22,14 +22,14 @@ class WorkspaceRowComponent:
     def __init__(
         self,
         state: RosterState,
-        service: RosterService,
+        reads: RosterReads,
         changes: RosterChanges,
         *,
         on_changed: Callable[[], None],
         on_open_download: Callable[[], Coroutine[None, None, None]],
     ):
         self.state = state
-        self.service = service
+        self.reads = reads
         self.changes = changes
         self.on_changed = on_changed
         # 작업 공간 파일 다운로드 창을 여는 쪽.
@@ -106,7 +106,7 @@ class WorkspaceRowComponent:
         if label is None or label.is_deleted:
             return
         try:
-            status = await self.service.project_instructions_status(
+            status = await self.reads.project_instructions_status(
                 resolve_workspace_dir(self.state.workspace_dir or None), self.state.project_instructions,
             )
         except Exception as exc:  # noqa: BLE001 - 상태 글 때문에 화면을 멈추지 않습니다
@@ -124,7 +124,7 @@ class WorkspaceRowComponent:
         saved = resolve_workspace_dir(self.state.workspace_dir or None)
         typed = resolve_workspace_dir((self.input.value or "").strip() or None) \
             if self.input is not None else saved
-        live = self.service.runtime(saved) is not None
+        live = self.reads.runtime(saved) is not None
         text = f"이 대화의 작업 공간: {saved}"
         text += "   |   MCP 서버 기동됨" if live else "   |   MCP 서버는 첫 토론 때 기동됩니다"
         if typed != saved:
@@ -166,7 +166,7 @@ class WorkspaceRowComponent:
             return
         value = (self.input.value or "").strip()
 
-        if self.state.session_id and self.service.is_running(self.state.session_id):
+        if self.state.session_id and self.reads.is_running(self.state.session_id):
             # 진행 중인 토론은 이미 런타임을 빌려 쓰고 있습니다. 도중에 바꾸면
             # 화면과 도구가 서로 다른 폴더를 가리킵니다.
             ui.notify("본 세션의 토론이 진행 중입니다. 토론이 종료된 후 변경하십시오.",

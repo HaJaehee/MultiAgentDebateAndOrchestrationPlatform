@@ -67,7 +67,7 @@ must be listed as a screen, the engine side or one of these layers (`test_every_
 | :--- | :--- | :--- |
 | Leaves | `common/` (`about`, `code_diff`, `errors`, `events`, `graph_store`, `names`, `paths`, `routes`, `security`, `timestamps`, `tool_rules`), `mermaid/` (`lint`, `staruml`, `standalone_html`) | screens, `app.main`, `orchestration/`, `agents/`, `mcp/`, `database/`, `config/`, the two layers below |
 | Engine support | `workdir/` (`files`, `checkpoint`) | screens, `app.main`, `orchestration/`, `agents/`, services |
-| Services above the engine | `services/` (`api`, `bench`, `code_versions`, `diagnostics`, `export`, `headless`, `mcp_server`, `feed_messages`, `modelcheck`, `new_session`, `plugins`, `session_fork`, `session_ops`, `session_records`, `turn_records`, `usage_records`) | screens, `app.main` |
+| Services above the engine | `services/` (`api`, `bench`, `code_versions`, `diagnostics`, `export`, `headless`, `mcp_server`, `feed_messages`, `modelcheck`, `new_session`, `plugins`, `roster_apply`, `roster_reads`, `roster_writes`, `session_fork`, `session_ops`, `session_records`, `turn_records`, `usage_records`) | screens, `app.main` |
 
 The engine side (`orchestration/`, `agents/`, `mcp/`, `database/`, `config/`) may use leaves and engine support,
 never a service. `services/plugins.py` is one of the services: it registers into `orchestration/` and `agents/`, and
@@ -126,7 +126,7 @@ The four part packages (`graphs`, `memory`, `gates`, `speaking`) may not import 
 sits above the engine (`runner` builds turns with it). What stays at the root is the turn itself and what every part
 uses: `engine`, `context`, `turn_setup`, `recording`, `turns`, `state`, `record_fields`, `strategies`, `artifacts`,
 `observed`, `diagnostic_loop`, `session_title`, `kernel_replay`, `project_instructions`, `skill_draft`,
-`roster_service`, `usage_report`, and `phases/`.
+`usage_report`, and `phases/`.
 
 ## 3. Screens
 
@@ -195,15 +195,20 @@ flowchart TD
     Control --> Security["ToolSecurityDialog"]
     Control --> Graph["GraphRowComponent"]
     Cards & Admin & Dialogs & Mcp & Workspace & Settings & Graph --> Changes["RosterChanges — the steps of a change"]
-    Cards & Admin & Dialogs & Mcp & Skills & Workspace & Settings & Security & Graph --> Service["RosterService — conf.json, locks, no NiceGUI"]
-    Changes --> Service
+    Admin & Dialogs & Mcp & Skills & Workspace & Settings & Security & Graph --> Reads["RosterReads — reads, locks"]
+    Cards & Admin & Dialogs & Mcp & Skills & Security --> Writes["RosterWrites — named conf.json writes"]
+    Admin --> Apply["RosterApply — apply, re-read, Notice"]
+    Changes --> Reads
+    Changes --> Apply
     Cards & Admin & Dialogs & Mcp & Workspace & Settings & Security & Graph & Changes --> State["RosterState — this conversation's values, no NiceGUI"]
 ```
 
 | Roster piece | Holds |
 | :--- | :--- |
 | [state.py](file:///d:/MultiAgentDebateOrchestration/app/ui/components/roster/state.py) `RosterState` | This conversation's values and the rules over them: who is on the roster, selection, speaking order, active count. |
-| [roster_service.py](file:///d:/MultiAgentDebateOrchestration/app/orchestration/roster_service.py) `RosterService` | The roster's only way out: named `conf.json` writes, applying them to the running app, re-reading the file, the lock rules. Results come back as `Notice`. |
+| [roster_reads.py](file:///d:/MultiAgentDebateOrchestration/app/services/roster_reads.py) `RosterReads` | What the roster reads — `conf.json`, the agent pool, the MCP runtime of this workspace, skills, the library, the audit log — and the lock rules (`running_debate_lock_reason`, `agent_admin_lock_reason`). A read that fails returns an empty value, so the panel still draws. `conf_path()` is the file every roster read and write uses: the one the server loaded. |
+| [roster_writes.py](file:///d:/MultiAgentDebateOrchestration/app/services/roster_writes.py) `RosterWrites` | Named `conf.json` writes, one per action on screen. A failure is an exception. |
+| [roster_apply.py](file:///d:/MultiAgentDebateOrchestration/app/services/roster_apply.py) `RosterApply` | Turns a write's exception into a `Notice` (`write_conf`), applies the file to the running app (`apply_to_running_app`), and re-reads `conf.json` and `.env` (`reload_conf`, `reload_env`). |
 | [changes.py](file:///d:/MultiAgentDebateOrchestration/app/ui/components/roster/changes.py) `RosterChanges` | The steps around a change on screen: check the lock, write, apply, notify, redraw. Whom to redraw is a constructor callback. |
 | [control.py](file:///d:/MultiAgentDebateOrchestration/app/ui/components/roster/control.py) `AgentRosterControl` | Builds the components, connects them with callbacks and lays them out. The page reads values from `roster_control.state` and calls the few methods left on the control. |
 
@@ -225,11 +230,15 @@ differ by audience. A new event that only changes the feed goes into `apply_run_
 
 Two rules hold this in place, both in `tests/test_layering.py`: components do not import each other (they may
 import shared modules only, and the assembling file imports them all), and no class under `ui/components/` is a
-mixin or has more than one base. To add something, put the value in `RosterState`, the outside call in
-`RosterService`, and pass a callback from `control.py` if another component must react. Tests hand a component a
-small stub service ([tests/test_roster_components.py](file:///d:/MultiAgentDebateOrchestration/tests/test_roster_components.py),
+mixin or has more than one base. To add something, put the value in `RosterState`, a read in `RosterReads`, a
+`conf.json` write in `RosterWrites`, and pass a callback from `control.py` if another component must react. A
+component takes only the services it calls (the agent cards take `RosterWrites` alone; `RosterChanges` takes
+`RosterReads` and `RosterApply`). Tests hand a component a small stub service in every slot it takes ([tests/test_roster_components.py](file:///d:/MultiAgentDebateOrchestration/tests/test_roster_components.py),
 [tests/test_feed_components.py](file:///d:/MultiAgentDebateOrchestration/tests/test_feed_components.py)); patching a
-name happens in one module, `roster_service`.
+name happens in the module that looks it up: `get_debate_runner`, `get_agent_pool`, `scan_skills` in `roster_reads`,
+the `*_conf_file` writers in `roster_writes`, `reload_agent_pool` and `reload_dotenv` in `roster_apply`, and
+`get_config` and `get_runtime_pool` in both `roster_reads` and `roster_apply`. To point writes at another file, patch
+`roster_reads.conf_path`; the other two call it through the module.
 
 ### 3.3. The expert page
 
@@ -285,8 +294,9 @@ Each of these sits below every package that uses it, so no import cycle hides be
   dialog and the beginner builder both use them, and neither screen may import the other. What belongs to the
   beginner pages alone (demo agent, example tasks, visitor limits, saving a visitor's agent) stays in `easy/`.
 - **A new conversation** — `services/new_session.py` (§3.1).
-- **Roster rules** — `orchestration/roster_service.py`: the lowest layer that can see the runner, the MCP pool,
-  the agent pool and the config, and one the layering test keeps free of NiceGUI.
+- **Roster rules** — `services/roster_reads.py`, `roster_writes.py`, `roster_apply.py`: services above the engine,
+  so they can see the runner, the MCP pool, the agent pool and the config; the layering test keeps them free of
+  NiceGUI.
 
 ## 5. Code Rules
 
@@ -362,7 +372,7 @@ own. One place turns them into an answer for each surface:
   sentence.
 - `config/editors/` raises `ConfigEditError`. A rule or decision backend that fails the schema's own check (which must
   raise `ValueError` for Pydantic) is turned into one there, and so is a number field that is not a number and an
-  agent block that fails validation before it is written. `RosterService.write_conf` shows a `UserInputError` as a
+  agent block that fails validation before it is written. `RosterApply.write_conf` shows a `UserInputError` as a
   warning without a stack trace; any other failure stays an error with the trace in the log.
 - The config loader raises `ConfigError` for a missing or unreadable file, broken JSON and a failed validation (the
   `ValidationError` stays as `__cause__`); `get_config(reload=True)` keeps the config in use when it fails.
@@ -382,7 +392,7 @@ file's count is pinned (§7.5):
 | Kind | Where | Why it reads the global config |
 | :--- | :--- | :--- |
 | App-wide settings read **now** | `gates/tool_gate` (tool security), `gates/plan_gate`, `project_instructions`, `llm/tool_calls` (outside sources), `llm/tool_compaction`, `llm/tool_loading`, `llm/gate` (`llm_concurrency`), `mcp/manager`, `mcp/pool`, `mcp/protected`, `host_tools` (MCP server names) | Changing them during a conversation must apply from the next judgement on: the docstrings say "지금의 conf.json". A config fixed at turn start would delay "always allow" or a stricter mode to the next turn. |
-| Building or editing what the whole app shares | `agents/pool`, `roster_service` (writes and re-reads `conf.json`), `database/session` (engine address), `workflow_builder`, `agents/draft` (key uniqueness) | They own the process-wide objects, or check against everything in `conf.json`. |
+| Building or editing what the whole app shares | `agents/pool`, `database/session` (engine address), `workflow_builder`, `agents/draft` (key uniqueness) | They own the process-wide objects, or check against everything in `conf.json`. |
 | Config as an argument, the global as fallback | `llm/fallback`, `models/check`, `models/status`, `agents/skills` | `config or get_config()`: callers and tests already pass it in. |
 | Inside a turn, beside the session snapshot | `phases/graph` (disabled agents in `conf.json`, next to the frozen roster), `phases/retry` (the global `llm` connection for a retry with another model) | Both add to the session's own values; neither replaces them. |
 

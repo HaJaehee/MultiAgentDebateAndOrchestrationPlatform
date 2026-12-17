@@ -1,6 +1,6 @@
 """conf.json 변경 조작의 UI 실행 절차: 잠금 확인 → 파일 기록 → 런타임 반영 → 알림 표시 → 화면 갱신.
 
-파일 기록과 런타임 반영 로직은 `RosterService`가 담당하며, 이 모듈은 그 전후의 UI 처리만 맡습니다.
+잠금 판정은 `RosterReads`, 쓰기 실패를 알림으로 바꾸고 런타임에 반영하는 일은 `RosterApply` 가 담당하며, 이 모듈은 그 전후의 UI 처리만 맡습니다.
 하위 로스터 컴포넌트들이 단일 `RosterChanges` 인스턴스를 공유하며, 화면 갱신 대상은 생성자 콜백으로 주입받습니다(`control.py`에서 일괄 조립).
 """
 
@@ -12,7 +12,8 @@ from typing import Any, Callable, Coroutine, Optional
 from nicegui import ui
 
 from app.config import LLMConfig
-from app.orchestration.roster_service import Notice, RosterService
+from app.services.roster_apply import Notice, RosterApply
+from app.services.roster_reads import RosterReads
 from app.ui.components.roster.common import PROGRESS_TOAST_TIMEOUT
 from app.ui.components.roster.state import RosterState
 
@@ -31,7 +32,8 @@ class RosterChanges:
     def __init__(
         self,
         state: RosterState,
-        service: RosterService,
+        reads: RosterReads,
+        apply: RosterApply,
         *,
         alive: Callable[[], bool],
         toast_host: Callable[[], Optional[ui.element]],
@@ -41,7 +43,8 @@ class RosterChanges:
         on_config_changed: Optional[Callable[[], Coroutine[None, None, None]]] = None,
     ):
         self.state = state
-        self.service = service
+        self.reads = reads
+        self.apply = apply
         self.alive = alive
         self.toast_host = toast_host
         self.on_lock_changed = on_lock_changed
@@ -79,7 +82,7 @@ class RosterChanges:
         """진행 중인 토론 여부에 맞춰 잠금 상태를 갱신합니다(상태가 변경된 경우에만 화면을 다시 그림)."""
         if not self.alive():
             return
-        reason = self.service.running_debate_lock_reason()
+        reason = self.reads.running_debate_lock_reason()
         if bool(reason) == self.state.mcp_locked and reason == self.state.mcp_lock_reason:
             return
         self.state.mcp_locked = bool(reason)
@@ -110,9 +113,9 @@ class RosterChanges:
     ) -> None:
         """conf.json을 수정하고 변경된 구성을 실행 중인 런타임과 화면에 반영합니다.
 
-        `restart_servers`는 `RosterService.apply_to_running_app`과 동일한 의미를 갖습니다.
+        `restart_servers`는 `RosterApply.apply_to_running_app`과 동일한 의미를 갖습니다.
         """
-        failure = self.service.write_conf(write)
+        failure = self.apply.write_conf(write)
         if failure is not None:
             show_notice(failure)
             self.on_write_failed()
@@ -122,7 +125,7 @@ class RosterChanges:
         # 참조를 보관해 작업 종료 시 직접 닫고 제한 시간도 함께 부여합니다.
         progress = self.progress_toast("MCP 서버를 재시작하는 중입니다...") if restart_servers else None
         try:
-            show_notice(await self.service.apply_to_running_app(done_message, restart_servers))
+            show_notice(await self.apply.apply_to_running_app(done_message, restart_servers))
         finally:
             self.dismiss_toast(progress)
             self.on_applied()
@@ -163,7 +166,7 @@ class RosterChanges:
             return None
         progress = self.progress_toast(".env를 다시 불러오는 중입니다...")
         try:
-            result = await self.service.reload_env(self.state.agent_pool)
+            result = await self.apply.reload_env(self.state.agent_pool)
         finally:
             self.dismiss_toast(progress)
         for notice in result.notices:
@@ -174,7 +177,7 @@ class RosterChanges:
         self.state.sync_with_pool()
         self._reloaded_in_dialog = True
         try:
-            return self.service.config().llm
+            return self.reads.config().llm
         except Exception:  # noqa: BLE001 - 직전에 재로드했으므로 드물지만 실패 시 기존 후보를 유지합니다
             return None
 

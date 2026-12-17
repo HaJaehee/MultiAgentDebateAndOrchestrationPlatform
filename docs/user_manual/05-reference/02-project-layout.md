@@ -78,6 +78,9 @@ app/
 ├── services/                              엔진 위 서비스 (화면을 모름)
 │   ├── api.py                       296   HTTP 엔드포인트 /api/* · /agent-icon
 │   ├── plugins.py                   224   토론 전략 및 호스트 도구 플러그인 로더 (디렉터리 및 엔트리포인트 지원, ADR-042)
+│   ├── roster_reads.py              222   로스터 조회와 잠금 규칙: conf.json·에이전트 풀·MCP 런타임·스킬·라이브러리 (UI 비종속)
+│   ├── roster_writes.py             161   로스터의 conf.json 쓰기: 화면 조작 하나에 이름 있는 쓰기 하나
+│   ├── roster_apply.py              171   로스터 변경 반영: 쓰기 실패를 알림으로, 실행 중인 앱에 반영, conf.json·.env 다시 읽기
 │   ├── session_ops.py               592   세션 롤백·이어받기, 유휴 작업 공간 유지보수
 │   ├── session_records.py           670   대화 기록 읽기·쓰기 — 저장소 함수와 화면용 컨트롤러 SessionRecords
 │   ├── turn_records.py              108   턴 단위 화면용 컨트롤러 TurnRecords (끊긴 턴·버리기·분기·장부 편집·파일 변경·평가·코멘트)
@@ -167,7 +170,6 @@ app/
 │   ├── artifacts.py                  338   코드 블록·Mermaid 정규화, 로스터 글
 │   ├── strategies.py                 496   토론 전략 레지스트리 및 전략 실행 실패 시 우선순위 폴백 메커니즘
 │   ├── skill_draft.py                151   결론 기반 스킬 초안 생성
-│   ├── roster_service.py             474   로스터 도메인 서비스: conf.json 갱신, 런타임 반영 및 잠금 검증 (UI 비종속)
 │   ├── turns.py                      727   턴 기록, 끊긴 턴 (ADR-024)
 │   ├── record_fields.py               15   기록 한 줄(DB 행·dict)에서 값 읽기 field_of
 │   ├── usage_report.py               343   토큰 및 소요 시간을 에이전트별·라운드별·턴별로 집계 (ADR-048)
@@ -285,7 +287,7 @@ app/
 | 도구 보안 규칙 | 문법은 `tool_rules.py`, 판정은 `mcp/policy.py` |
 | 발언 카드 모양 | `ui/components/chat_feed/cards.py` |
 | 에이전트 카드 색·아이콘 | `agents/base.py` (해석·폴백) · `ui/components/agent_appearance.py` (편집기) |
-| 로스터 컨트롤 | `ui/components/roster/` (조립은 `control.py`, 값과 선택 규칙은 `state.py`, 대화 설정은 `session_settings.py`, conf.json 편집 화면은 `agent_admin.py`, 에이전트 추가 대화상자는 `add_agent_dialog.py`) · conf.json 쓰기와 잠금 규칙은 `orchestration/roster_service.py` |
+| 로스터 컨트롤 | `ui/components/roster/` (조립은 `control.py`, 값과 선택 규칙은 `state.py`, 대화 설정은 `session_settings.py`, conf.json 편집 화면은 `agent_admin.py`, 에이전트 추가 대화상자는 `add_agent_dialog.py`) · 조회와 잠금 규칙은 `services/roster_reads.py`, conf.json 쓰기는 `roster_writes.py`, 반영·다시 읽기는 `roster_apply.py` |
 | 전문가 화면 배치·동작 | 조립은 `ui/expert/page.py` · 대화 불러오기·설정 저장은 `session_view.py` · 턴 제어는 `turn_control.py` · 결론 카드 도구는 `turn_tools.py` · @언급은 `mentions.py` |
 | 비엔지니어 화면 (홈·대화형 빌더·생각/행동/관찰 단계) | `easy/` — 도구 레이블/안내 문구는 `agents/catalog.py`, 설계도와 도우미 프롬프트는 `agents/draft.py` |
 | 체험·쉬운 화면 공용 틀 | `ui/shared/page.py` · 화면 주소는 `routes.py` |

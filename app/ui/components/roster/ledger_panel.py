@@ -14,7 +14,7 @@ from app.ui.shared.notices import notify_error
 from app.common.names import ORCHESTRATOR_KEY
 from app.orchestration.memory import ledger_edit, ledger_history
 from app.orchestration.memory.ledger_edit import LedgerItem, LedgerSection
-from app.orchestration.roster_service import RosterService
+from app.services.roster_reads import RosterReads
 from app.ui.components.roster.state import RosterState
 from app.ui.math_markdown import MathMarkdown
 
@@ -28,12 +28,12 @@ class LedgerPanelComponent:
     def __init__(
         self,
         state: RosterState,
-        service: RosterService,
+        reads: RosterReads,
         *,
         on_save: Callable[[str, str], Coroutine[None, None, Optional[str]]],
     ):
         self.state = state
-        self.service = service
+        self.reads = reads
         # 수정된 장부 저장 핸들러 (편집 시작 시점의 원본 장부, 수정된 장부). 저장 완료된 장부 본문을 반환합니다.
         # 신규 추가된 쟁점은 서버에서 번호가 새로 발급되므로 입력 텍스트와 일부 다를 수 있습니다 (ADR-051). 반환값이 없으면 입력 텍스트를 그대로 유지합니다.
         self.on_save = on_save
@@ -105,7 +105,7 @@ class LedgerPanelComponent:
         self.edit_tooltip.set_text(_RUNNING_TIP if running else _READY_TIP)
 
     def _running(self) -> bool:
-        return bool(self.state.session_id) and self.service.is_running(self.state.session_id)
+        return bool(self.state.session_id) and self.reads.is_running(self.state.session_id)
 
     # ------------------------------------------------------------ 고치기
 

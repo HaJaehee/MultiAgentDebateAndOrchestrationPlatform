@@ -14,7 +14,7 @@ from app.agents.catalog import server_options, skill_options
 from app.agents.draft import SaveRefused
 from app.orchestration.graphs.graph_files import free_graph_id, graph_agent_keys, list_graphs, load_graph, save_graph
 from app.orchestration.graphs.graph import graph_from_card_order, parse_graph, validate_graph
-from app.orchestration.roster_service import RosterService
+from app.services.roster_reads import RosterReads
 from app.orchestration.run.runner import get_debate_runner
 from app.orchestration.strategies import STRATEGY_MAP, resolve_strategy_name
 from app.orchestration.graphs.workflow_builder import CompositeDraft, builder_context, new_graph_id, save_workflow
@@ -34,14 +34,14 @@ class GraphRowComponent:
     def __init__(
         self,
         state: RosterState,
-        service: RosterService,
+        reads: RosterReads,
         changes: RosterChanges,
         *,
         refresh_cards: Callable[[], None],
         update_summary: Callable[[], None],
     ):
         self.state = state
-        self.service = service
+        self.reads = reads
         self.changes = changes
         self.refresh_cards = refresh_cards
         self.update_summary = update_summary
@@ -122,7 +122,7 @@ class GraphRowComponent:
         """검증에 쓸 {에이전트 키: 켜짐}. 엔진과 같은 기준입니다 (`GraphRunner.graph_for_turn`)."""
         known: Dict[str, bool] = {}
         # 설정을 못 읽어도 로스터 기준으로 봅니다.
-        for key, cfg in self.service.configured_agents().items():
+        for key, cfg in self.reads.configured_agents().items():
             if not getattr(cfg, "enabled", True):
                 known[key] = False
         for agent in self.state.roster_agents():
@@ -354,8 +354,8 @@ class GraphRowComponent:
     def _builder_context(self):
         """설계 및 저장 시 사용할 현재 시스템 구성입니다. 방문 상한이 없는 노드는 현재 대화 세션의 최대 라운드 수를 기준으로 산정합니다."""
         return builder_context(
-            server_options(self.service.config(), guest=False), skill_options(),
-            max_visits=self.state.max_rounds, pool=self.service.agent_pool(),
+            server_options(self.reads.config(), guest=False), skill_options(),
+            max_visits=self.state.max_rounds, pool=self.reads.agent_pool(),
         )
 
     def open_builder(self) -> None:

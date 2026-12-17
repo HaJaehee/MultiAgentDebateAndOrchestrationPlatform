@@ -117,8 +117,11 @@ RULES: Tuple[Tuple[str, Tuple[str, ...]], ...] = (
     ("app.agents.llm", ("app.agents.models",)),
 )
 
-# 토론 엔진 측은 NiceGUI를 import하지 않습니다. 로스터의 상태 객체도 UI 없이 동작합니다.
-NO_NICEGUI = ENGINE_SIDE + ("app.ui.components.roster.state",)
+# 토론 엔진 측은 NiceGUI를 import하지 않습니다. 로스터의 상태 객체와 세 서비스(조회·쓰기·반영)도 UI 없이 동작합니다.
+NO_NICEGUI = ENGINE_SIDE + (
+    "app.ui.components.roster.state",
+    "app.services.roster_reads", "app.services.roster_writes", "app.services.roster_apply",
+)
 
 # 큰 화면 컴포넌트의 하위 모듈이 참조할 수 있는 범위. 하위 모듈끼리는 서로를 직접 참조하지 않으며,
 # 조립 파일(`control.py`, `feed.py`)이 연결하고 나머지는 생성자로 전달받는 상태·서비스·콜백만 사용합니다.

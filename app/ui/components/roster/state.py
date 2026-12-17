@@ -13,7 +13,7 @@ from app.agents.base import Agent
 from app.agents.pool import AgentPool
 from app.config import DEFAULT_SUB_DEBATE_ROUNDS, clamp_sub_debate_rounds
 from app.common.names import ORCHESTRATOR_KEY
-from app.orchestration.roster_service import agent_admin_lock_reason
+from app.services.roster_reads import agent_admin_lock_reason
 from app.orchestration.state import DebateState
 from app.orchestration.strategies import (
     DEFAULT_STRATEGY,

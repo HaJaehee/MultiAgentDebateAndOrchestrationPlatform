@@ -1,7 +1,7 @@
 """에이전트 라이브러리 UI 컴포넌트 — 검색·필터 목록(`LibraryBrowser`)과 풀 복사 확인 창(`CopyDialog`).
 
 로스터의 '라이브러리에서 추가' 창과 관리 페이지(`/agent-library`)가 함께 사용합니다. 파일 입출력은
-`app/agents/library.py`가, conf.json 기록은 `RosterService`가 담당합니다.
+`app/agents/library.py`가, conf.json 기록은 `RosterWrites`가 담당합니다.
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ from app.agents.library import (
     plan_copies,
 )
 from app.config import BARE_KEY_PATTERN
-from app.orchestration.roster_service import RosterService
+from app.services.roster_reads import RosterReads
 from app.ui.components.roster.common import STANCE_COLORS, STANCE_LABELS
 
 logger = logging.getLogger(__name__)
@@ -271,10 +271,10 @@ class CopyDialog:
 
     def __init__(
         self,
-        service: RosterService,
+        reads: RosterReads,
         on_confirm: Callable[[List[Tuple[LibraryAgent, str]]], Awaitable[None]],
     ):
-        self.service = service
+        self.reads = reads
         self.on_confirm = on_confirm
         self._inputs: Dict[str, ui.input] = {}
         self._agents: List[LibraryAgent] = []
@@ -298,13 +298,13 @@ class CopyDialog:
             ui.notify("추가할 에이전트를 먼저 선택하십시오.", type="warning", position="bottom-right")
             return
         try:
-            cfg = self.service.config()
+            cfg = self.reads.config()
         except Exception as exc:  # noqa: BLE001 - 설정 오류는 화면에 그대로 알립니다
             ui.notify(f"conf.json을 읽지 못했습니다: {exc}", type="negative", position="bottom-right")
             return
         servers = set(cfg.mcp_servers) | set(host_tool_switches())
-        skills = [s.name for s in self.service.skills_view()[0]]
-        taken = self.service.pool_keys()
+        skills = [s.name for s in self.reads.skills_view()[0]]
+        taken = self.reads.pool_keys()
         restricted = set(cfg.tool_security.agents)
 
         self._agents = list(agents)
@@ -329,7 +329,7 @@ class CopyDialog:
 
     async def _confirm(self) -> None:
         items = [(agent, (self._inputs[agent.id].value or "").strip()) for agent in self._agents]
-        problem = key_problem([key for _, key in items], self.service.pool_keys())
+        problem = key_problem([key for _, key in items], self.reads.pool_keys())
         if problem:
             ui.notify(problem, type="warning", position="bottom-right")
             return

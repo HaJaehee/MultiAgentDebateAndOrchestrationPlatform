@@ -386,8 +386,10 @@ class _NoopRuntimes:
 async def test_the_model_dialog_saves_system1_with_a_key_reference(tmp_path, monkeypatch, ui_page):
     from app.agents import pool as pool_module
     from app.config import get_config, loader, read_conf_file
-    from app.orchestration import roster_service
-    from app.orchestration.roster_service import RosterService
+    from app.services import roster_apply, roster_reads
+    from app.services.roster_apply import RosterApply
+    from app.services.roster_reads import RosterReads
+    from app.services.roster_writes import RosterWrites
     from app.ui.components import model_picker as mp
     from app.ui.components.roster.agent_dialogs import AgentDialogs
     from app.ui.components.roster.changes import RosterChanges
@@ -407,8 +409,9 @@ async def test_the_model_dialog_saves_system1_with_a_key_reference(tmp_path, mon
     monkeypatch.setattr(loader, "_config_path", None)
     monkeypatch.setattr(pool_module, "_agent_pool", None)
     get_config(reload=True, config_path=conf_path)
-    monkeypatch.setattr(roster_service, "get_debate_runner", lambda: _IdleRunner())
-    monkeypatch.setattr(roster_service, "get_runtime_pool", lambda: _NoopRuntimes())
+    monkeypatch.setattr(roster_reads, "get_debate_runner", lambda: _IdleRunner())
+    monkeypatch.setattr(roster_reads, "get_runtime_pool", lambda: _NoopRuntimes())
+    monkeypatch.setattr(roster_apply, "get_runtime_pool", lambda: _NoopRuntimes())
     monkeypatch.setattr(dp, "list_decision_models", _listing({"jev": ["jev-latest", "jev-preview"]}))
 
     async def no_models(conn, force=False):
@@ -417,13 +420,13 @@ async def test_the_model_dialog_saves_system1_with_a_key_reference(tmp_path, mon
     monkeypatch.setattr(mp, "list_models", no_models)
     monkeypatch.setattr(ui, "notify", lambda *a, **k: None)
 
-    service = RosterService()
-    state = RosterState(agent_pool=service.agent_pool())
+    reads, writes, apply = RosterReads(), RosterWrites(), RosterApply()
+    state = RosterState(agent_pool=reads.agent_pool())
     changes = RosterChanges(
-        state, service, alive=lambda: True, toast_host=lambda: None, on_lock_changed=lambda: None,
+        state, reads, apply, alive=lambda: True, toast_host=lambda: None, on_lock_changed=lambda: None,
         on_applied=lambda: None, on_write_failed=lambda: None,
     )
-    dialogs = AgentDialogs(state, service, changes)
+    dialogs = AgentDialogs(state, reads, writes, changes)
 
     handlers = {}
     real_button = ui.button

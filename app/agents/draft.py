@@ -281,7 +281,7 @@ def save_owner_agent(
 ) -> str:
     """conf.json에 에이전트를 영구 추가하고 실행 풀을 즉시 갱신합니다. 저장된 고유 키를 반환합니다.
 
-    `running`은 현재 실행 중인 토론 세션 목록입니다. 로스터 관리 규칙(`roster_service.agent_admin_lock_reason`)과 동일하게,
+    `running`은 현재 실행 중인 토론 세션 목록입니다. 로스터 관리 규칙(`app.services.roster_reads.agent_admin_lock_reason`)과 동일하게,
     프로세스 전역에서 단일 에이전트 풀을 공유하므로 실행 중인 세션이 하나라도 있으면 설정을 변경하지 않습니다.
     """
     if running:

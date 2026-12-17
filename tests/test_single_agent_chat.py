@@ -240,11 +240,11 @@ def test_redrawing_the_cards_under_the_clicked_checkbox_still_saves_the_session(
     "parent element ... has been deleted" 로 거부하고 설정이 저장되지 않았습니다."""
     from nicegui import ui
 
-    from app.orchestration import roster_service
+    from app.services import roster_reads
     from app.ui.components.roster.control import AgentRosterControl
 
     pool = _state().agent_pool
-    monkeypatch.setattr(roster_service, "get_agent_pool", lambda: pool)
+    monkeypatch.setattr(roster_reads, "get_agent_pool", lambda: pool)
 
     async def save() -> None:
         pass

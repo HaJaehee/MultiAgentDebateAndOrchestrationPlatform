@@ -22,7 +22,8 @@ from app.config import (
 )
 from app.common.names import ORCHESTRATOR_KEY, PEERS_TOOL_PREFIX
 from app.common.errors import UserInputError
-from app.orchestration.roster_service import RosterService
+from app.services.roster_reads import RosterReads
+from app.services.roster_writes import RosterWrites
 from app.ui.components.decision_picker import DecisionPicker
 from app.ui.components.model_picker import ModelPicker
 from app.ui.components.roster.changes import RosterChanges
@@ -35,9 +36,10 @@ from app.workdir.files import format_size
 class AgentDialogs:
     """카드별 설정 대화상자: 도구 할당, 동료 자문(peers) 대상, 스킬 할당, 입력 모달리티, 모델 전환."""
 
-    def __init__(self, state: RosterState, service: RosterService, changes: RosterChanges):
+    def __init__(self, state: RosterState, reads: RosterReads, writes: RosterWrites, changes: RosterChanges):
         self.state = state
-        self.service = service
+        self.reads = reads
+        self.writes = writes
         self.changes = changes
 
     def open_tools(self, agent_key: str) -> None:
@@ -55,7 +57,7 @@ class AgentDialogs:
             ui.notify(f"'{agent_key}' 에이전트를 찾을 수 없습니다.", type="warning", position="bottom-right")
             return
 
-        status, configured = self.service.mcp_view(self.state.workspace_dir)
+        status, configured = self.reads.mcp_view(self.state.workspace_dir)
 
         allowed = list(agent.allowed_mcp_servers or [])
         # conf.json에서 삭제된 서버가 기존 권한 목록에 남아 있을 수 있으므로 임의로 삭제하지 않고 화면에 표시해 정리할 수 있게 합니다.
@@ -134,9 +136,9 @@ class AgentDialogs:
                 dialog.close()
 
                 def write() -> None:
-                    self.service.set_agent_tools(agent_key, servers)
+                    self.writes.set_agent_tools(agent_key, servers)
                     if peers_changed:
-                        self.service.set_agent_peer_consultation(agent_key, peer_state["targets"], peer_state["max"])
+                        self.writes.set_agent_peer_consultation(agent_key, peer_state["targets"], peer_state["max"])
 
                 await self.changes.apply_conf_change(
                     write,
@@ -252,7 +254,7 @@ class AgentDialogs:
             ui.notify(f"'{agent_key}' 에이전트를 찾을 수 없습니다.", type="warning", position="bottom-right")
             return
 
-        skills, root = self.service.skills_view()
+        skills, root = self.reads.skills_view()
 
         allowed = list(agent.allowed_skills or [])
         # 폴더에서 삭제된 스킬이 설정에 남아 있을 수 있으므로 임의로 제거하지 않고
@@ -301,7 +303,7 @@ class AgentDialogs:
                 chosen = [name for name, box in boxes.items() if box.value]
                 dialog.close()
                 await self.changes.apply_conf_change(
-                    lambda: self.service.set_agent_skills(agent_key, chosen),
+                    lambda: self.writes.set_agent_skills(agent_key, chosen),
                     f"'{agent.name}' 에이전트의 스킬을 {len(chosen)}개로 저장하였습니다."
                     if chosen else f"'{agent.name}' 에이전트에 스킬을 할당하지 않았습니다.",
                     # MCP 서버 구성 자체는 변경되지 않으므로 서버를 재시작하지 않습니다.
@@ -362,7 +364,7 @@ class AgentDialogs:
                 dialog.close()
                 labels = ", ".join(MODALITY_LABELS[kind] for kind in chosen)
                 await self.changes.apply_conf_change(
-                    lambda: self.service.set_agent_modalities(agent_key, chosen),
+                    lambda: self.writes.set_agent_modalities(agent_key, chosen),
                     f"'{agent.name}' 에이전트가 {labels} 파일을 직접 받도록 저장하였습니다."
                     if chosen else f"'{agent.name}' 에이전트는 글과 파일 경로만 받도록 저장하였습니다.",
                     # MCP 서버 구성 자체는 변경되지 않으므로 서버를 재시작하지 않습니다.
@@ -418,17 +420,17 @@ class AgentDialogs:
 
     def _model_sources(self, agent_key: str) -> "_ModelSources":
         """대화상자가 읽는 원본: 이 에이전트의 conf.json 블록과 decision_llm, 전역 llm, 모든 에이전트 블록."""
-        raw_entry = self.service.raw_agent_entry(agent_key) or {}
+        raw_entry = self.reads.raw_agent_entry(agent_key) or {}
         raw_dl = raw_entry.get("decision_llm")
         try:
-            cfg = self.service.config()
+            cfg = self.reads.config()
         except Exception:  # noqa: BLE001
             cfg = None
         return _ModelSources(
             raw_entry=raw_entry,
             raw_dl=dict(raw_dl) if isinstance(raw_dl, dict) else {},
             global_llm=getattr(cfg, "llm", None),
-            raw_agents=self.service.raw_agents(),
+            raw_agents=self.reads.raw_agents(),
         )
 
     async def _save_model_settings(
@@ -469,7 +471,7 @@ class AgentDialogs:
             else f"System 2 생성형 LLM ({s2_overrides.get('model') or agent.model})"
         )
         await self.changes.apply_agent_change(
-            lambda: self.service.set_agent_model_settings(
+            lambda: self.writes.set_agent_model_settings(
                 agent_key,
                 dl_payload,
                 clear_decision_api_key=dl_choice.clear_api_key,

@@ -17,7 +17,8 @@ from app.agents.draft import AgentDraft, agent_key_for
 from app.agents.host_tools import assignable_plugin_tools
 from app.config import BARE_KEY_PATTERN, DEBATE_STANCES, agent_defaults_from_llm, prune_agent_overrides
 from app.common.errors import UserInputError
-from app.orchestration.roster_service import RosterService
+from app.services.roster_reads import RosterReads
+from app.services.roster_writes import RosterWrites
 from app.ui.components.agent_appearance import AgentAppearanceEditor
 from app.ui.components.decision_picker import DecisionChoice, DecisionPicker
 from app.ui.components.model_picker import ModelPicker
@@ -67,10 +68,11 @@ def decision_overrides(default: Any, *, enabled: bool, choice: DecisionChoice, t
 
 
 class AddAgentDialog:
-    """에이전트 추가 대화상자 하나. `open()` 이 그리고 열며, [추가] 가 `RosterService.add_agent` 로 기록합니다."""
+    """에이전트 추가 대화상자 하나. `open()` 이 그리고 열며, [추가] 가 `RosterWrites.add_agent` 로 기록합니다."""
 
-    def __init__(self, service: RosterService, changes: RosterChanges, cfg: Any) -> None:
-        self.service = service
+    def __init__(self, reads: RosterReads, writes: RosterWrites, changes: RosterChanges, cfg: Any) -> None:
+        self.reads = reads
+        self.writes = writes
         self.changes = changes
         self.cfg = cfg
         self.defaults = agent_defaults_from_llm(cfg.llm)
@@ -179,7 +181,7 @@ class AddAgentDialog:
                 "API 키는 실제 값이 아니라 .env의 ${변수} 참조로 저장됩니다."
             ).classes("text-[12px] text-slate-500 leading-snug px-2 pb-1")
             with ui.column().classes("w-full gap-2 p-2 pt-0"):
-                self.picker = ModelPicker(llm=self.cfg.llm, raw_agents=self.service.raw_agents())
+                self.picker = ModelPicker(llm=self.cfg.llm, raw_agents=self.reads.raw_agents())
                 with ui.row().classes("w-full gap-2 flex-wrap"):
                     self._text("api_version", "api_version", "Azure 전용")
                 with ui.row().classes("w-full gap-2 flex-wrap"):
@@ -255,7 +257,7 @@ class AddAgentDialog:
                 plugin_tool_choice(self.boxes, provider, checked=False, compact=True)
 
     def _build_skill_choices(self) -> None:
-        skills, root = self.service.skills_view()
+        skills, root = self.reads.skills_view()
         ui.label("사용할 스킬").classes(_SECTION_LABEL_CLASSES)
         if not skills:
             ui.label(f"스킬 폴더({root})에 등록된 스킬이 없습니다.").classes("text-xs text-slate-500")
@@ -365,7 +367,7 @@ class AddAgentDialog:
 
         self.dialog.close()
         await self.changes.apply_agent_change(
-            lambda: self.service.add_agent(
+            lambda: self.writes.add_agent(
                 key,
                 name,
                 role,

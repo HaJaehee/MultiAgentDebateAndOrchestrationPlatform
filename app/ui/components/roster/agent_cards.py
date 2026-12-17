@@ -10,7 +10,7 @@ from app.agents.base import Agent
 from app.agents.media import MODALITY_LABELS
 from app.config import DEBATE_STANCES
 from app.common.names import ORCHESTRATOR_KEY
-from app.orchestration.roster_service import RosterService
+from app.services.roster_writes import RosterWrites
 from app.orchestration.strategies import STRATEGY_MAP, resolve_strategy_name
 from app.ui.components.roster.changes import RosterChanges
 from app.ui.components.roster.common import (
@@ -33,7 +33,7 @@ class AgentCardsComponent:
     def __init__(
         self,
         state: RosterState,
-        service: RosterService,
+        writes: RosterWrites,
         changes: RosterChanges,
         *,
         open_tools: Callable[[str], None],
@@ -46,7 +46,7 @@ class AgentCardsComponent:
         open_model: Optional[Callable[[str], None]] = None,
     ):
         self.state = state
-        self.service = service
+        self.writes = writes
         self.changes = changes
         self.open_tools = open_tools
         self.open_skills = open_skills
@@ -500,7 +500,7 @@ class AgentCardsComponent:
         keys.insert(keys.index(target_key) + (1 if after else 0), source_key)
 
         await self.changes.apply_agent_change(
-            lambda: self.service.set_debate_order(keys),
+            lambda: self.writes.set_debate_order(keys),
             "발언 순서를 저장하였습니다: "
             + " → ".join(
                 a.name for a in self.state.roster_agents() if a.key != ORCHESTRATOR_KEY
@@ -514,7 +514,7 @@ class AgentCardsComponent:
         agent = self.state.find_agent(agent_key)
         display = agent.name if agent is not None else agent_key
         await self.changes.apply_agent_change(
-            lambda: self.service.set_debate_stance(agent_key, stance),
+            lambda: self.writes.set_debate_stance(agent_key, stance),
             f"'{display}' 에이전트의 진영을 {STANCE_LABELS[stance]}(으)로 변경하였습니다.",
         )
 

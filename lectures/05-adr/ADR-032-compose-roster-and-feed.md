@@ -17,7 +17,7 @@
 
 **두 클래스를 생성자 주입 기반의 하위 컴포넌트 합성(Composition) 구조로 전환하고, UI 비종속 로직을 화면 외부 계층으로 분리합니다.**
 
-- **`RosterService`(`app/orchestration/roster_service.py`)**: 로스터의 단일 비즈니스 로직 진입점입니다. 명명된 `conf.json` 쓰기, 실행 중인 애플리케이션 반영, 설정 재로드, 잠금 규칙 검증을 전담하며, 처리 결과를 `Notice` 객체로 반환합니다. NiceGUI 의존성이 전혀 없습니다. 러너, MCP 풀, 에이전트 풀, 설정을 모두 참조하면서 레이어링 테스트로 NiceGUI 참조를 차단할 수 있는 최하위 계층이므로 `orchestration/`에 배치합니다.
+- **`RosterService`(`app/orchestration/roster_service.py`)**: 로스터의 단일 비즈니스 로직 진입점입니다. 명명된 `conf.json` 쓰기, 실행 중인 애플리케이션 반영, 설정 재로드, 잠금 규칙 검증을 전담하며, 처리 결과를 `Notice` 객체로 반환합니다. NiceGUI 의존성이 전혀 없습니다. 러너, MCP 풀, 에이전트 풀, 설정을 모두 참조하면서 레이어링 테스트로 NiceGUI 참조를 차단할 수 있는 최하위 계층이므로 `orchestration/`에 배치합니다. *(12-18 갱신: 엔진 위 서비스 계층이 생긴 뒤 `services/` 의 `RosterReads`·`RosterWrites`·`RosterApply` 셋으로 나눴습니다 — [ADR-069 부록](ADR-069-module-boundaries-held-by-tests.md#12-18--로스터-서비스를-services-의-셋으로).)*
 - **`RosterState`(`roster/state.py`)**: 현재 대화의 상태 값과 규칙(로스터 등록 여부, 선택 상태, 발언 순서 등)을 관리하며, 마찬가지로 NiceGUI 의존성을 배제합니다. 하위 컴포넌트들은 상호 속성을 직접 조회하지 않고 이 상태 객체를 공유받습니다.
 - **`RosterChanges`(`roster/changes.py`)**: UI 레이어의 트랜잭션 절차(잠금 검증 → 디스크 쓰기 → 런타임 반영 → 사용자 알림 → 화면 재렌더링)를 전담합니다. 재렌더링 대상은 생성자 콜백으로 주입받습니다.
 - **`control.py` 및 `feed.py`**: 하위 컴포넌트 조립만을 담당합니다. 어떤 이벤트가 어느 컴포넌트를 재렌더링하는지는 이 두 파일의 콜백 연결부를 통해 명확히 드러납니다. 하위 컴포넌트 상호 간의 import는 엄격히 금지됩니다.

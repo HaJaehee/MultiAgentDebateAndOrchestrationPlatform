@@ -30,7 +30,9 @@ from app.agents.library import (
     update_library_agent,
 )
 from app.config import DEBATE_STANCES
-from app.orchestration.roster_service import Notice, RosterService
+from app.services.roster_apply import Notice, RosterApply
+from app.services.roster_reads import RosterReads
+from app.services.roster_writes import RosterWrites
 from app.common.routes import LIBRARY_PAGE
 from app.ui.components.agent_appearance import AgentAppearanceEditor
 from app.ui.components.agent_library import CopyDialog, LibraryBrowser, render_issues
@@ -50,8 +52,8 @@ def _notify(message: str, level: str = "positive") -> None:
 class LibraryEditDialog:
     """추가·수정 대화상자. 기본 항목은 입력란으로, 나머지 항목은 고급 JSON 입력란으로 편집합니다."""
 
-    def __init__(self, service: RosterService, on_saved: Callable[[str], Awaitable[None]]):
-        self.service = service
+    def __init__(self, reads: RosterReads, on_saved: Callable[[str], Awaitable[None]]):
+        self.reads = reads
         self.on_saved = on_saved
         self.agent: Optional[LibraryAgent] = None
 
@@ -125,7 +127,7 @@ class LibraryEditDialog:
         self.server_boxes = self._choices(
             "사용할 도구 서버", self._known_servers(), agent.servers if agent else (), "conf.json에 없음")
         self.skill_boxes = self._choices(
-            "사용할 스킬", [s.name for s in self.service.skills_view()[0]], agent.skills if agent else (),
+            "사용할 스킬", [s.name for s in self.reads.skills_view()[0]], agent.skills if agent else (),
             "스킬 폴더에 없음")
 
         advanced = advanced_fields(block)
@@ -144,7 +146,7 @@ class LibraryEditDialog:
 
     def _known_servers(self) -> List[str]:
         try:
-            servers = list(self.service.config().mcp_servers)
+            servers = list(self.reads.config().mcp_servers)
         except Exception as exc:  # noqa: BLE001 - 설정 오류로 화면이 죽지 않게
             logger.warning("Could not read MCP servers for the library form: %s", exc)
             servers = []
@@ -207,10 +209,17 @@ class LibraryEditDialog:
 class LibraryPage:
     """에이전트 라이브러리 관리 페이지 UI 구성."""
 
-    def __init__(self, service: Optional[RosterService] = None):
-        self.service = service or RosterService()
-        self.copy_dialog = CopyDialog(self.service, self._copy)
-        self.edit_dialog = LibraryEditDialog(self.service, self._saved)
+    def __init__(
+        self,
+        reads: Optional[RosterReads] = None,
+        writes: Optional[RosterWrites] = None,
+        apply: Optional[RosterApply] = None,
+    ):
+        self.reads = reads or RosterReads()
+        self.writes = writes or RosterWrites()
+        self.apply = apply or RosterApply()
+        self.copy_dialog = CopyDialog(self.reads, self._copy)
+        self.edit_dialog = LibraryEditDialog(self.reads, self._saved)
         self.delete_target: Optional[LibraryAgent] = None
 
     async def build(self) -> None:
@@ -256,7 +265,7 @@ class LibraryPage:
         return self.browser.view
 
     async def refresh(self) -> None:
-        view = await self.service.library_view()
+        view = await self.reads.library_view()
         if self.issues_box.is_deleted:
             return
         self.browser.set_view(view)
@@ -309,7 +318,7 @@ class LibraryPage:
     # ------------------------------------------------------------ 풀에 복사
 
     def _blocked(self) -> bool:
-        reason = self.service.running_debate_lock_reason()
+        reason = self.reads.running_debate_lock_reason()
         if reason:
             _notify(
                 "토론이 진행 중인 대화가 있어 지금은 에이전트 풀에 추가할 수 없습니다. "
@@ -325,9 +334,9 @@ class LibraryPage:
     async def _copy(self, items: List[Tuple[LibraryAgent, str]]) -> None:
         if self._blocked():
             return
-        notice: Optional[Notice] = self.service.write_conf(lambda: self.service.copy_from_library(items))
+        notice: Optional[Notice] = self.apply.write_conf(lambda: self.writes.copy_from_library(items))
         if notice is None:
-            notice = await self.service.apply_to_running_app(
+            notice = await self.apply.apply_to_running_app(
                 f"에이전트 {len(items)}개를 풀에 추가하였습니다: {', '.join(key for _, key in items)}",
                 restart_servers=False,
             )

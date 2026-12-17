@@ -1,4 +1,4 @@
-""".env 다시 읽기 (app/config/env.py `reload_dotenv`, RosterService.reload_env, 선택기의 `.env 다시 읽기`).
+""".env 다시 읽기 (app/config/env.py `reload_dotenv`, RosterApply.reload_env, 선택기의 `.env 다시 읽기`).
 
 1. 다시 읽으면 새 줄은 넣고, 바뀐 값은 고치고, 지운 줄은 환경 변수에서도 지운다.
    앱을 켜기 전부터 있던 변수(운영체제·실행 스크립트)는 시작할 때처럼 덮지 않는다.
@@ -86,7 +86,7 @@ def test_the_workspace_stays_absolute_across_reloads(tmp_path):
 
 
 def test_the_notice_names_variables_and_never_values():
-    from app.orchestration.roster_service import env_reload_notice
+    from app.services.roster_apply import env_reload_notice
 
     notice = env_reload_notice(DotenvReload(
         path="x/.env", found=True, added=("NEW_API_KEY",), changed=("OPENAI_API_KEY",), removed=("OLD_API_KEY",),
@@ -123,7 +123,7 @@ class _NoopRuntimes:
 def conf_with_reference(tmp_path, monkeypatch):
     from app.agents import pool as pool_module
     from app.config import get_config, loader
-    from app.orchestration import roster_service
+    from app.services import roster_apply, roster_reads
 
     monkeypatch.delenv("ENVTEST_CRITIC_API_KEY", raising=False)
     conf_path = tmp_path / "conf.json"
@@ -138,28 +138,29 @@ def conf_with_reference(tmp_path, monkeypatch):
     monkeypatch.setattr(loader, "_config_path", None)
     monkeypatch.setattr(pool_module, "_agent_pool", None)
     get_config(reload=True, config_path=conf_path)
-    monkeypatch.setattr(roster_service, "get_debate_runner", lambda: _IdleRunner())
-    monkeypatch.setattr(roster_service, "get_runtime_pool", lambda: _NoopRuntimes())
+    monkeypatch.setattr(roster_reads, "get_debate_runner", lambda: _IdleRunner())
+    monkeypatch.setattr(roster_reads, "get_runtime_pool", lambda: _NoopRuntimes())
+    monkeypatch.setattr(roster_apply, "get_runtime_pool", lambda: _NoopRuntimes())
 
     dotenv = tmp_path / ".env"
     _write(dotenv)
     state = DotenvState(path=str(dotenv))
-    monkeypatch.setattr(roster_service, "reload_dotenv", lambda: reload_dotenv(state=state))
+    monkeypatch.setattr(roster_apply, "reload_dotenv", lambda: reload_dotenv(state=state))
     return conf_path, dotenv
 
 
 @pytest.mark.asyncio
 async def test_reload_env_resolves_conf_references_with_the_new_value(conf_with_reference):
     from app.config import get_config
-    from app.orchestration.roster_service import RosterService
+    from app.services.roster_apply import RosterApply
+    from app.services.roster_reads import RosterReads
 
     _conf_path, dotenv = conf_with_reference
-    service = RosterService()
-    pool = service.agent_pool()
+    pool = RosterReads().agent_pool()
     assert not get_config().agents["critic"].api_key
 
     _write(dotenv, ENVTEST_CRITIC_API_KEY=NEW_SECRET)
-    result = await service.reload_env(pool)
+    result = await RosterApply().reload_env(pool)
 
     assert result.pool is pool, "풀은 제자리에서 다시 채웁니다 (엔진과 화면이 같은 풀을 붙잡고 있음)"
     assert get_config().agents["critic"].api_key == NEW_SECRET
@@ -170,15 +171,15 @@ async def test_reload_env_resolves_conf_references_with_the_new_value(conf_with_
 
 @pytest.mark.asyncio
 async def test_an_unreadable_dotenv_changes_nothing_and_shows_no_detail(conf_with_reference, monkeypatch):
-    from app.orchestration import roster_service
-    from app.orchestration.roster_service import RosterService
+    from app.services import roster_apply, roster_reads
+    from app.services.roster_apply import RosterApply
+    from app.services.roster_reads import RosterReads
 
     def broken():
         raise UnicodeDecodeError("utf-8", NEW_SECRET.encode(), 0, 1, "bad")
 
-    monkeypatch.setattr(roster_service, "reload_dotenv", broken)
-    service = RosterService()
-    result = await service.reload_env(service.agent_pool())
+    monkeypatch.setattr(roster_apply, "reload_dotenv", broken)
+    result = await RosterApply().reload_env(RosterReads().agent_pool())
 
     assert result.pool is None and result.notices[0].level == "negative"
     assert NEW_SECRET not in result.notices[0].message, "예외 문장에 값 조각이 섞일 수 있어 종류만 적습니다"
@@ -223,7 +224,7 @@ async def test_one_button_refreshes_both_pickers_and_keeps_what_was_chosen(ui_pa
         return mc.ModelListing(mc.LIVE, ("anthropic/claude-x",), fetched_at=1.0)
 
     changes = RosterChanges(
-        None, None, alive=lambda: True, toast_host=lambda: None, on_lock_changed=lambda: None,
+        None, None, None, alive=lambda: True, toast_host=lambda: None, on_lock_changed=lambda: None,
         on_applied=lambda: None, on_write_failed=lambda: None,
     )
     monkeypatch.setattr(changes, "reload_env_for_dialog", reload_env_for_dialog)

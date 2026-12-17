@@ -35,7 +35,7 @@ conversation is unaffected, because it froze its own copy of both values at lock
 ## 1. The lock: who may edit, and when
 
 All six are gated by
-[`agent_admin_lock_reason()`](file:///d:/MultiAgentDebateOrchestration/app/orchestration/roster_service.py). Opening
+[`agent_admin_lock_reason()`](file:///d:/MultiAgentDebateOrchestration/app/services/roster_reads.py). Opening
 only some of them would produce the worst outcome — a user changes something and cannot tell why the
 conversation ignored it.
 
@@ -138,7 +138,7 @@ The dialog is `AddAgentDialog` in
 and decision-LLM blocks follow the same rule through `thinking_overrides()` and `decision_overrides()`: values equal
 to the `llm` default are left out, and a block that is switched on also names its core fields (`enabled`, `mode`,
 `max_steps`; `enabled`, `backend`). [tests/test_add_agent_dialog.py](file:///d:/MultiAgentDebateOrchestration/tests/test_add_agent_dialog.py)
-pins both, and the path from the form to `RosterService.add_agent`.
+pins both, and the path from the form to `RosterWrites.add_agent`.
 
 **Building by talking.** The `에이전트 만들기` button in the dialog's title row opens the beginner-page
 interview (`FormBuilderChat` in [app/easy/pages/build.py](file:///d:/MultiAgentDebateOrchestration/app/easy/pages/build.py),
@@ -387,7 +387,7 @@ A key added to `.env` later therefore reaches neither the environment nor the ag
    again under the startup rule: variables that existed before `.env` was first read (operating system, launch script)
    are never overwritten. New lines are added, changed values replaced, and lines deleted from `.env` are deleted
    from the environment, so a revoked key stops being used.
-2. [`RosterService.reload_env()`](file:///d:/MultiAgentDebateOrchestration/app/orchestration/roster_service.py) then
+2. [`RosterApply.reload_env()`](file:///d:/MultiAgentDebateOrchestration/app/services/roster_apply.py) then
    runs `reload_conf()`: the pool is refilled in place and MCP servers restart only if their resolved command,
    arguments or `env` changed. The lock is the one for **conf.json 다시 읽기** (not during a running debate).
 3. The notice and the log name variables (`새 변수`, `바뀐 값`, `지운 변수`) and never show values; a read error is

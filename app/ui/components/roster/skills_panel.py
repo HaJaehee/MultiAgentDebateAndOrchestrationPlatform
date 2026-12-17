@@ -7,7 +7,8 @@ from typing import Optional
 
 from nicegui import ui
 
-from app.orchestration.roster_service import RosterService
+from app.services.roster_reads import RosterReads
+from app.services.roster_writes import RosterWrites
 from app.ui.components.roster.widgets import skill_state_badge
 
 
@@ -17,8 +18,9 @@ logger = logging.getLogger(__name__)
 class SkillsPanelComponent:
     """스킬 칸: 스킬 목록과 켜기·끄기. 대화의 상태와 무관하므로 서비스만 받습니다."""
 
-    def __init__(self, service: RosterService):
-        self.service = service
+    def __init__(self, reads: RosterReads, writes: RosterWrites):
+        self.reads = reads
+        self.writes = writes
         self.row: Optional[ui.row] = None
         self.badge: Optional[ui.badge] = None
         # 스킬 폴더는 사용자가 직접 수정하므로 화면이 열려 있는 동안에도 변경될 수 있습니다 —
@@ -49,7 +51,7 @@ class SkillsPanelComponent:
         """스킬 칩을 다시 렌더링합니다. 주기적 타이머 호출 시에는 변경 사항이 있을 때만 렌더링합니다."""
         if self.row is None or self.row.is_deleted:
             return
-        skills, root = self.service.skills_view()
+        skills, root = self.reads.skills_view()
 
         seen = (str(root), tuple(
             (s.name, s.enabled, s.problem, s.title, s.description, s.files) for s in skills
@@ -111,7 +113,7 @@ class SkillsPanelComponent:
     async def on_toggle(self, skill_name: str, enabled: bool) -> None:
         """스킬 활성화/비활성화 처리입니다. 재기동할 서버 프로세스가 없으므로 토론 중에도 차단하지 않습니다."""
         try:
-            self.service.set_skill_enabled(skill_name, enabled)
+            self.writes.set_skill_enabled(skill_name, enabled)
         except Exception as e:  # noqa: BLE001 - 설정 오류는 화면에 그대로 알립니다
             logger.error(f"Could not update skills in conf.json: {e}", exc_info=True)
             ui.notify(f"conf.json 파일을 수정하지 못했습니다: {e}", type="negative", position="bottom-right")

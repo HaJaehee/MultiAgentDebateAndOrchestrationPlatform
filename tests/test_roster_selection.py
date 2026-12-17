@@ -13,7 +13,7 @@
 
 import pytest
 
-from app.orchestration import roster_service
+from app.services import roster_reads
 from app.ui.components.roster.control import AgentRosterControl
 from app.ui.components.roster.state import is_selected
 
@@ -126,7 +126,7 @@ def _control_with_four_agents(monkeypatch) -> AgentRosterControl:
     pool = AgentPool({
         key: AgentConfig(name=key.title(), role=key, model="openai/gpt-4o-mini", api_key="sk-test") for key in FOUR
     })
-    monkeypatch.setattr(roster_service, "get_agent_pool", lambda: pool)
+    monkeypatch.setattr(roster_reads, "get_agent_pool", lambda: pool)
     return AgentRosterControl()
 
 

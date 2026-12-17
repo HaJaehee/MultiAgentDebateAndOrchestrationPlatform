@@ -7,7 +7,9 @@ from typing import Any, Awaitable, Callable, Coroutine, Optional
 
 from nicegui import ui
 
-from app.orchestration.roster_service import ReloadResult, RosterService
+from app.services.roster_apply import ReloadResult, RosterApply
+from app.services.roster_reads import RosterReads
+from app.services.roster_writes import RosterWrites
 from app.ui.components.roster.add_agent_dialog import AddAgentDialog
 from app.ui.components.roster.changes import RosterChanges, show_notice
 from app.ui.components.roster.state import RosterState
@@ -21,7 +23,9 @@ class AgentAdminComponent:
     def __init__(
         self,
         state: RosterState,
-        service: RosterService,
+        reads: RosterReads,
+        writes: RosterWrites,
+        apply: RosterApply,
         changes: RosterChanges,
         *,
         alive: Callable[[], bool],
@@ -29,7 +33,9 @@ class AgentAdminComponent:
         on_reloaded: Callable[[], None],
     ):
         self.state = state
-        self.service = service
+        self.reads = reads
+        self.writes = writes
+        self.apply = apply
         self.changes = changes
         self.alive = alive
         # 잠긴 대화의 구성 스냅샷을 현재 conf.json 값으로 다시 동기화하는 콜백. DB 조작이 포함되므로
@@ -161,7 +167,7 @@ class AgentAdminComponent:
         if self.disabled_row is None or self.disabled_row.is_deleted:
             return
 
-        configured = self.service.configured_agents()
+        configured = self.reads.configured_agents()
         disabled = {k: c for k, c in configured.items() if not getattr(c, "enabled", True)}
         self.disabled_row.clear()
         self.disabled_row.set_visibility(bool(disabled) and not self.state.hide_inactive)
@@ -222,7 +228,7 @@ class AgentAdminComponent:
         if self.changes.blocked_for_agent_admin():
             return
         await self.changes.apply_agent_change(
-            lambda: self.service.set_agent_enabled(agent_key, False),
+            lambda: self.writes.set_agent_enabled(agent_key, False),
             f"'{agent_key}' 에이전트를 비활성화하였습니다. '비활성 에이전트' 목록에서 다시 활성화할 수 있습니다.",
         )
 
@@ -230,7 +236,7 @@ class AgentAdminComponent:
         if self.changes.blocked_for_agent_admin():
             return
         await self.changes.apply_agent_change(
-            lambda: self.service.set_agent_enabled(agent_key, True),
+            lambda: self.writes.set_agent_enabled(agent_key, True),
             f"'{agent_key}' 에이전트를 다시 활성화하였습니다.",
         )
 
@@ -241,7 +247,7 @@ class AgentAdminComponent:
             ui.notify("오케스트레이터는 삭제할 수 없습니다.", type="warning", position="bottom-right")
             return
 
-        agent_cfg = self.service.configured_agents().get(agent_key)
+        agent_cfg = self.reads.configured_agents().get(agent_key)
         display = (agent_cfg.name if agent_cfg else "") or agent_key
 
         with ui.dialog() as dialog, ui.card().classes(
@@ -267,7 +273,7 @@ class AgentAdminComponent:
             async def do_delete() -> None:
                 dialog.close()
                 await self.changes.apply_agent_change(
-                    lambda: self.service.remove_agent(agent_key),
+                    lambda: self.writes.remove_agent(agent_key),
                     f"'{display}' 에이전트를 삭제하였습니다.",
                 )
 
@@ -287,19 +293,19 @@ class AgentAdminComponent:
         if self.changes.blocked_for_agent_admin():
             return
         try:
-            cfg = self.service.config()
+            cfg = self.reads.config()
         except Exception as e:  # noqa: BLE001
             ui.notify(f"conf.json을 읽지 못했습니다: {e}", type="negative", position="bottom-right")
             return
-        AddAgentDialog(self.service, self.changes, cfg).open()
+        AddAgentDialog(self.reads, self.writes, self.changes, cfg).open()
 
     async def on_reload_conf(self) -> None:
-        """conf.json을 다시 읽어 에이전트 풀(및 필요 시 MCP 서버)을 갱신합니다(`RosterService.reload_conf`)."""
-        await self._reload("conf.json을 다시 불러오는 중입니다...", self.service.reload_conf)
+        """conf.json을 다시 읽어 에이전트 풀(및 필요 시 MCP 서버)을 갱신합니다(`RosterApply.reload_conf`)."""
+        await self._reload("conf.json을 다시 불러오는 중입니다...", self.apply.reload_conf)
 
     async def on_reload_env(self) -> None:
-        """.env와 conf.json을 차례로 다시 읽어 설정을 갱신합니다(`RosterService.reload_env`)."""
-        await self._reload(".env를 다시 불러오는 중입니다...", self.service.reload_env)
+        """.env와 conf.json을 차례로 다시 읽어 설정을 갱신합니다(`RosterApply.reload_env`)."""
+        await self._reload(".env를 다시 불러오는 중입니다...", self.apply.reload_env)
 
     async def _reload(self, message: str, reload: Callable[[Any], Awaitable[ReloadResult]]) -> None:
         if self.changes.blocked_by_running_debate():

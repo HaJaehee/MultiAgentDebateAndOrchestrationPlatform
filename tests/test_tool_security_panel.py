@@ -28,9 +28,10 @@ from app.config import (
 from app.config import loader
 from app.database.models import Base, SessionModel, ToolCallRecordModel
 from app.common.errors import UserInputError
-from app.orchestration import roster_service
+from app.services import roster_reads
 from app.orchestration.recording import TurnRecorder
-from app.orchestration.roster_service import RosterService
+from app.services.roster_reads import RosterReads
+from app.services.roster_writes import RosterWrites
 from app.orchestration.gates.tool_audit import ARGUMENTS_TEXT_LIMIT, blocked_tool_calls
 from app.orchestration.gates.tool_gate import ToolGate
 from app.ui.components.roster.state import RosterState
@@ -159,7 +160,7 @@ def test_a_rule_list_written_as_one_string_can_be_edited(tmp_path):
 
 
 def test_restoring_defaults_keeps_rules_added_by_hand(conf):
-    service = RosterService()
+    service = RosterWrites()
     add_tool_security_rules_to_conf_file("deny", ["net(x.com)"], conf)
     remove_tool_security_rule_from_conf_file("deny", "net(ngrok.io)", conf)
     assert service.restore_default_deny_rules() == ["net(ngrok.io)"]
@@ -170,7 +171,7 @@ def test_restoring_defaults_keeps_rules_added_by_hand(conf):
 @pytest.mark.asyncio
 async def test_a_running_gate_follows_the_file_from_the_next_call(conf, tmp_path):
     """보안은 대화에 고정되지 않습니다. 진행 중인 게이트가 다음 호출부터 고친 규칙을 씁니다."""
-    service = RosterService()
+    service = RosterWrites()
     manager = _manager(tmp_path)
     gate = ToolGate(session_id="s", control=None)
     args = {"path": "notes.txt"}
@@ -300,7 +301,7 @@ def _panel(local: bool = True, opened: List[Any] = None) -> ToolSecurityDialog:
 
     state = RosterState(agent_pool=SimpleNamespace(list_all=lambda: []))
     state.session_id = "s1"
-    return ToolSecurityDialog(state, RosterService(), viewer_is_local=lambda: local, on_open_call=on_open_call)
+    return ToolSecurityDialog(state, RosterReads(), RosterWrites(), viewer_is_local=lambda: local, on_open_call=on_open_call)
 
 
 def _walk(element):
@@ -320,7 +321,7 @@ def _buttons(element) -> List[str]:
 
 @pytest.fixture
 def audit_db(factory, monkeypatch):
-    monkeypatch.setattr(roster_service, "get_session_factory", lambda: factory)
+    monkeypatch.setattr(roster_reads, "get_session_factory", lambda: factory)
     return factory
 
 
@@ -456,7 +457,7 @@ async def test_restoring_defaults_is_offered_only_when_something_is_missing(conf
 @pytest.mark.asyncio
 async def test_an_unreadable_config_does_not_break_the_panel(conf, audit_db, ui_page, monkeypatch):
     panel = _panel()
-    monkeypatch.setattr(panel.service, "tool_security", lambda: None)
+    monkeypatch.setattr(panel.reads, "tool_security", lambda: None)
     with ui_page:
         await panel.open()
     assert any("읽지 못해" in t for t in _texts(panel._rules_body))  # noqa: SLF001

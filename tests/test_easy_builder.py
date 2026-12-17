@@ -299,7 +299,7 @@ def test_the_expert_add_dialog_opens_the_builder_and_still_saves_through_its_own
     assert button != -1, "에이전트 추가 다이얼로그에 '에이전트 만들기' 버튼이 있어야 합니다"
     assert button < source.index("self._build_identity()"), "버튼은 양식 위 제목 줄에 있어야 합니다"
     assert "FormBuilderChat(" in source and ".open(self.form_draft())" in source
-    assert source.count("self.service.add_agent(") == 1, "저장은 기존 '추가' 버튼 경로 하나뿐이어야 합니다"
+    assert source.count("self.writes.add_agent(") == 1, "저장은 기존 '추가' 버튼 경로 하나뿐이어야 합니다"
     assert "save_owner_agent" not in source
 
 

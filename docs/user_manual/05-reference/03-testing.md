@@ -44,7 +44,7 @@ pytest -k "snapshot"
 | `test_personas.py` | 세션별 페르소나 생애주기: 초안 편집 → 첫 턴 잠금 → 세션 재개 |
 | `test_agent_appearance.py` | 카드 색상/아이콘: 이미지 업로드 → 설정 저장 → UI 렌더링 → 스냅샷 및 폴백 |
 | `test_session_snapshot.py` | **시작된 대화 세션의 완전한 자기완결성 및 외부 설정 격리 보장** |
-| `test_roster_service.py` | 로스터 도메인 서비스: conf.json 갱신, 런타임 반영 및 잠금 검증 로직을 UI 없이 독립 검증 (`RosterService`) |
+| `test_roster_service.py` | 로스터의 세 서비스: 조회와 잠금 규칙(`RosterReads`), conf.json 쓰기(`RosterWrites`), 반영과 다시 읽기(`RosterApply`)를 UI 없이 독립 검증 |
 | `test_speech_retry.py` · `test_speech_comments.py` · `test_speech_cards.py` | 단일 발언 재생성(인플레이스 갱신, 리비전 이력, 컨텍스트 복원, 장부 동기화), 인라인 코멘트(에이전트별 주입 및 전달 완료 전환), UI 카드 연동 |
 | `test_ledger_edit.py` | 결정 장부 직접 편집: 항목 단위 파싱 및 마크다운 재구성, 낙관적 동시성 제어 충돌 처리, 사용자 발언 기록 영구 보존, 세션 재개/분기/재생성 연동 |
 | `test_modalities.py` | 입력 모달리티: 활성화된 에이전트에 한해 파일 본문 BASE64 주입, 비활성화 시 텍스트 유지, 세션 초안 내 바이너리 배제, 미지원 시 폴백, 도구 반환 미디어 처리 |

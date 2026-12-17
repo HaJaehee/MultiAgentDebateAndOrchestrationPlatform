@@ -18,7 +18,7 @@ from app.agents.skills import Skill
 from app.config import DEFAULT_SUB_DEBATE_ROUNDS, MAX_SUB_DEBATE_ROUNDS, AgentConfig
 from app.orchestration.graphs.graph import graph_from_card_order
 from app.orchestration.graphs.graph_run import GraphRunTracker
-from app.orchestration.roster_service import Notice, ReloadResult
+from app.services.roster_apply import Notice, ReloadResult
 from app.ui.components.roster.agent_admin import AgentAdminComponent
 from app.ui.components.roster.agent_cards import AgentCardsComponent
 from app.ui.components.roster.agent_dialogs import AgentDialogs
@@ -39,7 +39,10 @@ def _pool() -> AgentPool:
 
 
 class StubService:
-    """컴포넌트가 묻는 것만 답하는 서비스. 쓰기는 기록만 합니다."""
+    """컴포넌트가 묻는 것만 답하는 서비스. 쓰기는 기록만 합니다.
+
+    조회(`RosterReads`)·쓰기(`RosterWrites`)·반영(`RosterApply`) 자리에 같은 객체를 넣습니다.
+    """
 
     def __init__(self):
         self.writes: List[Any] = []
@@ -115,7 +118,7 @@ def _changes(state, service, **overrides) -> RosterChanges:
         on_write_failed=lambda: None,
     )
     wiring.update(overrides)
-    return RosterChanges(state, service, **wiring)
+    return RosterChanges(state, service, service, **wiring)
 
 
 # ------------------------------------------------------------------ RosterChanges: 변경 절차
@@ -214,7 +217,7 @@ def _skill(name: str, *, enabled: bool = True, problem: str = "") -> Skill:
 def test_skills_redraw_only_when_the_folder_changed():
     service = StubService()
     service.skills = [_skill("alpha")]
-    panel = SkillsPanelComponent(service)
+    panel = SkillsPanelComponent(service, service)
     panel.build()
     assert panel.badge.text == "1/1 켜짐"
     seen = panel.seen
@@ -230,7 +233,7 @@ def test_skills_redraw_only_when_the_folder_changed():
 @pytest.mark.asyncio
 async def test_a_skill_toggle_goes_through_the_service(notes):
     service = StubService()
-    panel = SkillsPanelComponent(service)
+    panel = SkillsPanelComponent(service, service)
     await panel.on_toggle("alpha", False)
     assert service.writes == [("set_skill_enabled", "alpha", False)]
     assert "비활성화" in notes[0][0]
@@ -241,7 +244,7 @@ async def test_a_skill_toggle_goes_through_the_service(notes):
 
 def _mcp(state, service, **changes_overrides):
     changes = _changes(state, service, **changes_overrides)
-    panel = McpPanelComponent(state, service, changes, alive=lambda: True)
+    panel = McpPanelComponent(state, service, service, changes, alive=lambda: True)
     panel.build()
     return panel, changes
 
@@ -413,7 +416,7 @@ def test_dialogs_stay_shut_while_the_roster_is_locked(state, notes, monkeypatch)
     monkeypatch.setattr(ui, "dialog", lambda *a, **k: opened.append("dialog"))
     service = StubService()
     state.personas_locked = True
-    dialogs = AgentDialogs(state, service, _changes(state, service))
+    dialogs = AgentDialogs(state, service, service, _changes(state, service))
 
     dialogs.open_tools("coder")
     dialogs.open_skills("coder")
@@ -426,7 +429,7 @@ def test_dialogs_stay_shut_while_the_roster_is_locked(state, notes, monkeypatch)
 async def test_the_modal_dialog_offers_the_four_formats_and_saves_the_checked_ones(state, notes, ui_page, monkeypatch):
     state.find_agent("coder").allowed_modalities = ["audio"]
     service = StubService()
-    dialogs = AgentDialogs(state, service, _changes(state, service))
+    dialogs = AgentDialogs(state, service, service, _changes(state, service))
     handlers: Dict[str, Any] = {}
     real_button = ui.button
 
@@ -454,7 +457,7 @@ async def test_the_modal_dialog_offers_the_four_formats_and_saves_the_checked_on
 async def test_clearing_every_box_goes_back_to_text_and_paths(state, notes, ui_page, monkeypatch):
     state.find_agent("coder").allowed_modalities = ["image"]
     service = StubService()
-    dialogs = AgentDialogs(state, service, _changes(state, service))
+    dialogs = AgentDialogs(state, service, service, _changes(state, service))
     handlers: Dict[str, Any] = {}
     real_button = ui.button
 
@@ -475,7 +478,7 @@ async def test_clearing_every_box_goes_back_to_text_and_paths(state, notes, ui_p
 
 def test_an_unknown_agent_is_reported(state, notes):
     service = StubService()
-    dialogs = AgentDialogs(state, service, _changes(state, service))
+    dialogs = AgentDialogs(state, service, service, _changes(state, service))
     dialogs.open_tools("nope")
     assert "'nope'" in notes[0][0]
 
@@ -485,7 +488,7 @@ async def test_a_broken_reload_leaves_the_pool_and_redraws_anyway(state, notes):
     service = StubService()
     redraws: List[int] = []
     admin = AgentAdminComponent(
-        state, service, _changes(state, service), alive=lambda: True, on_reloaded=lambda: redraws.append(1),
+        state, service, service, service, _changes(state, service), alive=lambda: True, on_reloaded=lambda: redraws.append(1),
     )
     pool = state.agent_pool
 
@@ -504,7 +507,7 @@ async def test_a_reload_syncs_the_selection_with_the_new_pool(state, notes):
         for key in ("orchestrator", "researcher")
     })
     service.reload_result = ReloadResult(new_pool, (Notice("다시 읽었습니다", "positive", multi_line=True),))
-    admin = AgentAdminComponent(state, service, _changes(state, service), alive=lambda: True, on_reloaded=lambda: None)
+    admin = AgentAdminComponent(state, service, service, service, _changes(state, service), alive=lambda: True, on_reloaded=lambda: None)
 
     await admin.on_reload_conf()
 
@@ -515,7 +518,7 @@ async def test_a_reload_syncs_the_selection_with_the_new_pool(state, notes):
 @pytest.mark.asyncio
 async def test_disable_goes_through_the_lock(state, notes):
     service = StubService()
-    admin = AgentAdminComponent(state, service, _changes(state, service), alive=lambda: True, on_reloaded=lambda: None)
+    admin = AgentAdminComponent(state, service, service, service, _changes(state, service), alive=lambda: True, on_reloaded=lambda: None)
 
     await admin.disable_agent("critic")
     assert ("set_agent_enabled", "critic", False) in service.writes

@@ -52,7 +52,6 @@ GLOBAL_READS: Dict[str, int] = {
     "app/orchestration/phases/graph.py": 1,
     "app/orchestration/phases/retry.py": 1,
     "app/orchestration/project_instructions.py": 1,
-    "app/orchestration/roster_service.py": 7,
 }
 
 

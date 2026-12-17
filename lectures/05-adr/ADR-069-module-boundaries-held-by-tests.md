@@ -183,3 +183,15 @@
 - `config/schema.py`(1,108줄)를 최상위 섹션별 패키지 `config/schema/` 로 나눴습니다. `RootConfig` 의 JSON 스키마,
   실제 conf.json 검증 결과, 상속 예제, 작업 공간별 MCP 해석이 나누기 전과 같았습니다.
 - 모듈 경계 문서를 지금의 규칙만 남기고 다시 썼습니다(이 ADR).
+
+### 12-18 — 로스터 서비스를 `services/` 의 셋으로
+
+- `orchestration/roster_service.py` 의 `RosterService`(메서드 44개)는 같은 속성을 쓰는 메서드끼리 묶으면 15덩어리로
+  갈라졌습니다(LCOM4). 조회·잠금(`services/roster_reads.py` `RosterReads`), conf.json 쓰기(`roster_writes.py`
+  `RosterWrites`), 실행 중인 앱 반영과 다시 읽기(`roster_apply.py` `RosterApply`)로 나눴습니다. ADR-032 가
+  `orchestration/` 에 둔 까닭(러너를 볼 수 있는 가장 낮은 층)은 그 뒤 엔진 위 서비스 계층이 생겨 `services/` 가 더
+  맞습니다. 엔진 측이 아니므로 전역 설정 읽기 목록에서 빠지고, 계층 시험의 NiceGUI 금지 목록에 셋을 더했습니다.
+- 로스터 부품은 부르는 서비스만 받습니다(카드는 `RosterWrites` 만, `RosterChanges` 는 `RosterReads`·`RosterApply`).
+  쓰기·반영이 볼 설정 파일은 `roster_reads.conf_path()` 하나로, 시험은 그 이름 하나를 바꿔 끼웁니다. 별칭 없음.
+- 확인: 로스터를 건드리는 시험 파일 30개(870개 통과)와 구조 시험. 실제 앱(설정 사본, 임시 DB)에서 로스터 패널,
+  conf.json 다시 읽기, 라이브러리에서 한 명 추가가 사본 conf 에만 쓰였고 서버 로그에 오류가 없었습니다.

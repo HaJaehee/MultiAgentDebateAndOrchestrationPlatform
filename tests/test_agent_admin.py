@@ -30,7 +30,7 @@ from app.config import (
 from nicegui import ui
 
 from app.common.errors import UserInputError
-from app.orchestration import roster_service
+from app.services import roster_apply, roster_reads, roster_writes
 from app.ui.components.roster.control import AgentRosterControl
 
 SAMPLE = {
@@ -367,8 +367,9 @@ class _FakePool:
 @pytest.fixture()
 def roster(monkeypatch):
     runner = _FakeRunner([])
-    monkeypatch.setattr(roster_service, "get_debate_runner", lambda: runner)
-    monkeypatch.setattr(roster_service, "get_runtime_pool", lambda: _FakePool(_FakeManager()))
+    monkeypatch.setattr(roster_reads, "get_debate_runner", lambda: runner)
+    monkeypatch.setattr(roster_reads, "get_runtime_pool", lambda: _FakePool(_FakeManager()))
+    monkeypatch.setattr(roster_apply, "get_runtime_pool", lambda: _FakePool(_FakeManager()))
     monkeypatch.setattr(ui, "notify", lambda *a, **k: None)
 
     control = AgentRosterControl()
@@ -417,7 +418,7 @@ def test_the_add_dialog_does_not_open_while_frozen(roster, monkeypatch):
 async def test_a_frozen_roster_never_writes_to_the_conf_file(roster, monkeypatch):
     control, _ = roster
     writes: List[tuple] = []
-    monkeypatch.setattr(roster_service, "set_agent_enabled_in_conf_file",
+    monkeypatch.setattr(roster_writes, "set_agent_enabled_in_conf_file",
         lambda *args, **kwargs: writes.append(args),
     )
 
@@ -432,7 +433,7 @@ async def test_a_frozen_roster_never_writes_to_the_conf_file(roster, monkeypatch
 async def test_disable_writes_once_the_conversation_is_fresh(roster, monkeypatch):
     control, _ = roster
     writes: List[tuple] = []
-    monkeypatch.setattr(roster_service, "set_agent_enabled_in_conf_file",
+    monkeypatch.setattr(roster_writes, "set_agent_enabled_in_conf_file",
         lambda *args, **kwargs: writes.append(args),
     )
 
