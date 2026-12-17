@@ -13,6 +13,7 @@ from typing import Optional
 from nicegui import ui
 
 from app.agents.base import style_for_agent
+from app.common.timestamps import to_local
 from app.config import get_config
 from app.ui.mermaid_export import MERMAID_EXPORT_JS, MERMAID_IMAGE_JS
 from app.ui.theme import CUSTOM_CSS
@@ -79,9 +80,14 @@ def _escape(text: str) -> str:
 
 
 def local_time(value: Optional[datetime], with_date: bool = True) -> str:
+    """기록된 시각을 이 PC 의 시간대로. 오늘이면 `오늘 14:05`, 아니면 `12-03 14:05`.
+
+    DB 에서 읽은 값은 시간대가 없는 UTC 입니다(SQLite 가 오프셋을 버림). 그대로 `astimezone()` 하면
+    PC 시각으로 여겨 시간대만큼 어긋나므로 `to_local` 로 UTC 를 붙인 뒤 옮깁니다.
+    """
     if value is None:
         return ""
-    local = value.astimezone()
+    local = to_local(value)
     today = datetime.now().astimezone().date()
     if local.date() == today:
         return local.strftime("오늘 %H:%M")
