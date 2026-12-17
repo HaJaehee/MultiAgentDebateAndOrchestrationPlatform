@@ -355,11 +355,13 @@ catching them showed a bug to the person as a yellow "fix your input" notice, or
 
 ```text
 app/common/errors.py   (a leaf: imports nothing from app)
-MadoError                         str(e) is the Korean sentence the screen shows (user_message)
-├── UserInputError       the person fixes the input or request   → warning notice / API 400
-├── StateConflictError   not possible in the current state         → notice / API 409
-├── ConfigError          conf.json or .env cannot be read or validated
-└── ExternalServiceError an LLM endpoint or the decision model failed (kind: agents.connection.classify)
+MadoError                         str(e) is the Korean sentence the screen shows (user_message)   notice     API
+├── UserInputError       the person fixes the input or request                                   warning    400
+│   └── NotFoundError    what was asked for does not exist (a conversation)                      warning    404
+├── StateConflictError   not possible in the current state                                       warning    409
+├── ConfigError          conf.json or .env cannot be read or validated                           negative   500
+└── ExternalServiceError an LLM endpoint or the decision model failed (agents.connection.classify) negative 502
+                         a MadoError outside the categories                                      negative   500
 ```
 
 | Category | Classes |
@@ -367,7 +369,7 @@ MadoError                         str(e) is the Korean sentence the screen shows
 | `UserInputError` | `LibraryError`, `SkillError`, `TemplateError`, `SaveRefused`, `LedgerEditError`, `SpeechCommentError`, `SpeechRetryError`, `ForkError`, `WorkspacePathError`, `WorkspaceDownloadError`, `GraphTurnError` |
 | `StateConflictError` | `PersonasLockedError`, `RuntimeCapacityError` (and `RuntimeWaitAborted`) |
 | `ExternalServiceError` | `LLMUnavailableError`, `DecisionHTTPStatusError` |
-| `MadoError` directly | `HeadlessError` (carries its own HTTP status), `MCPToolError` (not a failure: an observation handed back to the model) |
+| `MadoError` directly | `MCPToolError` (not a failure: an observation handed back to the model) |
 | not a `MadoError` | `PlanApprovalExpired` — the end of a wait, not an error; the turn stays as an interrupted one |
 
 `tests/test_errors.py` pins each class to its category and checks that none of them is also a `ValueError` or
@@ -391,9 +393,33 @@ Steps:
    and the easy builder name it next to the categories they already caught. The broad catches that also guard a
    running MCP runtime or the skill folder (`mcp_view`, `runtime_status`, `skills_view`) stay as they were.
 
-Not done yet: one handler for the screens and one for the REST/MCP API that map a category to a notice or an HTTP
-status (then `HeadlessError.status` goes away). The broad `except` that are left are counted per file and may not
-grow ([tests/test_broad_except.py](file:///d:/MultiAgentDebateOrchestration/tests/test_broad_except.py), §6.15).
+4. **The category decides the answer (2026-12-17).** Each category carries `notice_type` and `http_status` as class
+   attributes (the table above); a class under a category does not set its own. One place turns them into an answer
+   for each surface:
+
+   | Surface | Where | What it sends |
+   | :--- | :--- | :--- |
+   | Screens | [ui/shared/notices.py](file:///d:/MultiAgentDebateOrchestration/app/ui/shared/notices.py) `notify_error` | `ui.notify(user_message, type=notice_type)`; the screen picks only position, `multi_line`, a prefix, or its own sentence (`message=`) |
+   | REST API | `services/api.py` `_error` | `{"error": user_message}` with `http_status` |
+   | MCP server | `services/mcp_server.py` `_error` | `{"error": user_message, "http_status": …}` (`status` is the turn's own state in these tools) |
+
+   - `HeadlessError(status, message)` is gone. `services/headless.py` raises `UserInputError`, `NotFoundError` or
+     `StateConflictError`; the API and MCP handlers catch `MadoError`, so a category raised deeper (an LLM endpoint,
+     a broken `conf.json`) now answers 502 or 500 with its sentence instead of escaping as an unhandled 500.
+   - `GET /api/sessions/{id}/personas` answers a missing conversation like the other routes: `{"error": …}` with 404
+     (it was `{"detail": "session not found"}`).
+   - Every screen handler that caught a category now calls `notify_error` (21 places in 15 files). Colours that were
+     chosen by hand change where they disagreed with the category: a locked persona (`PersonasLockedError`) and a
+     wrong trial template (`TemplateError`) were red and are now yellow warnings.
+   - The approval cards' input errors (an empty or too narrow remembered scope, a revise request without a comment,
+     an approval with one) raise `UserInputError` from `gates/control.py` instead of `ValueError`, so
+     `turn_controls` no longer catches `ValueError`.
+   - `tests/test_errors.py` pins the table, that every class answers like its category, and the three surfaces.
+
+The other `raise ValueError` with a sentence for a person (resuming a turn in `engine.py`, `skill_draft`, graph files)
+are caught by broad handlers that show the message as it is; they move to a category when their handler is touched.
+The broad `except` that are left are counted per file and may not grow
+([tests/test_broad_except.py](file:///d:/MultiAgentDebateOrchestration/tests/test_broad_except.py), §6.15).
 
 ### 6.11. Five complex functions above the engine, split (2026-12-16)
 

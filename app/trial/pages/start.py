@@ -9,6 +9,7 @@ from fastapi import Request
 from fastapi.responses import RedirectResponse
 from nicegui import ui
 
+from app.ui.shared.notices import notify_error
 from app.agents.pool import get_agent_pool
 from app.config import get_config
 from app.database.session import get_session_factory
@@ -218,7 +219,7 @@ async def _launch_debate(resolved: ResolvedTemplate, visitor: Visitor, values: D
             )
         get_debate_runner().start(sid, render_prompt(template, values), announce_waiting=False)
     except TemplateError as exc:
-        ui.notify(str(exc), type="negative")
+        notify_error(exc)
         return None
     except Exception as exc:  # noqa: BLE001 - 세션 시작 실패 사유는 사용자에게 명확히 피드백
         logger.error("Could not start a trial debate: %s", exc, exc_info=True)
@@ -235,7 +236,7 @@ def _file_loader(field: ui.element, max_bytes: int) -> None:
             content = await event.file.read()
             text = decode_text_upload(event.file.name, content, max_bytes)
         except TemplateError as exc:
-            ui.notify(str(exc), type="warning")
+            notify_error(exc)
             return
         field.set_value(text)
         ui.notify(f"{event.file.name} 파일의 내용을 불러왔습니다.", type="positive")

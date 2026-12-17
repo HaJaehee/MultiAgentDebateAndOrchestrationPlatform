@@ -11,6 +11,7 @@ from typing import Any, Dict, List, Optional
 
 from nicegui import ui
 
+from app.ui.shared.notices import notify_error
 from app.agents.catalog import server_options, skill_options
 from app.agents.draft import AgentDraft, agent_key_for
 from app.agents.host_tools import assignable_plugin_tools
@@ -344,7 +345,7 @@ class AddAgentDialog:
             overrides = self._llm_overrides()
             dl_choice = self.dl_picker.result()
         except UserInputError as e:
-            ui.notify(str(e), type="warning", position="bottom-right")
+            notify_error(e, position="bottom-right")
             return
         thinking = thinking_overrides(
             self.st_default,

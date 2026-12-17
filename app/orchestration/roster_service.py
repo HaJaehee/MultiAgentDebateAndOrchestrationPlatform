@@ -382,9 +382,9 @@ class RosterService:
         try:
             write()
         except UserInputError as e:
-            # 사람이 고칠 값입니다 (`ConfigEditError` 등). 버그가 아니므로 스택을 남기지 않고 경고로 알립니다.
+            # 사용자 입력 오류(`ConfigEditError` 등)이므로 스택 트레이스를 남기지 않고 경고 알림을 반환합니다.
             logger.info(f"conf.json edit refused: {e}")
-            return Notice(f"conf.json을 수정하지 못했습니다: {e}", "warning")
+            return Notice(f"conf.json을 수정하지 못했습니다: {e}", e.notice_type)
         except Exception as e:  # noqa: BLE001 - 설정 오류는 화면에 그대로 알립니다
             logger.error(f"Could not update MCP servers in conf.json: {e}", exc_info=True)
             return Notice(f"conf.json을 수정하지 못했습니다: {e}", "negative")

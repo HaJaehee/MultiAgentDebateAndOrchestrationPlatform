@@ -34,6 +34,8 @@ import time
 import uuid
 from typing import Any, Callable, Dict, List, Optional
 
+from app.common.errors import UserInputError
+
 logger = logging.getLogger(__name__)
 
 
@@ -340,7 +342,7 @@ class TurnControl:
     ) -> bool:
         """도구 실행 승인 요청에 응답합니다. 이미 처리되었거나 존재하지 않는 요청이면 False를 반환합니다.
 
-        "이 대화에서" 또는 "항상" 범위가 현재 호출을 포괄하지 못하면 ValueError를 발생시킵니다.
+        "이 대화에서" 또는 "항상" 범위가 현재 호출을 포괄하지 못하면 `UserInputError`를 발생시킵니다.
         유효 범위를 포괄하지 못하면 방금 승인한 도구가 다음 호출 시 재확인되거나 의도치 않게
         실행되는 오류를 방지하기 위한 검증입니다.
         """
@@ -350,13 +352,13 @@ class TurnControl:
         if decision in REMEMBERED_DECISIONS:
             cleaned = [str(r).strip() for r in (scope or []) if str(r).strip()]
             if not cleaned:
-                raise ValueError(
-                    "기억할 범위가 비어 있습니다. 범위를 적거나 '이번만 허용'·'거부' 를 쓰세요."
+                raise UserInputError(
+                    "적용할 규칙 범위가 비어 있습니다. 범위를 입력하거나 '이번만 허용' 또는 '거부'를 선택해 주십시오."
                 )
             if request.validator is not None:
                 problem = request.validator(cleaned, decision)
                 if problem:
-                    raise ValueError(problem)
+                    raise UserInputError(problem)
             scope = cleaned
         return request.answer(decision, scope=scope, reason=reason, approver=approver)
 
@@ -434,7 +436,7 @@ class TurnControl:
     ) -> bool:
         """계획 승인 요청에 응답합니다. 이미 처리되었거나 존재하지 않는 요청이면 False를 반환합니다.
 
-        유효하지 않은 응답인 경우 ValueError를 발생시킵니다 — 피드백 없는 수정 요청은 오케스트레이터가
+        유효하지 않은 응답인 경우 `UserInputError`를 발생시킵니다 — 피드백 없는 수정 요청은 오케스트레이터가
         수정 사항을 인지할 수 없으며, 피드백이 포함된 승인은 피드백이 누락될 위험이 있습니다.
         UI 버튼 비활성화 외에도 백엔드 검증을 통해 일관된 규칙을 보장합니다.
         """
@@ -445,10 +447,10 @@ class TurnControl:
             str(text or "").strip() for text in (task_comments or {}).values()
         )
         if decision == "revise" and not said:
-            raise ValueError("수정 요청에는 의견이 필요합니다. 무엇을 고칠지 적어 주십시오.")
+            raise UserInputError("수정 요청에는 의견이 필요합니다. 수정할 내용을 입력해 주십시오.")
         if decision == "approve" and said:
-            raise ValueError(
-                "의견을 적은 채로는 승인할 수 없습니다. 의견을 반영하려면 '수정 요청' 을, "
+            raise UserInputError(
+                "의견을 적은 채로는 승인할 수 없습니다. 의견을 반영하려면 '수정 요청'을, "
                 "그대로 진행하려면 의견을 지우고 승인해 주십시오."
             )
         return request.answer(

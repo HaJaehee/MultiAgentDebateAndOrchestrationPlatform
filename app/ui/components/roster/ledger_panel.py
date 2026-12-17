@@ -10,6 +10,7 @@ from typing import Callable, Coroutine, List, Optional
 
 from nicegui import ui
 
+from app.ui.shared.notices import notify_error
 from app.common.names import ORCHESTRATOR_KEY
 from app.orchestration.memory import ledger_edit, ledger_history
 from app.orchestration.memory.ledger_edit import LedgerItem, LedgerSection
@@ -231,7 +232,7 @@ class LedgerPanelComponent:
         try:
             saved = await self.on_save(self.base, ledger)
         except ledger_edit.LedgerEditError as exc:
-            ui.notify(str(exc), type="warning", position="bottom-right", multi_line=True)
+            notify_error(exc, position="bottom-right", multi_line=True)
             self.close_editor()
             self.set_ledger(exc.current)
             return

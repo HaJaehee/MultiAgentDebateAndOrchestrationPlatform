@@ -20,7 +20,10 @@ question and read back the conclusion. Both are thin layers over one service,
 | `GET /api/sessions/{id}/events` | Server-Sent Events: `snapshot` first (the same snapshot a page attaches with), then every engine event, then `run_finished`. Keep-alive comments every 15 s. With no running turn: one `idle` event |
 
 Errors are `{"error": "..."}` with `400` (bad request: unknown strategy or agent, graph strategy,
-empty prompt), `404` (no such conversation) or `409` (already running). The API accepts only current
+empty prompt), `404` (no such conversation) or `409` (already running); a failed LLM endpoint is `502` and an
+unreadable `conf.json` `500`. The status comes from the error's category
+([Module Boundaries §6.10](file:///d:/MultiAgentDebateOrchestration/wiki/architecture/module-boundaries.md)); the MCP
+tools return the same sentence as `{"error": "...", "http_status": 404}`. The API accepts only current
 strategy names — the legacy aliases and the "unknown means default" fallback that stored conversations
 rely on are not applied to new requests. Graph debates need a graph picked on screen and cannot be
 created here.

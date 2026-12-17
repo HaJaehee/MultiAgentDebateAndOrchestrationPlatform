@@ -15,6 +15,7 @@ from fastapi import Request
 from fastapi.responses import RedirectResponse
 from nicegui import ui
 
+from app.ui.shared.notices import notify_error
 from app.config import get_config
 from app.common.names import ORCHESTRATOR_KEY
 from app.database.session import get_session_factory
@@ -216,7 +217,7 @@ async def _save(data: Dict[str, Any], visitor_id: str, copy_id: str, max_rounds:
     try:
         edited = parse_template(data)
     except TemplateError as exc:
-        ui.notify(f"저장하지 못했습니다: {exc}", type="negative")
+        notify_error(exc, prefix="저장하지 못했습니다: ")
         return
     edited.max_rounds = min(edited.max_rounds, max_rounds)
     async with get_session_factory()() as db:

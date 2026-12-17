@@ -22,6 +22,7 @@ from typing import Any, Dict, Optional
 
 from nicegui import ui
 
+from app.ui.shared.notices import notify_error
 from app.agents.catalog import server_options, skill_options
 from app.agents.draft import SaveRefused
 from app.agents.pool import get_agent_pool
@@ -493,7 +494,7 @@ class GraphEditorPage:
                 running=get_debate_runner().running_sessions(), write_graph=False,
             )
         except SaveRefused as exc:
-            ui.notify(str(exc), type="warning", position="bottom-right", multi_line=True)
+            notify_error(exc, position="bottom-right", multi_line=True)
             return False
         if saved.agent_keys:
             # 팔레트와 노드의 에이전트 선택 목록이 새 에이전트를 인식하도록 갱신합니다.

@@ -19,6 +19,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 import pytest
 from sqlalchemy import select
 
+from app.common.errors import UserInputError
 from app.agents.llm.types import LLMUnavailableError
 from app.database.models import TURN_COMPLETED, TURN_FAILED, MessageModel, TurnModel
 from app.database.session import get_session_factory
@@ -343,11 +344,11 @@ def test_an_answer_that_would_drop_what_was_typed_is_refused():
     request = PlanApprovalRequest(request_id="r1", agent_key="orchestrator", agent_name="O", payload={})
     control._decisions[request.id] = request  # noqa: SLF001
 
-    with pytest.raises(ValueError, match="의견을 적은 채로는 승인할 수 없습니다"):
+    with pytest.raises(UserInputError, match="의견을 적은 채로는 승인할 수 없습니다"):
         control.resolve_plan_approval("r1", "approve", comment="이건 반영해 주세요")
-    with pytest.raises(ValueError, match="의견을 적은 채로는 승인할 수 없습니다"):
+    with pytest.raises(UserInputError, match="의견을 적은 채로는 승인할 수 없습니다"):
         control.resolve_plan_approval("r1", "approve", task_comments={"coder": "테스트도"})
-    with pytest.raises(ValueError, match="수정 요청에는 의견이 필요합니다"):
+    with pytest.raises(UserInputError, match="수정 요청에는 의견이 필요합니다"):
         control.resolve_plan_approval("r1", "revise", task_comments={"coder": "   "})
     assert not request.resolved
 
@@ -782,7 +783,7 @@ async def test_the_card_is_in_the_snapshot_and_answered_through_the_runner(plan_
 
     assert card["kind"] == "plan_approval" and card["wait_seconds"] == 30
     assert run.snapshot()["round_info"] == "Plan approval"
-    with pytest.raises(ValueError):
+    with pytest.raises(UserInputError):
         runner.resolve_plan_approval(sid, card["id"], "revise")
     assert run.snapshot()["plan_approval"] is not None, "받아들여지지 않은 답은 카드를 걷지 않습니다"
     assert runner.resolve_plan_approval("없는-세션", card["id"], "approve") is False

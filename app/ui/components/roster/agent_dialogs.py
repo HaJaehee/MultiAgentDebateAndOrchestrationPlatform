@@ -7,6 +7,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from nicegui import ui
 
+from app.ui.shared.notices import notify_error
 from app.agents.base import Agent
 from app.agents.host_tools import assignable_plugin_tools
 from app.agents.media import MAX_ATTACHMENT_BYTES, MODALITY_LABELS, extensions_of
@@ -444,7 +445,7 @@ class AgentDialogs:
         try:
             dl_choice = s1.picker.result()
         except UserInputError as e:
-            ui.notify(str(e), type="warning", position="bottom-right")
+            notify_error(e, position="bottom-right")
             return
         dl_payload: Dict[str, Any] = {
             "enabled": enable_s1,
@@ -457,7 +458,7 @@ class AgentDialogs:
         try:
             picked = picker.result()
         except UserInputError as e:
-            ui.notify(str(e), type="warning", position="bottom-right")
+            notify_error(e, position="bottom-right")
             return
         s2_overrides, s2_clears = _split_system2(picked)
 

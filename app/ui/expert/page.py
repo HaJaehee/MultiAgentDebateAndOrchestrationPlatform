@@ -14,6 +14,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 from nicegui import run as ng_run, ui
 from sqlalchemy import select
 
+from app.ui.shared.notices import notify_error
 from app.common.about import APP_NAME, APP_SHORT_NAME
 from app.agents.media import attachment_notices
 from app.agents.personas import effective_personas, resync_agent_configs, session_roster_agents
@@ -739,7 +740,7 @@ class ExpertPage:
             async with self.session_factory() as db:
                 result = await fork_session(db, source, turn_id)
         except ForkError as exc:
-            ui.notify(str(exc), type="warning", position="bottom-right")
+            notify_error(exc, position="bottom-right")
             return
         where = (
             "해당 턴 완료 시점의 스냅샷으로 새 작업 공간 디렉터리를 생성했습니다"

@@ -10,6 +10,7 @@ from typing import Any, Dict, List
 
 import pytest
 
+from app.common.errors import UserInputError
 from app.ui.shared import turn_controls as tc
 
 
@@ -85,7 +86,7 @@ def test_stale_answers_drop_the_card_and_say_so(notices):
 def test_wrong_answers_keep_the_card_so_it_can_be_fixed(notices):
     feed = _Feed()
     assert tc.answer_plan_approval(
-        _Runner(ValueError("의견을 적어 주세요")), "s1", feed, "p1", "revise", [], "", {},
+        _Runner(UserInputError("의견을 적어 주세요")), "s1", feed, "p1", "revise", [], "", {},
         approver="local", stale_message="끝남",
     ) is False
     assert feed.cleared == []

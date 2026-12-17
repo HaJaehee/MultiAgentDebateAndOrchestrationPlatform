@@ -10,6 +10,7 @@ from typing import Any, Dict
 from nicegui import ui
 from sqlalchemy import func, select
 
+from app.ui.shared.notices import notify_error
 from app.agents.base import style_for_agent
 from app.agents.personas import (
     AgentPersona,
@@ -183,10 +184,9 @@ def create_personas_page() -> None:
                         db, current, agent_key, name, role, prompt,
                         card_color=look.card_color, icon=look.icon,
                     )
-                except PersonasLockedError:
-                    ui.notify(
-                        "토론이 이미 시작되어 저장할 수 없습니다. 페이지를 새로고침해 주십시오.",
-                        type="negative",
+                except PersonasLockedError as exc:
+                    notify_error(
+                        exc, message="토론이 이미 시작되어 저장할 수 없습니다. 페이지를 새로고침해 주십시오.",
                         position="bottom-right",
                     )
                     return
@@ -211,12 +211,8 @@ def create_personas_page() -> None:
                     return
                 try:
                     await reset_persona(db, current, agent_key)
-                except PersonasLockedError:
-                    ui.notify(
-                        "토론이 이미 시작되어 되돌릴 수 없습니다.",
-                        type="negative",
-                        position="bottom-right",
-                    )
+                except PersonasLockedError as exc:
+                    notify_error(exc, message="토론이 이미 시작되어 되돌릴 수 없습니다.", position="bottom-right")
                     return
 
             fields = inputs[agent_key]

@@ -160,9 +160,9 @@ async def test_a_scope_that_misses_the_call_is_refused_before_answering():
     ))
     await asyncio.sleep(0.01)
     request_id = control.pending_approvals[0].id
-    with pytest.raises(ValueError):
+    with pytest.raises(UserInputError):
         control.resolve_tool_approval(request_id, "allow_session", scope=["net(bad.com)"])
-    with pytest.raises(ValueError):
+    with pytest.raises(UserInputError):
         control.resolve_tool_approval(request_id, "allow_session", scope=[])
     assert control.resolve_tool_approval(request_id, "allow_session", scope=["net(ok.com)"])
     request = await task
@@ -548,7 +548,7 @@ async def test_a_denial_scope_that_does_not_block_the_call_is_refused(tmp_path, 
             break
         await asyncio.sleep(0.005)
     request_id = control.pending_approvals[0].id
-    with pytest.raises(ValueError):
+    with pytest.raises(UserInputError):
         control.resolve_tool_approval(request_id, "deny_session", scope=["net(evil.com)"])
     assert control.resolve_tool_approval(request_id, "deny_session", scope=["mcp(fetch)"])
     result = await task

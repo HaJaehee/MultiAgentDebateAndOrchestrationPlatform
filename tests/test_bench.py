@@ -15,12 +15,13 @@ from types import SimpleNamespace
 import pytest
 from sqlalchemy import select
 
+from app.common.errors import UserInputError
 from app.services import bench
 from app.common import graph_store
 from app.orchestration.graphs import graph_files
 from app.agents.llm.decision import DecisionAnswer, DecisionResponse
 from app.agents.pool import get_agent_pool
-from app.services.headless import HeadlessError, create_session
+from app.services.headless import create_session
 from app.orchestration.graphs.graph import parse_graph
 from app.database.models import SessionAgentModel, SessionModel
 from app.database.session import get_session_factory, init_db
@@ -374,12 +375,12 @@ async def test_a_session_can_be_created_on_a_saved_graph_but_not_on_a_missing_on
     created = await create_session(strategy="graph_debate", graph_id="one-step")
     async with get_session_factory()() as db:
         assert (await db.get(SessionModel, created["session_id"])).graph_id == "one-step"
-    with pytest.raises(HeadlessError) as missing:
+    with pytest.raises(UserInputError) as missing:
         await create_session(strategy="graph_debate", graph_id="no-such-graph")
-    assert missing.value.status == 400 and "no-such-graph" in str(missing.value)
-    with pytest.raises(HeadlessError) as none:
+    assert missing.value.http_status == 400 and "no-such-graph" in str(missing.value)
+    with pytest.raises(UserInputError) as none:
         await create_session(strategy="graph_debate")
-    assert none.value.status == 400, "그래프를 고르지 않은 그래프 토론은 예전처럼 거절합니다"
+    assert none.value.http_status == 400, "그래프를 지정하지 않은 정적 그래프 토론 요청은 기존과 동일하게 거부되어야 합니다"
 
 
 @pytest.mark.asyncio

@@ -26,7 +26,7 @@ from app.config import DEFAULT_SUB_DEBATE_ROUNDS, MAX_SUB_DEBATE_ROUNDS, resolve
 from app.common.names import ORCHESTRATOR_KEY
 from app.database.models import ArtifactModel, MessageModel, SessionModel, TurnModel
 from app.database.session import get_session_factory
-from app.common.errors import MadoError
+from app.common.errors import NotFoundError, StateConflictError, UserInputError
 from app.common.events import EventType
 from app.orchestration.graphs.graph_files import load_graph
 from app.orchestration import turns
@@ -37,14 +37,6 @@ from app.orchestration.strategies import DEFAULT_STRATEGY, STRATEGY_MAP, get_str
 # SSE 스트림 유휴 시 연결 유지를 위한 하트비트(빈 줄) 전송 간격 (프록시/클라이언트 타임아웃 방지).
 KEEPALIVE_SECONDS = 15.0
 MAX_ROUNDS_LIMIT = 10
-
-
-class HeadlessError(MadoError):
-    """헤드리스 API 요청 오류 (잘못된 요청: 400, 대상 없음: 404, 충돌/진행 중: 409). `status`는 HTTP 상태 코드."""
-
-    def __init__(self, status: int, message: str) -> None:
-        super().__init__(message)
-        self.status = status
 
 
 def _iso(value: Optional[datetime]) -> Optional[str]:
@@ -60,7 +52,7 @@ def _clean_agents(keys: Optional[List[str]]) -> List[str]:
     else:
         unknown = [k for k in keys if pool.get(k) is None]
         if unknown:
-            raise HeadlessError(400, f"존재하지 않거나 비활성화된 에이전트입니다: {', '.join(unknown)} (사용 가능: {', '.join(enabled)})")
+            raise UserInputError(f"존재하지 않거나 비활성화된 에이전트입니다: {', '.join(unknown)} (사용 가능: {', '.join(enabled)})")
         chosen = list(dict.fromkeys(keys))
     if ORCHESTRATOR_KEY not in chosen:
         chosen = [ORCHESTRATOR_KEY] + chosen
@@ -91,23 +83,23 @@ async def create_session(
     name = (strategy or "").strip()
     chosen = STRATEGY_MAP.get(name)
     if chosen is None:
-        raise HeadlessError(400, f"지원되지 않는 토론 전략입니다: {strategy} (지원 전략: {', '.join(STRATEGY_MAP)})")
+        raise UserInputError(f"지원되지 않는 토론 전략입니다: {strategy} (지원 전략: {', '.join(STRATEGY_MAP)})")
     graph_id = (graph_id or "").strip()
     if chosen.uses_graph_file and not graph_id:
-        raise HeadlessError(400, "그래프 기반 토론은 웹 UI에서 그래프를 선택하여 생성해야 합니다.")
+        raise UserInputError("그래프 기반 토론은 웹 UI에서 그래프를 선택하여 생성해야 합니다.")
     if graph_id:
         try:
             load_graph(graph_id)
         except (OSError, ValueError) as exc:
-            raise HeadlessError(400, f"그래프를 읽지 못했습니다: {graph_id} ({exc})") from exc
+            raise UserInputError(f"그래프를 읽지 못했습니다: {graph_id} ({exc})") from exc
     if not 1 <= int(max_rounds) <= MAX_ROUNDS_LIMIT:
-        raise HeadlessError(400, f"max_rounds 값은 1~{MAX_ROUNDS_LIMIT} 사이여야 합니다.")
+        raise UserInputError(f"max_rounds 값은 1~{MAX_ROUNDS_LIMIT} 사이여야 합니다.")
     if not 1 <= int(sub_debate_rounds) <= MAX_SUB_DEBATE_ROUNDS:
-        raise HeadlessError(400, f"sub_debate_rounds 값은 1~{MAX_SUB_DEBATE_ROUNDS} 사이여야 합니다.")
+        raise UserInputError(f"sub_debate_rounds 값은 1~{MAX_SUB_DEBATE_ROUNDS} 사이여야 합니다.")
     keys = _clean_agents(agents)
     if not chosen.uses_orchestrator and len([k for k in keys if k != ORCHESTRATOR_KEY]) != 1:
-        # 엔진은 여럿이면 맨 앞 한 명만 부르지만, API 로는 누가 답할지 보이지 않으므로 처음부터 한 명을 받습니다.
-        raise HeadlessError(400, "단일 에이전트 채팅은 agents 에 대화할 전문가 에이전트 한 명만 지정해야 합니다.")
+        # 엔진은 다수 지정 시 첫 번째 에이전트만 호출하지만, API에서는 응답 주체가 명확하지 않으므로 단일 지정만 허용합니다.
+        raise UserInputError("단일 에이전트 채팅은 agents에 대화할 전문가 에이전트 한 명만 지정해야 합니다.")
     sid = str(uuid.uuid4())
     async with get_session_factory()() as db:
         db.add(SessionModel(
@@ -146,7 +138,7 @@ async def list_sessions(limit: int = 50) -> List[Dict[str, Any]]:
 async def _session_or_404(db, session_id: str) -> SessionModel:
     session = await db.get(SessionModel, session_id)
     if session is None:
-        raise HeadlessError(404, f"대화 세션을 찾을 수 없습니다: {session_id}")
+        raise NotFoundError(f"대화 세션을 찾을 수 없습니다: {session_id}")
     return session
 
 
@@ -154,13 +146,13 @@ async def start_turn(session_id: str, prompt: str, *, attended: bool = False) ->
     """백그라운드에서 토론 턴을 시작하고 즉시 응답합니다. 이미 실행 중인 경우 409 반환."""
     prompt = (prompt or "").strip()
     if not prompt:
-        raise HeadlessError(400, "사용자 요청 프롬프트(prompt)가 비어 있습니다.")
+        raise UserInputError("사용자 요청 프롬프트(prompt)가 비어 있습니다.")
     runner = get_debate_runner()
     async with get_session_factory()() as db:
         session = await _session_or_404(db, session_id)
         workspace = session.workspace_dir or None
     if runner.is_running(session_id):
-        raise HeadlessError(409, "해당 대화 세션에서 이미 토론이 진행 중입니다. 완료 후 다시 시도해 주세요.")
+        raise StateConflictError("해당 대화 세션에서 이미 토론이 진행 중입니다. 완료 후 다시 시도해 주세요.")
     run = runner.start(session_id, prompt, workspace, attended=attended)
     return {"session_id": session_id, "status": run.status, "attended": attended}
 

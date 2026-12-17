@@ -13,6 +13,7 @@ from typing import Dict, List, Optional
 from fastapi import Request
 from nicegui import ui
 
+from app.ui.shared.notices import notify_error
 from app.agents.catalog import Option, server_options, skill_options
 from app.agents.draft import AgentDraft, agent_key_for, conf_block, save_owner_agent
 from app.config import get_config
@@ -179,7 +180,7 @@ class BuilderScreen(BuilderChat):
                     row = await save_guest_agent(db, self.viewer.user_id, draft)
                 ref, where = f"my:{row.id}", "내 에이전트 목록"
         except UserInputError as exc:  # SaveRefused, 편집기의 ConfigEditError
-            ui.notify(str(exc), type="warning", multi_line=True)
+            notify_error(exc, multi_line=True)
             return
         except Exception as exc:  # noqa: BLE001 - 설정 파일 오류 등을 사용자에게 알립니다
             logger.error("Could not save an agent from the builder: %s", exc, exc_info=True)

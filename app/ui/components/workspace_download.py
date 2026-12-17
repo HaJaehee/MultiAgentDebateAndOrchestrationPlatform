@@ -24,6 +24,7 @@ from typing import Callable, Dict, List
 from nicegui import app as nicegui_app
 from nicegui import run, ui
 
+from app.ui.shared.notices import notify_error
 from app.workdir.files import (
     MAX_ZIP_BYTES,
     MAX_ZIP_FILES,
@@ -208,7 +209,7 @@ class WorkspaceDownloadDialog:
                             type="positive", position="bottom-right",
                         )
                 except (WorkspaceDownloadError, WorkspacePathError) as exc:
-                    ui.notify(str(exc), type="warning", position="bottom-right")
+                    notify_error(exc, position="bottom-right")
                 except Exception as exc:  # noqa: BLE001 - 실패는 화면에 알립니다
                     logger.error(f"Workspace download failed: {exc}", exc_info=True)
                     ui.notify(f"다운로드를 만들지 못했습니다: {exc}", type="negative", position="bottom-right")

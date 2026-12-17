@@ -15,6 +15,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response, StreamingRes
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
+from app.common.errors import MadoError, NotFoundError
 from app.common.about import APP_VERSION_LABEL, AUTHOR, AUTHOR_EMAIL
 from app.agents.personas import effective_personas
 from app.agents.pool import get_agent_pool
@@ -143,7 +144,7 @@ async def session_personas(session_id: str):
         result = await db.execute(select(SessionModel).where(SessionModel.id == session_id))
         session_model = result.scalar_one_or_none()
         if session_model is None:
-            return JSONResponse({"detail": "session not found"}, status_code=404)
+            return _error(NotFoundError(f"대화 세션을 찾을 수 없습니다: {session_id}"))
         personas = await effective_personas(db, session_id, get_agent_pool())
 
     return {
@@ -240,8 +241,9 @@ class TurnBody(BaseModel):
     attended: bool = False
 
 
-def _error(exc: headless.HeadlessError) -> JSONResponse:
-    return JSONResponse({"error": str(exc)}, status_code=exc.status)
+def _error(exc: MadoError) -> JSONResponse:
+    """도메인 예외를 JSON 오류 응답으로 변환합니다. HTTP 상태 코드는 예외 분류(`MadoError.http_status`)를 따릅니다."""
+    return JSONResponse({"error": exc.user_message}, status_code=exc.http_status)
 
 
 @router.get("/api/sessions")
@@ -253,7 +255,7 @@ async def api_list_sessions(limit: int = 50):
 async def api_create_session(body: NewSessionBody):
     try:
         return await headless.create_session(**body.model_dump())
-    except headless.HeadlessError as exc:
+    except MadoError as exc:
         return _error(exc)
 
 
@@ -261,7 +263,7 @@ async def api_create_session(body: NewSessionBody):
 async def api_start_turn(session_id: str, body: TurnBody):
     try:
         return await headless.start_turn(session_id, body.prompt, attended=body.attended)
-    except headless.HeadlessError as exc:
+    except MadoError as exc:
         return _error(exc)
 
 
@@ -274,7 +276,7 @@ async def api_stop_turn(session_id: str):
 async def api_turn_status(session_id: str):
     try:
         return await headless.turn_status(session_id)
-    except headless.HeadlessError as exc:
+    except MadoError as exc:
         return _error(exc)
 
 
@@ -285,7 +287,7 @@ async def api_turn_result(session_id: str, wait: float = 0):
         if wait > 0:
             await headless.wait_for_turn(session_id, min(wait, 600.0))
         return await headless.turn_result(session_id)
-    except headless.HeadlessError as exc:
+    except MadoError as exc:
         return _error(exc)
 
 

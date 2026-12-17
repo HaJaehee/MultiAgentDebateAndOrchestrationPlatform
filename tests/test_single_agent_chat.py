@@ -13,6 +13,7 @@ from typing import List
 import pytest
 from sqlalchemy import select
 
+from app.common.errors import UserInputError
 from app.services import headless
 from app.agents.base import Agent
 from app.agents.pool import AgentPool
@@ -229,7 +230,7 @@ def test_the_session_card_counts_the_one_agent_that_answers():
 @pytest.mark.asyncio
 async def test_the_api_asks_for_exactly_one_specialist(monkeypatch):
     monkeypatch.setattr(headless, "_clean_agents", lambda agents: ["orchestrator", *(agents or ["coder", "critic"])])
-    with pytest.raises(headless.HeadlessError, match="한 명만"):
+    with pytest.raises(UserInputError, match="한 명만"):
         await headless.create_session(strategy=CHAT)
 
 

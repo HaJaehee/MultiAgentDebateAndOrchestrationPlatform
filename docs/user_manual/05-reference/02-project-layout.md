@@ -66,7 +66,7 @@ app/
 │   ├── timestamps.py                176   발언·턴·보고서 시각 표기 (화면·문서·보고서 공용)
 │   ├── security.py                  782   원격 접속 토큰, 접근 제어 미들웨어
 │   ├── code_diff.py                 234   코드 Diff 연산 엔진 (git diff 파싱, 인라인 단어 강조)
-│   ├── errors.py                     44   예외 분류의 뿌리 MadoError (모든 계층이 올리고 잡음)
+│   ├── errors.py                     76   도메인 예외 분류 체계 및 분류별 응답 매핑 (UI 알림 유형·HTTP 상태 코드)
 │   └── graph_store.py                14   그래프 파일 폴더 위치 data/graphs/ (외부 구동기가 경로로 쓰는 고정 표면)
 ├── mermaid/                               Mermaid → StarUML·HTML 변환 (외부 의존 없음)
 │   ├── lint.py                      491   다이어그램 문법 검사·복구
@@ -187,7 +187,7 @@ app/
 │   ├── graphs/graph_draft.py         279   그래프 작성 프롬프트·응답 읽기·허용 범위 (LLM 을 부르지 않음)
 │   ├── graphs/workflow_builder.py    626   대화로 실행 그래프와 새 에이전트 짜기 (ADR-050)
 │   ├── gates/                             사람이 끼어드는 자리
-│   ├── gates/control.py              699   정지·개입·한도·승인 제어 채널
+│   ├── gates/control.py              701   정지·개입·한도·승인 제어 채널
 │   ├── gates/plan_gate.py            431   계획 승인 규칙 (ADR-028)
 │   ├── gates/tool_gate.py            533   도구 보안 판정을 토론에 붙임
 │   ├── gates/tool_audit.py           120   규칙·모드·고정 보호가 막은 도구 호출 모아 보기
@@ -213,7 +213,8 @@ app/
     ├── expert/events.py             581   이벤트별 화면 반영
     ├── expert/chrome.py             106   머리 줄, 정보 창
     ├── shared/page.py               119   체험·쉬운 화면 공용 틀
-    ├── shared/turn_controls.py      212   턴 시작·재개·정지·한도 결정·승인 카드 답·끼어들기 (세 화면 공용)
+    ├── shared/turn_controls.py      214   턴 시작·재개·정지·한도 결정·승인 응답·개입 (세 화면 공용)
+    ├── shared/notices.py             31   도메인 예외를 UI 알림으로 변환하는 notify_error (전 화면 공용)
     ├── personas_page.py             347   /personas/{id}
     ├── compare_page.py              162   /compare 대화 세션 비교 및 평가
     ├── graph_page.py                430   /graphs/{id} 그래프 편집
@@ -273,6 +274,7 @@ app/
 | 비엔지니어 화면 (홈·대화형 빌더·생각/행동/관찰 단계) | `easy/` — 도구 레이블/안내 문구는 `agents/catalog.py`, 설계도와 도우미 프롬프트는 `agents/draft.py` |
 | 체험·쉬운 화면 공용 틀 | `ui/shared/page.py` · 화면 주소는 `routes.py` |
 | 턴 시작·재개·정지, 한도 결정·승인 카드 답·끼어들기 전달 (세 화면 공용) | `ui/shared/turn_controls.py` |
+| 도메인 예외 분류 및 오류 응답 매핑 (알림 유형·HTTP 상태) | 분류 체계: `common/errors.py` · UI 알림: `ui/shared/notices.py` · REST API: `services/api.py`의 `_error` · MCP 서버: `services/mcp_server.py`의 `_error` |
 | 스킬 (스캔·도구·스크립트 복사) | `agents/skills.py` · 기본 스킬 디렉터리는 루트의 `skills/` |
 | 에이전트 라이브러리 | 읽기·검색·쓰기는 `agents/library.py`, 목록과 복사 확인 창은 `ui/components/agent_library.py`, 로스터 창은 `ui/components/roster/library_dialog.py`, 관리 페이지는 `ui/library_page.py` · 파일은 루트의 `agent_library/` |
 | 산출물 렌더링 | `ui/components/artifact_viewer.py` |

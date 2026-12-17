@@ -27,6 +27,7 @@ from mcp.server.fastmcp import Context, FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.routing import Route
 
+from app.common.errors import MadoError
 from app.services import headless
 from app.agents.pool import get_agent_pool
 from app.orchestration.strategies import DEFAULT_STRATEGY, STRATEGY_MAP
@@ -55,6 +56,11 @@ mado_mcp = FastMCP(
 
 def _strategies() -> str:
     return ", ".join(k for k, v in STRATEGY_MAP.items() if not v.uses_graph_file)
+
+
+def _error(exc: MadoError, **extra: Any) -> Dict[str, Any]:
+    """도메인 예외를 MCP 도구 오류 응답으로 변환합니다. 오류 메시지와 함께 예외 분류에 따른 HTTP 상태 코드를 `http_status` 필드로 포함하여 호출 측이 오류 유형을 구분할 수 있게 합니다."""
+    return {"error": exc.user_message, "http_status": exc.http_status, **extra}
 
 
 @mado_mcp.tool()
@@ -97,8 +103,8 @@ async def start_debate(
             )
             session_id = created["session_id"]
         started = await headless.start_turn(session_id, prompt, attended=False)
-    except headless.HeadlessError as exc:
-        return {"error": str(exc), "strategies": _strategies()}
+    except MadoError as exc:
+        return _error(exc, strategies=_strategies())
     return {**started, "next": "call get_debate_result(session_id, wait_seconds=300)"}
 
 
@@ -107,8 +113,8 @@ async def get_debate_status(session_id: str) -> Dict[str, Any]:
     """토론 세션의 현재 상태를 조회합니다: 진행 중인 경우 현재 페이즈와 진행 메시지, 완료된 경우 최종 턴 상태 반환."""
     try:
         return await headless.turn_status(session_id)
-    except headless.HeadlessError as exc:
-        return {"error": str(exc)}
+    except MadoError as exc:
+        return _error(exc)
 
 
 @mado_mcp.tool()
@@ -131,8 +137,8 @@ async def get_debate_result(session_id: str, wait_seconds: int = 0, ctx: Optiona
                 step += 1
                 await ctx.report_progress(progress=step, message=str(status.get("status_text") or ""))
             await headless.wait_for_turn(session_id, min(POLL_SECONDS, max(0.1, deadline - time.monotonic())))
-    except headless.HeadlessError as exc:
-        return {"error": str(exc)}
+    except MadoError as exc:
+        return _error(exc)
 
 
 @mado_mcp.tool()

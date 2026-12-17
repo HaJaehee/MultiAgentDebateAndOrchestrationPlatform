@@ -9,6 +9,7 @@ from typing import Any, Callable, Dict, Optional
 
 from nicegui import ui
 
+from app.ui.shared.notices import notify_error
 from app.agents.catalog import server_options, skill_options
 from app.agents.draft import SaveRefused
 from app.orchestration.graphs.graph_files import free_graph_id, graph_agent_keys, list_graphs, load_graph, save_graph
@@ -379,7 +380,7 @@ class GraphRowComponent:
                 graph_id=new_graph_id(), running=get_debate_runner().running_sessions(),
             )
         except SaveRefused as exc:
-            ui.notify(str(exc), type="warning", position="bottom-right", multi_line=True)
+            notify_error(exc, position="bottom-right", multi_line=True)
             return False
         if saved.agent_keys:
             # 풀을 다시 채웠으므로 카드·선택 상태를 지금 있는 에이전트에 맞춥니다.

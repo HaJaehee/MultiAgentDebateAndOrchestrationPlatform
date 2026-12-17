@@ -15,6 +15,8 @@ from typing import Any, Awaitable, Callable, Dict, List, Optional
 
 from nicegui import ui
 
+from app.common.errors import UserInputError
+from app.ui.shared.notices import notify_error
 from app.common.security import client_is_local
 from app.orchestration.turns import UnfinishedTurn, unfinished_turn
 
@@ -74,9 +76,9 @@ def answer_tool_approval(
         accepted = runner.resolve_tool_approval(
             session_id, request_id, decision, scope=scope, reason=reason, approver=approver,
         )
-    except ValueError as exc:
-        # 범위가 틀렸거나 지금 호출을 덮지 못합니다. 카드는 남겨 고칠 수 있게 합니다.
-        ui.notify(str(exc), type="warning", multi_line=True, **_notify_kwargs(position))
+    except UserInputError as exc:
+        # 규칙 범위가 유효하지 않거나 현재 호출을 포괄하지 못하는 경우, 사용자가 수정할 수 있도록 카드를 유지합니다.
+        notify_error(exc, position=position, multi_line=True)
         return False
     if not accepted:
         if feed is not None:
@@ -96,9 +98,9 @@ def answer_plan_approval(
             session_id, request_id, decision,
             tasks=tasks, comment=comment, task_comments=task_comments, approver=approver,
         )
-    except ValueError as exc:
-        # 의견 없는 수정 요청이거나 의견이 적힌 승인입니다. 카드는 남겨 고칠 수 있게 합니다.
-        ui.notify(str(exc), type="warning", multi_line=True, **_notify_kwargs(position))
+    except UserInputError as exc:
+        # 의견 없는 수정 요청이거나 의견이 포함된 승인인 경우, 사용자가 수정할 수 있도록 카드를 유지합니다.
+        notify_error(exc, position=position, multi_line=True)
         return False
     if not accepted:
         if feed is not None:

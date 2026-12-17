@@ -57,6 +57,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from sqlalchemy import func, select
 
+from app.common.errors import MadoError
 from app.agents.llm.decision import DecisionQuestion
 from app.agents.llm.caller import LLMCaller
 from app.agents.llm.usage import Usage, format_tokens, tool_context_line
@@ -67,7 +68,7 @@ from app.common.paths import PROJECT_ROOT
 from app.database.models import SessionAgentModel, SessionModel, ToolCallRecordModel, TurnModel
 from app.database.session import get_engine, get_session_factory, init_db
 from app.orchestration.graphs.graph_files import load_graph
-from app.services.headless import HeadlessError, create_session, turn_result
+from app.services.headless import create_session, turn_result
 from app.mcp.pool import get_runtime_pool
 from app.orchestration.memory import context_memory as memory
 from app.orchestration.engine import get_orchestrator_engine
@@ -799,7 +800,7 @@ async def _main(argv: List[str]) -> int:
             print(f"[bench] 결과: {run_dir / 'report.md'}")
         else:
             print(f"[bench] 보고서: {await write_report(args.result)}")
-    except (ValueError, HeadlessError) as exc:
+    except (ValueError, MadoError) as exc:
         print(f"[bench] {exc}", file=sys.stderr)
         return 2
     finally:

@@ -13,6 +13,7 @@ from typing import Awaitable, Callable, Dict, List, Optional, Tuple
 
 from nicegui import ui
 
+from app.ui.shared.notices import notify_error
 from app.agents.host_tools import host_tool_switches
 from app.agents.library import (
     DEFAULT_LIBRARY_FILE,
@@ -191,7 +192,7 @@ class LibraryEditDialog:
             else:
                 await asyncio.to_thread(add_library_agent, file, key, block, new_file=new_file)
         except LibraryError as exc:
-            _notify(str(exc), "warning")
+            notify_error(exc, position="bottom-right", multi_line=True)
             return
         except Exception as exc:  # noqa: BLE001 - 저장 실패로 화면이 죽지 않게
             logger.error("Could not save the library agent %s: %s", key, exc, exc_info=True)
@@ -297,7 +298,7 @@ class LibraryPage:
         try:
             await asyncio.to_thread(remove_library_agent, agent.file, agent.key, expected=agent.block)
         except LibraryError as exc:
-            _notify(str(exc), "warning")
+            notify_error(exc, position="bottom-right", multi_line=True)
             return
         except Exception as exc:  # noqa: BLE001 - 삭제 실패로 화면이 죽지 않게
             logger.error("Could not delete the library agent %s: %s", agent.id, exc, exc_info=True)

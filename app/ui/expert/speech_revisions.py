@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Any, Dict, Optional
 
 from nicegui import ui
 
+from app.ui.shared.notices import notify_error
 from app.config import get_config
 from app.orchestration.speaking import speech_comments, speech_retry
 
@@ -44,7 +45,7 @@ class SpeechRevisions:
                     db, self.page.current_session_id, row.sender_key, message_id=message_id,
                 )
         except speech_retry.SpeechRetryError as exc:
-            ui.notify(str(exc), type="warning", position="bottom-right", multi_line=True)
+            notify_error(exc, position="bottom-right", multi_line=True)
             return None
         agents = self.page.roster_control.roster_agents()
         own = next((a for a in agents if a.key == row.sender_key), None)
@@ -109,7 +110,7 @@ class SpeechRevisions:
             async with self.page.session_factory() as db:
                 saved = await speech_comments.add_comment(db, self.page.current_session_id, message_id, quote, comment)
         except speech_comments.SpeechCommentError as exc:
-            ui.notify(str(exc), type="warning", position="bottom-right", multi_line=True)
+            notify_error(exc, position="bottom-right", multi_line=True)
             return None
         ui.notify(
             "코멘트를 저장했습니다. 이 발언을 쓴 에이전트의 다음 발언에 전달합니다.", type="info", position="bottom-right",
