@@ -9,7 +9,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import List
 
-from app.config import PROJECT_ROOT, active_config_path, get_config
+from app.config import active_config_path, get_config
+from app.common.paths import PROJECT_ROOT
 from app.database.session import sqlite_file_path
 
 

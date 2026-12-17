@@ -1,7 +1,8 @@
 import logging
 from typing import Dict, List, Optional
 from app.agents.base import Agent
-from app.config import ORCHESTRATOR_KEY, AgentConfig, get_config
+from app.config import AgentConfig, get_config
+from app.common.names import ORCHESTRATOR_KEY
 
 logger = logging.getLogger(__name__)
 

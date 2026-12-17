@@ -23,7 +23,8 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 from app.agents.llm.context import tool_schema_tokens
 from app.agents.llm.tools import tools_named_by_guidance
 from app.agents.skills import RUN_TOOL_TAIL
-from app.config import TOOL_LOADING_PREFIX, get_config
+from app.config import get_config
+from app.common.names import TOOL_LOADING_PREFIX
 
 logger = logging.getLogger(__name__)
 

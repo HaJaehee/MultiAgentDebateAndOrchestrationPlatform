@@ -22,7 +22,8 @@ from sqlalchemy import desc, select
 
 from app.agents.llm.usage import Usage
 from app.agents.pool import get_agent_pool
-from app.config import DEFAULT_SUB_DEBATE_ROUNDS, MAX_SUB_DEBATE_ROUNDS, ORCHESTRATOR_KEY, resolve_workspace_dir
+from app.config import DEFAULT_SUB_DEBATE_ROUNDS, MAX_SUB_DEBATE_ROUNDS, resolve_workspace_dir
+from app.common.names import ORCHESTRATOR_KEY
 from app.database.models import ArtifactModel, MessageModel, SessionModel, TurnModel
 from app.database.session import get_session_factory
 from app.common.errors import MadoError

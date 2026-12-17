@@ -29,7 +29,8 @@ from abc import ABC, abstractmethod
 from typing import List, Optional, Set, Tuple
 
 from app.agents.base import Agent
-from app.config import BARE_KEY_PATTERN, ORCHESTRATOR_KEY
+from app.config import BARE_KEY_PATTERN
+from app.common.names import ORCHESTRATOR_KEY
 from app.orchestration.state import DebateState
 
 logger = logging.getLogger(__name__)

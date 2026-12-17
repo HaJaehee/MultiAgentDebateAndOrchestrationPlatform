@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 from typing import Optional
 
-# Load .env file if present
+from app.common.paths import DATA_DIR, PROJECT_ROOT
 
 
 # 설정 파일. JSON 이므로 표준 라이브러리 `json` 만으로 읽고 쓸 수 있습니다 —
@@ -16,9 +16,6 @@ CONFIG_FILENAME = "conf.json"
 EXAMPLE_CONFIG_FILENAME = "conf.example.json"
 
 DEFAULT_CONFIG_PATH = CONFIG_FILENAME
-
-# 프로젝트 루트 = app/ 의 부모. cwd 가 아니라 이 값을 기준으로 삼습니다.
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 # 윈도우의 확장 길이 경로 접두사. `Path.resolve()` 가 이걸 붙인 채로 돌려주는
 # 경우가 있습니다 (특히 아직 만들어지지 않은 폴더). 그대로 두면 `as_uri()` 가
@@ -51,10 +48,8 @@ def resolve_workspace_dir(value: Optional[str] = None) -> Path:
 # data/ — 화면에서 올린 파일이 놓이는 곳
 # ---------------------------------------------------------------------------
 #
-# 작업 공간과 달리 이 폴더는 앱이 소유합니다. 에이전트가 만든 산출물이 아니라,
-# 사람이 설정으로 올린 것(지금은 에이전트 아이콘)만 들어갑니다. cwd 가 아니라
-# run_mado 가 있는 프로젝트 루트를 기준으로 삼아, 어디서 띄우든 같은 곳입니다.
-DATA_DIR = PROJECT_ROOT / "data"
+# 작업 공간과 달리 이 폴더(`common.paths.DATA_DIR`)는 앱이 소유합니다. 사람이 설정으로 올린 것은
+# 에이전트 아이콘만 여기 들어갑니다. cwd 가 아니라 프로젝트 루트를 기준으로 삼아, 어디서 띄우든 같은 곳입니다.
 
 AGENT_ICON_DIR = DATA_DIR / "agent_icons"
 

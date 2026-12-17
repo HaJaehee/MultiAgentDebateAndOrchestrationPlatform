@@ -19,7 +19,8 @@ from app.common.about import APP_VERSION_LABEL, AUTHOR, AUTHOR_EMAIL
 from app.agents.personas import effective_personas
 from app.agents.pool import get_agent_pool
 from app.agents.skills import scan_skills, skills_root
-from app.config import DEFAULT_SUB_DEBATE_ROUNDS, PROJECT_ROOT, get_config, resolve_agent_icon
+from app.config import DEFAULT_SUB_DEBATE_ROUNDS, get_config, resolve_agent_icon
+from app.common.paths import PROJECT_ROOT
 from app.database.models import SessionModel
 from app.database.session import get_session_factory
 from app.services.diagnostics import MAX_CLIENT_REPORT_BYTES, loop_health, parse_client_body, record_client_report

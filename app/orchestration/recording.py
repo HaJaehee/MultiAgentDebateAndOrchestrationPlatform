@@ -15,7 +15,7 @@ from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
 from sqlalchemy import delete, select, update
 
 from app.agents.base import Agent
-from app.config import DATA_DIR
+from app.common.paths import DATA_DIR
 from app.database.models import (
     TURN_FAILED,
     TURN_RUNNING,

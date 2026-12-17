@@ -9,7 +9,7 @@ from nicegui import ui
 
 from app.agents.consultation import PEERS_TOOL_BADGE
 from app.agents.host_tools import assignable_plugin_tools
-from app.config import PEERS_TOOL_PREFIX
+from app.common.names import PEERS_TOOL_PREFIX
 from app.orchestration.roster_service import RosterService
 from app.ui.components.roster.changes import RosterChanges
 from app.ui.components.roster.common import MCP_CHIP_CLASSES, peers_chip_tooltip

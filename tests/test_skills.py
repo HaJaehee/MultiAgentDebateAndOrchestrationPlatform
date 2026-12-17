@@ -659,7 +659,7 @@ def test_the_bundled_script_passes_the_tool_gate_once_staged():
     스크립트 소스 코드에 포함된 문자열도 정적 검사 대상입니다. 건너뛸 디렉터리명으로 `.memory-graphs`를
     명시하기만 해도 '대화별 지식 그래프 조회 시도'로 판정되어 실행이 차단됩니다.
     """
-    from app.config import PROJECT_ROOT
+    from app.common.paths import PROJECT_ROOT
     from app.mcp.policy import ALLOW, Policy, ToolMeta, evaluate, hard_block, profile_call
 
     workspace = PROJECT_ROOT / "workspace"

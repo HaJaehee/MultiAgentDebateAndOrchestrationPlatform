@@ -29,14 +29,9 @@ from app.agents.host_tools import (
     unregister_host_tool,
 )
 from app.agents.pool import AgentPool
-from app.config import (
-    PROJECT_ROOT,
-    RESERVED_SERVER_NAMES,
-    AgentConfig,
-    PluginsConfig,
-    RootConfig,
-    add_mcp_server_to_conf_file,
-)
+from app.config import AgentConfig, PluginsConfig, RootConfig, add_mcp_server_to_conf_file
+from app.common.names import RESERVED_SERVER_NAMES
+from app.common.paths import PROJECT_ROOT
 from app.database.models import MessageModel, SessionModel
 from app.database.session import get_session_factory, init_db
 from app.mcp import protected as protected_module
@@ -357,7 +352,7 @@ def test_tools_cannot_reach_a_plugin_folder_even_inside_a_workspace(tmp_path, mo
 
 
 def test_relative_folders_resolve_against_the_project_root():
-    from app.config import PROJECT_ROOT
+    from app.common.paths import PROJECT_ROOT
 
     assert PluginsConfig().folders == {
         "strategy": PROJECT_ROOT / "strategies", "host_tool": PROJECT_ROOT / "host_tools",

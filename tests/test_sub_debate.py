@@ -20,13 +20,8 @@ from sqlalchemy import select
 from app.common import graph_store
 from app.orchestration import graph_files
 from app.agents.pool import AgentPool
-from app.config import (
-    DEFAULT_SUB_DEBATE_ROUNDS,
-    MAX_SUB_DEBATE_ROUNDS,
-    PEERS_TOOL_PREFIX,
-    AgentConfig,
-    clamp_sub_debate_rounds,
-)
+from app.config import DEFAULT_SUB_DEBATE_ROUNDS, MAX_SUB_DEBATE_ROUNDS, AgentConfig, clamp_sub_debate_rounds
+from app.common.names import PEERS_TOOL_PREFIX
 from app.database.models import LedgerRevisionModel, MessageModel, SessionModel, TurnModel
 from app.database.session import get_session_factory, init_db
 from app.services.export import build_session_markdown

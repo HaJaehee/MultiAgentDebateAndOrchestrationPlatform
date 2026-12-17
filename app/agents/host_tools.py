@@ -43,13 +43,13 @@ from app.agents.consultation import (
 )
 from app.agents.skills import is_skill_tool, run_skill_tool, skill_guidance, skill_tools_for
 from app.agents.llm.tool_loading import is_load_tool, tool_loading_guidance
-from app.config import (
+from app.config import get_config
+from app.common.names import (
     ASK_TOOL_PREFIX,
     PEERS_TOOL_PREFIX,
     RESERVED_SERVER_NAMES,
     SKILL_TOOL_PREFIX,
     TOOL_LOADING_PREFIX,
-    get_config,
 )
 from app.mcp.client import clip_tool_output
 from app.mcp.policy import RISK_LABELS, UNKNOWN, ToolMeta

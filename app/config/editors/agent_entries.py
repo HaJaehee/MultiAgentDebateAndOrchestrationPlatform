@@ -11,9 +11,9 @@ from app.config.schema import (
     DEBATE_STANCES,
     DEFAULT_PEER_TOOL_ITERATIONS,
     INPUT_MODALITIES,
-    ORCHESTRATOR_KEY,
     TOOL_ITERATION_CEILING,
 )
+from app.common.names import ORCHESTRATOR_KEY
 from app.config.editors._base import (
     ConfigEditError,
     _editing,

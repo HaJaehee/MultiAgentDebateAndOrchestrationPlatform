@@ -658,7 +658,7 @@ def test_the_app_writes_its_audit_log_under_data_security(monkeypatch):
 
     monkeypatch.setattr(security, "_control", None)
     control = get_access_control()
-    from app.config import DATA_DIR
+    from app.common.paths import DATA_DIR
 
     assert control.audit is not None
     assert control.audit._target() == DATA_DIR / "security" / "login_audit.jsonl"

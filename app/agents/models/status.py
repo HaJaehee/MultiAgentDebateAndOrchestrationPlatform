@@ -65,7 +65,8 @@ from app.agents.llm.connection import (
 from app.agents.llm.decision import DecisionCaller
 from app.agents.llm.gate import get_llm_gate
 from app.agents.llm.request import LOCAL_API_KEY_PLACEHOLDER
-from app.config import ORCHESTRATOR_KEY, AgentConfig, DecisionLLMConfig, RootConfig, get_config
+from app.config import AgentConfig, DecisionLLMConfig, RootConfig, get_config
+from app.common.names import ORCHESTRATOR_KEY
 
 logger = logging.getLogger(__name__)
 

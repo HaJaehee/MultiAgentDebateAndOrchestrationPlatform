@@ -63,7 +63,7 @@ _IDLE_FRAMES = ("select", "_select", "_poll", "poll", "wait")
 
 
 def diagnostics_dir() -> Path:
-    from app.config import DATA_DIR
+    from app.common.paths import DATA_DIR
 
     return DATA_DIR / "diagnostics"
 

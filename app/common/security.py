@@ -297,7 +297,7 @@ _MAX_USER_AGENT = 300
 
 
 def default_audit_path() -> Path:
-    from app.config import DATA_DIR
+    from app.common.paths import DATA_DIR
 
     return DATA_DIR / "security" / AUDIT_FILENAME
 

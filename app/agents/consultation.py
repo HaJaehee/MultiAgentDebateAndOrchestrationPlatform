@@ -35,7 +35,8 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Callable, Dict, Iterator, List, Optional, Sequence, Tuple
 
-from app.config import DEFAULT_PEER_TOOL_ITERATIONS, PEERS_TOOL_PREFIX
+from app.config import DEFAULT_PEER_TOOL_ITERATIONS
+from app.common.names import PEERS_TOOL_PREFIX
 from app.common.events import EventType
 from app.mcp.client import ToolOutput, clip_tool_output
 

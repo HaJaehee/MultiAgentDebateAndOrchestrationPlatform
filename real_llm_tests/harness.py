@@ -344,7 +344,8 @@ class Harness:
     async def _start(self) -> None:
         from functools import partial
 
-        from app.config import PROJECT_ROOT, get_config
+        from app.config import get_config
+        from app.common.paths import PROJECT_ROOT
         from app.database.session import get_engine, get_session_factory, init_db
 
         if Path(PROJECT_ROOT).resolve() != self.root.resolve():

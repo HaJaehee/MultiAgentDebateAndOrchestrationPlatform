@@ -22,7 +22,7 @@ flowchart LR
     MCP["mcp/"]
     Database["database/"]
     Config["config/"]
-    Rules["common/ (tool_rules · events · routes · timestamps …)"]
+    Rules["common/ (paths · names · tool_rules · events · routes · timestamps …)"]
 
     Expert --> Shared
     Trial --> Shared
@@ -48,7 +48,7 @@ flowchart LR
 | `mcp/` | screens, `app.main`, `orchestration/`, `agents/`, NiceGUI |
 | `database/` | screens, `app.main`, `orchestration/`, `agents/`, `mcp/`, NiceGUI |
 | `config/` | everything above it, NiceGUI |
-| `common/tool_rules.py` | any other part of `app/` |
+| `common/` | every other package of `app/` (`config/` included) |
 
 The debate never imports a screen. That is what lets a debate finish in the background after the browser
 tab that started it is gone (see [Engine Lifecycle §4](file:///d:/MultiAgentDebateOrchestration/wiki/orchestration/engine-lifecycle.md)).
@@ -61,7 +61,7 @@ must be listed as a screen, the engine side or one of these layers (`test_every_
 
 | Layer | Packages and modules | May not import |
 | :--- | :--- | :--- |
-| Leaves | `common/` (`about`, `code_diff`, `errors`, `events`, `graph_store`, `routes`, `security`, `timestamps`, `tool_rules`), `mermaid/` (`lint`, `staruml`, `standalone_html`) | screens, `app.main`, `orchestration/`, `agents/`, `mcp/`, `database/`, the two layers below |
+| Leaves | `common/` (`about`, `code_diff`, `errors`, `events`, `graph_store`, `names`, `paths`, `routes`, `security`, `timestamps`, `tool_rules`), `mermaid/` (`lint`, `staruml`, `standalone_html`) | screens, `app.main`, `orchestration/`, `agents/`, `mcp/`, `database/`, `config/`, the two layers below |
 | Engine support | `workdir/` (`files`, `checkpoint`) | screens, `app.main`, `orchestration/`, `agents/`, services |
 | Services above the engine | `services/` (`api`, `bench`, `code_versions`, `diagnostics`, `export`, `headless`, `mcp_server`, `modelcheck`, `plugins`, `session_fork`, `session_ops`, `session_records`) | screens, `app.main` |
 
@@ -203,6 +203,9 @@ hidden by imports inside functions:
   `agents/` may not import `orchestration/`.
 - **Tool rule grammar** — `app/common/tool_rules.py`: `config/schema.py` checks the rules in `conf.json` when it
   loads, `mcp/policy.py` judges calls with them, and `config/` may not import `mcp/`.
+- **Reserved names and the data folder** — `app/common/names.py` (`ORCHESTRATOR_KEY`, the host tool prefixes,
+  `RESERVED_SERVER_NAMES`) and `app/common/paths.py` (`PROJECT_ROOT`, `DATA_DIR`): `config/` checks `conf.json` with
+  the names, and `common/` itself needs the data folder, so neither lives in `config/` (§6.18).
 - **Model connection classification** — `agents/llm/connection.py`: used by `llm/caller.py`, `llm/fallback.py`,
   the model status check and its dialog, which used to import each other.
 - **Agent draft and plain-language catalog** — `agents/draft.py`, `agents/catalog.py`: the expert add-agent
@@ -223,9 +226,9 @@ Listed on 2026-12-16:
 
 | File | Lines | Why it is still whole |
 | :--- | ---: | :--- |
-| `config/schema.py` | 1,135 | The Pydantic models of `conf.json`. Grew past the limit after v1.4.1; not yet reviewed for a split (by section is the obvious cut). |
+| `config/schema.py` | 1,108 | The Pydantic models of `conf.json`. Grew past the limit after v1.4.1; not yet reviewed for a split (by section is the obvious cut). |
 | `mcp/policy.py` | 1,063 | A pure judgement module: everything it decides on comes in as arguments. Only the rule grammar moved out (6.5). |
-| `orchestration/speech.py` | 1,024 | `SpeechRunner` after the split of 6.8. Grew past the limit afterwards; not yet reviewed. |
+| `orchestration/speech.py` | 1,025 | `SpeechRunner` after the split of 6.8. Grew past the limit afterwards; not yet reviewed. One line on 2026-12-17 from the import split of §6.18. |
 
 `ui/components/chat_feed/cards.py` (1,070 lines) was split the same day instead of being listed (§6.9).
 `config/editors.py` was listed at 1,132 lines and split into a package later the same day (§6.13).
@@ -599,4 +602,22 @@ What differs per screen is one `TurnTexts` (`TURN_TEXTS` in each page module): t
 and the notice position. Attaching the screen to the run (`RunBinding.attach`) and the screen's own state (tabs, phase,
 counters, the MCP lock) stay in the screen, after the helper returns. Five broad `except` left the screens and two came
 into `turn_controls.py` (`BROAD`, §6.15). Tests: `tests/test_turn_controls.py`.
+
+### 6.18. Reserved names and paths moved out of `config/` (2026-12-17)
+
+`common/` was described as a leaf, but `graph_store` and `security` imported `DATA_DIR` from `app.config`, while
+`config/` imports `common.errors` and `common.tool_rules`: a package cycle. And `app.config` exported names that are not
+settings — the orchestrator key (imported by 28 modules) and the prefixes of the tools the app handles itself — so
+modules that only wanted a name depended on the whole config package (103 importers).
+
+| Moved to | Names | Was in |
+| :--- | :--- | :--- |
+| `app/common/paths.py` | `PROJECT_ROOT`, `DATA_DIR` | `config/paths.py` |
+| `app/common/names.py` | `ORCHESTRATOR_KEY`, `SKILL_TOOL_PREFIX`, `PEERS_TOOL_PREFIX`, `ASK_TOOL_PREFIX`, `TOOL_LOADING_PREFIX`, `RESERVED_SERVER_NAMES` | `config/schema.py` |
+
+- `app.config` no longer exports these names (6.2); every import changed in the same commit (61 files, tests and
+  `real_llm_tests/` included). `config/paths.py` and `config/schema.py` import them from `common/`.
+- `RESERVED_SERVER_NAMES` stays a mutable dict: `agents/host_tools.register_host_tool` still adds plugin prefixes to it.
+- The layering test now forbids every leaf to import `app.config`; the separate rule for `common/tool_rules.py` went
+  into it. The MADOWarGame driver imports none of these names.
 

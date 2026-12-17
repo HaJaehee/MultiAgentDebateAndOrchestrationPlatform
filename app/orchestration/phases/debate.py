@@ -17,7 +17,7 @@ from app.agents.base import Agent
 from app.agents.llm.context import context_budget
 from app.agents.llm.types import LLMUnavailableError
 from app.agents.llm.reasoning import strip_reasoning_trace
-from app.config import ORCHESTRATOR_KEY
+from app.common.names import ORCHESTRATOR_KEY
 from app.common.events import EventType
 from app.orchestration import context_memory as memory, diagnostic_loop, ledger_history, turns
 from app.orchestration.phases.base import PhaseExecutor

@@ -10,14 +10,8 @@ from pydantic import ValidationError
 from app.config.env import resolve_env_vars
 from app.config.loader import get_config, strip_comment_keys
 from app.config.paths import DEFAULT_CONFIG_PATH
-from app.config.schema import (
-    DEBATE_STANCES,
-    ORCHESTRATOR_KEY,
-    AgentConfig,
-    LLMConfig,
-    RootConfig,
-    is_blank,
-)
+from app.config.schema import DEBATE_STANCES, AgentConfig, LLMConfig, RootConfig, is_blank
+from app.common.names import ORCHESTRATOR_KEY
 from app.config.editors._base import (
     ConfigEditError,
     _editing,

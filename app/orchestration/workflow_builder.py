@@ -41,13 +41,8 @@ from app.agents.draft import (
 from app.agents.llm.caller import LLMCaller
 from app.agents.pool import AgentPool, get_agent_pool, reload_agent_pool
 from app.agents.llm.reasoning import strip_reasoning_trace
-from app.config import (
-    DEFAULT_CONFIG_PATH,
-    ORCHESTRATOR_KEY,
-    active_config_path,
-    add_agents_to_conf_file,
-    get_config,
-)
+from app.config import DEFAULT_CONFIG_PATH, active_config_path, add_agents_to_conf_file, get_config
+from app.common.names import ORCHESTRATOR_KEY
 from app.common.errors import ConfigError, UserInputError
 from app.orchestration.graph_files import free_graph_id, save_graph
 from app.orchestration.artifacts import format_roster

@@ -7,7 +7,7 @@ from typing import Any, Dict, List, Optional
 from app.agents.base import Agent
 from app.agents.consultation import PEERS_TOOL_TOOLTIP
 from app.agents.host_tools import host_tool_switches
-from app.config import ORCHESTRATOR_KEY, PEERS_TOOL_PREFIX
+from app.common.names import ORCHESTRATOR_KEY, PEERS_TOOL_PREFIX
 
 
 # 미리보기 칩의 색. 디베이트에서만 진영별로 갈라 칠합니다 — 다른 전략에서는

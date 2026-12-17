@@ -689,7 +689,7 @@ class WorkspaceDownloadError(UserInputError):
 
 
 def download_dir() -> Path:
-    from app.config import DATA_DIR
+    from app.common.paths import DATA_DIR
 
     path = DATA_DIR / "downloads"
     path.mkdir(parents=True, exist_ok=True)

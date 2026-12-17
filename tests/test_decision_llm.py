@@ -36,7 +36,6 @@ from app.agents.llm.caller import LLMCaller
 from app.agents.llm.types import LLMUnavailableError
 from app.agents.pool import AgentPool, get_agent_pool
 from app.config import (
-    PROJECT_ROOT,
     AgentConfig,
     DecisionLLMConfig,
     RootConfig,
@@ -44,6 +43,7 @@ from app.config import (
     read_conf_file,
     set_agent_model_settings_in_conf_file,
 )
+from app.common.paths import PROJECT_ROOT
 from app.database.models import SessionModel
 from app.database.session import get_session_factory, init_db
 from app.orchestration import context_memory as memory

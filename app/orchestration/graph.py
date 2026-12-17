@@ -40,7 +40,7 @@ from typing import Any, Dict, Iterable, List, Literal, Optional, Sequence, Set, 
 
 from pydantic import BaseModel, Field, field_validator
 
-from app.config import ORCHESTRATOR_KEY
+from app.common.names import ORCHESTRATOR_KEY
 from app.common.errors import UserInputError
 
 NodeType = Literal["start", "agent", "merge", "gate", "end"]

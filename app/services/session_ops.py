@@ -48,7 +48,8 @@ from app.database.models import (
 )
 from app.workdir import checkpoint as workspace_checkpoint
 from app.services.code_versions import CodeVersion, speech_code_versions
-from app.config import ORCHESTRATOR_KEY, resolve_workspace_dir
+from app.config import resolve_workspace_dir
+from app.common.names import ORCHESTRATOR_KEY
 from app.mcp.manager import carry_over_memory_graph
 from app.orchestration.session_title import DEFAULT_SESSION_TITLE, title_from_speech
 

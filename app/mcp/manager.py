@@ -10,12 +10,8 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Tuple
 from urllib.parse import urlparse
-from app.config import (
-    MCPServerConfig,
-    PROJECT_ROOT,
-    get_config,
-    resolve_workspace_dir,
-)
+from app.config import MCPServerConfig, get_config, resolve_workspace_dir
+from app.common.paths import PROJECT_ROOT
 from app.mcp.client import (
     MCPClientConnection,
     MCPToolDefinition,

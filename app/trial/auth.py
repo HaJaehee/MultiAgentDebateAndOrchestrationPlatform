@@ -38,7 +38,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.config import DATA_DIR
+from app.common.paths import DATA_DIR
 from app.common.timestamps import as_utc
 from app.trial.models import TrialUserModel
 

@@ -35,7 +35,8 @@ from app.agents.host_tools import (
 from app.agents.llm.caller import LLMCaller
 from app.agents.skills import LOAD_SKILL_TOOL
 from app.agents.llm.tool_loading import LOAD_TOOLS_TOOL
-from app.config import RESERVED_SERVER_NAMES, RootConfig
+from app.config import RootConfig
+from app.common.names import RESERVED_SERVER_NAMES
 from app.mcp.client import clip_tool_output
 from app.mcp.policy import ToolMeta, UNKNOWN, profile_call
 from app.orchestration.control import TurnControl

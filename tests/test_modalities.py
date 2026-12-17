@@ -638,7 +638,7 @@ def test_the_host_asks_for_images_and_a_server_entry_can_refuse():
 
 
 def test_a_confined_sandbox_kernel_is_kept_off_mado_secrets_and_other_conversations():
-    from app.config.paths import PROJECT_ROOT
+    from app.common.paths import PROJECT_ROOT
     from app.mcp import client as client_module
 
     env = client_module.host_server_env()

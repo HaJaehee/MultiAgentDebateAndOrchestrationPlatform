@@ -10,7 +10,8 @@ import hashlib
 import json
 from typing import Any, Dict, Optional, Sequence, Tuple
 
-from app.config import ORCHESTRATOR_KEY, AgentConfig, DecisionLLMConfig, LLMConfig
+from app.config import AgentConfig, DecisionLLMConfig, LLMConfig
+from app.common.names import ORCHESTRATOR_KEY
 
 # 상태: (화면 표기, 색조, 사람이 할 일)
 GLOBAL_USER = "전역 기본값"

@@ -20,7 +20,8 @@ from typing import TYPE_CHECKING, Any, Dict, List, Optional
 from app.agents.base import Agent
 from app.agents.llm.types import LLMUnavailableError
 from app.agents.llm.reasoning import strip_reasoning_trace
-from app.config import DEFAULT_PEER_TOOL_ITERATIONS, PEERS_TOOL_PREFIX
+from app.config import DEFAULT_PEER_TOOL_ITERATIONS
+from app.common.names import PEERS_TOOL_PREFIX
 from app.common.events import EventType
 from app.orchestration import context_memory as memory
 from app.orchestration import ledger_history, observed, turns

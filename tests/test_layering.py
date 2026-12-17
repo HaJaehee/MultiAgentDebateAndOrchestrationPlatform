@@ -58,8 +58,8 @@ ENGINE_SIDE = ("app.orchestration", "app.agents", "app.mcp", "app.database", "ap
 
 # 엔진 바깥 모듈의 세 층. `app/` 에 새 패키지를 만들면 화면·엔진 측·이 세 층 중 하나에 넣습니다
 # (`test_every_top_level_package_is_classified`).
-# 잎: 다른 `app` 패키지를 거의 모르는 작은 도구 (이벤트 이름, 예외 분류, 경로, 시각, 도구 규칙 문법, 접속 토큰,
-# Mermaid 검사·내보내기). 설정(`app.config`)까지만 압니다. 누구나 부릅니다.
+# 잎: 다른 `app` 패키지를 모르는 작은 도구 (이벤트 이름, 예외 분류, 경로, 예약 이름, 시각, 도구 규칙 문법, 접속 토큰,
+# Mermaid 검사·내보내기). 설정(`app.config`)도 잎에 기대므로 잎은 설정을 부르지 않습니다. 누구나 부릅니다.
 LEAVES = ("app.common", "app.mermaid")
 # 엔진 보조: 엔진 측(토론·에이전트)이 부르는 작업 공간 도구 (파일 색인·@언급, 턴 체크포인트). 설정과 MCP 까지만 압니다.
 ENGINE_SUPPORT = ("app.workdir",)
@@ -73,9 +73,6 @@ RULES: Tuple[Tuple[str, Tuple[str, ...]], ...] = (
     ("app.mcp", SCREENS + ("app.main", "app.orchestration", "app.agents")),
     ("app.database", SCREENS + ("app.main", "app.orchestration", "app.agents", "app.mcp")),
     ("app.config", SCREENS + ("app.main", "app.orchestration", "app.agents", "app.mcp", "app.database")),
-    # 도구 규칙 문법은 설정과 도구 보안 판정이 공통으로 의존하는 하위 계층입니다.
-    ("app.common.tool_rules", SCREENS + ("app.main", "app.config", "app.orchestration", "app.agents", "app.mcp",
-                                  "app.database")),
     # 엔진은 조립만 담당합니다. 단계 실행기와 서비스는 엔진을 역참조하지 않습니다.
     ("app.orchestration.phases", ("app.orchestration.engine", "app.orchestration.runner")),
     ("app.orchestration.context", ("app.orchestration.engine", "app.orchestration.phases")),
@@ -97,7 +94,7 @@ RULES: Tuple[Tuple[str, Tuple[str, ...]], ...] = (
     # 엔진 측은 엔진 위 서비스(플러그인 로더 포함)를 부르지 않습니다.
     *((engine, SERVICES) for engine in ENGINE_SIDE),
     # 엔진 바깥 모듈의 세 층.
-    *((leaf, SCREENS + ("app.main", "app.orchestration", "app.agents", "app.mcp", "app.database")
+    *((leaf, SCREENS + ("app.main", "app.orchestration", "app.agents", "app.mcp", "app.database", "app.config")
        + ENGINE_SUPPORT + SERVICES) for leaf in LEAVES),
     *((support, SCREENS + ("app.main", "app.orchestration", "app.agents") + SERVICES)
       for support in ENGINE_SUPPORT),

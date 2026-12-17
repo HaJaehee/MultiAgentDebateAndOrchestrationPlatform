@@ -29,7 +29,8 @@ from app.agents.catalog import GUEST_SERVERS
 from app.agents.draft import AgentDraft, SaveRefused, require_complete
 from app.agents.personas import config_snapshot_of
 from app.agents.pool import AgentPool
-from app.config import ORCHESTRATOR_KEY, AgentConfig
+from app.config import AgentConfig
+from app.common.names import ORCHESTRATOR_KEY
 from app.database.models import MessageModel, SessionAgentModel, SessionModel, ToolCallRecordModel
 from app.easy.catalog import DEMO_AGENT, MAX_GUEST_AGENTS, MAX_RUN_AGENTS, easy_workspace
 from app.easy.models import EasyAgentModel, EasySessionModel

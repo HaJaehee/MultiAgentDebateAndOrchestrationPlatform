@@ -15,7 +15,8 @@ from fastapi import Request
 from fastapi.responses import RedirectResponse
 from nicegui import ui
 
-from app.config import ORCHESTRATOR_KEY, get_config
+from app.config import get_config
+from app.common.names import ORCHESTRATOR_KEY
 from app.database.session import get_session_factory
 from app.common.routes import TRIAL_LOGIN_PATH
 from app.trial.catalog import official_templates

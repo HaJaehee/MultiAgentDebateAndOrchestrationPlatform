@@ -46,7 +46,6 @@ from app.agents.models.status import ModelTarget, collect_targets, probe_kwargs,
 from app.agents.llm.tool_loading import catalog_tool, is_load_tool, tool_loading_guidance
 from app.config import (
     DEFAULT_CONFIG_PATH,
-    ORCHESTRATOR_KEY,
     RootConfig,
     active_config_path,
     get_config,
@@ -54,6 +53,7 @@ from app.config import (
     set_agent_limits_in_conf_file,
     set_tool_loading_enabled_in_conf_file,
 )
+from app.common.names import ORCHESTRATOR_KEY
 
 logger = logging.getLogger(__name__)
 
@@ -876,7 +876,7 @@ def apply_suggestion(
 
 
 def modelcheck_dir() -> Path:
-    from app.config import DATA_DIR
+    from app.common.paths import DATA_DIR
 
     return DATA_DIR / "modelcheck"
 

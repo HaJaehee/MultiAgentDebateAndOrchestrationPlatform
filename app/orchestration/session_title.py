@@ -14,7 +14,7 @@ import re
 from typing import Iterable
 
 from app.agents.llm.reasoning import strip_reasoning_trace
-from app.config import ORCHESTRATOR_KEY
+from app.common.names import ORCHESTRATOR_KEY
 
 DEFAULT_SESSION_TITLE = "New Collaborative Debate"
 API_SESSION_TITLE = "API Debate"

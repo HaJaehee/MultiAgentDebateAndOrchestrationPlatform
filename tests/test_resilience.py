@@ -622,7 +622,8 @@ def test_workspace_paths_are_absolute_and_shared_by_every_server():
 
 
 def test_default_workspace_is_the_project_root_one():
-    from app.config import PROJECT_ROOT, resolve_workspace_dir
+    from app.config import resolve_workspace_dir
+    from app.common.paths import PROJECT_ROOT
 
     assert resolve_workspace_dir(None) == PROJECT_ROOT / "workspace"
     assert resolve_workspace_dir("") == PROJECT_ROOT / "workspace"

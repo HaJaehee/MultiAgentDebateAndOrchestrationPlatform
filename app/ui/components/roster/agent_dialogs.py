@@ -15,12 +15,11 @@ from app.config import (
     DEFAULT_DECISION_TIMEOUT,
     DEFAULT_PEER_TOOL_ITERATIONS,
     INPUT_MODALITIES,
-    ORCHESTRATOR_KEY,
     DecisionLLMConfig,
     LLMConfig,
-    PEERS_TOOL_PREFIX,
     TOOL_ITERATION_CEILING,
 )
+from app.common.names import ORCHESTRATOR_KEY, PEERS_TOOL_PREFIX
 from app.common.errors import UserInputError
 from app.orchestration.roster_service import RosterService
 from app.ui.components.decision_picker import DecisionPicker

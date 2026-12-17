@@ -9,7 +9,7 @@ from nicegui import ui
 from app.agents.consultation import PEERS_TOOL_BADGE, PEERS_TOOL_SUMMARY, PEERS_TOOL_TOOLTIP
 from app.agents.host_tools import HostToolProvider
 from app.agents.skills import Skill
-from app.config import ORCHESTRATOR_KEY, PEERS_TOOL_PREFIX
+from app.common.names import ORCHESTRATOR_KEY, PEERS_TOOL_PREFIX
 
 
 def skill_state_badge(skill: Skill, size: str = "") -> None:

@@ -56,8 +56,10 @@ SQLite WAL 모드가 정상 동작하지 않아(데이터 파일 손상 위험) 
 ```text
 app/
 ├── main.py                          265   조립: FastAPI 서버, lifespan(시작·종료 순서), 화면·라우터·접근 제어, CLI
-├── common/                                잎 계층: 다른 패키지를 거의 모르는 작은 도구 (설정만 읽음)
+├── common/                                잎 계층: 다른 패키지를 모르는 작은 도구 (설정도 이 계층에 기댐)
 │   ├── about.py                      22   앱 이름·버전·저작자 (단일 출처)
+│   ├── paths.py                      16   프로젝트 루트·데이터 폴더 data/
+│   ├── names.py                      36   예약 이름: 오케스트레이터 키, 앱이 직접 처리하는 도구 접두사
 │   ├── routes.py                     22   화면 주소 (체험·쉬운 화면)
 │   ├── events.py                    115   토론 이벤트 이름표 EventType
 │   ├── tool_rules.py                125   도구 보안 규칙 문법 (read(경로) · net(호스트) …)
@@ -89,7 +91,7 @@ app/
 ├── config/
 │   ├── __init__.py                  137   공개 API (앱은 app.config 로 가져다 씀)
 │   ├── env.py                        96   .env 읽기, ${VAR} 치환
-│   ├── paths.py                     124   프로젝트 루트·데이터 폴더·작업 공간·아이콘 저장소
+│   ├── paths.py                     119   conf.json 위치·작업 공간·아이콘 저장소
 │   ├── schema.py                    742   Pydantic 모델과 기본값
 │   ├── loader.py                    101   conf.json 읽기·쓰기, get_config 싱글턴
 │   └── editors/                           UI 수정값을 conf.json에 반영 (주제별 모듈)
@@ -300,7 +302,7 @@ StarUML 변환(`staruml.py`)과 독립 HTML(`standalone_html.py`)로 나눴습�
 ## 의존 방향
 
 ```text
-ui/ · trial/ · easy/  ──▶  orchestration/  ──▶  agents/  ──▶  mcp/  ──▶  config/  ──▶  tool_rules.py
+ui/ · trial/ · easy/  ──▶  orchestration/  ──▶  agents/  ──▶  mcp/  ──▶  config/  ──▶  common/
                                │                   │
                                └──────────────▶  database/
 ```

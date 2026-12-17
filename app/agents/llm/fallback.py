@@ -77,7 +77,8 @@ from app.agents.llm.connection import (
     connection_signature,
     global_entry,
 )
-from app.config import ORCHESTRATOR_KEY, LLMConfig, RootConfig, get_config
+from app.config import LLMConfig, RootConfig, get_config
+from app.common.names import ORCHESTRATOR_KEY
 
 logger = logging.getLogger(__name__)
 

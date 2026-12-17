@@ -15,7 +15,7 @@ def test_target_code_is_mirrored_unchanged(mado):
     if not identity["code_is_target_code"]:
         mado.note("env", f"코드 출처({identity['code']})가 대상({identity['target']})의 app/ 과 다릅니다 — 고친 코드를 대상의 환경으로 돌림")
     mado.check("env", "실행 폴더의 DB 에 묶임", mado.db_path.exists(), mado.db_path)
-    from app.config import PROJECT_ROOT
+    from app.common.paths import PROJECT_ROOT
 
     mado.check("env", "프로젝트 루트가 대상 폴더가 아닌 미러", str(PROJECT_ROOT) != str(mado.target), PROJECT_ROOT)
     mado.note("env", f"대상 {identity['target']} · 모델 {identity['model']} · 패키지 {identity['packages']}")

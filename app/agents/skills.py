@@ -41,13 +41,9 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
-from app.config import (
-    PROJECT_ROOT,
-    SKILL_NAME_PATTERN,
-    SKILL_TOOL_PREFIX,
-    RootConfig,
-    get_config,
-)
+from app.config import SKILL_NAME_PATTERN, RootConfig, get_config
+from app.common.names import SKILL_TOOL_PREFIX
+from app.common.paths import PROJECT_ROOT
 from app.common.errors import UserInputError
 from app.mcp.client import clip_tool_output
 

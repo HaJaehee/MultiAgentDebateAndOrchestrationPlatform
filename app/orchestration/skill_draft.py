@@ -27,7 +27,8 @@ from app.agents.personas import frozen_agents
 from app.agents.pool import get_agent_pool
 from app.agents.llm.reasoning import strip_reasoning_trace
 from app.agents.skills import SkillError, parse_skill_md, skills_root, write_skill
-from app.config import ORCHESTRATOR_KEY, SKILL_NAME_PATTERN, active_config_path, set_skill_enabled_in_conf_file
+from app.config import SKILL_NAME_PATTERN, active_config_path, set_skill_enabled_in_conf_file
+from app.common.names import ORCHESTRATOR_KEY
 from app.database.models import MessageModel, SessionModel, TurnModel
 from app.orchestration import turns
 from app.orchestration.conversation import ConversationMemory

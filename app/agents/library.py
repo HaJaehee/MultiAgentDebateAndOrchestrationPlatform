@@ -32,8 +32,6 @@ from pydantic import ValidationError
 from app.config import (
     BARE_KEY_PATTERN,
     DEBATE_STANCES,
-    ORCHESTRATOR_KEY,
-    PROJECT_ROOT,
     SKILL_NAME_PATTERN,
     AgentConfig,
     join_text_lines,
@@ -41,6 +39,8 @@ from app.config import (
     strip_comment_keys,
     write_conf_file,
 )
+from app.common.names import ORCHESTRATOR_KEY
+from app.common.paths import PROJECT_ROOT
 from app.common.errors import UserInputError
 
 logger = logging.getLogger(__name__)

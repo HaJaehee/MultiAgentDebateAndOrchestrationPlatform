@@ -26,7 +26,7 @@ from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable, Dict, Iterator, List, Optional, Tuple
 
 from app.agents.consultation import current_consultation_scope
-from app.config import ASK_TOOL_PREFIX, ORCHESTRATOR_KEY
+from app.common.names import ASK_TOOL_PREFIX, ORCHESTRATOR_KEY
 
 ASK_USER_TOOL = f"{ASK_TOOL_PREFIX}__ask_user"
 MAX_QUESTIONS_PER_TURN = 3

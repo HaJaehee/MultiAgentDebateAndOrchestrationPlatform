@@ -37,7 +37,7 @@ Python의 `sorted()` 함수는 안정 정렬(Stable Sort)을 보장하므로, �
 현재 소스 코드 전체에서 특정 에이전트 키가 직접 참조되는 곳은 다음 단 한 줄뿐입니다:
 
 ```python
-ORCHESTRATOR_KEY = "orchestrator"   # 토론 라운드 외부에서 동작 (계획 수립과 최종 합성 전담)
+ORCHESTRATOR_KEY = "orchestrator"   # app/common/names.py — 토론 라운드 외부에서 동작 (계획 수립과 최종 합성 전담)
 ```
 
 이는 특정 페르소나 역할을 지칭하는 것이 아니라, 라운드 외부에서 계획 수립과 최종 합성을 전담하는 **시스템 구조적 역할자**를 분리하기 위한 식별자입니다.

@@ -67,7 +67,7 @@ def test_a_missing_file_removes_what_dotenv_had_given(tmp_path):
 
 
 def test_the_workspace_stays_absolute_across_reloads(tmp_path):
-    from app.config import PROJECT_ROOT
+    from app.common.paths import PROJECT_ROOT
 
     dotenv = tmp_path / ".env"
     _write(dotenv, WORKSPACE_DIR="./ws-a")

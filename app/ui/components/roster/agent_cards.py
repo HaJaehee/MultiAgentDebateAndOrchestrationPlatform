@@ -8,7 +8,8 @@ from nicegui import ui
 
 from app.agents.base import Agent
 from app.agents.media import MODALITY_LABELS
-from app.config import DEBATE_STANCES, ORCHESTRATOR_KEY
+from app.config import DEBATE_STANCES
+from app.common.names import ORCHESTRATOR_KEY
 from app.orchestration.roster_service import RosterService
 from app.orchestration.strategies import STRATEGY_MAP, resolve_strategy_name
 from app.ui.components.roster.changes import RosterChanges

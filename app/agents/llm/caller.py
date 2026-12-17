@@ -40,7 +40,7 @@ from app.agents.media import (
     fit_attachments, materialize_attachments, note_sent, with_attachments, without_attachments,
 )
 from app.agents.llm.tool_loading import plan_shelf
-from app.config import ORCHESTRATOR_KEY
+from app.common.names import ORCHESTRATOR_KEY
 from app.mcp.manager import MCPManager
 from app.mcp.pool import get_runtime_pool
 

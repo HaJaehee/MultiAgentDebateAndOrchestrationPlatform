@@ -11,7 +11,8 @@ from typing import Any, Dict, List, Optional, Set
 
 from app.agents.base import Agent
 from app.agents.pool import AgentPool
-from app.config import DEFAULT_SUB_DEBATE_ROUNDS, ORCHESTRATOR_KEY, clamp_sub_debate_rounds
+from app.config import DEFAULT_SUB_DEBATE_ROUNDS, clamp_sub_debate_rounds
+from app.common.names import ORCHESTRATOR_KEY
 from app.orchestration.roster_service import agent_admin_lock_reason
 from app.orchestration.state import DebateState
 from app.orchestration.strategies import (

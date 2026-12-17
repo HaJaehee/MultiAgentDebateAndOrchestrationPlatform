@@ -7,7 +7,7 @@
 
 from pathlib import Path
 
-from app.config import DATA_DIR
+from app.common.paths import DATA_DIR
 
 
 def graphs_dir() -> Path:

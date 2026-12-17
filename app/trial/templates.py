@@ -36,14 +36,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.personas import config_snapshot_of
 from app.agents.pool import AgentPool
-from app.config import (
-    ORCHESTRATOR_KEY,
-    PROJECT_ROOT,
-    AgentConfig,
-    join_text_lines,
-    read_conf_file,
-    strip_comment_keys,
-)
+from app.config import AgentConfig, join_text_lines, read_conf_file, strip_comment_keys
+from app.common.names import ORCHESTRATOR_KEY
+from app.common.paths import PROJECT_ROOT
 from app.database.models import SessionAgentModel, SessionModel
 from app.common.errors import ConfigError, UserInputError
 from app.trial.models import TrialSessionModel

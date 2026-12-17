@@ -10,7 +10,7 @@ from typing import Callable, Coroutine, List, Optional
 
 from nicegui import ui
 
-from app.config import ORCHESTRATOR_KEY
+from app.common.names import ORCHESTRATOR_KEY
 from app.orchestration import ledger_edit, ledger_history
 from app.orchestration.ledger_edit import LedgerItem, LedgerSection
 from app.orchestration.roster_service import RosterService

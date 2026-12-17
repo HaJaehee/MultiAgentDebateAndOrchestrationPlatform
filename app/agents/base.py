@@ -5,8 +5,6 @@ from urllib.parse import quote
 from pydantic import BaseModel, Field
 from app.config import (
     DEFAULT_DEBATE_PRIORITY,
-    ORCHESTRATOR_KEY,
-    PROJECT_ROOT,
     AgentConfig,
     DecisionLLMConfig,
     PeerConsultationConfig,
@@ -14,6 +12,8 @@ from app.config import (
     resolve_agent_icon,
     system2_endpoint_known,
 )
+from app.common.names import ORCHESTRATOR_KEY
+from app.common.paths import PROJECT_ROOT
 
 logger = logging.getLogger(__name__)
 

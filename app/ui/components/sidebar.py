@@ -14,7 +14,7 @@ from app.services.export import build_session_markdown, safe_filename
 from app.common.timestamps import to_local, as_utc
 from app.orchestration.graph_files import graph_agent_keys
 from app.orchestration.runner import get_debate_runner
-from app.config import ORCHESTRATOR_KEY
+from app.common.names import ORCHESTRATOR_KEY
 from app.common.events import TURN_END_EVENTS, EventType
 from app.orchestration.strategies import get_strategy
 from app.orchestration.turn_run import WaitingRequest
