@@ -445,7 +445,7 @@ Remote viewers can read the tab, as they can already read every conversation wit
 
 ## 9. Configuration Reference
 
-See [conf.json Reference](../configuration/conf-json-reference.md#tool_security). Rule strings are
+See [conf.json Reference](../configuration/conf-json-reference.md#26-tool_security-object). Rule strings are
 validated when the config loads; a bad line fails the load with every problem listed.
 
 ---

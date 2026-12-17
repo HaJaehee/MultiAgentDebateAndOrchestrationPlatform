@@ -737,7 +737,7 @@ websocket is not re-checked when a cookie reaches its 7-day expiry; the next rec
 **Proxies on the same PC (v2.3).** A loopback request carrying a proxy header (`X-Forwarded-For`,
 `Forwarded`, `Tailscale-User-Login`, …) is handled as remote and needs the token, and the "only at the
 server PC" checks use `client_is_local()` instead of the bare address. See
-[Phone Pages §2](mobile.md#2-proxy-guard-appsecuritypy).
+[Phone Pages §2](mobile.md#2-proxy-guard-appcommonsecuritypy).
 
 ### 1.3.7. Math (v1.1.2)
 
