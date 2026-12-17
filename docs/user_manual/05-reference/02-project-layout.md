@@ -213,9 +213,13 @@ app/
 └── ui/
     ├── run_binding.py                94   화면이 토론에 붙는 구독 (세 화면 공용)
     ├── attention.py                 307   승인 대기 알림: 탭 제목, 데스크톱 알림, 모든 대화 감시
-    ├── expert/page.py               885   전문가 화면 ExpertPage
-    ├── expert/events.py             581   이벤트별 화면 반영
-    ├── expert/chrome.py             106   머리 줄, 정보 창
+    ├── expert/page.py               334   전문가 화면 ExpertPage: 부품 조립, 대화 옮겨 다니기
+    ├── expert/session_view.py       247   대화 하나 다시 그리기, 설정·도구 규칙·장부 저장
+    ├── expert/turn_control.py       283   보내기·개입·정지·긴급 종료, 승인·질문 답, 끊긴 턴
+    ├── expert/turn_tools.py          62   결론 카드의 분기·스킬 초안·바꾼 파일·코드 버전
+    ├── expert/mentions.py            82   @언급 제안·해석, 업로드
+    ├── expert/events.py             612   이벤트별 화면 반영
+    ├── expert/chrome.py             135   머리 줄, 정보 창
     ├── shared/page.py               119   체험·쉬운 화면 공용 틀
     ├── shared/turn_controls.py      214   턴 시작·재개·정지·한도 결정·승인 응답·개입 (세 화면 공용)
     ├── shared/notices.py             31   도메인 예외를 UI 알림으로 변환하는 notify_error (전 화면 공용)
@@ -274,7 +278,7 @@ app/
 | 발언 카드 모양 | `ui/components/chat_feed/cards.py` |
 | 에이전트 카드 색·아이콘 | `agents/base.py` (해석·폴백) · `ui/components/agent_appearance.py` (편집기) |
 | 로스터 컨트롤 | `ui/components/roster/` (조립은 `control.py`, 값과 선택 규칙은 `state.py`, 대화 설정은 `session_settings.py`, conf.json 편집 화면은 `agent_admin.py`, 에이전트 추가 대화상자는 `add_agent_dialog.py`) · conf.json 쓰기와 잠금 규칙은 `orchestration/roster_service.py` |
-| 전문가 화면 배치·동작 | `ui/expert/page.py` |
+| 전문가 화면 배치·동작 | 조립은 `ui/expert/page.py` · 대화 불러오기·설정 저장은 `session_view.py` · 턴 제어는 `turn_control.py` · 결론 카드 도구는 `turn_tools.py` · @언급은 `mentions.py` |
 | 비엔지니어 화면 (홈·대화형 빌더·생각/행동/관찰 단계) | `easy/` — 도구 레이블/안내 문구는 `agents/catalog.py`, 설계도와 도우미 프롬프트는 `agents/draft.py` |
 | 체험·쉬운 화면 공용 틀 | `ui/shared/page.py` · 화면 주소는 `routes.py` |
 | 턴 시작·재개·정지, 한도 결정·승인 카드 답·끼어들기 전달 (세 화면 공용) | `ui/shared/turn_controls.py` |

@@ -598,14 +598,14 @@ class ExpertEventView:
                 "'이어서 진행'을 누르시면 같은 계획으로 승인 카드가 다시 열립니다.",
                 type="warning", position="bottom-right", close_button="확인", timeout=0,
             )
-            await self.page.refresh_unfinished_turn()
+            await self.page.turn_control.refresh_unfinished()
         elif status == "failed":
             error = event.get("error") or "알 수 없는 오류"
             self.page.chat_feed.set_busy(False, f"오류로 인하여 중단되었습니다: {error}", "Error")
             ui.notify(f"토론 실행 중 오류가 발생하였습니다: {error}", type="negative")
             # 멈춘 턴은 "실패" 로 기록됩니다. 이어 가거나 마무리하거나 버릴 수 있게
             # 안내 줄을 다시 띄웁니다.
-            await self.page.refresh_unfinished_turn()
+            await self.page.turn_control.refresh_unfinished()
         elif status == "cancelled":
             self.page.chat_feed.set_busy(False, "토론이 취소되었습니다.", "Cancelled")
         else:

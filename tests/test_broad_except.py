@@ -104,7 +104,7 @@ BROAD: Dict[str, int] = {
     "app/ui/components/sidebar.py": 4,
     "app/ui/components/skill_draft_dialog.py": 1,
     "app/ui/components/workspace_download.py": 1,
-    "app/ui/expert/page.py": 1,
+    "app/ui/expert/turn_control.py": 1,
     "app/ui/graph_page.py": 1,
     "app/ui/library_page.py": 3,
     "app/ui/math_markdown.py": 3,

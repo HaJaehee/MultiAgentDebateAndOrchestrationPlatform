@@ -87,7 +87,7 @@ def order_preview_note(strategy: Any, speakers: List[Agent], parallel_limit: int
 
 
 class RosterState:
-    """이 화면의 로스터가 들고 있는 값. 저장은 화면(`ExpertPage.on_config_changed`)이 합니다."""
+    """이 화면의 로스터가 들고 있는 값. 저장은 화면(`SessionView.on_config_changed`)이 합니다."""
 
     agent_pool: AgentPool
     # 이 대화의 참여 여부 (에이전트 키 → 켜짐). 비워 두면 풀의 에이전트를 전부 켭니다.

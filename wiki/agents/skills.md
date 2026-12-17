@@ -229,7 +229,7 @@ specialist.
 | **Kept with the turn.** The pairs are stored in `TurnModel.config.skill_designations`. | An interrupted turn continues with them ([Turn Recovery](../orchestration/turn-recovery.md)). |
 | **Interjections too.** A designation in a message sent during the debate applies to the remaining speeches and is added to the turn record. | The input bar is the same box in both cases. |
 
-The designations travel as data, not only as text: `with_references()` returns them next to the expanded message
+The designations travel as data, not only as text: `Mentions.with_references()` returns them next to the expanded message
 and the main screen passes them to `runner.start(…, skill_designations=…)` or `runner.interject(…)`. The engine
 does not parse them out of the message, so a typed `[@참조]` block cannot grant a skill, and the trial server —
 which passes none — still gives its participants no skills. The reference block still carries a `지정한 스킬`

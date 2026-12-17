@@ -386,7 +386,7 @@ class SessionRecord:
 
 async def read_session_record(db, sid: str, pool: Any) -> SessionRecord:
     """대화 설정과 참여 에이전트, 피드 발언, 턴마다 결론 카드와 바꾼 파일 수, 결정 장부 개정 이력과 수렴으로 끝난
-    라운드, 산출물을 한 번에 읽습니다 (`ExpertPage.load_session_state`). 진행 중인 토론의 스냅샷을 합치는 일은
+    라운드, 산출물을 한 번에 읽습니다 (`SessionView.load`, `app/ui/expert/session_view.py`). 진행 중인 토론의 스냅샷을 합치는 일은
     화면 쪽이 합니다."""
     record = SessionRecord()
     session = (await db.execute(select(SessionModel).where(SessionModel.id == sid))).scalar_one_or_none()

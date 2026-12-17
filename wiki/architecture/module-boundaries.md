@@ -660,7 +660,7 @@ which already carried the approval-card answers:
 | `request_stop` | Ask the runner to stop; if nothing is running, release the feed's stopping state. |
 | `answer_decision` | Hand the limit-bar answer over; a late one drops the bar and says so. |
 
-What differs per screen is one `TurnTexts` (`TURN_TEXTS` in each page module): the sentences, the error and idle badges,
+What differs per screen is one `TurnTexts` (`TURN_TEXTS` in each screen's module; the expert screen's is in `ui/expert/turn_control.py`): the sentences, the error and idle badges,
 and the notice position. Attaching the screen to the run (`RunBinding.attach`) and the screen's own state (tabs, phase,
 counters, the MCP lock) stay in the screen, after the helper returns. Five broad `except` left the screens and two came
 into `turn_controls.py` (`BROAD`, §6.15). Tests: `tests/test_turn_controls.py`.

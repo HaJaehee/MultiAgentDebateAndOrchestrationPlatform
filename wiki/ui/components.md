@@ -533,7 +533,7 @@ the path. See [Multimodal Input](../agents/multimodal-input.md).
    to the browser.
 3. `MadoMention.show(id, seq, items)` renders a fixed-position list above the input; answers with an
    old `seq` are dropped.
-4. On send — a new turn or an interjection — `with_references()` in `app.py` runs `expand_mentions()`
+4. On send — a new turn or an interjection — `Mentions.with_references()` (`app/ui/expert/mentions.py`) runs `expand_mentions()`
    and appends a `[@참조]` block with the workspace's absolute path, each file's relative path and size
    (plus "read only the parts you need" at 1 MB or more), folders, named specialists and designated
    skills. Anything dropped is reported with a warning toast. The skill designations are also returned
@@ -943,7 +943,7 @@ The plan is `docs/feature_ui_upgrade.md` §3.
   `chat_feed.common.reveal_js`, which waits until the unfolded panels have their height (§1.3.14). A round chip opens that round's group and scrolls to
   it (`CardTimeline.reveal_round`, §1.3.14); `ChatFeed` wires this when round groups are on.
 - **Wiring.** `ChatFeed(FeedActions(on_open_ledger=...), show_ledger_strip=True)` only on the expert page; trial and beginner pages
-  show the ledger as before. `load_session_state` reads `ledger_history.load_revisions` and the turns that ended on
+  show the ledger as before. `SessionView.load` reads `ledger_history.load_revisions` and the turns that ended on
   convergence (both through `read_session_record` in `app/services/session_records.py`). Revisions are saved during the turn, so a page opened mid-turn has this turn's rounds too, and a
   reattached page learns about synthesis from the runner snapshot's new `phase`. `ExpertEventView` adds the revision on
   `ledger_updated`, sets `합성 …` on `status_changed` with `synthesizing`, and clears it on `ledger_update_failed`,

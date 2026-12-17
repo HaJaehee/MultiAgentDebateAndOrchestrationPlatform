@@ -141,7 +141,7 @@ flowchart TD
 
 ### 4.7. User Interface Subsystem ([app/ui/](file:///d:/MultiAgentDebateOrchestration/app/ui/))
 - Built with NiceGUI on Quasar/Vue components; real-time updates over WebSockets without page reloads.
-- The expert page lives in [ui/expert/](file:///d:/MultiAgentDebateOrchestration/app/ui/expert/page.py): `page.py` (`ExpertPage`), `events.py` (one handler per debate event), `chrome.py` (header and about dialog).
+- The expert page lives in [ui/expert/](file:///d:/MultiAgentDebateOrchestration/app/ui/expert/page.py): `page.py` (`ExpertPage`: builds the parts, wires them, moves between conversations), `session_view.py` (`SessionView`: redraw one conversation, save its settings, tool rules and ledger edits), `turn_control.py` (`TurnControl`: send, interject, stop, abort, answers to approvals and questions, resume or discard an interrupted turn), `turn_tools.py` (`TurnTools`: the closing card's fork, skill draft, changed files and code versions), `mentions.py` (`Mentions`: @ suggestions, references and uploads), `speech_revisions.py` (`SpeechRevisions`), `events.py` (one handler per debate event), `chrome.py` (header and about dialog). The feature objects take the page and read its parts; none of them inherits from another.
 - Every screen (expert, trial, beginner) attaches to a running debate through [`RunBinding`](file:///d:/MultiAgentDebateOrchestration/app/ui/run_binding.py); closing the page drops the subscription, never the debate.
 - Components:
   - [SessionSidebar](file:///d:/MultiAgentDebateOrchestration/app/ui/components/sidebar.py): session history, creation, and deletion.

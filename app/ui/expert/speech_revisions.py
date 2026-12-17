@@ -89,7 +89,7 @@ class SpeechRevisions:
         self.page.chat_feed.set_single_speech(False)
         if not self.page.current_session_id:
             return
-        await self.page.load_session_state(self.page.current_session_id)
+        await self.page.session_view.load(self.page.current_session_id)
         self.page.chat_feed.reveal_message(event["retry_target"])
         if event.get("status") == "failed":
             error = event.get("error") or "알 수 없는 오류"

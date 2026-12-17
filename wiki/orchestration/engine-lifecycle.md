@@ -160,9 +160,9 @@ one browser client, and that had two consequences:
 The runner never touches NiceGUI. The task is created with `asyncio.create_task`, which
 starts with an empty `Slot` stack, so UI elements cannot be created from it even by mistake.
 
-On the UI side ([`app/ui/expert/page.py`](file:///d:/MultiAgentDebateOrchestration/app/ui/expert/page.py)):
+On the UI side ([`app/ui/expert/session_view.py`](file:///d:/MultiAgentDebateOrchestration/app/ui/expert/session_view.py)):
 
-- `load_session_state()` reads the conversation once through the `SessionRecords` controller (`read_session_record()` in
+- `SessionView.load()` reads the conversation once through the `SessionRecords` controller (`read_session_record()` in
   [`app/services/session_records.py`](file:///d:/MultiAgentDebateOrchestration/app/services/session_records.py):
   settings and frozen roster, feed messages, each turn's closing card and changed-file count, ledger revisions,
   converged rounds, artifacts; no UI, `tests/test_session_record.py`). It then merges in the run's snapshot messages
