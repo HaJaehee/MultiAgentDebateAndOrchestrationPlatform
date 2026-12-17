@@ -12,6 +12,7 @@
 사라집니다.
 """
 
+import gc
 from types import SimpleNamespace
 
 import pytest
@@ -32,6 +33,12 @@ class _FakeContainer:
 
     def clear(self) -> None:
         self.cleared += 1
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_exc):
+        return False
 
 
 async def _sidebar() -> SessionSidebar:
@@ -129,3 +136,26 @@ async def test_notify_is_dropped_when_the_page_is_gone(monkeypatch):
     sidebar.container.is_deleted = True
     sidebar._notify("사라진 뒤")
     assert len(sent) == 1, "사라진 페이지에는 알리지 않습니다"
+
+
+@pytest.mark.asyncio
+async def test_notify_after_the_list_was_redrawn_still_arrives(ui_page):
+    """이어가기는 목록을 다시 그린 뒤 알립니다. 누른 단추가 지워져도 알림은 가야 합니다."""
+    from nicegui import ui
+
+    sidebar = await _sidebar()
+    with ui_page:
+        sidebar.container = ui.column()
+        with sidebar.container:
+            button = ui.button("이어가기")
+    sent = []
+    ui_page.outbox.enqueue_message = lambda kind, data, _target: sent.append((kind, data["message"]))
+
+    slot = button.default_slot  # 클릭 처리기가 도는 슬롯. 단추는 약한 참조로만 붙듭니다.
+    del button
+    with slot:
+        sidebar.container.clear()  # refresh_list 가 카드를 지우고 다시 그림
+        gc.collect()
+        sidebar._notify("이어갑니다", type="positive")
+
+    assert sent == [("notify", "이어갑니다")]

@@ -193,9 +193,15 @@ class SessionSidebar:
         return self.container is not None and not self.container.is_deleted
 
     def _notify(self, *args, **kwargs) -> None:
-        """페이지가 아직 있을 때만 알립니다. 없으면 조용히 버립니다."""
+        """페이지가 아직 있을 때만 알립니다. 없으면 조용히 버립니다.
+
+        알림은 목록 상자(`container`) 안에서 보냅니다. `ui.notify` 는 지금 슬롯으로 페이지를 찾는데,
+        카드 단추에서 시작한 처리기의 슬롯은 그 단추 것입니다. `refresh_list` 가 목록을 다시 그리면 그
+        단추가 지워져, 이어가기 뒤의 알림이 "parent element … has been deleted" 로 사라졌습니다.
+        """
         if self.alive:
-            ui.notify(*args, **kwargs)
+            with self.container:
+                ui.notify(*args, **kwargs)
 
     def build_ui(self) -> ui.left_drawer:
         self.drawer = ui.left_drawer(value=True, elevated=True).classes(
