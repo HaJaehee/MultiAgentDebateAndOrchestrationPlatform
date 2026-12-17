@@ -34,7 +34,7 @@ from app.agents.llm.prompt_cache import (
 )
 from app.agents.pool import AgentPool
 from app.config import AgentConfig, LLMConfig
-from app.config.schema import RootConfig
+from app.config.schema.root import RootConfig
 from app.database.models import SessionModel
 from app.database.session import get_session_factory, init_db
 from app.orchestration.context import EngineContext

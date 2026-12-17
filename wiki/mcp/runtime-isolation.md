@@ -150,7 +150,7 @@ Deliberately **not** set:
 
 A second manager is useless if the first one keeps rewriting global state.
 
-- [`RootConfig.mcp_servers_for_workspace()`](file:///d:/MultiAgentDebateOrchestration/app/config/schema.py)
+- [`RootConfig.mcp_servers_for_workspace()`](file:///d:/MultiAgentDebateOrchestration/app/config/schema/root.py)
   used to assign `os.environ["WORKSPACE_DIR"]` so child processes would inherit it. With
   more than one runtime, whichever call came last overwrote every other runtime's path.
   It now passes the workspace through `resolve_env_vars(..., overrides)` and writes

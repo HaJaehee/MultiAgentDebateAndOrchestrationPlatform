@@ -10,7 +10,7 @@ from pydantic import ValidationError
 
 from app.config.env import resolve_env_vars
 from app.config.paths import DEFAULT_CONFIG_PATH
-from app.config.schema import RootConfig
+from app.config.schema.root import RootConfig
 from app.common.errors import ConfigError
 
 

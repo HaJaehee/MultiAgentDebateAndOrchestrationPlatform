@@ -122,7 +122,7 @@ Defines system-wide defaults. Any agent that does not explicitly set an attribut
 | `extra_headers` | `dict` | `{}` | Custom HTTP headers sent with every LLM request (e.g. gateway auth). |
 | `extra_body` | `dict` | `{}` | Custom JSON body fields sent with requests. |
 
-#### Inheritance Rules ([app/config/schema.py](file:///d:/MultiAgentDebateOrchestration/app/config/schema.py))
+#### Inheritance Rules ([app/config/schema/llm.py](file:///d:/MultiAgentDebateOrchestration/app/config/schema/llm.py), `apply_llm_defaults`)
 - If an agent leaves an inheritable field empty or whitespace-only (e.g., `${LLM_API_BASE}` with no value in the environment), the field resolves to `None` and inherits from `llm`.
 - Setting any alias in an alias group (e.g., `api_base`, `api_url`, `base_url`) overrides the entire group.
 
@@ -314,7 +314,7 @@ Full design: [Project Instructions](../agents/project-instructions.md).
 
 ## 3. Live Mode vs. Unconfigured Agents
 
-Each agent computes an `is_live` property dynamically ([app/config/schema.py](file:///d:/MultiAgentDebateOrchestration/app/config/schema.py)):
+Each agent computes an `is_live` property dynamically ([app/config/schema/agent.py](file:///d:/MultiAgentDebateOrchestration/app/config/schema/agent.py)):
 
 ```python
 @property

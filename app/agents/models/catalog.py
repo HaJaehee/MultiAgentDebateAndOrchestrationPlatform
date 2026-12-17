@@ -49,7 +49,7 @@ import httpx
 
 from app.agents.llm.decision import build_systemone_urls
 from app.config import DEFAULT_JEV_API_BASE, DecisionLLMConfig, LLMConfig, decision_env_prefix, resolve_env_vars
-from app.config.schema import is_blank
+from app.config.schema.llm import is_blank
 
 logger = logging.getLogger(__name__)
 

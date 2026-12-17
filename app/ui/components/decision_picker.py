@@ -44,7 +44,7 @@ from app.config import (
     decision_env_prefix,
     resolve_env_vars,
 )
-from app.config.schema import is_blank
+from app.config.schema.llm import is_blank
 from app.common.errors import UserInputError
 from app.ui.components.model_choice import CUSTOM_MODEL, CUSTOM_MODEL_LABEL, ListedModelPicker, Lister, Prober
 

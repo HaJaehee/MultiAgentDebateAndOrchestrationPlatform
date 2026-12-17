@@ -34,7 +34,7 @@ from app.agents.base import AGENT_STYLE_MAP, Agent
 from app.agents.pool import AgentPool
 from app.agents.llm.tool_loading import LOAD_TOOLS_TOOL, ToolShelf
 from app.config import AgentConfig, load_config, read_conf_file
-from app.config.schema import DEBATE_STANCES
+from app.config.schema.agent import DEBATE_STANCES
 from app.database.models import MessageModel, SessionModel, ToolCallRecordModel, TurnModel
 from app.database.session import get_session_factory, init_db
 from app.common.events import EventType

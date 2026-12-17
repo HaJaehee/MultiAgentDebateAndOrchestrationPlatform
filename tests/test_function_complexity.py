@@ -46,7 +46,7 @@ COMPLEX: Dict[str, int] = {
     "app/services/bench.py:write_report": 31,
     "app/common/code_diff.py:parse_unified": 28,
     "app/config/editors/sections.py:add_mcp_server_to_conf_file": 27,
-    "app/config/schema.py:RootConfig.apply_llm_defaults": 24,
+    "app/config/schema/llm.py:apply_llm_defaults": 24,
     "app/easy/loop.py:LoopTimeline.apply": 26,
     "app/easy/pages/session.py:EasySessionScreen._steps": 23,
     "app/easy/pages/session.py:EasySessionScreen.apply": 25,

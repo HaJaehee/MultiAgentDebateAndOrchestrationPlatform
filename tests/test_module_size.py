@@ -22,7 +22,6 @@ LIMIT = 1000
 
 # 상한을 넘은 채 남겨 둔 파일과 지금의 줄 수. 왜 통째로 두는지는 module-boundaries.md §6.6.
 OVERSIZED: Dict[str, int] = {
-    "app/config/schema.py": 1108,
     "app/mcp/policy.py": 1063,
     "app/orchestration/speaking/speech.py": 1026,
 }

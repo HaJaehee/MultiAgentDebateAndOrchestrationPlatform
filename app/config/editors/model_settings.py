@@ -10,14 +10,14 @@ from pydantic import ValidationError
 from app.config.env import resolve_env_vars
 from app.config.loader import is_comment_key, strip_comment_keys
 from app.config.paths import DEFAULT_CONFIG_PATH
-from app.config.schema import (
+from app.config.schema.agent import AgentConfig
+from app.config.schema.decision import (
     DEFAULT_DECISION_THRESHOLD,
     DEFAULT_DECISION_TIMEOUT,
-    AgentConfig,
     DecisionLLMConfig,
     check_decision_backend,
-    is_blank,
 )
+from app.config.schema.llm import is_blank
 from app.config.editors._base import (
     ConfigEditError,
     _editing,

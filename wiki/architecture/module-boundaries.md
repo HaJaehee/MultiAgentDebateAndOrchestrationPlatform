@@ -231,7 +231,7 @@ hidden by imports inside functions:
 
 - **Event names** — `app/common/events.py`, not `orchestration/`: `agents/consultation.py` sends events too, and
   `agents/` may not import `orchestration/`.
-- **Tool rule grammar** — `app/common/tool_rules.py`: `config/schema.py` checks the rules in `conf.json` when it
+- **Tool rule grammar** — `app/common/tool_rules.py`: `config/schema/tool_security.py` checks the rules in `conf.json` when it
   loads, `mcp/policy.py` judges calls with them, and `config/` may not import `mcp/`.
 - **Reserved names and the data folder** — `app/common/names.py` (`ORCHESTRATOR_KEY`, the host tool prefixes,
   `RESERVED_SERVER_NAMES`) and `app/common/paths.py` (`PROJECT_ROOT`, `DATA_DIR`): `config/` checks `conf.json` with
@@ -262,12 +262,12 @@ Listed on 2026-12-16:
 
 | File | Lines | Why it is still whole |
 | :--- | ---: | :--- |
-| `config/schema.py` | 1,108 | The Pydantic models of `conf.json`. Grew past the limit after v1.4.1; not yet reviewed for a split (by section is the obvious cut). |
 | `mcp/policy.py` | 1,063 | A pure judgement module: everything it decides on comes in as arguments. Only the rule grammar moved out (6.5). |
 | `orchestration/speaking/speech.py` | 1,026 | `SpeechRunner` after the split of 6.8. Grew past the limit afterwards; not yet reviewed. Two lines on 2026-12-17 from the import splits of §6.18 and §6.19. |
 
 `ui/components/chat_feed/cards.py` (1,070 lines) was split the same day instead of being listed (§6.9).
 `config/editors.py` was listed at 1,132 lines and split into a package later the same day (§6.13).
+`config/schema.py` was listed at 1,108 lines and split by section into the package `config/schema/` on 2026-12-17.
 `export_mermaid.py` was listed at 1,651 lines and split into a package on 2026-12-17 (§6.14), now `mermaid/`.
 `security.py` and `mermaid_lint.py` (now `common/security.py`, `mermaid/lint.py`) were under 1,000 lines and in no import cycle, so the v1.4.1 restructuring left them out.
 
@@ -675,10 +675,10 @@ modules that only wanted a name depended on the whole config package (103 import
 | Moved to | Names | Was in |
 | :--- | :--- | :--- |
 | `app/common/paths.py` | `PROJECT_ROOT`, `DATA_DIR` | `config/paths.py` |
-| `app/common/names.py` | `ORCHESTRATOR_KEY`, `SKILL_TOOL_PREFIX`, `PEERS_TOOL_PREFIX`, `ASK_TOOL_PREFIX`, `TOOL_LOADING_PREFIX`, `RESERVED_SERVER_NAMES` | `config/schema.py` |
+| `app/common/names.py` | `ORCHESTRATOR_KEY`, `SKILL_TOOL_PREFIX`, `PEERS_TOOL_PREFIX`, `ASK_TOOL_PREFIX`, `TOOL_LOADING_PREFIX`, `RESERVED_SERVER_NAMES` | `config/schema/root.py` |
 
 - `app.config` no longer exports these names (6.2); every import changed in the same commit (61 files, tests and
-  `real_llm_tests/` included). `config/paths.py` and `config/schema.py` import them from `common/`.
+  `real_llm_tests/` included). `config/paths.py` and `config/schema/root.py` import them from `common/`.
 - `RESERVED_SERVER_NAMES` stays a mutable dict: `agents/host_tools.register_host_tool` still adds plugin prefixes to it.
 - The layering test now forbids every leaf to import `app.config`; the separate rule for `common/tool_rules.py` went
   into it. The MADOWarGame driver imports none of these names.

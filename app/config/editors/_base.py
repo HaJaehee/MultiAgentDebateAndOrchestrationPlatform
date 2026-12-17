@@ -9,7 +9,8 @@ from typing import Any, Callable, Dict, Iterable, Iterator, List, Mapping, Optio
 from pydantic import ValidationError
 
 from app.config.loader import read_conf_file, reload_config_if_active, write_conf_file
-from app.config.schema import BARE_KEY_PATTERN, validate_rule_list
+from app.config.schema.root import BARE_KEY_PATTERN
+from app.config.schema.tool_security import validate_rule_list
 from app.common.errors import UserInputError
 
 

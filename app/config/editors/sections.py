@@ -5,7 +5,8 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from app.config.paths import DEFAULT_CONFIG_PATH
-from app.config.schema import BARE_KEY_PATTERN, DEFAULT_TOOL_DENY_RULES
+from app.config.schema.root import BARE_KEY_PATTERN
+from app.config.schema.tool_security import DEFAULT_TOOL_DENY_RULES
 from app.common.names import RESERVED_SERVER_NAMES
 from app.config.editors._base import (
     ConfigEditError,

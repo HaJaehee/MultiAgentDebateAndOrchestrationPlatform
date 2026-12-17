@@ -6,13 +6,13 @@ from typing import Any, Dict, List, Optional
 
 from app.config.loader import read_conf_file, strip_comment_keys
 from app.config.paths import DEFAULT_CONFIG_PATH
-from app.config.schema import (
+from app.config.schema.agent import (
     DEBATE_PRIORITY_STEP,
     DEBATE_STANCES,
     DEFAULT_PEER_TOOL_ITERATIONS,
     INPUT_MODALITIES,
-    TOOL_ITERATION_CEILING,
 )
+from app.config.schema.llm import TOOL_ITERATION_CEILING
 from app.common.names import ORCHESTRATOR_KEY
 from app.config.editors._base import (
     ConfigEditError,

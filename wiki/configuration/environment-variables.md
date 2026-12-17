@@ -17,7 +17,7 @@ The configuration loader parses all strings recursively, supporting standard she
 ### Blank-to-None Conversion & Inheritance Protection
 After substitution, an unresolved variable like `${CODER_API_BASE}` is left as an empty string `""`. If treated as a string, this empty value would overwrite the global ``llm.api_base`` setting with blank credentials.
 
-To prevent this, [app/config/schema.py](file:///d:/MultiAgentDebateOrchestration/app/config/schema.py) uses a Pydantic `before` validator (`_blank_to_none`):
+To prevent this, [app/config/schema/agent.py](file:///d:/MultiAgentDebateOrchestration/app/config/schema/agent.py) uses a Pydantic `before` validator (`_blank_to_none`):
 ```python
 @field_validator("api_key", "api_base", "api_version", "provider", mode="before")
 @classmethod

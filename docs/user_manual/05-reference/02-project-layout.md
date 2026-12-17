@@ -97,7 +97,15 @@ app/
 │   ├── __init__.py                  137   공개 API (앱은 app.config 로 가져다 씀)
 │   ├── env.py                        96   .env 읽기, ${VAR} 치환
 │   ├── paths.py                     119   conf.json 위치·작업 공간·아이콘 저장소
-│   ├── schema.py                    742   Pydantic 모델과 기본값
+│   ├── schema/                            Pydantic 모델과 기본값 (최상위 섹션마다 모듈 하나)
+│   │   ├── server.py                 41   app: 주소·포트·DB·LLM 동시 요청 상한
+│   │   ├── llm.py                   259   llm: 전역 기본값·폴백·단계별 사고·루프 상한, 에이전트가 물려받는 규칙
+│   │   ├── decision.py              213   decision_llm: System 1 결정 LLM
+│   │   ├── agent.py                 208   agents.<키>: 에이전트 하나, 동료 자문, 서브 토론 라운드
+│   │   ├── mcp.py                    76   mcp_servers.<이름>
+│   │   ├── tool_security.py         126   tool_security: 모드·규칙
+│   │   ├── features.py              159   계획 승인·AGENTS.md·체험·스킬·도구 지연 로딩·관측 압축·플러그인
+│   │   └── root.py                  115   RootConfig: 섹션 모으기, 섹션을 넘나드는 검증
 │   ├── loader.py                    101   conf.json 읽기·쓰기, get_config 싱글턴
 │   └── editors/                           UI 수정값을 conf.json에 반영 (주제별 모듈)
 │       ├── _base.py                 206   읽기 → 고치기 → 쓰기 → 다시 읽기 틀, ConfigEditError, 이름·값 규칙
@@ -258,7 +266,7 @@ app/
 
 | 하고 싶은 것 | 파일 |
 | :--- | :--- |
-| 설정 항목 추가 | `config/schema.py` (Pydantic 모델) · 화면에서 고치려면 `config/editors/` (주제별 모듈) |
+| 설정 항목 추가 | `config/schema/` 의 해당 섹션 모듈 (Pydantic 모델) · 화면에서 고치려면 `config/editors/` (주제별 모듈) |
 | 새 토론 전략 확장 | 코드를 수정하지 않고 프로젝트 루트의 `strategies/` 디렉터리 또는 `mado.strategies` 엔트리포인트를 통해 플러그인으로 등록 ([플러그인 가이드](../03-core/11-plugins.md)) · 예제: `docs/examples/plugins/`, 기반 클래스: `orchestration/strategies.py` |
 | 새 호스트 도구 확장 | 코드를 수정하지 않고 프로젝트 루트의 `host_tools/` 디렉터리 또는 `mado.host_tools` 엔트리포인트를 통해 플러그인으로 등록 ([플러그인 가이드](../03-core/11-plugins.md)) · 예제: `docs/examples/plugins/`, 기반 클래스 및 레지스트리: `agents/host_tools.py` |
 | 토론 흐름 변경 | `orchestration/phases/` (계획·토론·합성) · 턴 수명은 `orchestration/engine.py` |
