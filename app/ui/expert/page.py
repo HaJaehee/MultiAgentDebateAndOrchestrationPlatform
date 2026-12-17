@@ -17,7 +17,6 @@ from app.common.about import APP_NAME, APP_SHORT_NAME
 from app.agents.media import attachment_notices
 from app.agents.skills import scan_skills
 from app.config import resolve_workspace_dir
-from app.database.session import get_session_factory
 from app.orchestration.graphs.graph_run import GraphRunTracker, last_graph_turn, node_labels
 from app.orchestration.run.runner import get_debate_runner
 from app.orchestration.session_title import DEFAULT_SESSION_TITLE
@@ -26,6 +25,7 @@ from app.services.session_fork import ForkError
 from app.services.code_versions import CodeVersion
 from app.services.session_records import SessionRecord, SessionRecords, SessionSettings
 from app.services.turn_records import TurnRecords
+from app.services.usage_records import UsageRecords
 from app.ui.attention import ATTENTION_JS, WaitingTabTitle, WaitingWatcher
 from app.ui.components.artifact_viewer import ArtifactViewer, merge_artifacts
 from app.ui.components.chat_feed.feed import ChatFeed, FeedActions
@@ -101,10 +101,10 @@ class ExpertPage:
     """브라우저 탭 하나의 전문가 화면. 탭마다 하나씩 만들어지고, 탭이 닫히면 구독만 끊깁니다."""
 
     def __init__(self) -> None:
-        self.session_factory = get_session_factory()
-        # 이 화면이 읽고 쓰는 기록은 두 컨트롤러를 거칩니다. 화면은 DB 세션을 직접 열지 않습니다.
-        self.sessions = SessionRecords(self.session_factory)
-        self.turns = TurnRecords(self.session_factory)
+        # 이 화면이 읽고 쓰는 기록은 컨트롤러를 거칩니다. 화면은 DB 세션을 직접 열지 않습니다.
+        self.sessions = SessionRecords()
+        self.turns = TurnRecords()
+        self.usage = UsageRecords()
         self.runner = get_debate_runner()
         self.client = ui.context.client
         self.current_session_id: Optional[str] = None
@@ -130,7 +130,7 @@ class ExpertPage:
         )
 
         # 토큰·시간 분석의 크게 보기 다이얼로그. 사이드바와 결론 카드가 공유하여 사용합니다 (ADR-048).
-        self.usage_dialog = UsageDialog(self.session_factory)
+        self.usage_dialog = UsageDialog(self.usage)
         self.usage_dialog.build()
 
         self.sidebar = SessionSidebar(self.on_session_selected, self.on_new_session)
@@ -178,12 +178,12 @@ class ExpertPage:
         )
         # 결론으로 스킬 초안을 만드는 창. 초안은 토론과 같은 호출기로 씁니다 (바꿔 끼운 호출기도 그대로).
         self.skill_draft = SkillDraftDialog(
-            self.session_factory, llm_caller=lambda: self.runner.engine.llm_caller,
+            self.turns, llm_caller=lambda: self.runner.engine.llm_caller,
             on_saved=lambda: self.roster_control.refresh_skills(force=True),
         )
         # 한 턴이 바꾼 파일을 보고 되돌리는 창. 되돌리면 그 사실이 대화에 남으므로 피드를 다시 그립니다.
         self.turn_changes = TurnChangesDialog(
-            self.session_factory, is_running=self.runner.is_running, on_reverted=self.reload_current_session,
+            self.turns, is_running=self.runner.is_running, on_reverted=self.reload_current_session,
         )
         # 작업 공간 파일 다운로드. 입력란 아래와 보고서 탭, 두 곳에서 같은 창을 엽니다.
         self.workspace_download = WorkspaceDownloadDialog(self.workspace_root)
@@ -286,7 +286,7 @@ class ExpertPage:
     def render_turn_usage(self, turn_id: str) -> None:
         """결론 카드 내부에 해당 턴의 토큰·시간 패널을 렌더링합니다."""
         UsagePanel(
-            self.session_factory, self.usage_dialog, title="이 턴의 토큰·시간",
+            self.usage, self.usage_dialog, title="이 턴의 토큰·시간",
             session_id=self.current_session_id, turn_id=turn_id,
         ).build()
 
@@ -641,7 +641,7 @@ class ExpertPage:
         if not session_id:
             return
         resumed = await resume_turn(
-            self.runner, self.session_factory, session_id, self.chat_feed, turn_id, mode,
+            self.runner, self.turns, session_id, self.chat_feed, turn_id, mode,
             texts=TURN_TEXTS, on_stale=lambda: self.load_session_state(session_id),
         )
         if resumed is None:

@@ -18,12 +18,10 @@ import logging
 from typing import Any, Awaitable, Callable, Dict, Iterable, Optional, Tuple
 
 from nicegui import background_tasks, ui
-from sqlalchemy import select
 
-from app.database.models import SessionModel
-from app.database.session import get_session_factory
 from app.common.events import WAITING_CHANNEL
 from app.orchestration.run.turn_run import WaitingRequest
+from app.services.session_records import SessionRecords
 
 logger = logging.getLogger(__name__)
 
@@ -191,11 +189,7 @@ class DesktopAlertButton:
 
 
 async def session_titles(session_ids: Iterable[str]) -> Dict[str, str]:
-    async with get_session_factory()() as db:
-        rows = await db.execute(
-            select(SessionModel.id, SessionModel.title).where(SessionModel.id.in_(list(session_ids)))
-        )
-    return {sid: title or "Untitled Debate" for sid, title in rows.all()}
+    return await SessionRecords().titles(session_ids)
 
 
 class WaitingWatcher:

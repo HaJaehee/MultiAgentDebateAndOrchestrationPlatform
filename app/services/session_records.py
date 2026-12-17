@@ -11,11 +11,17 @@
 
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 from sqlalchemy import delete, desc, func, select
 
-from app.agents.personas import effective_personas, resync_agent_configs, session_roster_agents
+from app.agents.personas import (
+    effective_personas,
+    reset_persona,
+    resync_agent_configs,
+    save_persona,
+    session_roster_agents,
+)
 from app.common.names import ORCHESTRATOR_KEY
 from app.database.message_view import message_fields, tool_security
 from app.database.models import (
@@ -31,6 +37,7 @@ from app.database.models import (
     ToolCallRecordModel,
     TurnModel,
 )
+from app.database.search import SearchResults, search_sessions
 from app.database.session import get_session_factory
 from app.orchestration.graphs.graph_files import graph_agent_keys
 from app.orchestration.memory import ledger_history
@@ -38,7 +45,8 @@ from app.orchestration.strategies import get_strategy
 from app.orchestration.turns import EARLY_END_CONVERGED, KIND_EARLY_END, closing_message, kind_of, usage_by_session
 from app.services.feed_messages import load_feed_messages
 from app.services.new_session import EXPERT, add_new_session
-from app.services.session_ops import forget_checkpoints, reviewable_changes
+from app.services.session_fork import compare_view
+from app.services.session_ops import continue_session, forget_checkpoints, reviewable_changes
 
 
 # ---------------------------------------------------------------- 목록
@@ -449,6 +457,80 @@ async def _artifacts(db, sid: str) -> List[Dict[str, Any]]:
     ]
 
 
+# ---------------------------------------------------------------- 곁창·페르소나 화면이 읽는 것
+
+
+@dataclass(frozen=True)
+class SessionHeader:
+    """곁창(발언 모아 보기·파일 변경 내역·휴대폰)이 머리에 그리는 것: 제목, 카드 스타일을 정할 참가자, 그래프 정의."""
+
+    title: str
+    agents: List[Any]
+    graph_spec: Optional[Dict[str, Any]]
+
+
+async def read_session_header(db, session_id: str, pool: Any) -> Optional[SessionHeader]:
+    """대화가 없으면 None. 페르소나가 잠긴 대화는 잠글 때 고정된 참가자(스타일 스냅샷)로 돌려줍니다."""
+    session = await db.get(SessionModel, session_id)
+    if session is None:
+        return None
+    agents = await session_roster_agents(db, session, pool)
+    return SessionHeader(session.title or "", agents, session.graph_snapshot or None)
+
+
+async def session_titles(db, session_ids: Iterable[str]) -> Dict[str, str]:
+    """대화 id → 제목. 제목이 비면 `Untitled Debate`."""
+    rows = await db.execute(select(SessionModel.id, SessionModel.title).where(SessionModel.id.in_(list(session_ids))))
+    return {sid: title or "Untitled Debate" for sid, title in rows.all()}
+
+
+@dataclass(frozen=True)
+class PersonaSheet:
+    """페르소나 편집 화면(`/personas/{id}`)이 그리는 것."""
+
+    title: str
+    locked: bool
+    personas: Dict[str, Any]
+    agents: List[Any]
+    message_count: int
+
+
+async def read_persona_sheet(db, session_id: str, pool: Any) -> Optional[PersonaSheet]:
+    """대화가 없으면 None. 잠긴 대화는 잠글 때 고정된 에이전트를 돌려줍니다 — 그 사이 conf.json 에서 지워진
+    에이전트도 이 대화에서는 계속 발언하므로 카드가 있어야 합니다."""
+    session = await db.get(SessionModel, session_id)
+    if session is None:
+        return None
+    personas = await effective_personas(db, session_id, pool)
+    agents = await session_roster_agents(db, session, pool)
+    count = await db.scalar(select(func.count(MessageModel.id)).where(MessageModel.session_id == session_id))
+    return PersonaSheet(session.title, bool(session.personas_locked), personas, agents, int(count or 0))
+
+
+# ---------------------------------------------------------------- 사이드바가 읽는 것
+
+
+@dataclass
+class SidebarListing:
+    """사이드바 목록 한 번 그리는 데 드는 값. `completed` 는 완료 순 정렬일 때만 채웁니다."""
+
+    sessions: List[SessionModel]
+    started: Dict[str, datetime]
+    completed: Dict[str, datetime]
+    unfinished: Set[str]
+    usage: Dict[str, Any]
+
+
+async def read_sidebar_listing(db, *, with_completion: bool) -> SidebarListing:
+    return SidebarListing(
+        sessions=await sessions_by_recency(db),
+        started=await first_user_message_times(db),
+        completed=await last_completion_times(db) if with_completion else {},
+        unfinished=await unfinished_session_ids(db),
+        usage=await usage_by_session(db),
+    )
+
+
 # ---------------------------------------------------------------- 컨트롤러
 
 
@@ -504,3 +586,85 @@ class SessionRecords:
     async def load(self, session_id: str, pool: Any) -> SessionRecord:
         async with self._factory() as db:
             return await read_session_record(db, session_id, pool)
+
+    async def feed(self, session_id: str) -> Tuple[List[Any], List[Dict[str, Any]]]:
+        """피드에 그릴 발언 (`feed_messages.load_feed_messages`): (DB 행, 카드 딕셔너리)."""
+        async with self._factory() as db:
+            return await load_feed_messages(db, session_id)
+
+    async def header(self, session_id: str, pool: Any) -> Optional[SessionHeader]:
+        async with self._factory() as db:
+            return await read_session_header(db, session_id, pool)
+
+    async def artifacts(self, session_id: str) -> List[Dict[str, Any]]:
+        """이 대화의 산출물, 만든 순서대로."""
+        async with self._factory() as db:
+            return await _artifacts(db, session_id)
+
+    async def titles(self, session_ids: Iterable[str]) -> Dict[str, str]:
+        async with self._factory() as db:
+            return await session_titles(db, session_ids)
+
+    # ------------------------------------------------------------ 사이드바
+
+    async def listing(self, *, with_completion: bool) -> SidebarListing:
+        async with self._factory() as db:
+            return await read_sidebar_listing(db, with_completion=with_completion)
+
+    async def search(self, query: str) -> SearchResults:
+        async with self._factory() as db:
+            return await search_sessions(db, query)
+
+    async def export(self, session_id: str) -> Optional[SessionExport]:
+        async with self._factory() as db:
+            return await load_session_export(db, session_id)
+
+    async def rename(self, session_id: str, title: str) -> bool:
+        async with self._factory() as db:
+            return await rename_session(db, session_id, title)
+
+    async def delete(self, session_id: str) -> None:
+        """대화와 그 기록 전부를 지웁니다. 돌고 있는 토론은 부르는 쪽이 먼저 멈춥니다 (`DebateRunner.forget`)."""
+        async with self._factory() as db:
+            await delete_session(db, session_id)
+
+    async def continue_from(
+        self, session_id: str, *, orchestrator_name: str, orchestrator_role: str,
+    ) -> Optional[Dict[str, Any]]:
+        """이전 대화를 이어받는 새 대화 (`session_ops.continue_session`). 원본이 없으면 None."""
+        async with self._factory() as db:
+            return await continue_session(
+                db, session_id, orchestrator_name=orchestrator_name, orchestrator_role=orchestrator_role,
+            )
+
+    # ------------------------------------------------------------ 비교·페르소나
+
+    async def compare(self, session_ids: Iterable[str]) -> List[Dict[str, Any]]:
+        """비교 화면(/compare)의 대화 요약 (`session_fork.compare_view`)."""
+        async with self._factory() as db:
+            return await compare_view(db, session_ids)
+
+    async def persona_sheet(self, session_id: str, pool: Any) -> Optional[PersonaSheet]:
+        async with self._factory() as db:
+            return await read_persona_sheet(db, session_id, pool)
+
+    async def save_persona(
+        self, session_id: str, agent_key: str, name: str, role: str, system_prompt: str,
+        *, card_color: str = "", icon: str = "",
+    ) -> bool:
+        """이 대화의 페르소나 초안을 저장합니다. 대화가 없으면 False, 잠긴 대화면 `PersonasLockedError`."""
+        async with self._factory() as db:
+            session = await db.get(SessionModel, session_id)
+            if session is None:
+                return False
+            await save_persona(db, session, agent_key, name, role, system_prompt, card_color=card_color, icon=icon)
+            return True
+
+    async def reset_persona(self, session_id: str, agent_key: str) -> bool:
+        """초안을 지워 conf.json 기본값으로 되돌립니다. 대화가 없으면 False, 잠긴 대화면 `PersonasLockedError`."""
+        async with self._factory() as db:
+            session = await db.get(SessionModel, session_id)
+            if session is None:
+                return False
+            await reset_persona(db, session, agent_key)
+            return True

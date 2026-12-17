@@ -16,14 +16,13 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 
 from nicegui import ui
 
-from app.database.session import get_session_factory
 from app.common.events import Event, EventType
 from app.orchestration.graphs.graph_run import node_labels
 from app.orchestration.run.runner import get_debate_runner
 from app.orchestration.run.turn_run import TurnRun
 from app.ui.components.chat_feed.cards import CardTimeline
 from app.ui.components.chat_feed.common import apply_speech_event
-from app.services.feed_messages import load_feed_messages
+from app.services.session_records import SessionRecords
 from app.ui.feed_messages import merge_live_messages
 from app.ui.focus.filter import speaker_line
 from app.ui.run_binding import RunBinding
@@ -117,7 +116,7 @@ class LiveSessionWindow:
     shows_rounds = True
 
     def __init__(self, session_id: str, *, name: str) -> None:
-        self.session_factory = get_session_factory()
+        self.sessions = SessionRecords()
         self.runner = get_debate_runner()
         self.client = ui.context.client
         self.session_id = session_id
@@ -142,8 +141,7 @@ class LiveSessionWindow:
 
     async def collect(self) -> Tuple[List[Dict[str, Any]], Set[str], Optional[TurnRun]]:
         """DB 기록에 진행 중인 턴의 스냅샷을 얹은 발언 목록, 스트리밍 중인 발언 ID, 진행 중인 실행."""
-        async with self.session_factory() as db:
-            _rows, messages = await load_feed_messages(db, self.session_id)
+        _rows, messages = await self.sessions.feed(self.session_id)
         run = self.runner.get(self.session_id)
         if run is None or run.status != "running":
             return messages, set(), None

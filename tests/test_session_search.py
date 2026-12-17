@@ -171,12 +171,12 @@ async def test_the_sidebar_says_when_results_are_partial(ui_page, monkeypatch):
         return None
 
     async def labels_for(results) -> list:
-        async def fake_search(_db, _query):
+        async def fake_search(_query):
             return results
 
-        monkeypatch.setattr(sidebar_module, "search_sessions", fake_search)
         with ui_page:
             sidebar = sidebar_module.SessionSidebar(on_session_selected=noop, on_new_session=noop)
+            monkeypatch.setattr(sidebar.sessions, "search", fake_search)
             sidebar.container = ui.column()
             sidebar.search_query = "꿀벌"
             await sidebar._render_search()

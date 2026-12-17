@@ -178,23 +178,23 @@ class _Info:
         return {"turn_id": self.turn_id}
 
 
-class _NoDb:
-    async def __aenter__(self) -> "_NoDb":
-        return self
+class _Turns:
+    """`TurnRecords` 대역. 돌려줄 끊긴 턴은 `unfinished` 픽스처가 정합니다."""
 
-    async def __aexit__(self, *exc: Any) -> None:
-        return None
+    box: Dict[str, Any] = {"info": None}
+
+    async def unfinished(self, session_id: str) -> Any:
+        return self.box["info"]
+
+
+_TURNS = _Turns()
 
 
 @pytest.fixture
-def unfinished(monkeypatch):
-    """`unfinished_turn` 이 돌려줄 끊긴 턴을 정합니다."""
+def unfinished():
+    """`TurnRecords.unfinished` 가 돌려줄 끊긴 턴을 정합니다."""
     box: Dict[str, Any] = {"info": _Info()}
-
-    async def fake(db, session_id):
-        return box["info"]
-
-    monkeypatch.setattr(tc, "unfinished_turn", fake)
+    _TURNS.box = box
     return box
 
 
@@ -224,13 +224,13 @@ def test_failed_start_unlocks_the_input_and_says_why(notices):
 async def test_resume_uses_the_recorded_prompt_and_falls_back_to_the_screen_workspace(notices, unfinished):
     runner, feed = _TurnRunner(), _TurnFeed()
     run, info = await tc.resume_turn(
-        runner, _NoDb, "s1", feed, "t1", "continue", texts=TEXTS, workspace="w", announce_waiting=False,
+        runner, _TURNS, "s1", feed, "t1", "continue", texts=TEXTS, workspace="w", announce_waiting=False,
     )
     assert run == "run" and info is unfinished["info"]
     assert runner.calls == [("resume", ("s1", "t1", "continue"),
                              {"user_prompt": "원래 요청", "workspace": "w", "announce_waiting": False})]
     unfinished["info"] = _Info(workspace_dir="기록된 폴더")
-    await tc.resume_turn(runner, _NoDb, "s1", feed, "t1", "finish", texts=TEXTS, workspace="w")
+    await tc.resume_turn(runner, _TURNS, "s1", feed, "t1", "finish", texts=TEXTS, workspace="w")
     assert runner.calls[-1][2]["workspace"] == "기록된 폴더"
     assert notices == []
 
@@ -239,7 +239,7 @@ async def test_resume_uses_the_recorded_prompt_and_falls_back_to_the_screen_work
 async def test_resume_of_a_handled_turn_refreshes_the_notice_or_calls_the_screen(notices, unfinished):
     runner, feed = _TurnRunner(), _TurnFeed()
     unfinished["info"] = _Info(turn_id="다른 턴")
-    assert await tc.resume_turn(runner, _NoDb, "s1", feed, "t1", "continue", texts=TEXTS) is None
+    assert await tc.resume_turn(runner, _TURNS, "s1", feed, "t1", "continue", texts=TEXTS) is None
     assert feed.unfinished == [{"turn_id": "다른 턴"}] and runner.calls == []
 
     reloaded: List[str] = []
@@ -248,7 +248,7 @@ async def test_resume_of_a_handled_turn_refreshes_the_notice_or_calls_the_screen
         reloaded.append("s1")
 
     unfinished["info"] = None
-    assert await tc.resume_turn(runner, _NoDb, "s1", feed, "t1", "continue", texts=TEXTS, on_stale=reload) is None
+    assert await tc.resume_turn(runner, _TURNS, "s1", feed, "t1", "continue", texts=TEXTS, on_stale=reload) is None
     assert reloaded == ["s1"] and feed.unfinished == [{"turn_id": "다른 턴"}]
     assert [n["message"] for n in notices] == ["이미 처리됨", "이미 처리됨"]
 
@@ -256,7 +256,7 @@ async def test_resume_of_a_handled_turn_refreshes_the_notice_or_calls_the_screen
 @pytest.mark.asyncio
 async def test_failed_resume_unlocks_and_brings_the_notice_back(notices, unfinished):
     runner, feed = _TurnRunner(fail=RuntimeError("꺼짐")), _TurnFeed()
-    assert await tc.resume_turn(runner, _NoDb, "s1", feed, "t1", "continue", texts=TEXTS) is None
+    assert await tc.resume_turn(runner, _TURNS, "s1", feed, "t1", "continue", texts=TEXTS) is None
     assert feed.busy == [(False, "재개 못 함: 꺼짐", "오류")]
     assert feed.unfinished == [{"turn_id": "t1"}]
     assert notices[0]["type"] == "negative"
@@ -265,7 +265,7 @@ async def test_failed_resume_unlocks_and_brings_the_notice_back(notices, unfinis
 @pytest.mark.asyncio
 async def test_resume_refused_while_running(notices, unfinished):
     runner, feed = _TurnRunner(running=True), _TurnFeed()
-    assert await tc.resume_turn(runner, _NoDb, "s1", feed, "t1", "continue", texts=TEXTS) is None
+    assert await tc.resume_turn(runner, _TURNS, "s1", feed, "t1", "continue", texts=TEXTS) is None
     assert runner.calls == [] and [n["message"] for n in notices] == ["진행 중"]
 
 

@@ -18,7 +18,6 @@ from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from app.config import get_config
-from app.database.session import get_session_factory
 from app.common.routes import TRIAL_HOME, TRIAL_LOGIN_PATH, TRIAL_LOGOUT_PATH
 from app.common.security import LOGIN_PATH as OWNER_LOGIN_PATH, VIEWER_OWNER, viewer_role
 from app.trial.auth import (
@@ -30,10 +29,8 @@ from app.trial.auth import (
     cookie_header,
     get_ip_throttle,
     issue_cookie,
-    login_or_register,
-    record_saved_login,
-    user_from_cookie,
 )
+from app.trial.records import TrialRecords
 
 MAX_LOGIN_BODY = 4096
 
@@ -53,12 +50,8 @@ async def current_visitor(request: Request) -> Optional[Visitor]:
 
     저장된 로그인으로 들어온 것도 로그인이므로 마지막 로그인 시각을 적습니다 (`record_saved_login`).
     """
-    async with get_session_factory()() as db:
-        user = await user_from_cookie(db, request.cookies.get(TRIAL_COOKIE))
-        if user is None:
-            return None
-        await record_saved_login(db, user)
-        return Visitor(user.id, user.name)
+    found = await TrialRecords().visitor_from_cookie(request.cookies.get(TRIAL_COOKIE))
+    return Visitor(*found) if found is not None else None
 
 
 def _safe_next(value: Optional[str]) -> str:
@@ -165,13 +158,12 @@ def register_trial_routes(app: FastAPI) -> None:
         confirm = (form.get("pin_confirm") or [None])[0]
         next_path = _safe_next((form.get("next") or [""])[0])
 
-        async with get_session_factory()() as db:
-            outcome = await login_or_register(db, name, pin, confirm, min_pin_length=cfg.pin_min_length)
-            if outcome.status == "ok" and outcome.user is not None:
-                response = RedirectResponse(next_path, status_code=303)
-                response.headers.append("set-cookie", cookie_header(issue_cookie(outcome.user)))
-                response.headers["Cache-Control"] = "no-store"
-                return response
+        outcome = await TrialRecords().login(name, pin, confirm, min_pin_length=cfg.pin_min_length)
+        if outcome.status == "ok" and outcome.user is not None:
+            response = RedirectResponse(next_path, status_code=303)
+            response.headers.append("set-cookie", cookie_header(issue_cookie(outcome.user)))
+            response.headers["Cache-Control"] = "no-store"
+            return response
 
         if outcome.status == "wrong":
             throttle.fail(ip)

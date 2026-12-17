@@ -17,9 +17,8 @@ from app.ui.shared.notices import notify_error
 from app.agents.catalog import Option, server_options, skill_options
 from app.agents.draft import AgentDraft, agent_key_for, conf_block, save_owner_agent
 from app.config import get_config
-from app.database.session import get_session_factory
 from app.easy.pages.common import Viewer, agent_avatar, easy_header, easy_setup, resolve_viewer
-from app.easy.sessions import save_guest_agent
+from app.easy.records import EasyRecords
 from app.common.errors import UserInputError
 from app.orchestration.run.runner import get_debate_runner
 from app.common.routes import EASY_BUILD, EASY_HOME, EASY_RUN
@@ -176,8 +175,7 @@ class BuilderScreen(BuilderChat):
                 key = save_owner_agent(draft, running=get_debate_runner().running_sessions())
                 ref, where = f"pool:{key}", f"conf.json의 '{key}'"
             else:
-                async with get_session_factory()() as db:
-                    row = await save_guest_agent(db, self.viewer.user_id, draft)
+                row = await EasyRecords().save_guest_agent(self.viewer.user_id, draft)
                 ref, where = f"my:{row.id}", "내 에이전트 목록"
         except UserInputError as exc:  # SaveRefused, 편집기의 ConfigEditError
             notify_error(exc, multi_line=True)

@@ -10,19 +10,12 @@ from nicegui import ui
 
 from app.agents.llm.gate import get_llm_gate
 from app.config import get_config
-from app.database.session import get_session_factory
 from app.orchestration.run.runner import get_debate_runner
 from app.common.routes import TRIAL_LOGIN_PATH
 from app.trial.catalog import official_templates
 from app.trial.pages.common import avatars, header
-from app.trial.store import (
-    SessionRow,
-    copy_template,
-    delete_copy,
-    delete_trial_session,
-    list_copies,
-    list_user_sessions,
-)
+from app.trial.records import TrialRecords
+from app.trial.store import SessionRow, copy_template
 from app.trial.templates import TemplateError, TrialTemplate, copy_ref, official_ref
 from app.trial.web import Visitor, current_visitor, is_owner
 from app.ui.shared.page import disabled_page, empty_state, footer_notice, local_time, page_setup
@@ -129,8 +122,7 @@ async def history_view(visitor: Visitor) -> None:
 
     @ui.refreshable
     async def history() -> None:
-        async with get_session_factory()() as db:
-            rows: List[SessionRow] = await list_user_sessions(db, visitor.id)
+        rows: List[SessionRow] = await TrialRecords().sessions(visitor.id)
         if not rows:
             ui.label("대화 기록이 없습니다. 우측 템플릿을 선택하여 토론을 시작해 주십시오.").classes(
                 "text-sm text-slate-500"
@@ -171,8 +163,7 @@ async def history_view(visitor: Visitor) -> None:
         if runner.is_running(session_id):
             ui.notify("진행 중인 대화는 완료된 후에 삭제하실 수 있습니다.", type="warning")
             return
-        async with get_session_factory()() as db:
-            await delete_trial_session(db, visitor.id, session_id)
+        await TrialRecords().delete_session(visitor.id, session_id)
         runner.forget(session_id)
         ui.notify("대화를 삭제했습니다.")
         history.refresh()
@@ -183,8 +174,7 @@ async def history_view(visitor: Visitor) -> None:
 async def copies_view(visitor: Visitor) -> None:
     @ui.refreshable
     async def copies() -> None:
-        async with get_session_factory()() as db:
-            rows = await list_copies(db, visitor.id)
+        rows = await TrialRecords().copies(visitor.id)
         if not rows:
             return
         ui.label("내 템플릿").classes("text-sm font-semibold text-slate-300 mt-4")
@@ -207,8 +197,7 @@ async def copies_view(visitor: Visitor) -> None:
                             "flat dense no-caps size=12px color=grey-6")
 
     async def remove(copy_id: str) -> None:
-        async with get_session_factory()() as db:
-            await delete_copy(db, visitor.id, copy_id)
+        await TrialRecords().delete_copy(visitor.id, copy_id)
         ui.notify("템플릿을 삭제했습니다.")
         copies.refresh()
 

@@ -10,18 +10,15 @@
 from __future__ import annotations
 
 import logging
-from typing import Any, Dict, List, Optional, Set
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Set
 
 from fastapi import Request
 from nicegui import ui
 
 from app.agents.base import Agent
 from app.agents.catalog import tool_label
-from app.agents.personas import session_roster_agents
 from app.agents.pool import get_agent_pool
 from app.config import get_config
-from app.database.models import SessionModel
-from app.database.session import get_session_factory
 from app.easy.loop import (
     ACTION,
     APPROVAL,
@@ -36,11 +33,11 @@ from app.easy.loop import (
     Speech,
 )
 from app.easy.pages.common import Viewer, agent_avatar, easy_header, easy_setup, resolve_viewer
-from app.easy.sessions import load_messages, owned_session
+from app.easy.records import EasyRecords
 from app.common.events import WAITING_EVENTS, EventType, runtime_queue_label
 from app.mcp.policy import OUTCOME_LABELS, tool_outcome
 from app.orchestration.run.runner import get_debate_runner
-from app.orchestration.turns import unfinished_turn
+from app.services.turn_records import TurnRecords
 from app.common.routes import EASY_HOME
 from app.ui.attention import WaitingTabTitle
 from app.ui.clipboard import copy_to_clipboard
@@ -60,6 +57,9 @@ from app.ui.shared.turn_controls import (
     resume_turn,
     start_turn,
 )
+
+if TYPE_CHECKING:
+    from app.database.models import SessionModel
 
 logger = logging.getLogger(__name__)
 
@@ -379,8 +379,7 @@ class EasySessionScreen:
     # ------------------------------------------------------------ 사람의 입력
 
     async def _unfinished(self) -> Optional[Dict[str, Any]]:
-        async with get_session_factory()() as db:
-            info = await unfinished_turn(db, self.session_id)
+        info = await TurnRecords().unfinished(self.session_id)
         return info.to_dict() if info else None
 
     def viewer_is_local(self) -> bool:
@@ -408,7 +407,7 @@ class EasySessionScreen:
         if self.feed is None:
             return
         resumed = await resume_turn(
-            self.runner, get_session_factory(), self.session_id, self.feed, turn_id, mode,
+            self.runner, TurnRecords(), self.session_id, self.feed, turn_id, mode,
             texts=TURN_TEXTS, workspace=self.workspace, announce_waiting=self.viewer.owner,
         )
         if resumed is None:
@@ -522,19 +521,15 @@ def build_session() -> None:
             disabled_page(False)
             return
 
-        async with get_session_factory()() as db:
-            session = await owned_session(db, viewer.user_id, session_id, owner=viewer.owner)
-            if session is not None:
-                agents = await session_roster_agents(db, session, get_agent_pool())
-                messages = await load_messages(db, session_id)
+        view = await EasyRecords().open_session(viewer.user_id, session_id, owner=viewer.owner, pool=get_agent_pool())
 
         easy_setup("작업 진행 과정")
         easy_header(viewer)
-        if session is None:
+        if view is None:
             with ui.column().classes("trial-page px-4"):
                 empty_state("search_off", "세션을 찾을 수 없습니다", "삭제되었거나 접근 권한이 없는 세션입니다.")
                 ui.link("처음으로", EASY_HOME).classes("self-center text-indigo-300")
             return
-        await EasySessionScreen(viewer, session, agents).build(messages)
+        await EasySessionScreen(viewer, view.session, view.agents).build(view.messages)
         if not viewer.owner:
             footer_notice()

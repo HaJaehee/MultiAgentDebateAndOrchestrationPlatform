@@ -18,7 +18,8 @@ from nicegui import ui
 from app.common.errors import UserInputError
 from app.ui.shared.notices import notify_error
 from app.common.security import client_is_local
-from app.orchestration.turns import UnfinishedTurn, unfinished_turn
+from app.orchestration.turns import UnfinishedTurn
+from app.services.turn_records import TurnRecords
 
 logger = logging.getLogger(__name__)
 
@@ -150,7 +151,7 @@ def start_turn(runner: Any, session_id: str, feed: Any, prompt: str, *, texts: T
 
 
 async def resume_turn(
-    runner: Any, session_factory: Callable[[], Any], session_id: str, feed: Any, turn_id: str, mode: str,
+    runner: Any, turns: TurnRecords, session_id: str, feed: Any, turn_id: str, mode: str,
     *, texts: TurnTexts, workspace: Optional[str] = None,
     on_stale: Optional[Callable[[], Awaitable[None]]] = None, **resume_kwargs: Any,
 ) -> Optional[tuple]:
@@ -164,8 +165,7 @@ async def resume_turn(
     if runner.is_running(session_id):
         ui.notify(texts.running, type="warning", **pos)
         return None
-    async with session_factory() as db:
-        info: Optional[UnfinishedTurn] = await unfinished_turn(db, session_id)
+    info: Optional[UnfinishedTurn] = await turns.unfinished(session_id)
     if info is None or info.turn_id != turn_id:
         ui.notify(texts.resume_stale, type="warning", **pos)
         if on_stale is not None:

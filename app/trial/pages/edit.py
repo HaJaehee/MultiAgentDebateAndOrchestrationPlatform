@@ -18,11 +18,10 @@ from nicegui import ui
 from app.ui.shared.notices import notify_error
 from app.config import get_config
 from app.common.names import ORCHESTRATOR_KEY
-from app.database.session import get_session_factory
 from app.common.routes import TRIAL_LOGIN_PATH
 from app.trial.catalog import official_templates
 from app.trial.pages.common import header
-from app.trial.store import copy_template, delete_copy, get_copy, save_copy
+from app.trial.records import TrialRecords
 from app.trial.templates import (
     STRATEGY_CHOICES,
     TemplateError,
@@ -98,12 +97,7 @@ def build_edit() -> None:
 
 async def _load_copy(visitor_id: str, copy_id: str) -> Optional[TrialTemplate]:
     """방문자의 사본을 템플릿으로. 없거나 읽을 수 없으면 None."""
-    async with get_session_factory()() as db:
-        copy = await get_copy(db, visitor_id, copy_id)
-        try:
-            return copy_template(copy) if copy is not None else None
-        except TemplateError:
-            return None
+    return await TrialRecords().copy_template(visitor_id, copy_id)
 
 
 def _basics_card(data: Dict[str, Any], max_rounds: int, *, on_strategy_change: Callable[[], None]) -> None:
@@ -220,12 +214,9 @@ async def _save(data: Dict[str, Any], visitor_id: str, copy_id: str, max_rounds:
         notify_error(exc, prefix="저장하지 못했습니다: ")
         return
     edited.max_rounds = min(edited.max_rounds, max_rounds)
-    async with get_session_factory()() as db:
-        row = await get_copy(db, visitor_id, copy_id)
-        if row is None:
-            ui.notify("해당 템플릿이 삭제되었습니다.", type="warning")
-            return
-        await save_copy(db, row, edited)
+    if not await TrialRecords().save_copy(visitor_id, copy_id, edited):
+        ui.notify("해당 템플릿이 삭제되었습니다.", type="warning")
+        return
     if go:
         ui.navigate.to(f"/trial/start/{copy_ref(copy_id)}")
     else:
@@ -241,6 +232,5 @@ async def _remove_copy(visitor_id: str, copy_id: str) -> None:
             ui.button("삭제", on_click=lambda: dialog.submit(True)).props("unelevated no-caps color=red-7")
     if not await dialog:
         return
-    async with get_session_factory()() as db:
-        await delete_copy(db, visitor_id, copy_id)
+    await TrialRecords().delete_copy(visitor_id, copy_id)
     ui.navigate.to("/trial")

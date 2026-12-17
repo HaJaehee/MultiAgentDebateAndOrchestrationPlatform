@@ -19,17 +19,15 @@ from nicegui import ui
 
 from app.agents.llm.usage import Usage, format_tokens, tool_context_line
 from app.config import get_config
-from app.orchestration.turns import usage_by_session
 from app.orchestration.usage_report import (
     UsageReport,
     UsageRow,
     bottleneck_lines,
     core_candidate_line,
-    core_tool_candidates,
-    load_usage_report,
     token_parts,
 )
 from app.common.timestamps import format_duration
+from app.services.usage_records import UsageRecords
 
 TOKEN_SERIES = (("입력", "#3987e5"), ("캐시", "#d95926"), ("출력", "#199e70"), ("추론", "#c98500"))
 LLM_COLOR = "#9085e9"
@@ -215,8 +213,8 @@ def summary_text(usage: Optional[Usage]) -> str:
 class UsageDialog:
     """크게 보기(상세 분석) 다이얼로그. 페이지당 단일 인스턴스를 유지하며 내용만 동적으로 갱신합니다."""
 
-    def __init__(self, session_factory: Callable[[], Any]) -> None:
-        self.session_factory = session_factory
+    def __init__(self, usage: UsageRecords) -> None:
+        self.usage = usage
         self.session_id: Optional[str] = None
         self.turn_id: Optional[str] = None
         self.table_open = False
@@ -258,16 +256,13 @@ class UsageDialog:
         await self._load()
 
     async def _load(self) -> None:
-        async with self.session_factory() as db:
-            report = await load_usage_report(db, self.session_id, self.turn_id)
-            options: Dict[str, str] = {"": "대화 전체", **{t.id: t.label for t in report.turns}}
-            # 기록이 없는 턴에서 다이얼로그를 연 경우 선택 가능한 옵션이 없으므로 대화 전체 보기로 전환합니다.
-            if self.turn_id and self.turn_id not in options:
-                self.turn_id = None
-                report = await load_usage_report(db, self.session_id)
-            loading = get_config().tool_loading
-            # 지연 로딩이 비활성화되어 있으면 추가 불러오기가 없으므로 후보도 조회하지 않습니다.
-            candidates = await core_tool_candidates(db, loading.core_tools) if loading.enabled else []
+        loading = get_config().tool_loading
+        # 기록이 없는 턴에서 다이얼로그를 연 경우 선택 가능한 옵션이 없으므로 대화 전체 보기로 전환합니다.
+        data = await self.usage.dialog(
+            self.session_id, self.turn_id, core_tools=loading.core_tools, loading_enabled=loading.enabled,
+        )
+        report, candidates, self.turn_id = data.report, data.candidates, data.turn_id
+        options: Dict[str, str] = {"": "대화 전체", **{t.id: t.label for t in report.turns}}
         if self.body is None or self.body.is_deleted:
             return
         self.scope_select.set_options(options, value=self.turn_id or "")
@@ -365,7 +360,7 @@ class UsagePanel:
 
     def __init__(
         self,
-        session_factory: Callable[[], Any],
+        usage: UsageRecords,
         dialog: UsageDialog,
         *,
         title: str,
@@ -374,7 +369,7 @@ class UsagePanel:
         body_classes: str = "",
         opens_upward: bool = False,
     ) -> None:
-        self.session_factory = session_factory
+        self.usage = usage
         self.dialog = dialog
         self.title = title
         self.body_classes = body_classes
@@ -435,8 +430,7 @@ class UsagePanel:
             return
         used = None
         if session_id:
-            async with self.session_factory() as db:
-                used = (await usage_by_session(db, session_id)).get(session_id)
+            used = await self.usage.total(session_id)
         if self.alive:
             self.summary.set_text(summary_text(used))
 
@@ -444,8 +438,7 @@ class UsagePanel:
         """펼쳐진 패널을 최신 사용량 기록으로 갱신합니다. 접힌 상태에서는 조회를 생략합니다."""
         if not self.is_open or not self.session_id:
             return
-        async with self.session_factory() as db:
-            self.report = await load_usage_report(db, self.session_id, self.turn_id)
+        self.report = await self.usage.report(self.session_id, self.turn_id)
         if self.alive:
             self.summary.set_text(summary_text(self.report.total))
             self._render()

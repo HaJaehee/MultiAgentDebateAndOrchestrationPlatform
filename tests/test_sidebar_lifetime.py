@@ -17,6 +17,7 @@ from types import SimpleNamespace
 import pytest
 
 from app.database.session import init_db
+from app.services.session_records import SessionRecords
 from app.ui.components.sidebar import SessionSidebar
 
 DB_URL = "sqlite+aiosqlite:///:memory:"
@@ -45,7 +46,7 @@ async def _sidebar() -> SessionSidebar:
 
 
 def _factory(on_read=None):
-    """조회 한 번을 흉내 내는 세션 팩토리. `on_read` 는 조회 도중에 벌어지는 일."""
+    """조회 한 번을 흉내 내는 세션 팩토리 (사이드바의 `SessionRecords` 에 끼웁니다). `on_read` 는 조회 도중에 벌어지는 일."""
     reads = []
 
     class _Result:
@@ -77,7 +78,7 @@ async def test_a_dead_page_is_not_drawn_on():
     sidebar = await _sidebar()
     sidebar.container.is_deleted = True
     factory, reads = _factory()
-    sidebar.session_factory = factory
+    sidebar.sessions = SessionRecords(factory)
 
     await sidebar.refresh_list()
 
@@ -91,7 +92,7 @@ async def test_a_page_that_dies_during_the_read_is_not_drawn_on():
     sidebar = await _sidebar()
     container = sidebar.container
     factory, reads = _factory(on_read=lambda: setattr(container, "is_deleted", True))
-    sidebar.session_factory = factory
+    sidebar.sessions = SessionRecords(factory)
 
     await sidebar.refresh_list()
 

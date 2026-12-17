@@ -12,34 +12,23 @@ from __future__ import annotations
 
 import logging
 import re
-from typing import Any, Dict, List, Optional, Set
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Set
 
 from fastapi import Request
 from fastapi.responses import RedirectResponse
 from nicegui import ui
 
 from app.agents.llm.gate import get_connection_gates, get_llm_gate
-from app.agents.personas import session_roster_agents
 from app.agents.pool import get_agent_pool
 from app.config import get_config
-from app.database.models import SessionModel
-from app.database.session import get_session_factory
 from app.common.events import WAITING_EVENTS, EventType
 from app.orchestration.run.runner import get_debate_runner
-from app.orchestration.turns import unfinished_turn
 from app.common.routes import TRIAL_LOGIN_PATH
-from app.services.feed_messages import load_plain_messages
-from app.trial.catalog import ResolvedTemplate, resolve_template
-from app.trial.models import TrialSessionModel
+from app.services.turn_records import TurnRecords
+from app.trial.catalog import ResolvedTemplate
 from app.trial.pages.common import header
-from app.trial.store import (
-    agreed_and_open,
-    create_copy,
-    get_feedback,
-    owned_session,
-    save_feedback,
-    session_result,
-)
+from app.trial.records import TrialRecords
+from app.trial.store import agreed_and_open
 from app.trial.web import Visitor, current_visitor, is_owner
 from app.ui.attention import WaitingTabTitle
 from app.ui.clipboard import copy_to_clipboard
@@ -65,6 +54,10 @@ from app.ui.shared.turn_controls import (
     resume_turn,
     start_turn,
 )
+
+if TYPE_CHECKING:
+    from app.database.models import SessionModel
+    from app.trial.models import TrialSessionModel
 
 logger = logging.getLogger(__name__)
 
@@ -242,15 +235,12 @@ class TrialSessionScreen:
     # ------------------------------------------------------------ 결과
 
     async def _unfinished(self) -> Optional[Dict[str, Any]]:
-        async with get_session_factory()() as db:
-            info = await unfinished_turn(db, self.session_id)
+        info = await TurnRecords().unfinished(self.session_id)
         return info.to_dict() if info else None
 
     @ui.refreshable_method
     async def result_view(self) -> None:
-        async with get_session_factory()() as db:
-            result = await session_result(db, self.session_id)
-            feedback = await get_feedback(db, self.visitor.id, self.session_id)
+        result, feedback = await TrialRecords().result(self.visitor.id, self.session_id)
         running = self.runner.is_running(self.session_id)
         unfinished = None if running else await self._unfinished()
         if not result.final:
@@ -373,9 +363,8 @@ class TrialSessionScreen:
                                value=comment).props("outlined dark dense autogrow").classes("w-full")
 
             async def submit() -> None:
-                async with get_session_factory()() as db:
-                    await save_feedback(db, self.visitor.id, self.session_id, self.trial.template_ref,
-                                        state["rating"], note.value or "")
+                await TrialRecords().save_feedback(self.visitor.id, self.session_id, self.trial.template_ref,
+                                                   state["rating"], note.value or "")
                 ui.notify("소중한 의견이 등록되었습니다. 감사합니다.", type="positive")
 
             ui.button("의견 제출", on_click=submit).props("flat dense no-caps color=indigo-3").classes("self-end")
@@ -390,8 +379,7 @@ class TrialSessionScreen:
             return
 
         async def make_copy() -> None:
-            async with get_session_factory()() as db:
-                copy = await create_copy(db, self.visitor.id, self.resolved.template, self.resolved.ref)
+            copy = await TrialRecords().create_copy(self.visitor.id, self.resolved.template, self.resolved.ref)
             ui.navigate.to(f"/trial/edit/{copy.id}")
 
         ui.button("내 템플릿으로 복사하여 수정", icon="content_copy", on_click=make_copy).props(
@@ -422,7 +410,7 @@ class TrialSessionScreen:
         if self.feed is None:
             return
         resumed = await resume_turn(
-            self.runner, get_session_factory(), self.session_id, self.feed, turn_id, mode,
+            self.runner, TurnRecords(), self.session_id, self.feed, turn_id, mode,
             texts=TURN_TEXTS, announce_waiting=False,
         )
         if resumed is None:
@@ -581,21 +569,15 @@ def build_session() -> None:
         if visitor is None:
             return RedirectResponse(f"{TRIAL_LOGIN_PATH}?next=/trial/s/{session_id}", status_code=303)
 
-        async with get_session_factory()() as db:
-            trial = await owned_session(db, visitor.id, session_id)
-            session = await db.get(SessionModel, session_id) if trial is not None else None
-            if trial is not None and session is not None:
-                agents = await session_roster_agents(db, session, get_agent_pool())
-                messages = await load_plain_messages(db, session_id)
-                resolved = await resolve_template(db, visitor.id, trial.template_ref)
+        view = await TrialRecords().open_session(visitor.id, session_id, get_agent_pool())
 
         page_setup("대화")
         header(visitor, owner=owner)
-        if trial is None or session is None:
+        if view is None:
             with ui.column().classes("trial-page px-4"):
                 empty_state("search_off", "대화를 찾을 수 없습니다", "삭제되었거나 접근 권한이 없는 대화입니다.")
                 ui.link("처음으로", "/trial").classes("self-center text-indigo-300")
             return
-        screen = TrialSessionScreen(visitor, trial, session, resolved)
-        await screen.build(messages, agents)
+        screen = TrialSessionScreen(visitor, view.trial, view.session, view.resolved)
+        await screen.build(view.messages, view.agents)
         footer_notice()

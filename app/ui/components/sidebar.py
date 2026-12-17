@@ -1,36 +1,28 @@
+from __future__ import annotations
+
 import json
 import logging
 import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Any, Callable, Coroutine, Dict, List, Optional, Sequence
+from typing import TYPE_CHECKING, Any, Callable, Coroutine, Dict, List, Optional, Sequence
 from nicegui import background_tasks, ui
 from app.agents.llm.usage import usage_line
 from app.agents.pool import get_agent_pool
-from app.database.models import SessionModel
-from app.database.search import SearchHit, search_sessions
-from app.database.session import get_session_factory
 from app.services.export import build_session_markdown, safe_filename
 from app.common.timestamps import to_local, as_utc
 from app.orchestration.run.runner import get_debate_runner
 from app.common.events import TURN_END_EVENTS, EventType
 from app.orchestration.run.turn_run import WaitingRequest
-from app.orchestration.turns import usage_by_session
-from app.services.session_ops import continue_session
-from app.services.session_records import (
-    active_agent_count,
-    delete_session,
-    first_user_message_times,
-    last_completion_times,
-    latest_session_id,
-    load_session_export,
-    rename_session,
-    sessions_by_recency,
-    unfinished_session_ids,
-)
+from app.services.session_records import SessionRecords, active_agent_count
+from app.services.usage_records import UsageRecords
 from app.common.routes import compare_url
 from app.ui.attention import waiting_text
 from app.ui.components.usage_chart import UsageDialog, UsagePanel
+
+if TYPE_CHECKING:
+    from app.database.models import SessionModel
+    from app.database.search import SearchHit
 
 logger = logging.getLogger(__name__)
 
@@ -167,7 +159,7 @@ class SessionSidebar:
         self.current_session_id: Optional[str] = None
         self.container: Optional[ui.column] = None
         self.drawer: Optional[ui.left_drawer] = None
-        self.session_factory = get_session_factory()
+        self.sessions = SessionRecords()
         self.sort = SessionSort()
         self.sort_select: Optional[ui.select] = None
         self.sort_direction_btn: Optional[ui.button] = None
@@ -266,7 +258,7 @@ class SessionSidebar:
 
             if self.usage_dialog is not None:
                 self.usage_panel = UsagePanel(
-                    self.session_factory, self.usage_dialog, title="이 대화의 토큰·시간",
+                    UsageRecords(), self.usage_dialog, title="이 대화의 토큰·시간",
                     body_classes="max-h-[45vh] overflow-y-auto", opens_upward=True,
                 )
                 self.usage_panel.build()
@@ -358,16 +350,10 @@ class SessionSidebar:
             await self._render_search()
             return
 
-        async with self.session_factory() as db:
-            sessions = await sessions_by_recency(db)
-            started_times = await first_user_message_times(db)
-            completed_times = (
-                await last_completion_times(db) if self.sort.key == "completed" else {}
-            )
-            unfinished = await unfinished_session_ids(db)
-            usage_totals = await usage_by_session(db)
+        listing = await self.sessions.listing(with_completion=self.sort.key == "completed")
+        unfinished, usage_totals = listing.unfinished, listing.usage
         sessions = sort_sessions(
-            sessions, self.sort, started=started_times, completed=completed_times,
+            listing.sessions, self.sort, started=listing.started, completed=listing.completed,
         )
 
         # 읽는 동안 페이지가 사라졌을 수 있습니다.
@@ -432,13 +418,13 @@ class SessionSidebar:
                             if self.sort.key == "completed":
                                 # 완료 시간으로 늘어놓았으면 카드에도 그 시각을 적습니다.
                                 # 시작 시각이 찍혀 있으면 순서가 틀려 보입니다.
-                                completed = completed_times.get(s.id)
+                                completed = listing.completed.get(s.id)
                                 date_str = (
                                     f"완료 {to_local(completed).strftime('%m-%d %H:%M')}"
                                     if completed else "완료 전"
                                 )
                             else:
-                                started = started_times.get(s.id)
+                                started = listing.started.get(s.id)
                                 date_str = (
                                     to_local(started).strftime("%m-%d %H:%M") if started
                                     else "시작 전"
@@ -506,8 +492,7 @@ class SessionSidebar:
 
     async def _render_search(self) -> None:
         query = self.search_query
-        async with self.session_factory() as db:
-            hits = await search_sessions(db, query)
+        hits = await self.sessions.search(query)
         # 찾는 사이에 검색어가 바뀌었거나 페이지가 사라졌으면 그리지 않습니다.
         if not self.alive or query != self.search_query:
             return
@@ -563,12 +548,9 @@ class SessionSidebar:
         """
         try:
             orchestrator = get_agent_pool().get_orchestrator()
-            async with self.session_factory() as db:
-                result = await continue_session(
-                    db, session_id,
-                    orchestrator_name=orchestrator.name,
-                    orchestrator_role=orchestrator.role,
-                )
+            result = await self.sessions.continue_from(
+                session_id, orchestrator_name=orchestrator.name, orchestrator_role=orchestrator.role,
+            )
         except Exception as e:  # noqa: BLE001 - 실패해도 사이드바는 살아야 합니다
             logger.error(f"Could not continue session {session_id}: {e}", exc_info=True)
             self._notify(f"세션을 이어받지 못했습니다: {e}", type="negative", position="bottom-right")
@@ -605,8 +587,7 @@ class SessionSidebar:
         기록되므로, 그 시점까지의 기록이 담깁니다.
         """
         try:
-            async with self.session_factory() as db:
-                record = await load_session_export(db, session_id)
+            record = await self.sessions.export(session_id)
             if record is None:
                 self._notify("세션을 찾을 수 없습니다.", type="warning", position="bottom-right")
                 return
@@ -637,8 +618,7 @@ class SessionSidebar:
             async def do_rename():
                 new_title = name_input.value.strip()
                 if new_title:
-                    async with self.session_factory() as db:
-                        await rename_session(db, session_obj.id, new_title)
+                    await self.sessions.rename(session_obj.id, new_title)
                     dialog.close()
                     self._notify("세션 이름이 변경되었습니다.", type="positive")
                     await self.refresh_list()
@@ -659,8 +639,7 @@ class SessionSidebar:
                 # 삭제된 세션에 대한 비동기 커밋 오류를 방지합니다.
                 get_debate_runner().forget(session_id)
 
-                async with self.session_factory() as db:
-                    await delete_session(db, session_id)
+                await self.sessions.delete(session_id)
 
                 dialog.close()
                 self._notify("세션이 삭제되었습니다.", type="info")
@@ -668,8 +647,7 @@ class SessionSidebar:
                 if self.current_session_id == session_id:
                     self.current_session_id = None
                     # Load another latest session or create new
-                    async with self.session_factory() as db:
-                        next_id = await latest_session_id(db)
+                    next_id = await self.sessions.latest_id()
 
                     if next_id:
                         self.current_session_id = next_id

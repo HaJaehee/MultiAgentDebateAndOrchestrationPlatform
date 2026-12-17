@@ -8,7 +8,6 @@ import logging
 from typing import Any, Dict
 
 from nicegui import ui
-from sqlalchemy import func, select
 
 from app.ui.shared.notices import notify_error
 from app.agents.base import style_for_agent
@@ -16,20 +15,15 @@ from app.agents.personas import (
     AgentPersona,
     PersonasLockedError,
     default_personas,
-    effective_personas,
     persona_from_agent,
-    reset_persona,
-    save_persona,
-    session_roster_agents,
 )
 from app.agents.pool import get_agent_pool
 from app.config import (
     update_agent_appearance_in_conf_file,
     update_agent_persona_in_conf_file,
 )
-from app.database.models import MessageModel, SessionModel
-from app.database.session import get_session_factory
 from app.orchestration.run.runner import get_debate_runner
+from app.services.session_records import SessionRecords
 from app.ui.components.agent_appearance import AgentAppearanceEditor
 from app.ui.theme import CUSTOM_CSS, FAVICON_SVG
 
@@ -44,25 +38,17 @@ def create_personas_page() -> None:
         ui.dark_mode(True)
         ui.add_head_html(f"<style>{CUSTOM_CSS}</style>")
 
-        session_factory = get_session_factory()
+        records = SessionRecords()
         pool = get_agent_pool()
 
-        async with session_factory() as db:
-            result = await db.execute(select(SessionModel).where(SessionModel.id == session_id))
-            session_model = result.scalar_one_or_none()
-            if session_model is None:
-                _render_missing_session(session_id)
-                return
-
-            personas = await effective_personas(db, session_id, pool)
-            # 잠긴 대화는 잠글 때 고정된 에이전트를 보여줍니다. 그 사이 conf.json 에서
-            # 지워진 에이전트도 이 대화에서는 계속 발언하므로 카드가 있어야 합니다.
-            agents = await session_roster_agents(db, session_model, pool)
-            locked = session_model.personas_locked
-            session_title = session_model.title
-            msg_count = await db.scalar(
-                select(func.count(MessageModel.id)).where(MessageModel.session_id == session_id)
-            )
+        # 잠긴 대화는 잠글 때 고정된 에이전트를 보여줍니다. 그 사이 conf.json 에서
+        # 지워진 에이전트도 이 대화에서는 계속 발언하므로 카드가 있어야 합니다.
+        sheet = await records.persona_sheet(session_id, pool)
+        if sheet is None:
+            _render_missing_session(session_id)
+            return
+        personas, agents, locked = sheet.personas, sheet.agents, sheet.locked
+        session_title, msg_count = sheet.title, sheet.message_count
 
         defaults = default_personas(pool)
         inputs: Dict[str, Dict[str, Any]] = {}
@@ -159,10 +145,6 @@ def create_personas_page() -> None:
                 )
 
         # ---------------- 동작 ----------------
-        async def _load_session(db):
-            result = await db.execute(select(SessionModel).where(SessionModel.id == session_id))
-            return result.scalar_one_or_none()
-
         async def _handle_save(agent_key: str) -> None:
             fields = inputs[agent_key]
             name = (fields["name"].value or "").strip()
@@ -174,22 +156,19 @@ def create_personas_page() -> None:
                 ui.notify("이름은 필수 입력 항목입니다.", type="warning", position="bottom-right")
                 return
 
-            async with session_factory() as db:
-                current = await _load_session(db)
-                if current is None:
-                    ui.notify("세션을 찾을 수 없습니다.", type="negative", position="bottom-right")
-                    return
-                try:
-                    await save_persona(
-                        db, current, agent_key, name, role, prompt,
-                        card_color=look.card_color, icon=look.icon,
-                    )
-                except PersonasLockedError as exc:
-                    notify_error(
-                        exc, message="토론이 이미 시작되어 저장할 수 없습니다. 페이지를 새로고침해 주십시오.",
-                        position="bottom-right",
-                    )
-                    return
+            try:
+                found = await records.save_persona(
+                    session_id, agent_key, name, role, prompt, card_color=look.card_color, icon=look.icon,
+                )
+            except PersonasLockedError as exc:
+                notify_error(
+                    exc, message="토론이 이미 시작되어 저장할 수 없습니다. 페이지를 새로고침해 주십시오.",
+                    position="bottom-right",
+                )
+                return
+            if not found:
+                ui.notify("세션을 찾을 수 없습니다.", type="negative", position="bottom-right")
+                return
 
             try:
                 # 인격을 먼저 적습니다. 이 대화에만 있던 에이전트라면 그때
@@ -205,15 +184,12 @@ def create_personas_page() -> None:
             ui.notify(f"'{name}' 페르소나를 저장하고 conf.json에 반영하였습니다.", type="positive", position="bottom-right")
 
         async def _handle_reset(agent_key: str) -> None:
-            async with session_factory() as db:
-                current = await _load_session(db)
-                if current is None:
+            try:
+                if not await records.reset_persona(session_id, agent_key):
                     return
-                try:
-                    await reset_persona(db, current, agent_key)
-                except PersonasLockedError as exc:
-                    notify_error(exc, message="토론이 이미 시작되어 되돌릴 수 없습니다.", position="bottom-right")
-                    return
+            except PersonasLockedError as exc:
+                notify_error(exc, message="토론이 이미 시작되어 되돌릴 수 없습니다.", position="bottom-right")
+                return
 
             fields = inputs[agent_key]
             base = defaults[agent_key]

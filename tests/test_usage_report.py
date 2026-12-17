@@ -43,6 +43,7 @@ from app.orchestration.usage_report import (
 )
 from app.ui.components.chat_feed.cards import CardTimeline
 from app.ui.components.sidebar import SessionSidebar
+from app.services.usage_records import UsageRecords
 from app.ui.components.usage_chart import UsageDialog, UsagePanel, summary_text
 from app.ui.expert.events import ExpertEventView
 from tests.fake_llm import FakeLLMCaller
@@ -347,9 +348,9 @@ async def test_a_closed_panel_reads_nothing_and_opening_it_draws_the_rounds(ui_p
     sid = await _real_turn()
     factory = _CountingFactory(get_session_factory())
     with ui_page:
-        dialog = UsageDialog(factory)
+        dialog = UsageDialog(UsageRecords(factory))
         dialog.build()
-        panel = UsagePanel(factory, dialog, title="이 턴의 토큰·시간", session_id=sid)
+        panel = UsagePanel(UsageRecords(factory), dialog, title="이 턴의 토큰·시간", session_id=sid)
         panel.build()
 
     await panel.refresh()
@@ -373,7 +374,7 @@ async def test_a_closed_panel_reads_nothing_and_opening_it_draws_the_rounds(ui_p
 async def test_show_only_reads_the_total_while_closed(ui_page):
     sid = await _real_turn()
     with ui_page:
-        panel = UsagePanel(get_session_factory(), UsageDialog(get_session_factory()), title="이 대화의 토큰·시간")
+        panel = UsagePanel(UsageRecords(), UsageDialog(UsageRecords()), title="이 대화의 토큰·시간")
         panel.build()
         await panel.show(sid)
     assert panel.summary.text and panel.report is None, "차트 데이터는 패널을 펼치는 시점에 로드되어야 합니다"
@@ -386,9 +387,9 @@ async def test_show_only_reads_the_total_while_closed(ui_page):
 async def test_a_panel_that_opens_upward_points_its_arrow_up(ui_page):
     """사이드바 맨 아래 패널은 위로 펼쳐지므로 접힌 상태의 화살표가 위를 가리킵니다."""
     with ui_page:
-        upward = UsagePanel(get_session_factory(), UsageDialog(get_session_factory()), title="t", opens_upward=True)
+        upward = UsagePanel(UsageRecords(), UsageDialog(UsageRecords()), title="t", opens_upward=True)
         upward.build()
-        downward = UsagePanel(get_session_factory(), UsageDialog(get_session_factory()), title="t")
+        downward = UsagePanel(UsageRecords(), UsageDialog(UsageRecords()), title="t")
         downward.build()
     assert upward.expansion.props.get("expand-icon") == "keyboard_arrow_up"
     assert "expand-icon" not in downward.expansion.props, "결론 카드의 패널은 아래로 펼쳐지므로 기본 화살표를 씁니다"
@@ -398,7 +399,7 @@ async def test_a_panel_that_opens_upward_points_its_arrow_up(ui_page):
 async def test_an_empty_conversation_says_so(ui_page):
     await init_db("sqlite+aiosqlite:///:memory:")
     with ui_page:
-        panel = UsagePanel(get_session_factory(), UsageDialog(get_session_factory()), title="t", session_id="없는-대화")
+        panel = UsagePanel(UsageRecords(), UsageDialog(UsageRecords()), title="t", session_id="없는-대화")
         panel.build()
         panel.expansion.set_value(True)
         await panel.refresh()
@@ -412,7 +413,7 @@ async def test_the_dialog_switches_scope_between_the_conversation_and_a_turn(ui_
     async with factory() as db:
         turn_id = (await db.execute(select(TurnModel.id).where(TurnModel.session_id == sid))).scalar_one()
     with ui_page:
-        dialog = UsageDialog(factory)
+        dialog = UsageDialog(UsageRecords(factory))
         dialog.build()
         await dialog.open(sid, turn_id)
     assert dialog.dialog.value and dialog.scope_select.value == turn_id
@@ -441,7 +442,7 @@ async def test_the_dialog_switches_scope_between_the_conversation_and_a_turn(ui_
 async def test_a_closed_dialog_is_not_redrawn(ui_page):
     factory = _CountingFactory(get_session_factory())
     with ui_page:
-        dialog = UsageDialog(factory)
+        dialog = UsageDialog(UsageRecords(factory))
         dialog.build()
     dialog.session_id = "s"
     await dialog.refresh()
@@ -544,7 +545,7 @@ async def test_the_dialog_shows_the_tool_context_line_only_when_there_is_one(ui_
     sid = await _real_turn()
     factory = get_session_factory()
     with ui_page:
-        dialog = UsageDialog(factory)
+        dialog = UsageDialog(UsageRecords(factory))
         dialog.build()
         await dialog.open(sid)
     assert not any("도구 불러오기" in text for text in _texts(dialog.body)), "일어난 것이 없으면 해당 줄도 표시하지 않습니다"

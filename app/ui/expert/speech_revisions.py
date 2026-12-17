@@ -39,11 +39,7 @@ class SpeechRevisions:
         if self._busy_with_debate():
             return None
         try:
-            async with self.page.session_factory() as db:
-                row, _turn = await speech_retry.load_target(db, self.page.current_session_id, message_id)
-                pending = await speech_comments.pending_for(
-                    db, self.page.current_session_id, row.sender_key, message_id=message_id,
-                )
+            row, pending = await self.page.turns.retry_target(self.page.current_session_id, message_id)
         except speech_retry.SpeechRetryError as exc:
             notify_error(exc, position="bottom-right", multi_line=True)
             return None
@@ -107,8 +103,7 @@ class SpeechRevisions:
         if not self.page.current_session_id:
             return None
         try:
-            async with self.page.session_factory() as db:
-                saved = await speech_comments.add_comment(db, self.page.current_session_id, message_id, quote, comment)
+            saved = await self.page.turns.add_comment(self.page.current_session_id, message_id, quote, comment)
         except speech_comments.SpeechCommentError as exc:
             notify_error(exc, position="bottom-right", multi_line=True)
             return None
@@ -120,8 +115,7 @@ class SpeechRevisions:
     async def on_delete_comment(self, comment_id: str) -> bool:
         if not self.page.current_session_id:
             return False
-        async with self.page.session_factory() as db:
-            deleted = await speech_comments.delete_pending(db, self.page.current_session_id, comment_id)
+        deleted = await self.page.turns.delete_comment(self.page.current_session_id, comment_id)
         if not deleted:
             ui.notify("이미 전달된 코멘트입니다.", type="warning", position="bottom-right")
         return deleted

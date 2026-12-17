@@ -21,6 +21,7 @@ from app.config import TrialConfig
 from app.database.models import Base
 from app.common.timestamps import as_utc
 from app.trial import auth, web
+from app.trial import records as trial_records
 from app.trial import models as trial_models  # noqa: F401 - 테이블 등록
 from app.trial.auth import (
     MAX_PIN_FAILURES,
@@ -314,7 +315,8 @@ def test_the_ip_throttle_blocks_within_the_window_only():
 async def login_app(db_factory, monkeypatch):
     cfg = SimpleNamespace(trial=TrialConfig(enabled=True))
     monkeypatch.setattr(web, "get_config", lambda: cfg)
-    monkeypatch.setattr(web, "get_session_factory", lambda: db_factory)
+    # 로그인 폼은 DB 를 컨트롤러 `TrialRecords` 로만 엽니다.
+    monkeypatch.setattr(trial_records, "get_session_factory", lambda: db_factory)
     monkeypatch.setattr(auth, "_ip_throttle", IpThrottle())
     app = FastAPI()
     web.register_trial_routes(app)

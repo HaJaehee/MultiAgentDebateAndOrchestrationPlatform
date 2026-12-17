@@ -18,12 +18,9 @@ import logging
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from nicegui import ui
-from sqlalchemy import select
 
 from app.common.about import APP_SHORT_NAME
-from app.agents.personas import session_roster_agents
 from app.agents.pool import get_agent_pool
-from app.database.models import ArtifactModel, SessionModel
 from app.common.events import Event, EventType
 from app.services.headless import list_sessions
 from app.orchestration.graphs.graph_run import node_labels
@@ -320,34 +317,21 @@ class MobileSessionPage(LiveSessionWindow):
     # ------------------------------------------------------------ 불러오기
 
     async def _load_session_info(self) -> bool:
-        async with self.session_factory() as db:
-            s_obj = await db.get(SessionModel, self.session_id)
-            if s_obj is None:
-                return False
-            self.title = s_obj.title or ""
-            # 잠긴 대화는 잠금 시점의 스타일로 그립니다. PC 화면의 카드와 색이 같아야 합니다.
-            self.timeline.set_agent_styles(await session_roster_agents(db, s_obj, get_agent_pool()))
-            self._graph_spec = s_obj.graph_snapshot or None
+        # 잠긴 대화는 잠금 시점의 스타일로 그립니다. PC 화면의 카드와 색이 같아야 합니다.
+        head = await self.sessions.header(self.session_id, get_agent_pool())
+        if head is None:
+            return False
+        self.title = head.title
+        self.timeline.set_agent_styles(head.agents)
+        self._graph_spec = head.graph_spec
         return True
-
-    async def _artifacts(self) -> List[Dict[str, Any]]:
-        async with self.session_factory() as db:
-            arts = (await db.execute(
-                select(ArtifactModel).where(ArtifactModel.session_id == self.session_id)
-                .order_by(ArtifactModel.created_at)
-            )).scalars().all()
-        return [
-            {"id": a.id, "artifact_type": a.artifact_type, "title": a.title, "content": a.content,
-             "language": a.language, "created_at": a.created_at}
-            for a in arts
-        ]
 
     async def render(self, messages: List[Dict[str, Any]], streaming: Set[str], run: Optional[TurnRun]) -> None:
         shown, hidden = recent_turns(messages, self.keep_turns)
         self.timeline.set_graph_labels(node_labels(self._graph_spec))
         self.timeline.render_all(shown, streaming_ids=streaming, live_turn_id=run.turn_id if run else None)
         self._set_more(hidden)
-        artifacts = await self._artifacts()
+        artifacts = await self.sessions.artifacts(self.session_id)
         self.viewer.render_artifacts(artifacts)
         self._set_result_count(len(artifacts))
 

@@ -12,18 +12,16 @@ from nicegui import ui
 from app.ui.shared.notices import notify_error
 from app.agents.pool import get_agent_pool
 from app.config import get_config
-from app.database.session import get_session_factory
 from app.orchestration.run.runner import get_debate_runner
 from app.common.routes import TRIAL_LOGIN_PATH
-from app.trial.catalog import ResolvedTemplate, resolve_template
+from app.trial.catalog import ResolvedTemplate
 from app.trial.pages.common import header
-from app.trial.store import create_copy
+from app.trial.records import TrialRecords
 from app.trial.templates import (
     STRATEGY_CHOICES,
     TemplateError,
     TemplateInput,
     TrialTemplate,
-    create_trial_session,
     decode_text_upload,
     input_problems,
     render_prompt,
@@ -53,8 +51,7 @@ def build_start() -> None:
         if visitor is None:
             return RedirectResponse(f"{TRIAL_LOGIN_PATH}?next=/trial/start/{ref}", status_code=303)
 
-        async with get_session_factory()() as db:
-            resolved = await resolve_template(db, visitor.id, ref)
+        resolved = await TrialRecords().resolve_template(visitor.id, ref)
 
         page_setup("시작")
         header(visitor, owner=owner)
@@ -164,8 +161,7 @@ def _strategy_panel(resolved: ResolvedTemplate, visitor: Visitor) -> None:
                 "flat dense no-caps color=indigo-3")
         else:
             async def make_copy() -> None:
-                async with get_session_factory()() as db:
-                    copy = await create_copy(db, visitor.id, template, resolved.ref)
+                copy = await TrialRecords().create_copy(visitor.id, template, resolved.ref)
                 ui.navigate.to(f"/trial/edit/{copy.id}")
             ui.button("내 템플릿으로 복사하여 수정", icon="content_copy", on_click=make_copy).props(
                 "flat dense no-caps color=indigo-3")
@@ -212,11 +208,9 @@ async def _launch_debate(resolved: ResolvedTemplate, visitor: Visitor, values: D
     """체험 대화를 만들고 토론을 띄웁니다. 대화 id, 실패하면 알리고 None."""
     template = resolved.template
     try:
-        async with get_session_factory()() as db:
-            sid = await create_trial_session(
-                db, user_id=visitor.id, template=template, template_ref=resolved.ref,
-                values=values, pool=get_agent_pool(),
-            )
+        sid = await TrialRecords().create_session(
+            user_id=visitor.id, template=template, template_ref=resolved.ref, values=values, pool=get_agent_pool(),
+        )
         get_debate_runner().start(sid, render_prompt(template, values), announce_waiting=False)
     except TemplateError as exc:
         notify_error(exc)

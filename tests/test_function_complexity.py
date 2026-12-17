@@ -79,7 +79,7 @@ COMPLEX: Dict[str, int] = {
     "app/services/session_ops.py:continue_session": 22,
     "app/trial/pages/session.py:TrialSessionScreen.apply": 39,
     "app/trial/pages/session.py:TrialSessionScreen.build": 26,
-    "app/trial/pages/session.py:TrialSessionScreen.result_view": 26,
+    "app/trial/pages/session.py:TrialSessionScreen.result_view": 25,
     "app/ui/components/artifact_viewer.py:ArtifactViewer._render_artifact_item": 22,
     "app/ui/components/chat_feed/approvals.py:ApprovalCards.add_approval": 34,
     "app/ui/components/chat_feed/feed.py:ChatFeed.set_busy": 29,
@@ -89,9 +89,8 @@ COMPLEX: Dict[str, int] = {
     "app/ui/components/roster/mcp_panel.py:McpPanelComponent.open_add_dialog.do_add": 21,
     "app/ui/components/roster/mcp_panel.py:McpPanelComponent.refresh_status": 26,
     "app/ui/components/roster/skills_panel.py:SkillsPanelComponent.refresh": 24,
-    "app/ui/components/sidebar.py:SessionSidebar.refresh_list": 30,
+    "app/ui/components/sidebar.py:SessionSidebar.refresh_list": 28,
     "app/ui/library_page.py:LibraryEditDialog._build_form": 28,
-    "app/ui/personas_page.py:create_personas_page.personas_page": 21,
     "app/workdir/files.py:resolve_mentions": 32,
 }
 

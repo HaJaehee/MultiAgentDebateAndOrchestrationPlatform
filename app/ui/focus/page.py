@@ -18,9 +18,7 @@ from nicegui import ui
 
 from app.common.about import APP_SHORT_NAME
 from app.agents.base import Agent
-from app.agents.personas import session_roster_agents
 from app.agents.pool import get_agent_pool
-from app.database.models import SessionModel
 from app.common.events import Event, EventType
 from app.orchestration.graphs.graph_run import node_labels
 from app.orchestration.run.turn_run import TurnRun
@@ -157,14 +155,13 @@ class FocusPage(LiveSessionWindow):
                 ).props("dense dark color=indigo-4").classes("text-xs text-slate-300")
 
     async def _load_session_info(self) -> bool:
-        async with self.session_factory() as db:
-            s_obj = await db.get(SessionModel, self.session_id)
-            if s_obj is None:
-                return False
-            self.session_title = s_obj.title or ""
-            # 페르소나가 잠긴 대화는 잠금 시점에 고정된 스타일 스냅샷으로 그립니다. 메인 화면 카드와 색상이 일치해야 합니다.
-            self.agents = await session_roster_agents(db, s_obj, get_agent_pool())
-            self._graph_spec = s_obj.graph_snapshot or None
+        # 페르소나가 잠긴 대화는 잠금 시점에 고정된 스타일 스냅샷으로 그립니다. 메인 화면 카드와 색상이 일치해야 합니다.
+        head = await self.sessions.header(self.session_id, get_agent_pool())
+        if head is None:
+            return False
+        self.session_title = head.title
+        self.agents = head.agents
+        self._graph_spec = head.graph_spec
         self._set_window_title()
         return True
 

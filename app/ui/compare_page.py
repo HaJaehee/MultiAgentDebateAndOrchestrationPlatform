@@ -17,11 +17,11 @@ from typing import Any, Dict, List, Optional
 from nicegui import ui
 
 from app.agents.llm.usage import usage_line
-from app.database.session import get_session_factory
 from app.services.headless import list_sessions
 from app.orchestration.strategies import get_strategy
 from app.common.routes import COMPARE_PAGE, compare_url
-from app.services.session_fork import compare_view, rate_turn
+from app.services.session_records import SessionRecords
+from app.services.turn_records import TurnRecords
 from app.common.timestamps import as_utc, to_local
 from app.ui.math_markdown import MathMarkdown
 from app.ui.theme import CUSTOM_CSS, FAVICON_SVG
@@ -52,8 +52,7 @@ def create_compare_page() -> None:
         sessions = await list_sessions(200)
         options = {s["session_id"]: f"{s['title']} · {_when(s['updated_at'])}" for s in sessions}
 
-        async with get_session_factory()() as db:
-            views = await compare_view(db, [sid for sid in (a, b) if sid])
+        views = await SessionRecords().compare([sid for sid in (a, b) if sid])
         by_id = {v["session_id"]: v for v in views}
         # 파라미터가 하나만 전달되었고 분기(fork) 세션인 경우 반대쪽에 원본 세션을 배치합니다.
         if a and not b and a in by_id and (by_id[a].get("forked_from") or {}).get("session_id"):
@@ -146,15 +145,13 @@ def _render_rating(view: Dict[str, Any]) -> None:
 
     async def save(score: int) -> None:
         state["score"] = 0 if state["score"] == score else score
-        async with get_session_factory()() as db:
-            await rate_turn(db, view["turn_id"], state["score"], note.value or "")
+        await TurnRecords().rate(view["turn_id"], state["score"], note.value or "")
         paint()
         ui.notify("평가를 저장했습니다." if state["score"] else "평가를 초기화했습니다.", position="bottom-right")
 
     async def save_note() -> None:
         if state["score"]:
-            async with get_session_factory()() as db:
-                await rate_turn(db, view["turn_id"], state["score"], note.value or "")
+            await TurnRecords().rate(view["turn_id"], state["score"], note.value or "")
 
     up.on("click", lambda: save(1))
     down.on("click", lambda: save(-1))

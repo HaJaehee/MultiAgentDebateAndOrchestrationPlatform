@@ -79,10 +79,11 @@ app/
 │   ├── api.py                       296   HTTP 엔드포인트 /api/* · /agent-icon
 │   ├── plugins.py                   224   토론 전략 및 호스트 도구 플러그인 로더 (디렉터리 및 엔트리포인트 지원, ADR-042)
 │   ├── session_ops.py               592   세션 롤백·이어받기, 유휴 작업 공간 유지보수
-│   ├── session_records.py           506   대화 기록 읽기·쓰기 — 저장소 함수와 화면용 컨트롤러 SessionRecords
-│   ├── turn_records.py               60   턴 단위 화면용 컨트롤러 TurnRecords (끊긴 턴·버리기·분기·장부 편집)
+│   ├── session_records.py           670   대화 기록 읽기·쓰기 — 저장소 함수와 화면용 컨트롤러 SessionRecords
+│   ├── turn_records.py              108   턴 단위 화면용 컨트롤러 TurnRecords (끊긴 턴·버리기·분기·장부 편집·파일 변경·평가·코멘트)
 │   ├── new_session.py               110   새 대화 생성 add_new_session 과 입구별 프리셋
 │   ├── feed_messages.py              80   피드에 그릴 발언 목록 읽기 (도구 출력 자르기 포함)
+│   ├── usage_records.py              56   토큰·시간 보고서를 읽는 화면용 컨트롤러 UsageRecords (ADR-048)
 │   ├── export.py                    239   대화 → 마크다운 문서
 │   ├── diagnostics.py               394   이벤트 루프 정체 스택·브라우저 끊김 보고
 │   ├── headless.py                  256   헤드리스 토론 실행 코어 (REST·MCP 공용)
@@ -206,8 +207,8 @@ app/
 │   ├── models.py                    396   SQLAlchemy ORM
 │   └── session.py                   406   비동기 엔진·세션 팩토리, init_db, 컬럼 이관, PostgreSQL 설정
 │
-├── easy/                                  비엔지니어 화면 /trial/easy (ADR-029)
-├── trial/                                 체험 서버 /trial
+├── easy/                                  비엔지니어 화면 /trial/easy (ADR-029) · 기록은 컨트롤러 records.py 의 EasyRecords
+├── trial/                                 체험 서버 /trial · 기록은 컨트롤러 records.py 의 TrialRecords
 │
 └── ui/
     ├── run_binding.py                94   화면이 토론에 붙는 구독 (세 화면 공용)
@@ -230,7 +231,7 @@ app/
     ├── components/roster/                 5,655   로스터 패널 (control 이 조립 · state · changes · agent_cards · agent_admin · add_agent_dialog · agent_dialogs · mcp_panel · skills_panel · workspace_row · session_settings · ledger_panel · graph_row · builder_dialog · widgets · common)
     ├── components/chat_feed/              3,218   토론 피드 (feed 가 조립 · cards · approvals · decisions · mentions · speech_actions · common)
     ├── components/agent_builder_chat.py 111   도우미와 대화해 설계도를 채우는 부분 (전문가·쉬운 화면 공용)
-    ├── components/sidebar.py        850   세션 목록
+    ├── components/sidebar.py        664   세션 목록
     ├── components/artifact_viewer.py 405   산출물 탭, 복사·다운로드
     ├── components/agent_appearance.py 257   카드 색·아이콘 편집기
     ├── components/model_status.py   258   모델 연결 상태 버튼과 창, 항목별 적합성 점검 버튼·결과·권고 적용

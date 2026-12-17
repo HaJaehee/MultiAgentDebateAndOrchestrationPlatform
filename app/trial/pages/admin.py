@@ -13,14 +13,13 @@ from nicegui import ui
 
 from app.agents.llm.gate import get_llm_gate
 from app.config import get_config
-from app.database.session import get_session_factory
 from app.orchestration.run.runner import get_debate_runner
 from app.common.routes import TRIAL_ADMIN
 from app.common.timestamps import as_utc
 from app.trial.catalog import official_templates
 from app.trial.pages.common import header
-from app.trial.stats import TemplateUsage, UserUsage, usage_report
-from app.trial.store import reset_pin, unlock_user
+from app.trial.records import TrialRecords
+from app.trial.stats import TemplateUsage, UserUsage
 from app.trial.web import is_owner, owner_only_response
 from app.ui.shared.page import duration, footer_notice, local_time, page_setup
 
@@ -86,8 +85,7 @@ def build_admin() -> None:
 
             @ui.refreshable
             async def body() -> None:
-                async with get_session_factory()() as db:
-                    report = await usage_report(db)
+                report = await TrialRecords().usage_report()
                 with ui.row().classes("w-full gap-3"):
                     _metric("방문자", f"{report.users}")
                     _metric("대화", f"{report.sessions}")
@@ -150,8 +148,7 @@ def _person_row(person: UserUsage, body) -> None:
         with ui.row().classes("gap-1"):
             if locked:
                 async def do_unlock(uid=person.user_id) -> None:
-                    async with get_session_factory()() as db:
-                        await unlock_user(db, uid)
+                    await TrialRecords().unlock_user(uid)
                     ui.notify("계정 잠금을 해제했습니다.")
                     body.refresh()
                 ui.button("잠금 해제", on_click=do_unlock).props("flat dense no-caps color=indigo-3")
@@ -166,8 +163,7 @@ def _person_row(person: UserUsage, body) -> None:
                         ui.button("초기화", on_click=lambda: dialog.submit(True)).props("unelevated no-caps color=red-7")
                 if not await dialog:
                     return
-                async with get_session_factory()() as db:
-                    await reset_pin(db, uid)
+                await TrialRecords().reset_pin(uid)
                 ui.notify("PIN 번호를 초기화했습니다.")
                 body.refresh()
 

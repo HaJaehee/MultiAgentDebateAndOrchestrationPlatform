@@ -6,9 +6,8 @@ from fastapi import Request
 from nicegui import ui
 
 from app.agents.pool import get_agent_pool
-from app.database.session import get_session_factory
 from app.easy.pages.common import Viewer, agent_avatar, easy_header, easy_setup, resolve_viewer
-from app.easy.sessions import delete_guest_agent, list_easy_sessions, list_guest_agents
+from app.easy.records import EasyRecords
 from app.common.routes import EASY_BUILD, EASY_HOME, EASY_RUN
 from app.ui.shared.page import disabled_page, footer_notice, local_time
 
@@ -177,9 +176,7 @@ def _start_cards(viewer: Viewer) -> None:
 async def _records(viewer: Viewer) -> None:
     @ui.refreshable
     async def records() -> None:
-        async with get_session_factory()() as db:
-            sessions = await list_easy_sessions(db, viewer.user_id)
-            agents = [] if viewer.owner else await list_guest_agents(db, viewer.user_id)
+        sessions, agents = await EasyRecords().home(viewer.user_id, owner=viewer.owner)
         with ui.grid().classes("w-full gap-4 grid-cols-1 md:grid-cols-2"):
             with ui.column().classes("gap-1 w-full"):
                 ui.label("내 실행 기록").classes("text-sm font-semibold text-slate-300")
@@ -213,8 +210,7 @@ async def _records(viewer: Viewer) -> None:
                         )
 
     async def remove(agent_id: str) -> None:
-        async with get_session_factory()() as db:
-            await delete_guest_agent(db, viewer.user_id, agent_id)
+        await EasyRecords().delete_guest_agent(viewer.user_id, agent_id)
         ui.notify("에이전트를 삭제했습니다.")
         records.refresh()
 

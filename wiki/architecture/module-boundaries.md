@@ -63,7 +63,7 @@ must be listed as a screen, the engine side or one of these layers (`test_every_
 | :--- | :--- | :--- |
 | Leaves | `common/` (`about`, `code_diff`, `errors`, `events`, `graph_store`, `names`, `paths`, `routes`, `security`, `timestamps`, `tool_rules`), `mermaid/` (`lint`, `staruml`, `standalone_html`) | screens, `app.main`, `orchestration/`, `agents/`, `mcp/`, `database/`, `config/`, the two layers below |
 | Engine support | `workdir/` (`files`, `checkpoint`) | screens, `app.main`, `orchestration/`, `agents/`, services |
-| Services above the engine | `services/` (`api`, `bench`, `code_versions`, `diagnostics`, `export`, `headless`, `mcp_server`, `modelcheck`, `new_session`, `plugins`, `session_fork`, `session_ops`, `session_records`) | screens, `app.main` |
+| Services above the engine | `services/` (`api`, `bench`, `code_versions`, `diagnostics`, `export`, `headless`, `mcp_server`, `feed_messages`, `modelcheck`, `new_session`, `plugins`, `session_fork`, `session_ops`, `session_records`, `turn_records`, `usage_records`) | screens, `app.main` |
 
 The engine side (`orchestration/`, `agents/`, `mcp/`, `database/`, `config/`) may use leaves and engine support,
 never a service. `services/plugins.py` is one of the services: it registers into `orchestration/` and `agents/`, and
@@ -114,6 +114,33 @@ they are also called outside a turn (speech retry, tests) and with a copied stat
 | `easy/` | `trial/pages/` (it may use the trial site's login, gate and models), the expert UI |
 | Shared UI | `trial/`, `easy/`, the expert UI |
 | Expert UI | `trial/`, `easy/` |
+
+### 3.1. Screens do not touch the database
+
+The modules that draw — all of `app/ui/`, `trial/pages/`, `trial/web.py` (the login form) and `easy/pages/` — import
+neither SQLAlchemy nor `app.database` nor the trial and easy ORM modules (`trial/models.py`, `easy/models.py`).
+An ORM class used only in a type annotation comes in under `TYPE_CHECKING`. The rule is in `test_layering.py`
+(`VIEWS`, `DB_ACCESS`).
+
+A screen reads and writes through a **controller**: an object that opens one DB session per screen action, calls
+the repository functions and returns plain values (or ORM rows already loaded). Its constructor takes an optional
+`session_factory`, which tests use to point it at another database. If it is left out, the controller uses the
+app's database.
+
+| Controller | Module | Covers |
+| :--- | :--- | :--- |
+| `SessionRecords` | `services/session_records.py` | a conversation: create, settings, tool rules, agent resync, redraw (`load`), the sidebar list, search, rename, delete, export, continue, side-window header, feed and artifacts, compare view, personas |
+| `TurnRecords` | `services/turn_records.py` | a turn: unfinished turn, discard, fork, ledger edit, code versions, file changes and revert, rating, skill draft, speech retry target and comments |
+| `UsageRecords` | `services/usage_records.py` | token and time reports for the usage panel and dialog |
+| `TrialRecords` | `trial/records.py` | the trial site: visitor cookie and login, admin report, PIN, templates and copies, conversations, result and feedback |
+| `EasyRecords` | `easy/records.py` | the easy screen: home lists, guest agents, agent choices, new run, opening a run |
+
+The repository functions under them take `db` and stay public, so other services and tests can chain several in
+one transaction. The shared turn controls take a `TurnRecords` (`resume_turn(runner, turns, …)`), and the expert
+page hands its `TurnRecords` and `UsageRecords` to the components it builds (usage panel and dialog, turn changes
+dialog, skill draft dialog). A controller was chosen over a view model because NiceGUI does not bind a screen to a
+state object. The screens already keep their own state objects (`RosterState`), and what needed to move was the
+database session, not the state.
 
 ## 4. Known Violations
 

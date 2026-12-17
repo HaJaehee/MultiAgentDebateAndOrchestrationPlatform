@@ -20,7 +20,8 @@ from typing import Any, Callable, Coroutine, Dict, List, Optional
 from nicegui import run, ui
 
 from app.common.code_diff import parse_unified
-from app.services.session_ops import TurnChanges, revert_turn_files, turn_changes, turn_file_diff
+from app.services.session_ops import TurnChanges, turn_file_diff
+from app.services.turn_records import TurnRecords
 from app.common.timestamps import to_local
 from app.ui.components.diff_viewer import SPLIT, DiffViewer
 from app.workdir.checkpoint import FileChange, Segment
@@ -112,12 +113,12 @@ class _ChangesView:
 class TurnChangesDialog:
     def __init__(
         self,
-        session_factory: Callable[[], Any],
+        turns: TurnRecords,
         *,
         is_running: Callable[[str], bool],
         on_reverted: Callable[[], Coroutine[None, None, None]],
     ) -> None:
-        self.session_factory = session_factory
+        self.turns = turns
         self.is_running = is_running
         self.on_reverted = on_reverted
         # Unified/Split 뷰 모드 선택 상태는 다이얼로그를 재오픈해도 유지됩니다.
@@ -126,8 +127,7 @@ class TurnChangesDialog:
     async def open(self, session_id: Optional[str], turn_id: str) -> None:
         if not session_id:
             return
-        async with self.session_factory() as db:
-            changes = await turn_changes(db, session_id, turn_id)
+        changes = await self.turns.changes(session_id, turn_id)
         if changes is None:
             ui.notify("해당 턴의 작업 공간 체크포인트를 불러오지 못했습니다.", type="warning", position="bottom-right")
             return
@@ -200,8 +200,7 @@ class TurnChangesDialog:
         if self.is_running(session_id):
             ui.notify("토론이 진행 중입니다. 턴이 완료된 후에 되돌려 주세요.", type="warning", position="bottom-right")
             return
-        async with self.session_factory() as db:
-            result = await revert_turn_files(db, session_id, changes.turn_id)
+        result = await self.turns.revert_files(session_id, changes.turn_id)
         if result.drifted:
             shown = ", ".join(result.drifted[:5]) + (f" 외 {len(result.drifted) - 5}개" if len(result.drifted) > 5 else "")
             ui.notify(

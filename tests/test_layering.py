@@ -16,6 +16,10 @@
   잎(`app.common`·`app.mermaid`), 엔진 보조(`app.workdir`), 엔진 위 서비스(`app.services`).
   엔진 측이 부르는 것은 앞의 둘뿐이고, 엔진 위의 서비스는 화면을 모릅니다.
 - `app.agents.llm`(LLM 호출)은 `app.agents.models`(모델 목록·연결 점검·상태 판)를 모릅니다. 반대 방향만 있습니다.
+- 그리는 모듈(`VIEWS`)은 DB 를 모릅니다. SQLAlchemy 도, DB 세션도, ORM 모듈도 import 하지 않고 기록은 컨트롤러로만
+  읽고 씁니다 — 대화 `SessionRecords`, 턴 `TurnRecords`, 사용량 `UsageRecords`(`app.services`), 체험
+  `TrialRecords`(`app.trial.records`), 쉬운 화면 `EasyRecords`(`app.easy.records`). 컨트롤러는 동작 하나마다 DB 세션을
+  열고 닫으며 일반 값만 돌려줍니다. 타입 표기에만 쓰는 ORM 클래스는 `TYPE_CHECKING` 블록에서 가져옵니다.
 
 `KNOWN_VIOLATIONS`는 인지한 상태로 남겨 둔 예외 목록입니다 (현재는 없습니다). 줄이기만 하고 늘리지 않습니다.
 해결되어 사라진 항목이 목록에 남아 있으면 그것도 실패로 알립니다.
@@ -54,6 +58,10 @@ SHARED_UI = (
     # 피드의 쓰기 도구 카드에서 파일 변경 diff를 렌더링합니다 (ADR-066).
     "app.ui.components.diff_viewer",
 )
+# 그리는 모듈. 전문가 화면 전체, 체험·쉬운 화면의 페이지, 체험 로그인 폼.
+VIEWS = ("app.ui", "app.trial.pages", "app.trial.web", "app.easy.pages")
+# 그리는 모듈이 모르는 것: SQLAlchemy, DB 세션·ORM, 체험·쉬운 화면의 ORM 모듈.
+DB_ACCESS = ("sqlalchemy", "app.database", "app.trial.models", "app.easy.models")
 ENGINE_SIDE = ("app.orchestration", "app.agents", "app.mcp", "app.database", "app.config")
 
 # 엔진 바깥 모듈의 세 층. `app/` 에 새 패키지를 만들면 화면·엔진 측·이 세 층 중 하나에 넣습니다
@@ -103,6 +111,8 @@ RULES: Tuple[Tuple[str, Tuple[str, ...]], ...] = (
     *((support, SCREENS + ("app.main", "app.orchestration", "app.agents") + SERVICES)
       for support in ENGINE_SUPPORT),
     *((service, SCREENS + ("app.main",)) for service in SERVICES),
+    # 그리는 모듈은 DB 를 모릅니다. 기록은 컨트롤러로만 읽고 씁니다.
+    *((view, DB_ACCESS) for view in VIEWS),
     # LLM 호출은 모델 관리(목록·점검·상태 판)를 모릅니다. 모델 관리가 LLM 호출을 씁니다.
     ("app.agents.llm", ("app.agents.models",)),
 )

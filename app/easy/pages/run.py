@@ -15,10 +15,10 @@ from nicegui import ui
 from app.agents.catalog import SERVER_GUIDE
 from app.agents.pool import get_agent_pool
 from app.config import get_config
-from app.database.session import get_session_factory
 from app.easy.catalog import DEMO_MISSION, EXAMPLE_MISSIONS, MAX_RUN_AGENTS, OWNER_MISSIONS, example_files
 from app.easy.pages.common import Viewer, agent_avatar, easy_header, easy_setup, resolve_viewer
-from app.easy.sessions import DEMO_REF, Choice, agent_choices, create_easy_session
+from app.easy.records import EasyRecords
+from app.easy.sessions import DEMO_REF, Choice
 from app.orchestration.run.runner import get_debate_runner
 from app.common.routes import EASY_HOME, EASY_RUN
 from app.ui.shared.page import disabled_page, footer_notice
@@ -98,11 +98,10 @@ def _render(viewer: Viewer, choices: List[Choice], preselected: List[str], missi
             start_button.disable()
             chosen = [c for c in choices if c.ref in refs]
             try:
-                async with get_session_factory()() as db:
-                    sid, workspace = await create_easy_session(
-                        db, user_id=viewer.user_id, guest=not viewer.owner,
-                        title=text.splitlines()[0][:60], choices=chosen, pool=get_agent_pool(),
-                    )
+                sid, workspace = await EasyRecords().create_session(
+                    user_id=viewer.user_id, guest=not viewer.owner,
+                    title=text.splitlines()[0][:60], choices=chosen, pool=get_agent_pool(),
+                )
                 get_debate_runner().start(sid, text, workspace=workspace, announce_waiting=viewer.owner)
             except Exception as exc:  # noqa: BLE001 - 세션 시작 실패 원인을 사용자에게 안내합니다
                 logger.error("Could not start an easy session: %s", exc, exc_info=True)
@@ -128,8 +127,7 @@ def build_run() -> None:
             disabled_page(False)
             return
 
-        async with get_session_factory()() as db:
-            choices = await agent_choices(db, user_id=viewer.user_id, owner=viewer.owner, pool=get_agent_pool())
+        choices = await EasyRecords().agent_choices(user_id=viewer.user_id, owner=viewer.owner, pool=get_agent_pool())
         preselected: Optional[List[str]] = None
         if agent and any(c.ref == agent for c in choices):
             preselected = [agent]

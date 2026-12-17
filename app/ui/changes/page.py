@@ -25,9 +25,7 @@ from nicegui import run, ui
 
 from app.common.about import APP_SHORT_NAME
 from app.agents.base import Agent
-from app.agents.personas import session_roster_agents
 from app.agents.pool import get_agent_pool
-from app.database.models import SessionModel
 from app.common.events import Event, EventType
 from app.orchestration.run.turn_run import TurnRun
 from app.common.routes import CHANGES_PAGE, changes_url
@@ -163,12 +161,11 @@ class ChangesPage(LiveSessionWindow):
                 )
 
     async def _load_session_info(self) -> bool:
-        async with self.session_factory() as db:
-            s_obj = await db.get(SessionModel, self.session_id)
-            if s_obj is None:
-                return False
-            self.session_title = s_obj.title or ""
-            self.agents = await session_roster_agents(db, s_obj, get_agent_pool())
+        head = await self.sessions.header(self.session_id, get_agent_pool())
+        if head is None:
+            return False
+        self.session_title = head.title
+        self.agents = head.agents
         self._set_window_title()
         return True
 

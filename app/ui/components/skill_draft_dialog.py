@@ -16,7 +16,8 @@ from nicegui import ui
 
 from app.ui.shared.notices import notify_error
 from app.common.errors import ConfigError, UserInputError
-from app.orchestration.skill_draft import SkillDraft, draft_skill, save_draft
+from app.orchestration.skill_draft import SkillDraft, save_draft
+from app.services.turn_records import TurnRecords
 
 logger = logging.getLogger(__name__)
 
@@ -24,12 +25,12 @@ logger = logging.getLogger(__name__)
 class SkillDraftDialog:
     def __init__(
         self,
-        session_factory: Callable[[], Any],
+        turns: TurnRecords,
         *,
         llm_caller: Callable[[], Any],
         on_saved: Optional[Callable[[], None]] = None,
     ) -> None:
-        self.session_factory = session_factory
+        self.turns = turns
         self.llm_caller = llm_caller
         self.on_saved = on_saved
 
@@ -56,8 +57,7 @@ class SkillDraftDialog:
         dialog.open()
 
         try:
-            async with self.session_factory() as db:
-                draft = await draft_skill(db, session_id, turn_id, llm_caller=self.llm_caller())
+            draft = await self.turns.draft_skill(session_id, turn_id, llm_caller=self.llm_caller())
         except Exception as exc:  # noqa: BLE001 - 초안을 못 써도 화면은 남습니다
             logger.warning(f"Could not draft a skill from turn {turn_id}: {exc}")
             if not waiting.is_deleted:
