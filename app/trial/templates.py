@@ -26,7 +26,6 @@
 from __future__ import annotations
 
 import re
-import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Literal, Optional, Tuple
@@ -39,8 +38,8 @@ from app.agents.pool import AgentPool
 from app.config import AgentConfig, join_text_lines, read_conf_file, strip_comment_keys
 from app.common.names import ORCHESTRATOR_KEY
 from app.common.paths import PROJECT_ROOT
-from app.database.models import SessionAgentModel, SessionModel
 from app.common.errors import ConfigError, UserInputError
+from app.services.new_session import TRIAL, add_new_session
 from app.trial.models import TrialSessionModel
 
 
@@ -374,34 +373,16 @@ async def create_trial_session(
         for index, p in enumerate(template.participants)
     }
     keys = [p.key for p in template.participants]
-    sid = str(uuid.uuid4())
-    db.add(SessionModel(
-        id=sid,
-        title=session_title(template, values)[:255],
+    sid = add_new_session(
+        db, TRIAL,
+        title=session_title(template, values),
         strategy=template.strategy,
         max_rounds=template.max_rounds,
         parallel_limit=max(1, min(3, len(keys) - 1)),
         active_agents=keys,
-        known_agents=keys,
         custom_instructions=template.custom_instructions,
-        # 참여자에게 도구가 없으니 쓸 일도 없지만, 혹시 붙더라도 읽기만 하게 둡니다.
-        tool_mode="read_only",
-        # 체험 화면은 AGENTS.md 승인 카드를 그리지 않고, 작업 공간도 쓰지 않습니다 (ADR-064).
-        project_instructions=False,
-        personas_locked=True,
-    ))
-    for participant in template.participants:
-        snapshot = snapshots[participant.key]
-        db.add(SessionAgentModel(
-            session_id=sid,
-            agent_key=participant.key,
-            name=snapshot["name"],
-            role=snapshot["role"],
-            system_prompt=snapshot.get("system_prompt") or "",
-            card_color=snapshot.get("card_color") or "",
-            icon_path=snapshot.get("icon") or "",
-            config_snapshot=snapshot,
-        ))
+        snapshots=snapshots,
+    )
     db.add(TrialSessionModel(
         session_id=sid, user_id=user_id, template_ref=template_ref, template_title=template.title,
     ))

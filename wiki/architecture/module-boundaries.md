@@ -63,7 +63,7 @@ must be listed as a screen, the engine side or one of these layers (`test_every_
 | :--- | :--- | :--- |
 | Leaves | `common/` (`about`, `code_diff`, `errors`, `events`, `graph_store`, `names`, `paths`, `routes`, `security`, `timestamps`, `tool_rules`), `mermaid/` (`lint`, `staruml`, `standalone_html`) | screens, `app.main`, `orchestration/`, `agents/`, `mcp/`, `database/`, `config/`, the two layers below |
 | Engine support | `workdir/` (`files`, `checkpoint`) | screens, `app.main`, `orchestration/`, `agents/`, services |
-| Services above the engine | `services/` (`api`, `bench`, `code_versions`, `diagnostics`, `export`, `headless`, `mcp_server`, `modelcheck`, `plugins`, `session_fork`, `session_ops`, `session_records`) | screens, `app.main` |
+| Services above the engine | `services/` (`api`, `bench`, `code_versions`, `diagnostics`, `export`, `headless`, `mcp_server`, `modelcheck`, `new_session`, `plugins`, `session_fork`, `session_ops`, `session_records`) | screens, `app.main` |
 
 The engine side (`orchestration/`, `agents/`, `mcp/`, `database/`, `config/`) may use leaves and engine support,
 never a service. `services/plugins.py` is one of the services: it registers into `orchestration/` and `agents/`, and
@@ -214,6 +214,12 @@ hidden by imports inside functions:
 - **Agent draft and plain-language catalog** — `agents/draft.py`, `agents/catalog.py`: the expert add-agent
   dialog and the beginner builder both use them, and neither screen may import the other. What belongs to the
   beginner pages alone (demo agent, example tasks, visitor limits, saving a visitor's agent) stays in `easy/`.
+- **A new conversation** — `services/new_session.py` (`add_new_session`). The expert screen, the headless API,
+  the trial and the beginner screens each wrote their own `SessionModel(...)`, leaving some setting columns to the column
+  default, so the entrances differed silently and a new column had to be found in four places. What differs per
+  entrance is a named `SessionPreset` (`EXPERT`, `API`, `TRIAL`, `EASY_OWNER`, `EASY_GUEST`: questions, AGENTS.md,
+  locked participants, tool mode). `tests/test_new_session.py` allows `SessionModel(...)` only there and in the two
+  copy paths (continue, fork), and fails when a setting column is added without being written by the factory.
 - **Roster rules** — `orchestration/roster_service.py`: the lowest layer that can see the runner, the MCP pool,
   the agent pool and the config, and one the layering test keeps free of NiceGUI.
 

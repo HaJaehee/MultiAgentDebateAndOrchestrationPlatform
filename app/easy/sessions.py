@@ -16,7 +16,6 @@
 
 from __future__ import annotations
 
-import uuid
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Sequence, Tuple
@@ -31,9 +30,10 @@ from app.agents.personas import config_snapshot_of
 from app.agents.pool import AgentPool
 from app.config import AgentConfig
 from app.common.names import ORCHESTRATOR_KEY
-from app.database.models import MessageModel, SessionAgentModel, SessionModel, ToolCallRecordModel
+from app.database.models import MessageModel, SessionModel, ToolCallRecordModel
 from app.easy.catalog import DEMO_AGENT, MAX_GUEST_AGENTS, MAX_RUN_AGENTS, easy_workspace
 from app.easy.models import EasyAgentModel, EasySessionModel
+from app.services.new_session import EASY_GUEST, EASY_OWNER, add_new_session
 from app.services.session_ops import load_feed_messages
 
 DEMO_REF = "demo"
@@ -194,35 +194,17 @@ async def create_easy_session(
         participants.append((choice.key, _snapshot(choice, pool, priority=(index + 1) * 10, guest=guest)))
 
     workspace = easy_workspace(guest)
-    keys = [key for key, _ in participants]
-    sid = str(uuid.uuid4())
-    db.add(SessionModel(
-        id=sid,
-        title=(title or "에이전트 과제 수행")[:255],
+    sid = add_new_session(
+        db, EASY_GUEST if guest else EASY_OWNER,
+        title=title or "에이전트 과제 수행",
         strategy="sequential_debate",
         max_rounds=1,
         parallel_limit=1,
-        active_agents=keys,
-        known_agents=keys,
+        active_agents=[key for key, _ in participants],
         custom_instructions=session_instructions(guest),
         workspace_dir=str(workspace),
-        # 빈 문자열이면 conf.json의 `tool_security.mode`를 따릅니다 (소유자는 평소 승인 카드를 그대로 활용).
-        tool_mode="read_only" if guest else "",
-        # 쉬운 모드 화면은 AGENTS.md 승인 카드를 그리지 않습니다 (ADR-064).
-        project_instructions=False,
-        personas_locked=True,
-    ))
-    for key, snapshot in participants:
-        db.add(SessionAgentModel(
-            session_id=sid,
-            agent_key=key,
-            name=snapshot["name"],
-            role=snapshot["role"],
-            system_prompt=snapshot.get("system_prompt") or "",
-            card_color=snapshot.get("card_color") or "",
-            icon_path=snapshot.get("icon") or "",
-            config_snapshot=snapshot,
-        ))
+        snapshots=dict(participants),
+    )
     db.add(EasySessionModel(session_id=sid, user_id=user_id))
     await db.commit()
     return sid, str(workspace)

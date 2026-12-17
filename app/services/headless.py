@@ -14,7 +14,6 @@ REST API(`app/services/api.py`의 `/api/sessions/...`)와 MADO MCP 서버(`app/s
 from __future__ import annotations
 
 import asyncio
-import uuid
 from datetime import datetime
 from typing import Any, AsyncIterator, Dict, List, Optional
 
@@ -26,6 +25,7 @@ from app.config import DEFAULT_SUB_DEBATE_ROUNDS, MAX_SUB_DEBATE_ROUNDS, resolve
 from app.common.names import ORCHESTRATOR_KEY
 from app.database.models import ArtifactModel, MessageModel, SessionModel, TurnModel
 from app.database.session import get_session_factory
+from app.services.new_session import API, add_new_session
 from app.common.errors import NotFoundError, StateConflictError, UserInputError
 from app.common.events import EventType
 from app.orchestration.graphs.graph_files import load_graph
@@ -100,10 +100,9 @@ async def create_session(
     if not chosen.uses_orchestrator and len([k for k in keys if k != ORCHESTRATOR_KEY]) != 1:
         # 엔진은 다수 지정 시 첫 번째 에이전트만 호출하지만, API에서는 응답 주체가 명확하지 않으므로 단일 지정만 허용합니다.
         raise UserInputError("단일 에이전트 채팅은 agents에 대화할 전문가 에이전트 한 명만 지정해야 합니다.")
-    sid = str(uuid.uuid4())
     async with get_session_factory()() as db:
-        db.add(SessionModel(
-            id=sid,
+        sid = add_new_session(
+            db, API,
             title=(title or "").strip()[:200] or API_SESSION_TITLE,
             strategy=name,
             max_rounds=int(max_rounds),
@@ -116,7 +115,7 @@ async def create_session(
             sub_debates=bool(sub_debates),
             sub_debate_rounds=int(sub_debate_rounds),
             graph_id=graph_id,
-        ))
+        )
         await db.commit()
     return {"session_id": sid, "strategy": name, "agents": keys,
             "workspace_dir": str(resolve_workspace_dir(workspace_dir or None))}

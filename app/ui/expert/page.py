@@ -8,7 +8,6 @@
 from __future__ import annotations
 
 import logging
-import uuid
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from nicegui import run as ng_run, ui
@@ -31,6 +30,7 @@ from app.orchestration.turns import unfinished_turn
 from app.services.session_fork import ForkError, fork_session
 from app.services.code_versions import CodeVersion
 from app.services.session_ops import discard_turn, session_code_versions
+from app.services.new_session import EXPERT, add_new_session
 from app.services.session_records import latest_session_id
 from app.ui.attention import ATTENTION_JS, WaitingTabTitle, WaitingWatcher
 from app.ui.components.artifact_viewer import ArtifactViewer, merge_artifacts
@@ -800,31 +800,25 @@ class ExpertPage:
     # ------------------------------------------------------------ 대화 기록 불러오기
 
     async def create_new_session_db(self, title: str = DEFAULT_SESSION_TITLE) -> str:
-        sid = str(uuid.uuid4())
+        state = self.roster_control.state
         async with self.session_factory() as db:
-            new_session = SessionModel(
-                id=sid,
+            sid = add_new_session(
+                db, EXPERT,
                 title=title,
-                strategy=self.roster_control.state.strategy_name,
-                max_rounds=self.roster_control.state.max_rounds,
-                parallel_limit=self.roster_control.state.parallel_limit,
-                converge_early=self.roster_control.state.converge_early,
-                token_budget=self.roster_control.state.token_budget,
-                # 다른 설정과 달리 지금 보던 대화에서 물려받지 않고 늘 켠 채로 시작합니다. 이 칸 이전의 대화는
-                # 모두 꺼져 있어(체험 화면을 위한 기본값) 물려받으면 새 대화도 영영 꺼진 채가 됩니다.
-                ask_user=True,
-                # AGENTS.md 도 늘 켠 채로 시작합니다. 앞 대화에서 '이번 대화에서 끄기' 를 골랐어도 그 대화만의 일입니다.
-                project_instructions=True,
-                sub_debates=self.roster_control.state.sub_debates,
-                sub_debate_rounds=self.roster_control.state.sub_debate_rounds,
-                tool_mode=self.roster_control.state.tool_mode,
+                strategy=state.strategy_name,
+                max_rounds=state.max_rounds,
+                parallel_limit=state.parallel_limit,
+                converge_early=state.converge_early,
+                token_budget=state.token_budget,
+                sub_debates=state.sub_debates,
+                sub_debate_rounds=state.sub_debate_rounds,
+                tool_mode=state.tool_mode,
                 active_agents=self.roster_control.get_active_agent_keys(),
                 known_agents=self.roster_control.known_agent_keys(),
-                custom_instructions=self.roster_control.state.custom_instructions,
-                workspace_dir=self.roster_control.state.workspace_dir,
-                graph_id=self.roster_control.state.graph_id,
+                custom_instructions=state.custom_instructions,
+                workspace_dir=state.workspace_dir,
+                graph_id=state.graph_id,
             )
-            db.add(new_session)
             await db.commit()
         return sid
 
