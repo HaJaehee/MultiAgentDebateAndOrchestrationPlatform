@@ -440,7 +440,7 @@ class ToolLoopMixin:
         notice = ATTACHMENTS_REJECTED_NOTICE.format(names=", ".join(names), reason=reason[:300])
         loop.segments.append(notice)
         if loop.on_chunk:
-            await self._emit_chunk(loop.on_chunk, f"{notice}\n\n")
+            await self.emit_chunk(loop.on_chunk, f"{notice}\n\n")
         await self._save_loop_progress(loop)
         return True
 

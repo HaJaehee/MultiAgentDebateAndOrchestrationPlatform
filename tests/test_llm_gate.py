@@ -138,7 +138,7 @@ async def test_every_llm_call_goes_through_the_gate(monkeypatch):
         running -= 1
         return object(), "stop"
 
-    monkeypatch.setattr(llm_module.LLMCaller, "_complete_unthrottled", fake_unthrottled)
+    monkeypatch.setattr(llm_module.LLMCaller, "complete_request", fake_unthrottled)
     caller = llm_module.LLMCaller.__new__(llm_module.LLMCaller)
     await asyncio.gather(*(caller._complete_once(None, [], None) for _ in range(4)))
     assert peak == 1
@@ -253,7 +253,7 @@ async def test_calls_on_one_connection_obey_the_agents_max_concurrency(monkeypat
         running[agent.model] -= 1
         return object(), "stop"
 
-    monkeypatch.setattr(llm_module.LLMCaller, "_complete_unthrottled", fake_unthrottled)
+    monkeypatch.setattr(llm_module.LLMCaller, "complete_request", fake_unthrottled)
     monkeypatch.setattr(llm_module, "note_sent", lambda agent, messages: None)
     caller = llm_module.LLMCaller.__new__(llm_module.LLMCaller)
     single = [_agent("coder", "openai/single-gpu", 1), _agent("critic", "openai/single-gpu", 1)]
@@ -283,7 +283,7 @@ async def test_a_connection_slot_is_held_before_the_server_wide_one(monkeypatch)
         await release.wait()
         return object(), "stop"
 
-    monkeypatch.setattr(llm_module.LLMCaller, "_complete_unthrottled", fake_unthrottled)
+    monkeypatch.setattr(llm_module.LLMCaller, "complete_request", fake_unthrottled)
     caller = llm_module.LLMCaller.__new__(llm_module.LLMCaller)
     agent = _agent("coder", "openai/single-gpu", 1)
     tasks = [asyncio.create_task(caller._complete_once(agent, [], None)) for _ in range(2)]

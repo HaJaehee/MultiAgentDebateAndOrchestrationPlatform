@@ -15,7 +15,7 @@ pytest -k "snapshot"
 | 테스트 파일명 | 검증 및 보호하는 핵심 기능 |
 | :--- | :--- |
 | `test_layering.py` | **모듈 사이 의존 방향** — 토론 쪽은 화면·NiceGUI 를, 단계 실행기·서비스는 엔진을, 화면 패키지끼리는 서로를 import 하지 않음 (함수 안 import 포함), 로스터·피드의 컴포넌트끼리도 서로를 모르고 mixin 이 없음 |
-| `test_public_surface.py` | **바깥(MADOWarGame 구동기)이 기대는 것** — `LLMCaller._complete_unthrottled` 재정의 지점, `engine.session_factory`·`llm_caller`, `run_turn` 인자, 구동기가 직접 쓰는 DB 열과 그래프 파일, 연결 점검기·결정 LLM·대화 분기 함수, 합성 프롬프트 문구와 선택된 사이드바 카드 모양 등 |
+| `test_public_surface.py` | **바깥(MADOWarGame 구동기)이 기대는 것** — `LLMCaller.complete_request` 재정의 지점, `engine.session_factory`·`llm_caller`, `run_turn` 인자, 구동기가 직접 쓰는 DB 열과 그래프 파일, 연결 점검기·결정 LLM·대화 분기 함수, 합성 프롬프트 문구와 선택된 사이드바 카드 모양 등 |
 | `test_events.py` | 이벤트 이름은 `EventType` 으로만 쓰고, 쓰이지 않는 이름이 없으며, 스냅샷 리듀서는 아는 이벤트만 처리 |
 | `test_config.py` | `conf.json` 파싱 로딩, 중첩 환경변수 치환, 오케스트레이터 필수 존재 검증 |
 | `test_agent_admin.py` | 에이전트 추가/비활성화/삭제 시 `conf.json` 원자적 편집과 UI 잠금 규칙 |

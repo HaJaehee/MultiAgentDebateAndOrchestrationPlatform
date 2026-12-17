@@ -403,14 +403,14 @@ def _call(cid: str, name: str, arguments: Dict[str, Any]) -> SimpleNamespace:
 
 
 class _Scripted(LLMCaller):
-    """테스트용 스크립트 기반 가상 LLM 응답을 주입합니다 (`_complete_unthrottled`)."""
+    """테스트용 스크립트 기반 가상 LLM 응답을 주입합니다 (`complete_request`)."""
 
     def __init__(self, manager: MCPManager, script: List[Dict[str, Any]]):
         super().__init__(mcp_manager=manager)
         self.script = list(script)
         self.sent: List[Dict[str, Any]] = []
 
-    async def _complete_unthrottled(self, agent, messages, tools, on_chunk, tool_choice):
+    async def complete_request(self, agent, messages, tools, on_chunk, tool_choice):
         self.sent.append({"messages": [dict(m) for m in messages], "tools": list(tools or [])})
         step = self.script.pop(0)
         return _Msg(content=step.get("content", ""), tool_calls=step.get("calls"), reasoning_content=None), "stop"

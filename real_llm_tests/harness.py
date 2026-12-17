@@ -8,7 +8,7 @@
 아래에 생깁니다. node 런타임·MCP 서버·파이썬 런타임처럼 읽기만 하는 큰 폴더는 환경 변수로 대상을 가리킵니다
 (`run_mado.bat` 이 하는 일과 같습니다). 코드가 같은지는 파일 해시로 확인해 보고서에 남깁니다.
 
-LLM 요청은 가로채 기록만 하고 그대로 보냅니다 (`litellm.acompletion`, `LLMCaller._complete_unthrottled`,
+LLM 요청은 가로채 기록만 하고 그대로 보냅니다 (`litellm.acompletion`, `LLMCaller.complete_request`,
 `litellm.stream_chunk_builder`, `DecisionCaller._post_systemone` 류). 대역은 쓰지 않습니다.
 """
 
@@ -394,7 +394,7 @@ class Harness:
         harness = self
         original_acompletion = litellm.acompletion
         original_builder = litellm.stream_chunk_builder
-        original_complete = LLMCaller._complete_unthrottled
+        original_complete = LLMCaller.complete_request
 
         def _checked_out() -> Optional[int]:
             try:
@@ -485,7 +485,7 @@ class Harness:
         LLMCaller._execute_tool_safely = faulting_execute
         litellm.acompletion = recording_acompletion
         litellm.stream_chunk_builder = recording_builder
-        LLMCaller._complete_unthrottled = recording_complete
+        LLMCaller.complete_request = recording_complete
         self._install_decision_recorder()
 
     def _install_decision_recorder(self) -> None:

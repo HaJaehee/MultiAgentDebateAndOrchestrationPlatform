@@ -104,14 +104,14 @@ async def test_the_default_completion_records_tokens_and_time():
 
     assert content == "답입니다"
     assert (meter.prompt_tokens, meter.completion_tokens) == (321, 12)
-    # 스트리밍 시도와 비스트리밍 재시도는 `_complete_unthrottled` 한 번 안에서 일어납니다.
+    # 스트리밍 시도와 비스트리밍 재시도는 `complete_request` 한 번 안에서 일어납니다.
     assert meter.calls == 1 and meter.llm_seconds >= 0
 
 
 @pytest.mark.asyncio
 async def test_an_overridden_completion_counts_calls_and_time_but_no_tokens():
     class Scripted(LLMCaller):
-        async def _complete_unthrottled(self, agent, messages, tools, on_chunk, tool_choice):
+        async def complete_request(self, agent, messages, tools, on_chunk, tool_choice):
             return _message("대역의 답"), "stop"
 
     with measuring() as meter:

@@ -1,7 +1,7 @@
 """LLM 토큰 및 응답 시간 계측 모듈: 발언 및 턴 단위 사용량 집계 (v1.5).
 
 모든 LLM 호출은 `LLMCaller._complete_once`를 경유합니다.
-해당 지점에서 호출 소요 시간을, 기본 구현인 `_complete_unthrottled`에서 응답의 `usage` 메타데이터를
+해당 지점에서 호출 소요 시간을, 기본 구현인 `complete_request`에서 응답의 `usage` 메타데이터를
 **현재 활성화된 모든 사용량 측정 컨텍스트(Meter)**에 누적합니다.
 
 측정기는 중첩(Nested) 컨텍스트로 동작합니다. 턴 실행 시 턴 단위 측정기가 활성화되고(`OrchestratorEngine`),
@@ -19,7 +19,7 @@
 
 토큰 집계는 각 LLM 프로바이더의 응답 메타데이터를 기반으로 합니다.
 스트리밍 응답에서 프로바이더가 실시간 토큰을 제공하지 않는 경우 LiteLLM의 추정 토크나이저 카운트가 적용될 수 있습니다.
-`_complete_unthrottled`를 재정의한 모의 호출기(테스트 대역, MADOWarGame)는 토큰 정보가 없을 경우 호출 횟수와 응답 시간만 계측합니다.
+`complete_request`를 재정의한 모의 호출기(테스트 대역, MADOWarGame)는 토큰 정보가 없을 경우 호출 횟수와 응답 시간만 계측합니다.
 """
 
 from __future__ import annotations

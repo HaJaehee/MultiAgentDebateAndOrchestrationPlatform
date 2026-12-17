@@ -26,9 +26,9 @@ while the loop is held — it sees the exact function holding it. A long stall i
 `event loop resumed after N s` is written.
 
 ```text
-=== event loop stalled 1.3s (sample 1) — held by llm.py:1800 _complete_unthrottled
+=== event loop stalled 1.3s (sample 1) — held by llm.py:1800 complete_request
 --- event loop thread ---
-  File ".../app/agents/llm/caller.py", line 1800, in _complete_unthrottled
+  File ".../app/agents/llm/caller.py", line 1800, in complete_request
     complete_response = litellm.stream_chunk_builder(chunks, messages=messages)
   ...
 --- thread mado-loop-watchdog ...
@@ -51,7 +51,7 @@ The console gets one warning per stall (`Event loop stalled for 1.3s at … — 
 
 ```json
 "event_loop": {"stall_threshold_seconds": 1.0, "stalls": 2, "longest_seconds": 14.2,
-               "last": {"at": "2026-10-01 18:04:15", "seconds": 14.2, "where": "llm.py:1800 _complete_unthrottled"}}
+               "last": {"at": "2026-10-01 18:04:15", "seconds": 14.2, "where": "llm.py:1800 complete_request"}}
 ```
 
 `null` when diagnostics are off (`MADO_DIAGNOSTICS=0`).

@@ -132,7 +132,7 @@ The platform comes pre-configured with a suite of official and open-source MCP s
 - **Tests**: [tests/test_anythingllm_kb.py](file:///d:/MultiAgentDebateOrchestration/tests/test_anythingllm_kb.py)
   runs against a fake AnythingLLM (a standard-library HTTP server with the same routes, shapes and refusal
   texts), directly, over stdio through `MCPManager`, through `ToolGate` with nobody to ask, and through the
-  real tool loop with a scripted `_complete_unthrottled`.
+  real tool loop with a scripted `complete_request`.
 
 ---
 

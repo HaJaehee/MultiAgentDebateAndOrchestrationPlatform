@@ -84,7 +84,7 @@ differences between variants judged by the same judge, and pick a judge with a g
   opened, compared and rated in the app. With `models`, the agent configuration is frozen up front with
   the overridden model (a locked conversation does not re-read `conf.json`).
 * Turns run unattended ([Headless API §2](headless-api.md)): no plan approval, no tool questions.
-* `--dry-run` swaps in `DryRunCaller`, which replaces only `_complete_unthrottled`; the tool loop,
+* `--dry-run` swaps in `DryRunCaller`, which replaces only `complete_request`; the tool loop,
   records, checkpoints and usage metering run for real.
 
 ## 3. Results

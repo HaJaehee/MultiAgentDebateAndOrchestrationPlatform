@@ -68,7 +68,7 @@ so the two cannot drift apart. One round is a fixed sequence of steps:
 | :--- | :--- |
 | Fit the context window; the first time history would be dropped, ask the user | `_fit_loop_context` |
 | Tell the model how many calls are left and how full the context is | `_announce_loop_limits` |
-| One LLM call | `_complete_once` → `_complete_unthrottled` (the override point of the MADOWarGame driver) |
+| One LLM call | `_complete_once` → `complete_request` (the override point of the MADOWarGame driver) |
 | No tool calls: finish the answer (a tool call leaked into the text → `_handle_leaked_tool_call`) | `_settle_answer` |
 | Tool calls: run them in order, judging, executing and recording each | `_run_tool_round` → `_run_one_tool` |
 | Limit reached: ask for more calls, otherwise wrap up without tools | `_extend_tool_budget` |
@@ -853,9 +853,9 @@ round. Tests: `tests/test_tool_compaction.py`.
 LLM time per speech and per turn, so cost, throughput and the effect of changes (early end, strategies,
 the [bench](../operations/bench.md)) can be measured.
 
-* **Where it is measured.** Every call goes through `_complete_once`: it times `_complete_unthrottled`
+* **Where it is measured.** Every call goes through `_complete_once`: it times `complete_request`
   (after the concurrency slot is acquired — waiting for a slot is not LLM time) and counts the call, also
-  when it fails. The default `_complete_unthrottled` adds the response's `usage` (input, output, cached
+  when it fails. The default `complete_request` adds the response's `usage` (input, output, cached
   input — OpenAI `prompt_tokens_details.cached_tokens` or Anthropic `cache_read_input_tokens` — input
   written to the cache — `prompt_tokens_details.cache_write_tokens` or Anthropic
   `cache_creation_input_tokens` — and reasoning tokens). Cached and written tokens are part of the input

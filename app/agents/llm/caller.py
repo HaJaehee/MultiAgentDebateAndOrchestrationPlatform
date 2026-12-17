@@ -86,6 +86,13 @@ class LLMCaller(RequestBuilderMixin, AnswerRecoveryMixin, ToolCallMixin, ToolLoo
     호출에 실패하면 `LLMUnavailableError`를 발생시킵니다. 임의의 대체 응답을 만들어 내지 않습니다.
     `llm.fallback`을 활성화한 환경에서는 개별 모델의 연결 실패에 한해 대체 모델이 대신 응답하고,
     전환 사실을 등록된 리스너에 알립니다(`app/agents/llm/fallback.py`).
+
+    **확장점.** 하위 클래스가 덮어쓸 수 있는 메서드는 `complete_request` 하나입니다. 모델에게 요청 한 번을 보내고
+    답을 받는 자리로, 시험 대역·벤치의 드라이런·외부 구동기(MADOWarGame)가 실제 LLM 대신 답을 만들 때 씁니다.
+    덮어쓴 메서드가 조각을 화면에 흘려보낼 때는 `emit_chunk` 를 부릅니다. 대기열, 사용량 계측, 도구 루프, 폴백,
+    기록은 이 메서드 바깥에서 그대로 돌기 때문에 덮어써도 실제 경로를 탑니다. 그 밖의 메서드와 믹스인
+    (`request`·`recovery`·`tool_calls`·`loop`)은 내부 구현이라 덮어쓰거나 직접 부르지 않습니다.
+    두 이름과 인자는 `tests/test_public_surface.py` 가 지킵니다.
     """
 
     def __init__(self, mcp_manager: Optional[MCPManager] = None):
@@ -476,7 +483,8 @@ class LLMCaller(RequestBuilderMixin, AnswerRecoveryMixin, ToolCallMixin, ToolLoo
     # ------------------------------------------------------------ 단일 호출
 
     @staticmethod
-    async def _emit_chunk(on_chunk: Callable[[str], Any], text: str) -> None:
+    async def emit_chunk(on_chunk: Callable[[str], Any], text: str) -> None:
+        """스트리밍 조각 하나를 발언 화면으로 보냅니다. 콜백이 동기든 비동기든 받습니다 (확장점, 클래스 설명 참고)."""
         if asyncio.iscoroutinefunction(on_chunk):
             await on_chunk(text)
         else:
@@ -526,7 +534,7 @@ class LLMCaller(RequestBuilderMixin, AnswerRecoveryMixin, ToolCallMixin, ToolLoo
                 # 게이트 대기 시간은 제외하고, 모델 응답 소요 시간만 측정합니다 (`llm_usage`).
                 began = time.monotonic()
                 try:
-                    result = await self._complete_unthrottled(agent, messages, tools, on_chunk, tool_choice)
+                    result = await self.complete_request(agent, messages, tools, on_chunk, tool_choice)
                 finally:
                     llm_usage.note_call(time.monotonic() - began)
         except Exception:
@@ -539,7 +547,7 @@ class LLMCaller(RequestBuilderMixin, AnswerRecoveryMixin, ToolCallMixin, ToolLoo
         note_sent(agent, messages)
         return result
 
-    async def _complete_unthrottled(
+    async def complete_request(
         self,
         agent: Agent,
         messages: List[Dict[str, Any]],
@@ -547,6 +555,16 @@ class LLMCaller(RequestBuilderMixin, AnswerRecoveryMixin, ToolCallMixin, ToolLoo
         on_chunk: Optional[Callable[[str], Any]],
         tool_choice: str,
     ) -> Tuple[Any, str]:
+        """모델에게 요청을 한 번 보내고 ``(message, finish_reason)`` 을 돌려줍니다 (확장점, 클래스 설명 참고).
+
+        - ``message``: 모델의 답. ``content`` 와 ``tool_calls`` 를 가진 LiteLLM ``Message`` 모양입니다.
+        - ``finish_reason``: ``"stop"``·``"tool_calls"``·``"length"`` 등. ``"length"`` 는 답이 잘렸다는 뜻입니다.
+        - ``on_chunk`` 가 있으면 답의 글을 `emit_chunk` 로 흘려보냅니다. 같은 글을 두 번 보내지 않습니다.
+        - 연결 실패는 예외로 올립니다. 대체 연결로의 전환은 부른 쪽(`call_agent`)이 정합니다.
+
+        기본 구현은 LiteLLM 으로 스트리밍하고, 엔드포인트가 스트리밍을 받지 않으면 한 번만 비스트리밍으로 다시 요청합니다.
+        서버 전체·연결별 대기열과 소요 시간 계측은 이 메서드를 부르는 `_complete_once` 가 맡습니다.
+        """
         # 첨부 파일은 API 호출 직전에 실제 내용(Base64/텍스트)으로 구체화되며, 그 외에는 파일 참조 블록 상태를 유지합니다 (`app/agents/media.py`).
         kwargs = self.build_completion_kwargs(
             agent, await materialize_attachments(agent, messages), tools, tool_choice,
@@ -567,7 +585,7 @@ class LLMCaller(RequestBuilderMixin, AnswerRecoveryMixin, ToolCallMixin, ToolLoo
                     progress = _SPEECH_PROGRESS.get()
                     if progress is not None:
                         progress.streamed = True
-                    await self._emit_chunk(on_chunk, content_delta)
+                    await self.emit_chunk(on_chunk, content_delta)
             # 청크 조립은 동기 함수이므로 이벤트 루프에서 실행하면 완료될 때까지 다른 스트림·세션·화면 응답이 멈춥니다.
             # 워커 스레드로 오프로드하면 GIL로 인해 단일 작업 속도가 빨라지지는 않지만 이벤트 루프의 응답성을 유지할 수 있습니다.
             complete_response = await asyncio.to_thread(
@@ -600,7 +618,7 @@ class LLMCaller(RequestBuilderMixin, AnswerRecoveryMixin, ToolCallMixin, ToolLoo
             llm_usage.note_response(response)
             message = response.choices[0].message
             if message.content and on_chunk:
-                await self._emit_chunk(on_chunk, message.content)
+                await self.emit_chunk(on_chunk, message.content)
             return message, self._finish_reason(response)
 
     @staticmethod

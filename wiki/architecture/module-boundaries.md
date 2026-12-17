@@ -127,11 +127,11 @@ is fixed but left in the list also fails the test, so the list can only shrink.
   `mado_host.py`, `whatif.py`, and its tests `test_mado_profile.py`, `test_precheck.py`) uses MADO without changing
   it. It changes only together with that driver. Checked against MADOWarGame commit `9e4ecf5` (2026-12-03); the
   paths below were moved on 2026-12-17 with the matching driver patches, MADOWarGame commits `497aa6f` (§6.16) and
-  `ba6802d` (§6.19).
+  `ba6802d` (§6.19); the `LLMCaller` extension point was renamed with commit `d6bb4bd` (§6.21).
 
   | What the driver relies on | Where in MADO |
   | :--- | :--- |
-  | Subclassing `LLMCaller` at `_complete_unthrottled` and `_emit_chunk`; the ledger and summary prompt markers | `agents/llm/caller.py`, `orchestration/memory/context_memory.py` |
+  | Subclassing `LLMCaller` at `complete_request` and `emit_chunk`; the ledger and summary prompt markers | `agents/llm/caller.py`, `orchestration/memory/context_memory.py` |
   | Building the engine, swapping `engine.llm_caller`, `engine.session_factory`, `run_turn`, the runner's `start` and `TurnRun` (`task`, `status`, `error`, `user_prompt`, `messages`) | `orchestration/engine.py`, `run/runner.py`, `run/turn_run.py` |
   | What a turn returns: `DebateState` (`messages`, `turn_message_start`, `failed_agent_keys`, `tool_records`, `usage.as_meta()`), `DebateMessage` fields, `turns.failed_agents` | `orchestration/state.py`, `turns.py` |
   | Config: `get_config(reload, config_path)`, `RootConfig` (`app`, `agents`, `tool_security.mode`, `tool_loading.enabled`), `AgentConfig.enabled`·`decision_llm`, `DecisionLLMConfig` (`enabled`, `is_live`, `backend`), the connection fields of `config_snapshot_of` | `config/`, `agents/personas.py` |
@@ -192,7 +192,7 @@ caller ([Overview §4.1](file:///d:/MultiAgentDebateOrchestration/wiki/architect
 
 `LLMCaller` ([agents/llm/caller.py](file:///d:/MultiAgentDebateOrchestration/app/agents/llm/caller.py)) is split by concern into mixins (`request` ·
 `recovery` · `tool_calls` · `loop` in `agents/llm/`), and the class stays one object. The MADOWarGame driver subclasses
-it and overrides `_complete_unthrottled`, so that shape is part of the public surface. A mixin file cannot be read
+it and overrides `complete_request`, so that shape is part of the public surface. A mixin file cannot be read
 or tested on its own, because it uses attributes that other files set. Put a new method in the file of its concern.
 
 `AgentRosterControl` and `ChatFeed` used to be built the same way and were replaced by components: see 6.9.
@@ -261,8 +261,8 @@ split into steps with behaviour unchanged.
 - **Speech** — `speak()` keeps its signature and reads as receive → record → publish. The closures that
   shared its local variables became two small classes: `_ChunkStream` (batching stream chunks) and `_Speech`
   (the speech's id, tool records, draft and the callbacks handed to the tool loop).
-- **Unchanged for the MADOWarGame driver**: `LLMCaller` in `app/agents/llm/caller.py`, `_complete_unthrottled`
-  and `_emit_chunk` (checked by `tests/test_public_surface.py` and the driver's own tests).
+- **Unchanged for the MADOWarGame driver**: `LLMCaller` in `app/agents/llm/caller.py`, `complete_request`
+  and `emit_chunk` (checked by `tests/test_public_surface.py` and the driver's own tests).
 
 How the absence of a behaviour change was checked:
 
@@ -669,3 +669,20 @@ No call reads an agent's persona or connection from the global config where the 
 each file with its count in `GLOBAL_READS`, like `BROAD` (§6.15): a new engine-side file may not call `get_config()`, a
 listed file may not call it more often, and a count that drops must be lowered. New code takes the values it needs as
 arguments; a new reason to read the current `conf.json` goes into the list with the reason in the commit message.
+
+### 6.21. `LLMCaller` has one named extension point (2026-12-17)
+
+The MADOWarGame driver, the bench's `--dry-run`, the real-LLM harness and seven test doubles replace the model by
+subclassing `LLMCaller` and overriding `_complete_unthrottled`, streaming text through `_emit_chunk`. The underscore
+said "internal" while the public-surface test pinned both names for an outside repository.
+
+- Renamed to `complete_request` and `emit_chunk`; arguments and return value unchanged. No alias under the old names
+  (6.2).
+- The class docstring states the contract: `complete_request` is the one method a subclass may override; it sends one
+  request and returns `(message, finish_reason)`, streams through `emit_chunk` without repeating text, and raises on a
+  connection failure (the fallback decision stays in `call_agent`). Queues, timing, the tool loop, fallback and
+  recording run around it, so a replacement still takes the real path. The mixins and other methods are internal.
+- `tests/test_public_surface.py` checks the new names and signatures. The driver was patched in the same change
+  (MADOWarGame commit `d6bb4bd`, `fake_brain.py`); its whole suite (382 tests) passed against this tree.
+- Past records (`lectures/`, ADRs, the release notes, `docs/refactoring-plan.md`) keep the old name.
+

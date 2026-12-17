@@ -75,7 +75,7 @@ class _Scripted(LLMCaller):
         self.script = list(script)
         self.sent: List[Dict[str, Any]] = []
 
-    async def _complete_unthrottled(self, agent, messages, tools, on_chunk, tool_choice):
+    async def complete_request(self, agent, messages, tools, on_chunk, tool_choice):
         self.sent.append({"messages": [dict(m) for m in messages], "tool_choice": tool_choice})
         step = self.script.pop(0)
         return _Msg(content=step.get("content", ""), tool_calls=step.get("calls"), reasoning_content=None), "stop"

@@ -299,11 +299,11 @@ def load_scenario(path: str | Path) -> Scenario:
 class DryRunCaller(LLMCaller):
     """LLM 호출 없이 하네스 파이프라인의 정상 동작을 검증하기 위한 모의(Mock) 호출기 (`--dry-run`).
 
-    `_complete_unthrottled`만 모킹하므로 도구 루프, 이벤트 기록, 계측 로직은 실제 실행 경로를 거칩니다.
+    `complete_request`만 모킹하므로 도구 루프, 이벤트 기록, 계측 로직은 실제 실행 경로를 거칩니다.
     프롬프트 유형에 따라 결정 장부, 최종 결론, 간략 의견 등의 모의 응답을 반환합니다.
     """
 
-    async def _complete_unthrottled(self, agent, messages, tools, on_chunk, tool_choice):
+    async def complete_request(self, agent, messages, tools, on_chunk, tool_choice):
         last = str(messages[-1].get("content") or "") if messages else ""
         if memory.LEDGER_PROMPT_MARKER in last:
             text = ("## 요구사항·제약\n- 요청을 따른다\n\n## 결정 사항\n- 드라이런 결정\n\n## 기각된 대안\n- 없음\n\n"
@@ -313,7 +313,7 @@ class DryRunCaller(LLMCaller):
         else:
             text = f"### {agent.name} 의견\n\n드라이런 발언입니다."
         if on_chunk:
-            await self._emit_chunk(on_chunk, text)
+            await self.emit_chunk(on_chunk, text)
         message = SimpleNamespace(content=text, tool_calls=None, reasoning_content=None,
                                   model_dump=lambda: {"role": "assistant", "content": text})
         return message, "stop"

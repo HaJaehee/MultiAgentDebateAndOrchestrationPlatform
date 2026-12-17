@@ -56,10 +56,10 @@ def test_llm_caller_is_subclassable_at_the_completion_seam():
 
     assert _params(LLMCaller.__init__) == ["mcp_manager"]
     assert inspect.signature(LLMCaller.__init__).parameters["mcp_manager"].default is None
-    assert _params(LLMCaller._complete_unthrottled) == ["agent", "messages", "tools", "on_chunk", "tool_choice"]
-    assert inspect.iscoroutinefunction(LLMCaller._complete_unthrottled)
-    assert _params(LLMCaller._emit_chunk) == ["on_chunk", "text"]
-    assert inspect.iscoroutinefunction(LLMCaller._emit_chunk)
+    assert _params(LLMCaller.complete_request) == ["agent", "messages", "tools", "on_chunk", "tool_choice"]
+    assert inspect.iscoroutinefunction(LLMCaller.complete_request)
+    assert _params(LLMCaller.emit_chunk) == ["on_chunk", "text"]
+    assert inspect.iscoroutinefunction(LLMCaller.emit_chunk)
 
 
 def test_context_memory_markers():

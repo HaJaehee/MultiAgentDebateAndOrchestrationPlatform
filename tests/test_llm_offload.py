@@ -62,7 +62,7 @@ def _install(monkeypatch, built: List[Dict[str, Any]]) -> None:
 
 
 async def _complete(caller: LLMCaller, messages: List[Dict[str, Any]]):
-    return await caller._complete_unthrottled(_agent(), messages, None, None, "auto")
+    return await caller.complete_request(_agent(), messages, None, None, "auto")
 
 
 @pytest.mark.asyncio
