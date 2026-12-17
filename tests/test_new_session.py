@@ -89,3 +89,13 @@ async def test_a_new_session_row_and_its_frozen_participants():
         )
         expert = await db.get(SessionModel, other)
         assert expert.known_agents == ["orchestrator", "coder"] and expert.tool_mode == "review" and expert.ask_user
+
+
+def test_continuing_a_conversation_copies_every_setting_column():
+    """이어가기는 칸을 하나씩 적어 복사합니다. 새 설정 칸을 빠뜨리면 이어 간 대화가 조용히 기본값이 됩니다
+    (예전에 graph_id 가 빠져, 그래프 토론을 이어 가면 그래프가 없었습니다)."""
+    (call,) = [node for rel, node in _constructions() if rel == "services/session_ops.py"]
+    written = {kw.arg for kw in call.keywords}
+    columns = {c.name for c in SessionModel.__table__.columns}
+    missing = columns - NOT_SETTINGS - written
+    assert not missing, f"continue_session 이 이 설정 칸을 옮기지 않습니다: {sorted(missing)}"

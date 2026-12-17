@@ -437,7 +437,8 @@ async def continue_session(
       경계는 호스트가 정하므로 옮기는 것도 호스트가 합니다.
     * 에이전트 구성 — 참여자, 페르소나 초안, 고정해 둔 `config_snapshot` 까지.
       conf.json 에서 사라진 에이전트도 스냅샷으로 계속 발언합니다.
-    * 전략·라운드 수·동시 실행 상한·커스텀 지침·결정 장부.
+    * 전략·라운드 수·동시 실행 상한·커스텀 지침·결정 장부, 그래프 토론이면 그 그래프(`graph_id`).
+      마지막 턴이 돈 그래프 사본(`graph_snapshot`)은 턴 상태라 따라오지 않고, 첫 턴이 다시 고정합니다.
     * 이전 세션의 최종 결론 — 오케스트레이터의 첫 발언(인수인계 메모)으로 주입됩니다.
 
     물려받지 않는 것:
@@ -460,6 +461,7 @@ async def continue_session(
         id=new_id,
         title=title,
         strategy=source.strategy,
+        graph_id=source.graph_id,
         max_rounds=source.max_rounds,
         parallel_limit=source.parallel_limit,
         converge_early=source.converge_early,

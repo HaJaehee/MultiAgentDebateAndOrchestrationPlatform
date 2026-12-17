@@ -116,6 +116,25 @@ async def test_settings_and_agents_are_inherited():
 
 
 @pytest.mark.asyncio
+async def test_a_graph_debate_continues_on_the_same_graph():
+    sid = await _seed_session()
+    factory = get_session_factory(DB_URL)
+    async with factory() as db:
+        source = await db.get(SessionModel, sid)
+        source.strategy, source.graph_id = "graph_debate", "release-review"
+        source.graph_snapshot = {"nodes": [], "edges": []}
+        await db.commit()
+
+    async with factory() as db:
+        result = await continue_session(db, sid)
+
+    async with factory() as db:
+        new = await db.get(SessionModel, result["session_id"])
+    assert (new.strategy, new.graph_id) == ("graph_debate", "release-review")
+    assert new.graph_snapshot is None, "마지막 턴이 돈 그래프 사본은 새 대화의 첫 턴이 다시 고정합니다"
+
+
+@pytest.mark.asyncio
 async def test_the_new_session_is_not_locked():
     """아직 시작하지 않은 대화입니다. 컨텍스트가 터진 원인이 모델 선택일 수도 있습니다."""
     sid = await _seed_session()
