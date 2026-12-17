@@ -11,27 +11,21 @@ import logging
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from nicegui import run as ng_run, ui
-from sqlalchemy import select
 
 from app.ui.shared.notices import notify_error
 from app.common.about import APP_NAME, APP_SHORT_NAME
 from app.agents.media import attachment_notices
-from app.agents.personas import effective_personas, resync_agent_configs, session_roster_agents
 from app.agents.skills import scan_skills
 from app.config import resolve_workspace_dir
-from app.database.models import SessionModel
 from app.database.session import get_session_factory
-from app.orchestration.memory import ledger_edit
 from app.orchestration.graphs.graph_run import GraphRunTracker, last_graph_turn, node_labels
 from app.orchestration.run.runner import get_debate_runner
 from app.orchestration.session_title import DEFAULT_SESSION_TITLE
 from app.orchestration.strategies import resolve_strategy_name
-from app.orchestration.turns import unfinished_turn
-from app.services.session_fork import ForkError, fork_session
+from app.services.session_fork import ForkError
 from app.services.code_versions import CodeVersion
-from app.services.session_ops import discard_turn, session_code_versions
-from app.services.new_session import EXPERT, add_new_session
-from app.services.session_records import latest_session_id
+from app.services.session_records import SessionRecord, SessionRecords, SessionSettings
+from app.services.turn_records import TurnRecords
 from app.ui.attention import ATTENTION_JS, WaitingTabTitle, WaitingWatcher
 from app.ui.components.artifact_viewer import ArtifactViewer, merge_artifacts
 from app.ui.components.chat_feed.feed import ChatFeed, FeedActions
@@ -39,7 +33,7 @@ from app.ui.components.chat_feed.common import CITATION_JS, reveal_js
 from app.ui.components.chat_feed.speech_actions import SPEECH_COMMENT_JS
 from app.ui.components.quiet_splitter import SPLITTER_FREEZE_JS, QuietSplitter
 from app.ui.components.roster.control import AgentRosterControl
-from app.ui.components.sidebar import SessionSidebar, active_agent_count
+from app.ui.components.sidebar import SessionSidebar
 from app.ui.components.skill_draft_dialog import SkillDraftDialog
 from app.ui.components.turn_changes import TurnChangesDialog
 from app.ui.components.usage_chart import UsageDialog, UsagePanel
@@ -47,7 +41,6 @@ from app.ui.components.workspace_download import WorkspaceDownloadDialog
 from app.ui.diagnostics_script import CLIENT_DIAGNOSTICS_JS
 from app.ui.expert.chrome import build_about_dialog, build_header
 from app.ui.expert.events import ExpertEventView
-from app.ui.expert.session_record import SessionRecord, read_session_record
 from app.ui.expert.speech_revisions import SpeechRevisions
 from app.ui.feed_messages import merge_live_messages
 from app.ui.changes.page import open_changes_window
@@ -109,6 +102,9 @@ class ExpertPage:
 
     def __init__(self) -> None:
         self.session_factory = get_session_factory()
+        # 이 화면이 읽고 쓰는 기록은 두 컨트롤러를 거칩니다. 화면은 DB 세션을 직접 열지 않습니다.
+        self.sessions = SessionRecords(self.session_factory)
+        self.turns = TurnRecords(self.session_factory)
         self.runner = get_debate_runner()
         self.client = ui.context.client
         self.current_session_id: Optional[str] = None
@@ -254,8 +250,7 @@ class ExpertPage:
                     self.artifact_viewer.build_ui()
 
         # 처음 열면 가장 최근 대화를, 없으면 새 대화를 엽니다.
-        async with self.session_factory() as db:
-            latest_id = await latest_session_id(db)
+        latest_id = await self.sessions.latest_id()
 
         if latest_id:
             self.current_session_id = latest_id
@@ -312,36 +307,31 @@ class ExpertPage:
         self.roster_control.set_personas_locked(False)
         await self.load_session_state(sid)
 
+    def session_settings(self) -> SessionSettings:
+        """로스터에서 고른 지금의 대화 설정."""
+        state = self.roster_control.state
+        return SessionSettings(
+            active_agents=self.roster_control.get_active_agent_keys(),
+            known_agents=self.roster_control.known_agent_keys(),
+            strategy=state.strategy_name,
+            max_rounds=state.max_rounds,
+            parallel_limit=state.parallel_limit,
+            converge_early=state.converge_early,
+            token_budget=state.token_budget,
+            ask_user=state.ask_user,
+            project_instructions=state.project_instructions,
+            sub_debates=state.sub_debates,
+            sub_debate_rounds=state.sub_debate_rounds,
+            tool_mode=state.tool_mode,
+            custom_instructions=state.custom_instructions,
+            workspace_dir=state.workspace_dir,
+            graph_id=state.graph_id,
+        )
+
     async def on_config_changed(self) -> None:
         if not self.current_session_id:
             return
-        agent_count_changed = False
-        async with self.session_factory() as db:
-            stmt = select(SessionModel).where(SessionModel.id == self.current_session_id)
-            res = await db.execute(stmt)
-            curr = res.scalar_one_or_none()
-            if curr:
-                graph_keys: Dict[str, List[str]] = {}
-                count_before = active_agent_count(curr, graph_keys)
-                curr.active_agents = self.roster_control.get_active_agent_keys()
-                # 지금 무엇이 있었는지 함께 남깁니다. 나중에 에이전트가 추가되면
-                # 이 목록과 비교해 "새로 생긴 것" 만 켜진 채로 보여줍니다.
-                curr.known_agents = self.roster_control.known_agent_keys()
-                curr.strategy = self.roster_control.state.strategy_name
-                curr.max_rounds = self.roster_control.state.max_rounds
-                curr.parallel_limit = self.roster_control.state.parallel_limit
-                curr.converge_early = self.roster_control.state.converge_early
-                curr.token_budget = self.roster_control.state.token_budget
-                curr.ask_user = self.roster_control.state.ask_user
-                curr.project_instructions = self.roster_control.state.project_instructions
-                curr.sub_debates = self.roster_control.state.sub_debates
-                curr.sub_debate_rounds = self.roster_control.state.sub_debate_rounds
-                curr.tool_mode = self.roster_control.state.tool_mode
-                curr.custom_instructions = self.roster_control.state.custom_instructions
-                curr.workspace_dir = self.roster_control.state.workspace_dir
-                curr.graph_id = self.roster_control.state.graph_id
-                agent_count_changed = active_agent_count(curr, graph_keys) != count_before
-                await db.commit()
+        agent_count_changed = await self.sessions.save_settings(self.current_session_id, self.session_settings())
         # 도구 보안 모드는 진행 중인 턴에도 바로 걸립니다 (다음 도구 호출부터).
         self.runner.set_tool_mode(self.current_session_id, self.roster_control.state.tool_mode)
         # 세션 카드의 'N Agents'는 해당 대화에 실제 참여하는 에이전트 수(활성화된 에이전트, 그래프
@@ -359,20 +349,12 @@ class ExpertPage:
         """
         if not self.current_session_id:
             return
-        pool = self.roster_control.state.agent_pool
-        async with self.session_factory() as db:
-            res = await db.execute(
-                select(SessionModel).where(SessionModel.id == self.current_session_id)
-            )
-            s_obj = res.scalar_one_or_none()
-            if s_obj is None:
-                return
-            updated = await resync_agent_configs(db, s_obj, pool)
-            agents = await session_roster_agents(db, s_obj, pool)
-            personas = await effective_personas(db, self.current_session_id, pool)
-
-        self.roster_control.set_session_agents(agents)
-        self.roster_control.refresh_agent_cards(personas)
+        resynced = await self.sessions.resync_agents(self.current_session_id, self.roster_control.state.agent_pool)
+        if resynced is None:
+            return
+        updated = resynced.updated
+        self.roster_control.set_session_agents(resynced.agents)
+        self.roster_control.refresh_agent_cards(resynced.personas)
         if updated:
             ui.notify(
                 f"에이전트 {len(updated)}개의 모델·엔드포인트·도구 설정을 conf.json 값으로 "
@@ -531,12 +513,7 @@ class ExpertPage:
             return
         if await self.runner.set_tool_rules(self.current_session_id, grants, denials):
             return
-        async with self.session_factory() as db:
-            row = await db.get(SessionModel, self.current_session_id)
-            if row is not None:
-                row.tool_grants = list(grants)
-                row.tool_denials = list(denials)
-                await db.commit()
+        await self.sessions.save_tool_rules(self.current_session_id, grants, denials)
 
     async def on_ledger_edited(self, expected: str, ledger: str) -> Optional[str]:
         """로스터에서 수정한 결정 장부를 저장하고, 변경 요약 안내를 피드에 발행합니다 (ADR-038).
@@ -545,8 +522,7 @@ class ExpertPage:
         """
         if not self.current_session_id:
             return None
-        async with self.session_factory() as db:
-            saved = await ledger_edit.save_edit(db, self.current_session_id, expected, ledger)
+        saved = await self.turns.save_ledger_edit(self.current_session_id, expected, ledger)
         if saved is None:
             return None
         self.chat_feed.append_message(saved.note)
@@ -623,14 +599,12 @@ class ExpertPage:
             return
 
         self.binding.detach()
-        async with self.session_factory() as db:
-            started_over = await discard_turn(
-                db,
-                self.current_session_id,
-                produced["message_ids"],
-                produced["artifact_ids"],
-                turn_id=produced.get("turn_id"),
-            )
+        started_over = await self.turns.discard(
+            self.current_session_id,
+            produced["message_ids"],
+            produced["artifact_ids"],
+            turn_id=produced.get("turn_id"),
+        )
 
         # 기록이 바뀌었으므로 화면을 DB 기준으로 다시 세웁니다. 취소된 실행의
         # 스냅샷은 여기서 참조되지 않습니다 (`load_session_state`는 실행 중인
@@ -658,8 +632,7 @@ class ExpertPage:
         if not self.current_session_id or self.runner.is_running(self.current_session_id):
             self.chat_feed.set_unfinished_turn(None)
             return
-        async with self.session_factory() as db:
-            info = await unfinished_turn(db, self.current_session_id)
+        info = await self.turns.unfinished(self.current_session_id)
         self.chat_feed.set_unfinished_turn(info.to_dict() if info else None)
 
     async def on_resume_turn(self, turn_id: str, mode: str) -> None:
@@ -737,8 +710,7 @@ class ExpertPage:
             ui.notify("토론이 진행 중입니다. 턴이 완료된 후에 세션을 분기해 주세요.", type="warning", position="bottom-right")
             return
         try:
-            async with self.session_factory() as db:
-                result = await fork_session(db, source, turn_id)
+            result = await self.turns.fork(source, turn_id)
         except ForkError as exc:
             notify_error(exc, position="bottom-right")
             return
@@ -763,8 +735,7 @@ class ExpertPage:
         """산출물 뷰어의 버전 간 Diff 비교 시 참조할 현재 세션의 코드 버전 목록을 비동기 조회합니다."""
         if not self.current_session_id:
             return []
-        async with self.session_factory() as db:
-            return await session_code_versions(db, self.current_session_id)
+        return await self.turns.code_versions(self.current_session_id)
 
     async def reload_current_session(self) -> None:
         if self.current_session_id:
@@ -774,16 +745,13 @@ class ExpertPage:
         """끊긴 턴을 버립니다. 긴급 종료처럼 요청 글을 입력창으로 돌려줍니다."""
         if not self.current_session_id:
             return
-        async with self.session_factory() as db:
-            info = await unfinished_turn(db, self.current_session_id)
-            if info is None or info.turn_id != turn_id:
-                ui.notify("이미 처리된 턴입니다.", type="warning", position="bottom-right")
-                started_over = None
-            else:
-                started_over = await discard_turn(db, self.current_session_id, [], [], turn_id=turn_id)
+        discarded = await self.turns.discard_unfinished(self.current_session_id, turn_id)
+        if discarded is None:
+            ui.notify("이미 처리된 턴입니다.", type="warning", position="bottom-right")
         await self.load_session_state(self.current_session_id)
-        if started_over is None:
+        if discarded is None:
             return
+        info, started_over = discarded
         restored = self.chat_feed.restore_input(info.prompt)
         await self.sidebar.refresh_list()
         ui.notify(
@@ -800,27 +768,7 @@ class ExpertPage:
     # ------------------------------------------------------------ 대화 기록 불러오기
 
     async def create_new_session_db(self, title: str = DEFAULT_SESSION_TITLE) -> str:
-        state = self.roster_control.state
-        async with self.session_factory() as db:
-            sid = add_new_session(
-                db, EXPERT,
-                title=title,
-                strategy=state.strategy_name,
-                max_rounds=state.max_rounds,
-                parallel_limit=state.parallel_limit,
-                converge_early=state.converge_early,
-                token_budget=state.token_budget,
-                sub_debates=state.sub_debates,
-                sub_debate_rounds=state.sub_debate_rounds,
-                tool_mode=state.tool_mode,
-                active_agents=self.roster_control.get_active_agent_keys(),
-                known_agents=self.roster_control.known_agent_keys(),
-                custom_instructions=state.custom_instructions,
-                workspace_dir=state.workspace_dir,
-                graph_id=state.graph_id,
-            )
-            await db.commit()
-        return sid
+        return await self.sessions.create(title, self.session_settings())
 
     async def load_session_state(self, sid: str) -> None:
         """세션 화면을 DB 기록과 진행 중인 토론 스냅샷으로 다시 구성합니다."""
@@ -829,8 +777,7 @@ class ExpertPage:
         self.chat_feed.clear()
         self.artifact_viewer.render_artifacts([])
 
-        async with self.session_factory() as db:
-            record = await read_session_record(db, sid, self.roster_control.state.agent_pool)
+        record = await self.sessions.load(sid, self.roster_control.state.agent_pool)
         if record.session is not None:
             self._show_roster(sid, record)
 

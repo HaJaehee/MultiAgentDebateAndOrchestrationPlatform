@@ -58,27 +58,6 @@ def apply_speech_event(target: Any, event: Event) -> bool:
 STREAM_RENDER_INTERVAL = 0.25
 
 
-# DB에서 다시 그릴 때 도구 출력의 상한(글자).
-#
-# 파일 읽기나 샌드박스 실행 결과는 수십 KB가 되기도 합니다. 지난 대화를 다시
-# 열면 그 세션의 모든 도구 출력이 한꺼번에 들어오는데, 아코디언이 접혀 있어도
-# 내용은 DOM에 그대로 만들어집니다. 화면에서는 앞부분만 보여주고, 전문은 세션
-# 저장 파일에 남깁니다 (저장은 DB에서 직접 읽습니다).
-MAX_RELOADED_TOOL_OUTPUT = 4000
-
-
-def clip_reloaded_output(text: str, limit: int = MAX_RELOADED_TOOL_OUTPUT) -> str:
-    """긴 도구 출력을 화면용으로 자릅니다. 자른 사실과 전문의 위치를 함께 알립니다."""
-    body = text or ""
-    if len(body) <= limit:
-        return body
-    hidden = len(body) - limit
-    return (
-        f"{body[:limit]}\n\n"
-        f"… {hidden:,}자 생략 — 전문은 세션 저장(💾) 파일에 있습니다."
-    )
-
-
 # 인용 링크 이벤트 핸들러 (ADR-052). 발언 카드 본문의 `[S14]`, `[I-3]` 표기는 `#mado-ref-…` 앵커 링크로 렌더링됩니다 (`math_markdown.link_refs`).
 # 클릭 시 브라우저 기본 해시 이동(URL '#' 변경 및 급격한 스크롤 점프)을 차단하고 커스텀 이벤트를 서버로 전송합니다. 화면 이동은 서버의 `reveal` 로직으로 단일화되어 일관되게 처리됩니다.
 # 카드가 동적으로 재렌더링되더라도 이벤트가 유실되지 않도록 전역 document 레벨에 단일 리스너를 등록합니다 (`speech_actions.SPEECH_COMMENT_JS`와 동일한 방식).

@@ -1,58 +1,11 @@
-"""피드에 표시할 발언 목록 생성: DB 기록을 카드용 딕셔너리로 변환하고, 진행 중인 턴의 스냅샷을 반영합니다.
+"""진행 중인 턴의 스냅샷을 DB 에서 읽은 발언 목록에 얹습니다.
 
-전문가 화면(`/`)과 발언 모아 보기 창(`/focus/...`)이 동일한 형식의 목록으로 같은 카드를 그리도록
-한곳에 모아 두었습니다. 한쪽에만 필드를 추가하면 두 창에서 같은 발언이 다르게 표시됩니다.
+DB 에서 읽는 일은 `app.services.feed_messages.load_feed_messages` 가 합니다.
 """
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Sequence, Set, Tuple
-
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-
-from app.database.message_view import message_fields, tool_security
-from app.database.models import MessageModel
-from app.orchestration.speaking import speech_comments, speech_retry
-from app.ui.components.chat_feed.common import clip_reloaded_output
-
-
-async def load_feed_messages(db: AsyncSession, session_id: str) -> Tuple[Sequence[MessageModel], List[Dict[str, Any]]]:
-    """대화의 발언 DB 행과 카드용 딕셔너리 목록을 기록된 시간 순서대로 반환합니다."""
-    rows = (
-        await db.execute(
-            select(MessageModel).where(MessageModel.session_id == session_id).order_by(MessageModel.created_at)
-        )
-    ).scalars().all()
-    # 다시 실행한 발언의 지난 버전과 인라인 코멘트 (ADR-036).
-    revisions = await speech_retry.revisions_with_tools(db, rows)
-    for entries in revisions.values():
-        for entry in entries:
-            for call in entry["tool_calls"]:
-                call["output"] = clip_reloaded_output(call["output"])
-    comments = await speech_comments.comments_by_message(db, session_id)
-    return rows, [_card_message(m, revisions, comments) for m in rows]
-
-
-def _card_message(
-    m: MessageModel, revisions: Dict[str, Any], comments: Dict[str, List[Dict[str, Any]]]
-) -> Dict[str, Any]:
-    return {
-        **message_fields(m),
-        "revisions": revisions.get(m.id),
-        "comments": comments.get(m.id, []),
-        "tool_calls": [
-            {
-                "tool_name": tc.tool_name,
-                "arguments": tc.arguments,
-                "output": clip_reloaded_output(tc.output),
-                "status": tc.status,
-                "security": tool_security(tc),
-                "file_change": tc.file_change,
-            }
-            for tc in m.tool_calls
-        ] if hasattr(m, "tool_calls") and m.tool_calls else [],
-    }
+from typing import Any, Dict, List, Set, Tuple
 
 
 def merge_live_messages(

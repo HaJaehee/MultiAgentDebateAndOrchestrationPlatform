@@ -30,7 +30,7 @@ from app.orchestration.strategies import (
     chat_partner,
 )
 from app.ui.components.roster.state import RosterState, order_preview_note
-from app.ui.components.sidebar import active_agent_count
+from app.services.session_records import active_agent_count
 from tests.fake_llm import FakeLLMCaller
 
 CHAT = "single_agent_chat"

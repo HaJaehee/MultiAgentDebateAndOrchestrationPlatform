@@ -12,15 +12,13 @@ from app.database.search import SearchHit, search_sessions
 from app.database.session import get_session_factory
 from app.services.export import build_session_markdown, safe_filename
 from app.common.timestamps import to_local, as_utc
-from app.orchestration.graphs.graph_files import graph_agent_keys
 from app.orchestration.run.runner import get_debate_runner
-from app.common.names import ORCHESTRATOR_KEY
 from app.common.events import TURN_END_EVENTS, EventType
-from app.orchestration.strategies import get_strategy
 from app.orchestration.run.turn_run import WaitingRequest
 from app.orchestration.turns import usage_by_session
 from app.services.session_ops import continue_session
 from app.services.session_records import (
+    active_agent_count,
     delete_session,
     first_user_message_times,
     last_completion_times,
@@ -35,32 +33,6 @@ from app.ui.attention import waiting_text
 from app.ui.components.usage_chart import UsageDialog, UsagePanel
 
 logger = logging.getLogger(__name__)
-
-
-def active_agent_count(
-    session: SessionModel, graph_keys: Optional[Dict[str, List[str]]] = None
-) -> int:
-    """세션 카드의 'N Agents' — 해당 대화에 실제 참여하는 에이전트 수를 계산합니다.
-
-    그래프 토론의 경우 로스터 체크박스가 아닌 **그래프에 배치된 에이전트**가 실제 참여자입니다
-    (엔진의 `run_turn` 및 로스터 카드의 활성 표시와 동일한 기준). 그래프 기반 대화에서
-    단순히 `active_agents` 를 집계하면 그래프 노드에 2명만 배치되었더라도 체크된 전체 인원이
-    표시되는 문제가 발생합니다. 오케스트레이터는 그래프 배치 여부와 관계없이 항상 참여하므로 합산합니다.
-
-    `graph_keys` 는 세션 목록 렌더링 중 조회한 그래프 정보를 캐싱하는 딕셔너리입니다. 동일한
-    그래프를 참조하는 대화가 여러 개 있더라도 파일 I/O 는 1회만 발생합니다.
-    """
-    strategy = get_strategy(session.strategy)
-    if not strategy.uses_orchestrator:
-        # 단일 에이전트 채팅은 오케스트레이터를 쓰지 않고 전문가 한 명만 답합니다 (ADR-067).
-        return min(1, len([k for k in session.active_agents or [] if k != ORCHESTRATOR_KEY]))
-    if not strategy.uses_graph_file:
-        return len(session.active_agents or [])
-    graph_id = (session.graph_id or "").strip()
-    cache = graph_keys if graph_keys is not None else {}
-    if graph_id not in cache:
-        cache[graph_id] = graph_agent_keys(graph_id)
-    return len({ORCHESTRATOR_KEY, *cache[graph_id]})
 
 
 # ---------------------------------------------------------------------------- 정렬

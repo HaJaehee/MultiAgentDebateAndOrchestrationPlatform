@@ -1,4 +1,4 @@
-"""전문가 화면이 대화를 다시 그릴 때 DB 에서 읽는 것 (`app/ui/expert/session_record.py`)."""
+"""전문가 화면이 대화를 다시 그릴 때 DB 에서 읽는 것 (`app/services/session_records.py` 의 `read_session_record`)."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from app.database.models import (
 )
 from app.database.session import get_session_factory, init_db
 from app.orchestration.turns import EARLY_END_CONVERGED, KIND_EARLY_END, KIND_SPEECH, KIND_SYNTHESIS
-from app.ui.expert.session_record import SessionRecord, read_session_record
+from app.services.session_records import SessionRecord, read_session_record
 
 pytestmark = pytest.mark.asyncio
 

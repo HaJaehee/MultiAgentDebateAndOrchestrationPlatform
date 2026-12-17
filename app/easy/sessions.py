@@ -34,7 +34,7 @@ from app.database.models import MessageModel, SessionModel, ToolCallRecordModel
 from app.easy.catalog import DEMO_AGENT, MAX_GUEST_AGENTS, MAX_RUN_AGENTS, easy_workspace
 from app.easy.models import EasyAgentModel, EasySessionModel
 from app.services.new_session import EASY_GUEST, EASY_OWNER, add_new_session
-from app.services.session_ops import load_feed_messages
+from app.services.feed_messages import load_plain_messages
 
 DEMO_REF = "demo"
 
@@ -243,7 +243,7 @@ async def owned_session(db: AsyncSession, user_id: str, session_id: str, *, owne
 
 async def load_messages(db: AsyncSession, session_id: str) -> List[Dict[str, Any]]:
     """세션의 발언 목록과 각 발언별 도구 실행 기록, 턴 메타데이터(turn_meta)를 조합하여 조회합니다."""
-    messages = await load_feed_messages(db, session_id)
+    messages = await load_plain_messages(db, session_id)
     metas = dict((await db.execute(
         select(MessageModel.id, MessageModel.turn_meta).where(MessageModel.session_id == session_id)
     )).all())

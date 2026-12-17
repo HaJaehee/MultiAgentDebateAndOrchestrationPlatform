@@ -31,9 +31,7 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Set
 
 from sqlalchemy import delete, func, or_, select
-from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.database.message_view import message_fields
 from app.database.models import (
     ArtifactModel,
     LedgerRevisionModel,
@@ -592,11 +590,3 @@ async def continue_session(
         "workspace": source.workspace_dir or "",
         "source_session_id": source_session_id,
     }
-
-
-async def load_feed_messages(db: AsyncSession, session_id: str) -> List[Dict[str, Any]]:
-    """체험·쉬운 화면이 다시 그릴 이 대화의 발언 목록 (기록 순서). 도구 기록은 싣지 않습니다."""
-    rows = (await db.execute(
-        select(MessageModel).where(MessageModel.session_id == session_id).order_by(MessageModel.created_at)
-    )).scalars().all()
-    return [{**message_fields(m), "tool_calls": []} for m in rows]

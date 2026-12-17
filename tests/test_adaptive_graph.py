@@ -29,7 +29,7 @@ from app.orchestration import turns
 from app.orchestration.engine import OrchestratorEngine
 from app.orchestration.graphs.graph import GraphNode, GraphSpec, graph_from_card_order, parse_graph
 from app.orchestration.strategies import STRATEGY_MAP
-from app.ui.components.sidebar import active_agent_count
+from app.services.session_records import active_agent_count
 from tests.fake_llm import FakeLLMCaller
 
 DB_URL = "sqlite+aiosqlite:///:memory:"

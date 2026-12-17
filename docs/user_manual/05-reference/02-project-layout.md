@@ -78,7 +78,11 @@ app/
 ├── services/                              엔진 위 서비스 (화면을 모름)
 │   ├── api.py                       296   HTTP 엔드포인트 /api/* · /agent-icon
 │   ├── plugins.py                   224   토론 전략 및 호스트 도구 플러그인 로더 (디렉터리 및 엔트리포인트 지원, ADR-042)
-│   ├── session_ops.py               593   세션 롤백·이어받기, 피드 기록 조회, 유휴 작업 공간 유지보수
+│   ├── session_ops.py               592   세션 롤백·이어받기, 유휴 작업 공간 유지보수
+│   ├── session_records.py           506   대화 기록 읽기·쓰기 — 저장소 함수와 화면용 컨트롤러 SessionRecords
+│   ├── turn_records.py               60   턴 단위 화면용 컨트롤러 TurnRecords (끊긴 턴·버리기·분기·장부 편집)
+│   ├── new_session.py               110   새 대화 생성 add_new_session 과 입구별 프리셋
+│   ├── feed_messages.py              80   피드에 그릴 발언 목록 읽기 (도구 출력 자르기 포함)
 │   ├── export.py                    239   대화 → 마크다운 문서
 │   ├── diagnostics.py               394   이벤트 루프 정체 스택·브라우저 끊김 보고
 │   ├── headless.py                  256   헤드리스 토론 실행 코어 (REST·MCP 공용)
@@ -208,8 +212,7 @@ app/
 └── ui/
     ├── run_binding.py                94   화면이 토론에 붙는 구독 (세 화면 공용)
     ├── attention.py                 307   승인 대기 알림: 탭 제목, 데스크톱 알림, 모든 대화 감시
-    ├── expert/page.py             1,039   전문가 화면 ExpertPage
-    ├── expert/session_record.py     111   대화 다시 그릴 때 DB 에서 읽는 것 (화면 없음)
+    ├── expert/page.py               885   전문가 화면 ExpertPage
     ├── expert/events.py             581   이벤트별 화면 반영
     ├── expert/chrome.py             106   머리 줄, 정보 창
     ├── shared/page.py               119   체험·쉬운 화면 공용 틀

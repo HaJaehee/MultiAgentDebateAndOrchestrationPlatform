@@ -162,8 +162,8 @@ starts with an empty `Slot` stack, so UI elements cannot be created from it even
 
 On the UI side ([`app/ui/expert/page.py`](file:///d:/MultiAgentDebateOrchestration/app/ui/expert/page.py)):
 
-- `load_session_state()` reads the conversation once with `read_session_record()`
-  ([`app/ui/expert/session_record.py`](file:///d:/MultiAgentDebateOrchestration/app/ui/expert/session_record.py):
+- `load_session_state()` reads the conversation once through the `SessionRecords` controller (`read_session_record()` in
+  [`app/services/session_records.py`](file:///d:/MultiAgentDebateOrchestration/app/services/session_records.py):
   settings and frozen roster, feed messages, each turn's closing card and changed-file count, ledger revisions,
   converged rounds, artifacts; no UI, `tests/test_session_record.py`). It then merges in the run's snapshot messages
   by id for anything not yet committed, and re-registers the streaming card so incoming

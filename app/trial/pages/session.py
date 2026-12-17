@@ -28,7 +28,7 @@ from app.common.events import WAITING_EVENTS, EventType
 from app.orchestration.run.runner import get_debate_runner
 from app.orchestration.turns import unfinished_turn
 from app.common.routes import TRIAL_LOGIN_PATH
-from app.services.session_ops import load_feed_messages
+from app.services.feed_messages import load_plain_messages
 from app.trial.catalog import ResolvedTemplate, resolve_template
 from app.trial.models import TrialSessionModel
 from app.trial.pages.common import header
@@ -586,7 +586,7 @@ def build_session() -> None:
             session = await db.get(SessionModel, session_id) if trial is not None else None
             if trial is not None and session is not None:
                 agents = await session_roster_agents(db, session, get_agent_pool())
-                messages = await load_feed_messages(db, session_id)
+                messages = await load_plain_messages(db, session_id)
                 resolved = await resolve_template(db, visitor.id, trial.template_ref)
 
         page_setup("대화")

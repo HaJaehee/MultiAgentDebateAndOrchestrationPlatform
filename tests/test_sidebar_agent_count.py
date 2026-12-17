@@ -3,7 +3,7 @@
 카드는 `sessions.active_agents` 의 길이를 그대로 찍었습니다. 두 군데에서 틀렸습니다.
 
 * 로스터에서 참여 여부를 변경해도 세션 목록이 다시 렌더링되지 않아, 세션 생성 시의 초기값(전원 활성화)이
-  첫 발언 전까지 잔존하던 문제 (`app/ui/expert/page.py` 의 `on_config_changed`).
+  첫 발언 전까지 잔존하던 문제 (`app/ui/expert/page.py` 의 `on_config_changed`, 저장은 `SessionRecords.save_settings`).
 * 그래프 토론은 체크박스가 아닌 그래프 노드에 배치된 에이전트가 실제 참여자임에도 불구하고 체크된
   전체 인원이 표기되던 문제.
 
@@ -18,10 +18,10 @@ from app.agents.pool import AgentPool
 from app.config import AgentConfig
 from app.database.models import SessionModel
 from app.orchestration.graphs.graph import graph_from_card_order
-from app.ui.components import sidebar
 from app.orchestration import roster_service
 from app.ui.components.roster.control import AgentRosterControl
-from app.ui.components.sidebar import active_agent_count
+from app.services import session_records
+from app.services.session_records import active_agent_count
 
 FIVE = ["orchestrator", "architect", "coder", "critic", "researcher"]
 
@@ -79,7 +79,7 @@ def test_sessions_sharing_a_graph_read_the_file_once(graphs, monkeypatch):
         reads.append(graph_id)
         return graph_files.graph_agent_keys(graph_id)
 
-    monkeypatch.setattr(sidebar, "graph_agent_keys", counting)
+    monkeypatch.setattr(session_records, "graph_agent_keys", counting)
     graph_keys = {}
     counts = [active_agent_count(graph_session("pair"), graph_keys) for _ in range(4)]
 
