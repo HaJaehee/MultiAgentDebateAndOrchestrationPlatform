@@ -110,7 +110,6 @@ BROAD: Dict[str, int] = {
     "app/ui/math_markdown.py": 3,
     "app/ui/mobile/page.py": 1,
     "app/ui/mobile/view.py": 1,
-    "app/ui/personas_page.py": 1,
     "app/ui/run_binding.py": 1,
     "app/ui/shared/turn_controls.py": 3,
     "app/workdir/checkpoint.py": 1,

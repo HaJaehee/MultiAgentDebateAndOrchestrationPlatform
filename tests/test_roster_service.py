@@ -157,6 +157,26 @@ def test_each_write_reaches_the_active_conf_file(conf):
     assert "data_analyst" not in data["agents"] and "everything" not in data["mcp_servers"]
 
 
+
+def test_a_persona_goes_to_the_active_conf_file_not_the_default_one(conf):
+    """페르소나 화면은 서버가 읽은 설정 파일에 적습니다. 예전에는 늘 기본 conf.json 에 적었습니다."""
+    from app.config import DEFAULT_CONFIG_PATH
+
+    default = Path(DEFAULT_CONFIG_PATH)
+    before = default.read_bytes() if default.exists() else None
+
+    service = RosterService()
+    service.save_persona("critic", "새 비평가", "검토", "당신은 검토자입니다.", "#123456", "gavel")
+    service.save_persona("guest", "손님", "임시", "이 대화에만 있던 에이전트", None, None)
+
+    data = read_conf_file(conf)
+    critic = data["agents"]["critic"]
+    assert (critic["name"], critic["role"], critic["system_prompt"]) == ("새 비평가", "검토", "당신은 검토자입니다.")
+    assert (critic["card_color"], critic["icon"]) == ("#123456", "gavel")
+    assert data["agents"]["guest"]["name"] == "손님"
+    assert get_config().agents["critic"].name == "새 비평가", "쓴 뒤 지금 쓰는 설정을 다시 읽습니다"
+    assert (default.read_bytes() if default.exists() else None) == before, "기본 conf.json 은 건드리지 않습니다"
+
 def test_a_failed_write_comes_back_as_a_notice_not_an_exception():
     def broken():
         raise ValueError("JSON 문법 오류")

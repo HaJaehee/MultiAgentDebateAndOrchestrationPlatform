@@ -17,11 +17,8 @@ from app.agents.personas import (
     default_personas,
     persona_from_agent,
 )
-from app.agents.pool import get_agent_pool
-from app.config import (
-    update_agent_appearance_in_conf_file,
-    update_agent_persona_in_conf_file,
-)
+from app.agents.pool import get_agent_pool, reload_agent_pool
+from app.orchestration.roster_service import RosterService
 from app.orchestration.run.runner import get_debate_runner
 from app.services.session_records import SessionRecords
 from app.ui.components.agent_appearance import AgentAppearanceEditor
@@ -170,17 +167,20 @@ def create_personas_page() -> None:
                 ui.notify("세션을 찾을 수 없습니다.", type="negative", position="bottom-right")
                 return
 
-            try:
-                # 인격을 먼저 적습니다. 이 대화에만 있던 에이전트라면 그때
-                # `agents.<키>` 블록이 만들어지고, 겉모습은 그 위에 얹힙니다.
-                update_agent_persona_in_conf_file(agent_key, name, role, prompt)
-                update_agent_appearance_in_conf_file(agent_key, look.card_color, look.icon)
-                pool.reload()
-            except Exception as exc:
-                logger.warning(f"conf.json 업데이트 실패: {exc}")
-
             fields["badge"].set_text("기본값과 다름")
             fields["badge"].set_visibility(True)
+
+            # 서버가 읽고 있는 설정 파일(`--config`)에 적고, 다시 읽은 설정으로 에이전트 풀을 갱신합니다.
+            refused = RosterService.write_conf(
+                lambda: RosterService().save_persona(agent_key, name, role, prompt, look.card_color, look.icon)
+            )
+            if refused is not None:
+                ui.notify(
+                    f"'{name}' 페르소나를 이 대화에는 저장했지만 {refused.message}",
+                    type=refused.level, position="bottom-right", multi_line=True,
+                )
+                return
+            reload_agent_pool()
             ui.notify(f"'{name}' 페르소나를 저장하고 conf.json에 반영하였습니다.", type="positive", position="bottom-right")
 
         async def _handle_reset(agent_key: str) -> None:

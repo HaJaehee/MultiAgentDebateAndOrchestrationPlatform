@@ -47,6 +47,8 @@ from app.config import (
     set_agent_peer_consultation_in_conf_file,
     set_mcp_server_enabled_in_conf_file,
     set_skill_enabled_in_conf_file,
+    update_agent_appearance_in_conf_file,
+    update_agent_persona_in_conf_file,
 )
 from app.database.session import get_session_factory
 from app.common.errors import ConfigError, UserInputError
@@ -302,6 +304,17 @@ class RosterService:
         if repeated:
             raise ValueError(f"동일한 키가 두 번 이상 포함되어 있습니다: {', '.join(repeated)}")
         add_agent_blocks_to_conf_file({key: pool_block(agent) for agent, key in items}, self.conf_path())
+
+    def save_persona(
+        self, agent_key: str, name: str, role: str, system_prompt: str,
+        card_color: Optional[str], icon: Optional[str],
+    ) -> None:
+        """인격(이름·역할·시스템 프롬프트)과 겉모습을 적습니다. 파일에 없는 에이전트이면 블록을 만듭니다.
+
+        인격을 먼저 적어야 이 대화에만 있던 에이전트의 `agents.<키>` 블록이 생기고, 겉모습이 그 위에 얹힙니다.
+        """
+        update_agent_persona_in_conf_file(agent_key, name, role, system_prompt, self.conf_path())
+        update_agent_appearance_in_conf_file(agent_key, card_color, icon, self.conf_path())
 
     def set_debate_order(self, keys: List[str]) -> None:
         set_agent_debate_order_in_conf_file(keys, self.conf_path())
