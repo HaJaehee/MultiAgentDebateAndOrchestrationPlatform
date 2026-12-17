@@ -152,6 +152,8 @@ is fixed but left in the list also fails the test, so the list can only shrink.
   already over it, listed in `COMPLEX`, do not grow (§6.15).
 - [tests/test_broad_except.py](file:///d:/MultiAgentDebateOrchestration/tests/test_broad_except.py) — no new file
   catches `Exception`, `BaseException` or everything, and the files listed in `BROAD` do not gain one (§6.10, §6.15).
+- [tests/test_global_config_reads.py](file:///d:/MultiAgentDebateOrchestration/tests/test_global_config_reads.py) — no new
+  engine-side file calls `get_config()`, and the files listed in `GLOBAL_READS` do not call it more often (§6.20).
 - [tests/test_events.py](file:///d:/MultiAgentDebateOrchestration/tests/test_events.py) — event names are
   written only as `EventType` members, every member is sent somewhere, and the snapshot reducers handle only
   known events.
@@ -647,3 +649,23 @@ What stays at the root is the turn itself and what every part uses: `engine` (as
   (382 tests) passed against this tree.
 - `speaking/speech.py` grew by one line (an import split), so its `OVERSIZED` number went up by one (§6.6).
 
+
+### 6.20. Reads of the global config on the engine side, counted (2026-12-17)
+
+`get_config()` returns the one process-wide config. A call to it is a dependency that no constructor or argument shows.
+The plan was to hand the turn its config instead (through `TurnScope`). Reading the 39 calls in 22 engine-side files
+(`orchestration/`, `agents/`, `mcp/`, `database/`) showed that this would change behaviour on purpose left in place:
+
+| Kind | Where | Why it reads the global config |
+| :--- | :--- | :--- |
+| App-wide settings read **now** | `gates/tool_gate` (tool security, 3), `gates/plan_gate`, `project_instructions`, `llm/tool_calls` (outside sources), `llm/tool_compaction`, `llm/tool_loading`, `llm/gate` (`llm_concurrency`), `mcp/manager`, `mcp/pool`, `mcp/protected`, `host_tools` (MCP server names) | Changing them during a conversation must apply from the next judgement on: the docstrings say "지금의 conf.json". A config fixed at turn start would delay "always allow" or a stricter mode to the next turn. |
+| Building or editing what the whole app shares | `agents/pool`, `roster_service` (7: writes and re-reads `conf.json`), `database/session` (engine address), `workflow_builder`, `agents/draft` (key uniqueness) | They own the process-wide objects, or check against everything in `conf.json`. |
+| Config as an argument, the global as fallback | `llm/fallback` (2), `models/check` (3), `models/status`, `agents/skills` (2) | `config or get_config()`: callers and tests already pass it in. |
+| Inside a turn, beside the session snapshot | `phases/graph` (disabled agents in `conf.json`, next to the frozen roster), `phases/retry` (the global `llm` connection for a retry with another model) | Both add to the session's own values; neither replaces them. |
+
+No call reads an agent's persona or connection from the global config where the conversation's snapshot
+(`agents/personas.py`, `frozen_agents`) should be used. So nothing was moved. Instead
+[tests/test_global_config_reads.py](file:///d:/MultiAgentDebateOrchestration/tests/test_global_config_reads.py) lists
+each file with its count in `GLOBAL_READS`, like `BROAD` (§6.15): a new engine-side file may not call `get_config()`, a
+listed file may not call it more often, and a count that drops must be lowered. New code takes the values it needs as
+arguments; a new reason to read the current `conf.json` goes into the list with the reason in the commit message.
