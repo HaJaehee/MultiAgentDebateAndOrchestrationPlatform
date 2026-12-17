@@ -49,11 +49,16 @@ from app.ui.math_markdown import MathMarkdown
 from app.ui.run_binding import RunBinding
 from app.ui.shared.page import MARKDOWN_EXTRAS, disabled_page, empty_state, footer_notice
 from app.ui.shared.turn_controls import (
+    TurnTexts,
+    answer_decision,
     answer_plan_approval,
     answer_tool_approval,
     approver_of,
     interject_or_restore,
     is_server_pc_viewer,
+    request_stop,
+    resume_turn,
+    start_turn,
 )
 
 logger = logging.getLogger(__name__)
@@ -73,6 +78,17 @@ _PHASE_TEXT = {
 }
 _OUTCOME_CSS = {"success": "easy-step-observe", "error": "easy-step-blocked", "blocked": "easy-step-blocked"}
 _OUTCOME_COLOR = {"success": "positive", "error": "negative", "blocked": "warning"}
+
+
+TURN_TEXTS = TurnTexts(
+    running="현재 진행 중인 작업이 완료된 후 추가 요청을 보낼 수 있습니다.",
+    start_failed="요청을 시작하지 못했습니다",
+    resume_failed="작업을 재개하지 못했습니다",
+    resume_stale="이미 처리되었거나 유효하지 않은 요청입니다.",
+    decision_stale="이미 처리된 요청입니다 (대기 시간이 끝났거나 작업이 끝났습니다).",
+    stop_requested="작업 중단을 요청했습니다. 현재 진행 중인 발언을 마친 후 지금까지의 내용을 정리합니다.",
+    no_run="진행 중인 작업이 없습니다.",
+)
 
 
 class EasySessionScreen:
@@ -374,19 +390,13 @@ class EasySessionScreen:
         prompt = (prompt or "").strip()
         if not prompt or self.feed is None:
             return
-        if self.runner.is_running(self.session_id):
-            ui.notify("현재 진행 중인 작업이 완료된 후 추가 요청을 보낼 수 있습니다.", type="warning")
+        run = start_turn(
+            self.runner, self.session_id, self.feed, prompt, texts=TURN_TEXTS,
+            workspace=self.workspace, announce_waiting=self.viewer.owner,
+        )
+        if run is None:
             return
-        self.feed.set_unfinished_turn(None)
         self.unfinished = None
-        try:
-            run = self.runner.start(
-                self.session_id, prompt, workspace=self.workspace, announce_waiting=self.viewer.owner,
-            )
-        except Exception as exc:  # noqa: BLE001 - 입력이 잠긴 채로 남지 않도록 예외를 포괄합니다
-            logger.error("Could not start an easy follow-up: %s", exc, exc_info=True)
-            ui.notify(f"요청을 시작하지 못했습니다: {exc}", type="negative")
-            return
         self.phase = "planning"
         self.timeline.phase = self.phase
         self.status_view.refresh()
@@ -395,22 +405,15 @@ class EasySessionScreen:
         self.binding.attach(run)
 
     async def resume(self, turn_id: str, mode: str) -> None:
-        if self.feed is None or self.runner.is_running(self.session_id):
+        if self.feed is None:
             return
-        async with get_session_factory()() as db:
-            info = await unfinished_turn(db, self.session_id)
-        if info is None or info.turn_id != turn_id:
-            ui.notify("이미 처리되었거나 유효하지 않은 요청입니다.", type="warning")
-            self.feed.set_unfinished_turn(info.to_dict() if info else None)
+        resumed = await resume_turn(
+            self.runner, get_session_factory(), self.session_id, self.feed, turn_id, mode,
+            texts=TURN_TEXTS, workspace=self.workspace, announce_waiting=self.viewer.owner,
+        )
+        if resumed is None:
             return
-        try:
-            run = self.runner.resume(self.session_id, turn_id, mode, user_prompt=info.prompt,
-                                     workspace=info.workspace_dir or self.workspace,
-                                     announce_waiting=self.viewer.owner)
-        except Exception as exc:  # noqa: BLE001
-            logger.error("Could not resume an easy turn: %s", exc, exc_info=True)
-            ui.notify(f"작업을 재개하지 못했습니다: {exc}", type="negative")
-            return
+        run, _info = resumed
         self.unfinished = None
         self.phase = "synthesizing" if mode == "finish" else "debating"
         self.status_view.refresh()
@@ -425,11 +428,10 @@ class EasySessionScreen:
         )
 
     async def stop(self) -> None:
-        if self.runner.request_stop(self.session_id):
-            ui.notify("작업 중단을 요청했습니다. 현재 진행 중인 발언을 마친 후 지금까지의 내용을 정리합니다.")
+        request_stop(self.runner, self.session_id, self.feed, texts=TURN_TEXTS)
 
     async def decide(self, extra: int, request_id: str) -> None:
-        self.runner.resolve_decision(self.session_id, extra, request_id)
+        answer_decision(self.runner, self.session_id, self.feed, extra, request_id, texts=TURN_TEXTS)
 
     async def approve_tool(self, request_id: str, decision: str, scope: List[str], reason: str) -> bool:
         return answer_tool_approval(

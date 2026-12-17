@@ -55,10 +55,16 @@ from app.ui.mention_input import MENTION_JS
 from app.ui.mermaid_export import MERMAID_EXPORT_JS, MERMAID_IMAGE_JS
 from app.ui.run_binding import RunBinding
 from app.ui.shared.turn_controls import (
+    TurnTexts,
+    answer_decision,
     answer_plan_approval,
     answer_tool_approval,
     approver_of,
     is_server_pc_viewer,
+    refuse_while_running,
+    request_stop,
+    resume_turn,
+    start_turn,
 )
 from app.common.routes import MOBILE_PAGE
 from app.ui.theme import CUSTOM_CSS, FAVICON_SVG
@@ -81,6 +87,20 @@ def create_ui() -> None:
     @ui.page("/", title=APP_NAME, favicon=FAVICON_SVG)
     async def index_page():
         await ExpertPage().build()
+
+
+TURN_TEXTS = TurnTexts(
+    running="이 세션의 토론이 아직 진행 중입니다.",
+    start_failed="토론을 시작하지 못했습니다",
+    resume_failed="턴을 다시 시작하지 못했습니다",
+    resume_stale="이미 처리된 턴입니다.",
+    decision_stale="이미 처리된 요청입니다 (유효 시간이 만료되어 자동으로 처리되었거나 토론이 종료되었습니다).",
+    stop_requested=None,
+    no_run="진행 중인 토론이 없습니다",
+    error_badge="Error",
+    idle_badge="Ready",
+    position="bottom-right",
+)
 
 
 class ExpertPage:
@@ -434,31 +454,29 @@ class ExpertPage:
                 self.sidebar.current_session_id = self.current_session_id
                 self.roster_control.state.session_id = self.current_session_id
 
-            if self.runner.is_running(self.current_session_id):
-                ui.notify("이 세션의 토론이 아직 진행 중입니다.", type="warning", position="bottom-right")
-                self.chat_feed.set_busy(False, "이미 진행 중인 토론이 있습니다.", "Running")
+            if refuse_while_running(self.runner, self.current_session_id, self.chat_feed, texts=TURN_TEXTS):
                 return
 
             # Save latest config before running
             await self.on_config_changed()
-
-            # 끊긴 턴이 있었다면 새 턴이 그것을 "버려짐"으로 적습니다. 안내도 걷습니다.
-            self.chat_feed.set_unfinished_turn(None)
-
-            # 토론은 이 페이지가 아니라 프로세스가 소유합니다. 새로고침하거나
-            # 페르소나 화면에 다녀와도 중단되지 않고, 돌아오면 다시 이어 붙습니다.
-            # 작업 공간이 상이한 타 세션이 실행 중이더라도 차단하지 않습니다. 폴더마다
-            # MCP 서버 그룹이 독립 구동되기 때문입니다 (`app/mcp/pool.py`). 가용 슬롯이
-            # 부족하면 대기열에 진입하며, 타임아웃 초과 시 `RuntimeCapacityError`로
-            # 종료됩니다. 상세 사유는 하단 실패 처리 경로를 통해 사용자에게 안내됩니다.
-            run = self.runner.start(
-                self.current_session_id, prompt, self.roster_control.state.workspace_dir,
-                skill_designations=mentions.skill_designations, attachments=mentions.attachment_paths,
-            )
         except Exception as exc:  # noqa: BLE001 - 입력이 잠긴 채로 남으면 안 됩니다
-            logger.error(f"Could not start the debate: {exc}", exc_info=True)
-            self.chat_feed.set_busy(False, f"토론을 시작하지 못했습니다: {exc}", "Error")
-            ui.notify(f"토론을 시작하지 못했습니다: {exc}", type="negative")
+            logger.error(f"Could not prepare the debate: {exc}", exc_info=True)
+            self.chat_feed.set_busy(False, f"{TURN_TEXTS.start_failed}: {exc}", TURN_TEXTS.error_badge)
+            ui.notify(f"{TURN_TEXTS.start_failed}: {exc}", type="negative", position="bottom-right")
+            return
+
+        # 토론은 이 페이지가 아니라 프로세스가 소유합니다. 새로고침하거나
+        # 페르소나 화면에 다녀와도 중단되지 않고, 돌아오면 다시 이어 붙습니다.
+        # 작업 공간이 상이한 타 세션이 실행 중이더라도 차단하지 않습니다. 폴더마다
+        # MCP 서버 그룹이 독립 구동되기 때문입니다 (`app/mcp/pool.py`). 가용 슬롯이
+        # 부족하면 대기열에 진입하며, 타임아웃 초과 시 `RuntimeCapacityError`로
+        # 종료됩니다. 시작하지 못한 사유는 `start_turn` 이 안내합니다.
+        run = start_turn(
+            self.runner, self.current_session_id, self.chat_feed, prompt, texts=TURN_TEXTS,
+            workspace=self.roster_control.state.workspace_dir,
+            skill_designations=mentions.skill_designations, attachments=mentions.attachment_paths,
+        )
+        if run is None:
             return
 
         self.chat_feed.set_busy(True, run.status_text, run.round_info)
@@ -547,15 +565,9 @@ class ExpertPage:
         답이 늦어 이미 자동 처리로 넘어갔을 수 있습니다. 그때는 조용히
         지나가지 않고, 무슨 일이 있었는지 알려 줍니다.
         """
-        if not self.current_session_id or not self.runner.resolve_decision(
-            self.current_session_id, extra, request_id or None
-        ):
-            self.chat_feed.clear_budget_request(request_id or None)
-            ui.notify(
-                "이미 처리된 요청입니다 (유효 시간이 만료되어 자동으로 처리되었거나 토론이 종료되었습니다).",
-                type="warning",
-                position="bottom-right",
-            )
+        answer_decision(
+            self.runner, self.current_session_id, self.chat_feed, extra, request_id, texts=TURN_TEXTS,
+        )
 
     async def on_interject(self, text: str) -> None:
         """토론 실행 도중 전달된 사용자 개입 입력.
@@ -651,28 +663,16 @@ class ExpertPage:
 
     async def on_resume_turn(self, turn_id: str, mode: str) -> None:
         """끊긴 턴을 마무리하거나(`finish`) 이어 갑니다(`continue`). 실행은 러너가 맡습니다."""
-        if not self.current_session_id:
+        session_id = self.current_session_id
+        if not session_id:
             return
-        if self.runner.is_running(self.current_session_id):
-            ui.notify("이 세션의 토론이 아직 진행 중입니다.", type="warning", position="bottom-right")
+        resumed = await resume_turn(
+            self.runner, self.session_factory, session_id, self.chat_feed, turn_id, mode,
+            texts=TURN_TEXTS, on_stale=lambda: self.load_session_state(session_id),
+        )
+        if resumed is None:
             return
-        async with self.session_factory() as db:
-            info = await unfinished_turn(db, self.current_session_id)
-        if info is None or info.turn_id != turn_id:
-            ui.notify("이미 처리된 턴입니다.", type="warning", position="bottom-right")
-            await self.load_session_state(self.current_session_id)
-            return
-        try:
-            run = self.runner.resume(
-                self.current_session_id, turn_id, mode,
-                user_prompt=info.prompt, workspace=info.workspace_dir or None,
-            )
-        except Exception as exc:  # noqa: BLE001 - 시작하지 못한 사유를 그대로 보여 줍니다
-            logger.error(f"Could not resume the turn: {exc}", exc_info=True)
-            self.chat_feed.set_busy(False, f"턴을 다시 시작하지 못했습니다: {exc}", "Error")
-            ui.notify(f"턴을 다시 시작하지 못했습니다: {exc}", type="negative")
-            await self.refresh_unfinished_turn()
-            return
+        run, _info = resumed
         self.chat_feed.set_busy(True, run.status_text, run.round_info)
         self.roster_control.refresh_mcp_lock()
         self.binding.attach(run)
@@ -794,9 +794,7 @@ class ExpertPage:
 
     async def on_stop(self) -> None:
         """남은 라운드를 접고 지금까지의 토론으로 마무리하도록 요청합니다."""
-        if not self.current_session_id or not self.runner.request_stop(self.current_session_id):
-            self.chat_feed.set_busy(False, "진행 중인 토론이 없습니다", "Ready")
-            return
+        request_stop(self.runner, self.current_session_id, self.chat_feed, texts=TURN_TEXTS)
 
     # ------------------------------------------------------------ 대화 기록 불러오기
 

@@ -55,7 +55,16 @@ from app.ui.shared.page import (
     local_time,
     page_setup,
 )
-from app.ui.shared.turn_controls import answer_plan_approval, approver_of, interject_or_restore
+from app.ui.shared.turn_controls import (
+    TurnTexts,
+    answer_decision,
+    answer_plan_approval,
+    approver_of,
+    interject_or_restore,
+    request_stop,
+    resume_turn,
+    start_turn,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -66,6 +75,17 @@ _ROUND_RE = re.compile(r"(\d+)")
 
 def is_speech(msg: Dict[str, Any]) -> bool:
     return msg.get("sender_key") != "user" and msg.get("msg_type") not in _NOT_SPEECH
+
+
+TURN_TEXTS = TurnTexts(
+    running="현재 진행 중인 토론이 완료된 후에 이용하실 수 있습니다.",
+    start_failed="토론을 시작하지 못했습니다",
+    resume_failed="토론을 다시 시작하지 못했습니다",
+    resume_stale="이미 처리된 요청입니다.",
+    decision_stale="이미 처리된 요청입니다 (대기 시간이 끝났거나 토론이 종료되었습니다).",
+    stop_requested="정지를 요청했습니다. 진행 중인 발언을 마친 후 지금까지의 토론 내용을 정리합니다.",
+    no_run="진행 중인 토론이 없습니다.",
+)
 
 
 class TrialSessionScreen:
@@ -387,18 +407,8 @@ class TrialSessionScreen:
         prompt = (prompt or "").strip()
         if not prompt or self.feed is None:
             return
-        if self.runner.is_running(self.session_id):
-            ui.notify("현재 진행 중인 토론이 완료된 후에 전송하실 수 있습니다.", type="warning")
-            self.feed.set_busy(True, "토론 진행 중", "진행 중")
-            return
-        # 끊긴 요청이 있었다면 새 요청이 그것을 "버려짐" 으로 적습니다. 안내도 걷습니다.
-        self.feed.set_unfinished_turn(None)
-        try:
-            run = self.runner.start(self.session_id, prompt, announce_waiting=False)
-        except Exception as exc:  # noqa: BLE001 - 입력이 잠긴 채로 남으면 안 됩니다
-            logger.error("Could not start a trial follow-up: %s", exc, exc_info=True)
-            self.feed.set_busy(False, f"토론을 시작하지 못했습니다: {exc}", "오류")
-            ui.notify(f"토론을 시작하지 못했습니다: {exc}", type="negative")
+        run = start_turn(self.runner, self.session_id, self.feed, prompt, texts=TURN_TEXTS, announce_waiting=False)
+        if run is None:
             return
         self.phase, self.round, self.speeches = "planning", 0, 0
         self.tabs.set_value("debate")
@@ -411,26 +421,13 @@ class TrialSessionScreen:
         """끊긴 요청을 이어 가거나(`continue`) 지금까지의 발언으로 정리합니다(`finish`)."""
         if self.feed is None:
             return
-        if self.runner.is_running(self.session_id):
-            ui.notify("현재 진행 중인 토론이 완료된 후에 이용하실 수 있습니다.", type="warning")
+        resumed = await resume_turn(
+            self.runner, get_session_factory(), self.session_id, self.feed, turn_id, mode,
+            texts=TURN_TEXTS, announce_waiting=False,
+        )
+        if resumed is None:
             return
-        async with get_session_factory()() as db:
-            info = await unfinished_turn(db, self.session_id)
-        if info is None or info.turn_id != turn_id:
-            ui.notify("이미 처리된 요청입니다.", type="warning")
-            self.feed.set_unfinished_turn(info.to_dict() if info else None)
-            return
-        try:
-            run = self.runner.resume(
-                self.session_id, turn_id, mode,
-                user_prompt=info.prompt, workspace=info.workspace_dir or None, announce_waiting=False,
-            )
-        except Exception as exc:  # noqa: BLE001 - 시작하지 못한 사유를 그대로 보여 줍니다
-            logger.error("Could not resume a trial turn: %s", exc, exc_info=True)
-            self.feed.set_busy(False, f"토론을 다시 시작하지 못했습니다: {exc}", "오류")
-            ui.notify(f"토론을 다시 시작하지 못했습니다: {exc}", type="negative")
-            self.feed.set_unfinished_turn(info.to_dict())
-            return
+        run, info = resumed
         # "이번 요청의 발언" 은 끊기기 전에 이미 나온 발언부터 셉니다.
         self.phase = "synthesizing" if mode == "finish" else "debating"
         self.round, self.speeches = 0, info.speeches
@@ -447,11 +444,10 @@ class TrialSessionScreen:
         )
 
     async def stop(self) -> None:
-        if self.runner.request_stop(self.session_id):
-            ui.notify("정지를 요청했습니다. 진행 중인 발언을 마친 후 지금까지의 토론 내용을 정리합니다.")
+        request_stop(self.runner, self.session_id, self.feed, texts=TURN_TEXTS)
 
     async def decide(self, extra: int, request_id: str) -> None:
-        self.runner.resolve_decision(self.session_id, extra, request_id)
+        answer_decision(self.runner, self.session_id, self.feed, extra, request_id, texts=TURN_TEXTS)
 
     async def approve_plan(
         self, request_id: str, decision: str, tasks: List[Dict[str, Any]],

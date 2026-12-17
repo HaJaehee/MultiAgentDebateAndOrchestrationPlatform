@@ -570,3 +570,33 @@ only in `tests/test_layering.py`.
 - The MADOWarGame driver was patched in the same change (commit `497aa6f`: `fake_brain.py`, `mado_bridge.py`, `whatif.py`,
   `precheck.py`, `tests/test_precheck.py`, comments in `timing.py` and `wargame/__init__.py`), and its whole suite
   (382 tests) passed against this tree.
+
+### 6.17. Turn controls shared by the three screens (2026-12-17)
+
+The expert, trial and beginner screens each had their own `send` / `resume` / `stop` / `decide`, the same steps written
+three times, and they had drifted apart:
+
+- A beginner-screen turn that failed to start, or found the conversation already running, left the feed locked on
+  "토론 준비 중..." (the feed locks its input before it calls the screen). Typing then went to the interjection path,
+  which answered that the debate was gone.
+- The trial and beginner screens ignored a late limit-bar answer (`resolve_decision` returning False), so the bar stayed
+  up; only the expert screen dropped it and said so.
+- Only the expert screen released the feed's "stopping" state when there was nothing to stop; the beginner screen did not
+  bring the interrupted-turn notice back after a failed resume.
+
+They now go through [ui/shared/turn_controls.py](file:///d:/MultiAgentDebateOrchestration/app/ui/shared/turn_controls.py),
+which already carried the approval-card answers:
+
+| Function | Does |
+| :--- | :--- |
+| `refuse_while_running` | The conversation is still running: say so and unlock the input. The expert screen calls it before saving its settings. |
+| `start_turn` | Clear the interrupted-turn notice and start; on failure unlock the input and say why. Returns the run or `None`. |
+| `resume_turn` | Check the interrupted turn is still the one clicked (else `on_stale`, or refresh the notice), resume it with its recorded prompt and workspace (the screen's workspace as fallback); on failure unlock and bring the notice back. Returns `(run, info)` or `None`. |
+| `request_stop` | Ask the runner to stop; if nothing is running, release the feed's stopping state. |
+| `answer_decision` | Hand the limit-bar answer over; a late one drops the bar and says so. |
+
+What differs per screen is one `TurnTexts` (`TURN_TEXTS` in each page module): the sentences, the error and idle badges,
+and the notice position. Attaching the screen to the run (`RunBinding.attach`) and the screen's own state (tabs, phase,
+counters, the MCP lock) stay in the screen, after the helper returns. Five broad `except` left the screens and two came
+into `turn_controls.py` (`BROAD`, §6.15). Tests: `tests/test_turn_controls.py`.
+

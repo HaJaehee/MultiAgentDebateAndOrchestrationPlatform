@@ -150,7 +150,7 @@ flowchart TD
   - [ArtifactViewer](file:///d:/MultiAgentDebateOrchestration/app/ui/components/artifact_viewer.py): multi-tab viewer with syntax highlighting and Mermaid diagram rendering.
   - [PersonasPage](file:///d:/MultiAgentDebateOrchestration/app/ui/personas_page.py): session persona configuration editor.
 - Trial and beginner pages share the visitor-page frame in [ui/shared/page.py](file:///d:/MultiAgentDebateOrchestration/app/ui/shared/page.py); page addresses are in [app/common/routes.py](file:///d:/MultiAgentDebateOrchestration/app/common/routes.py).
-- The expert, trial and beginner pages hand approval-card answers and late interjections to the runner through [ui/shared/turn_controls.py](file:///d:/MultiAgentDebateOrchestration/app/ui/shared/turn_controls.py). A stale answer drops the card and says so; a wrong answer keeps the card so it can be fixed. Only the wording and the notice position differ per page.
+- The expert, trial and beginner pages start, resume and stop turns, answer the limit bar and hand approval-card answers and late interjections to the runner through [ui/shared/turn_controls.py](file:///d:/MultiAgentDebateOrchestration/app/ui/shared/turn_controls.py). A turn that cannot start or resume unlocks the input and brings the interrupted-turn notice back; a stale answer drops the card or limit bar and says so; a wrong answer keeps the card so it can be fixed. Only the wording and the notice position differ per page (one `TurnTexts` per page); attaching the page to the run and its own status stay in the page.
 
 ### 4.7-b. v1.5 modules
 | Module | Role |
