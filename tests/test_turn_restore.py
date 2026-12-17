@@ -48,7 +48,7 @@ from app.mcp.manager import compose_scope
 from app.mcp.policy import ToolMeta
 from app.mcp.pool import MCPRuntimePool
 from app.orchestration import kernel_replay, turns
-from app.orchestration.control import TurnControl
+from app.orchestration.gates.control import TurnControl
 from app.orchestration.engine import OrchestratorEngine
 from tests.fake_llm import FakeLLMCaller
 from tests.test_turn_resume import DB_URL, REQUEST

@@ -1,6 +1,6 @@
 """그래프 실행 표시 — 도는 화면 · 새로고침한 화면 · 다시 연 화면이 같은 그림을 그리는가.
 
-`app/orchestration/graph_run.py` 는 상태의 근거를 발언 기록(노드 id + 나간 핀) 하나로 둡니다. 여기서
+`app/orchestration/graphs/graph_run.py` 는 상태의 근거를 발언 기록(노드 id + 나간 핀) 하나로 둡니다. 여기서
 지키는 것.
 
 1. 엔진 이벤트를 하나씩 받은 그림과, 끝난 뒤 DB 기록으로 다시 만든 그림이 같다.
@@ -13,11 +13,11 @@ from typing import Any, Dict, List
 
 import pytest
 
-from app.orchestration import graph_files
+from app.orchestration.graphs import graph_files
 from app.orchestration.engine import OrchestratorEngine
-from app.orchestration.graph import parse_graph
-from app.orchestration.graph_run import GraphRunTracker, NodeBadges, last_graph_turn, node_labels
-from app.orchestration.turn_run import TurnRun
+from app.orchestration.graphs.graph import parse_graph
+from app.orchestration.graphs.graph_run import GraphRunTracker, NodeBadges, last_graph_turn, node_labels
+from app.orchestration.run.turn_run import TurnRun
 from tests.test_graph_debate import GraphLLM, _pool, _rows, _session, example, graphs  # noqa: F401
 
 GATE_NO_THEN_YES = ['{"decision": "no", "reason": "인증 누락"}', '{"decision": "yes", "reason": "해결됨"}']

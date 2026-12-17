@@ -31,9 +31,9 @@ from app.agents.pool import AgentPool
 from app.config import AgentConfig
 from app.database.models import SessionModel
 from app.database.session import get_session_factory, init_db
-from app.orchestration.control import TurnControl
+from app.orchestration.gates.control import TurnControl
 from app.orchestration.engine import OrchestratorEngine
-from app.orchestration.runner import DebateRunner
+from app.orchestration.run.runner import DebateRunner
 from tests.fake_llm import FakeLLMCaller
 
 
@@ -659,7 +659,7 @@ async def test_the_runner_labels_the_answer_with_the_right_kind():
     이벤트 이름이 됩니다 (`context_window_resolved` / `tool_budget_resolved`).
     엉뚱한 이름으로 나가면 화면이 알림 문구를 잘못 고릅니다.
     """
-    from app.orchestration.turn_run import TurnRun
+    from app.orchestration.run.turn_run import TurnRun
 
     run = TurnRun("s1", "prompt")
     events = []
@@ -822,7 +822,7 @@ async def test_the_loop_asks_before_it_starts_losing_observations():
 @pytest.mark.asyncio
 async def test_trimming_is_reported_to_the_screen():
     """예전에는 logger 에만 남아, 기록이 사라지는 것을 사람이 알 수 없었습니다."""
-    from app.orchestration.turn_run import TurnRun
+    from app.orchestration.run.turn_run import TurnRun
 
     run = TurnRun("s1", "prompt")
     run.apply({

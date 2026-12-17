@@ -21,7 +21,7 @@ from app.database.models import SessionModel
 from app.database.session import get_session_factory, init_db
 from app.orchestration.engine import OrchestratorEngine
 from app.orchestration.artifacts import extract_code_blocks, normalize_mermaid
-from app.orchestration.runner import DebateRunner
+from app.orchestration.run.runner import DebateRunner
 from tests.fake_llm import ARCHITECT_REPLY, FakeLLMCaller
 
 
@@ -101,7 +101,7 @@ async def test_late_subscriber_gets_full_snapshot():
 @pytest.mark.asyncio
 async def test_snapshot_tracks_streaming_message_in_progress():
     """스트리밍 중에 붙은 화면이 이어 쓸 수 있도록 진행 중인 발언을 표시합니다."""
-    from app.orchestration.turn_run import TurnRun
+    from app.orchestration.run.turn_run import TurnRun
 
     run = TurnRun("s1", "prompt")
     run.apply({"type": "message_stream_start", "message": {
@@ -127,7 +127,7 @@ async def test_snapshot_tracks_streaming_message_in_progress():
 @pytest.mark.asyncio
 async def test_slow_subscriber_is_dropped_not_the_run():
     """따라오지 못하는 구독자는 버리고 토론은 계속합니다."""
-    from app.orchestration.turn_run import TurnRun
+    from app.orchestration.run.turn_run import TurnRun
 
     run = TurnRun("s1", "prompt")
     queue = run.subscribe()
@@ -705,7 +705,7 @@ async def test_concurrent_debates_in_different_workspaces_both_run(tmp_path):
     토론의 도구가 남의 폴더를 읽고 쓰게 됐기 때문입니다. 지금은 폴더마다 서버
     묶음이 따로 뜹니다.
     """
-    from app.orchestration.runner import DebateRunner
+    from app.orchestration.run.runner import DebateRunner
 
     class Never(FakeLLMCaller):
         async def call_agent(self, *args, **kwargs):

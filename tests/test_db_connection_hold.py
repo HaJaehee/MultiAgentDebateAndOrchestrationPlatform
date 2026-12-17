@@ -15,12 +15,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import AsyncAdaptedQueuePool
 
-from app.orchestration import graph_files
+from app.orchestration.graphs import graph_files
 from app.database import session as db_session
 from app.database.models import MessageModel, SessionModel
-from app.orchestration.control import TurnControl
+from app.orchestration.gates.control import TurnControl
 from app.orchestration.engine import OrchestratorEngine
-from app.orchestration.graph import parse_graph
+from app.orchestration.graphs.graph import parse_graph
 from tests.fake_llm import FakeLLMCaller
 from tests.test_graph_debate import GraphLLM, example, graphs, _pool  # noqa: F401 - graphs 는 픽스처입니다
 from tests.test_plan_approval import PlanLLM, _approve, _card

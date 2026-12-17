@@ -13,7 +13,7 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
 
 from nicegui import ui
 
-from app.orchestration.graph import GraphSpec, back_edges, parse_graph
+from app.orchestration.graphs.graph import GraphSpec, back_edges, parse_graph
 
 ASSETS = Path(__file__).resolve().parent.parent / "static" / "graph_editor"
 

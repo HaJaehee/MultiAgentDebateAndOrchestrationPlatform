@@ -28,9 +28,9 @@ from app.database.models import ArtifactModel, MessageModel, SessionModel, TurnM
 from app.database.session import get_session_factory
 from app.common.errors import MadoError
 from app.common.events import EventType
-from app.orchestration.graph_files import load_graph
+from app.orchestration.graphs.graph_files import load_graph
 from app.orchestration import turns
-from app.orchestration.runner import get_debate_runner
+from app.orchestration.run.runner import get_debate_runner
 from app.orchestration.session_title import API_SESSION_TITLE
 from app.orchestration.strategies import DEFAULT_STRATEGY, STRATEGY_MAP, get_strategy
 

@@ -1,4 +1,4 @@
-"""대화형 워크플로 빌더 단위 테스트 (app/orchestration/workflow_builder.py, ADR-050).
+"""대화형 워크플로 빌더 단위 테스트 (app/orchestration/graphs/workflow_builder.py, ADR-050).
 
 검증 목표:
 
@@ -33,10 +33,10 @@ from app.config import (
 from app.config.editors import _base as editors_base
 from app.config import loader as config_module
 from app.common.errors import UserInputError
-from app.orchestration.graph_files import load_graph
-from app.orchestration import graph_draft
-from app.orchestration import workflow_builder as wb
-from app.orchestration.graph import validate_graph
+from app.orchestration.graphs.graph_files import load_graph
+from app.orchestration.graphs import graph_draft
+from app.orchestration.graphs import workflow_builder as wb
+from app.orchestration.graphs.graph import validate_graph
 from tests.fake_llm import FakeLLMCaller
 
 SERVERS = [Option("filesystem", "파일 열어 보기·만들기", "")]

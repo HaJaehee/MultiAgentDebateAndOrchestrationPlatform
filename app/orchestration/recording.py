@@ -27,9 +27,11 @@ from app.database.models import (
     utc_now,
 )
 from app.common.events import EventCallback, EventType
-from app.orchestration import context_memory as memory, plan_gate, turns
+from app.orchestration.memory import context_memory as memory
+from app.orchestration.gates import plan_gate
+from app.orchestration import turns
 from app.orchestration.context import EngineContext
-from app.orchestration.control import TurnControl
+from app.orchestration.gates.control import TurnControl
 from app.orchestration.session_title import PLACEHOLDER_TITLES
 from app.orchestration.state import DebateMessage, DebateState
 from app.orchestration.turn_setup import TurnSetup, clean_attachments, clean_skill_designations
@@ -112,7 +114,7 @@ class TurnRecorder:
             arguments=call_log.get("arguments", {}),
             output=call_log.get("output", ""),
             status=call_log.get("status", "success"),
-            # 도구 보안 판정 (`app/orchestration/tool_gate.py`). 판정 없이 실행된
+            # 도구 보안 판정 (`app/orchestration/gates/tool_gate.py`). 판정 없이 실행된
             # 호출(게이트 밖의 발언)은 비어 있습니다.
             decision=str(security.get("decision") or ""),
             risk=str(security.get("risk") or ""),

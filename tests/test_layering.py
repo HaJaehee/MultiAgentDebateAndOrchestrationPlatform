@@ -74,13 +74,17 @@ RULES: Tuple[Tuple[str, Tuple[str, ...]], ...] = (
     ("app.database", SCREENS + ("app.main", "app.orchestration", "app.agents", "app.mcp")),
     ("app.config", SCREENS + ("app.main", "app.orchestration", "app.agents", "app.mcp", "app.database")),
     # 엔진은 조립만 담당합니다. 단계 실행기와 서비스는 엔진을 역참조하지 않습니다.
-    ("app.orchestration.phases", ("app.orchestration.engine", "app.orchestration.runner")),
+    ("app.orchestration.phases", ("app.orchestration.engine", "app.orchestration.run.runner")),
     ("app.orchestration.context", ("app.orchestration.engine", "app.orchestration.phases")),
     ("app.orchestration.recording", ("app.orchestration.engine", "app.orchestration.phases",
-                                     "app.orchestration.speech", "app.orchestration.conversation")),
-    ("app.orchestration.speech", ("app.orchestration.engine", "app.orchestration.phases")),
-    ("app.orchestration.conversation", ("app.orchestration.engine", "app.orchestration.phases")),
+                                     "app.orchestration.speaking.speech", "app.orchestration.memory.conversation")),
+    ("app.orchestration.speaking.speech", ("app.orchestration.engine", "app.orchestration.phases")),
+    ("app.orchestration.memory.conversation", ("app.orchestration.engine", "app.orchestration.phases")),
     ("app.orchestration.turn_setup", ("app.orchestration.engine", "app.orchestration.phases")),
+    # 토론의 부품 패키지(그래프·대화 기억·사람의 개입·발언)는 엔진·단계 실행기·백그라운드 실행기 아래에 있습니다.
+    *((part, ("app.orchestration.engine", "app.orchestration.phases", "app.orchestration.run"))
+      for part in ("app.orchestration.graphs", "app.orchestration.memory", "app.orchestration.gates",
+                   "app.orchestration.speaking")),
     # 쉬운 화면은 체험 사이트(방문자 로그인·경로·표) 위에서 동작합니다. 체험 쪽은 쉬운 화면을 모르고,
     # 쉬운 화면은 체험 화면(`app.trial.pages`)을 참조하지 않습니다. 둘 다 전문가 화면을 모릅니다.
     ("app.trial", ("app.easy",) + EXPERT_UI),

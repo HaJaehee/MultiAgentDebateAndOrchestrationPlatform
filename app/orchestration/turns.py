@@ -51,8 +51,8 @@ from app.agents.llm.loop import SPEECH_STATE_VERSION
 from app.agents.llm.usage import Usage
 from app.mcp.manager import compose_scope
 from app.mcp.policy import EARLIER_RESULTS_SOURCE, wrap_untrusted
-from app.orchestration.graph import Activation, GraphScheduler, GraphSpec
-from app.orchestration.graph_run import OUTPUT_PORTS
+from app.orchestration.graphs.graph import Activation, GraphScheduler, GraphSpec
+from app.orchestration.graphs.graph_run import OUTPUT_PORTS
 from app.orchestration.record_fields import field_of
 from app.common.timestamps import _as_datetime
 

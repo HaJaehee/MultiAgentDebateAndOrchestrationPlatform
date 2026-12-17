@@ -17,7 +17,7 @@
 | [오케스트레이션 엔진](05-orchestration-engine.md) | 계획 → 라운드 → 합성 상태 머신, 비동기 백그라운드 실행 | `app/orchestration/engine.py`, `runner.py` |
 | [토론 전략](06-debate-strategies.md) | 발언 순서 제어 및 단계별 프롬프트 주입 메커니즘 | `app/orchestration/strategies.py` |
 | [데이터베이스와 세션 스냅샷](07-persistence.md) | ORM 스키마, 자기완결적 대화 영속화 구조 | `app/database/models.py` |
-| [도구 보안](08-tool-security.md) | 행위 단위 허용·묻기·거부, 승인 카드, 고정 보호 | `app/mcp/policy.py`, `app/orchestration/tool_gate.py` |
+| [도구 보안](08-tool-security.md) | 행위 단위 허용·묻기·거부, 승인 카드, 고정 보호 | `app/mcp/policy.py`, `app/orchestration/gates/tool_gate.py` |
 | [스킬](09-skills.md) | 필요 시 동적으로 참조하는 작업 지침 및 스크립트, 에이전트별 할당, 실시간 활성화/비활성화 | `app/agents/skills.py` |
 | [동료 자문 (peers)](10-peer-consultation.md) | 발언 중 다른 전문가에게 묻는 내장 도구, 물을 상대·도구 상한 고르기, 대화별 고정 | `app/agents/consultation.py` |
 | [플러그인](11-plugins.md) | 코드 수정 없는 토론 전략 및 호스트 도구 확장, 예제, 도구 보안 정책 및 디렉터리 보호 | `app/services/plugins.py`, `app/agents/host_tools.py` |

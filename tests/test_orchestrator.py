@@ -188,7 +188,7 @@ def test_the_user_has_no_role_and_no_empty_brackets():
 
     역할이 비면 프롬프트의 발언자 표기에 `User()` 같은 빈 괄호가 남지 않아야 합니다.
     """
-    from app.orchestration.context_memory import render_message
+    from app.orchestration.memory.context_memory import render_message
     from app.orchestration.state import DebateMessage
 
     user = DebateMessage(sender_key="user", sender_name="User", sender_role="", content="해 줘")

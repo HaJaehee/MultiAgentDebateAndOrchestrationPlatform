@@ -61,7 +61,7 @@ from app.mcp.policy import (
     stricter_mode,
     tool_always_denied,
 )
-from app.orchestration.control import asks_human
+from app.orchestration.gates.control import asks_human
 from app.common.tool_rules import Rule, parse_rule, parse_rules
 
 logger = logging.getLogger(__name__)

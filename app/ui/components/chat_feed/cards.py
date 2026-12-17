@@ -9,9 +9,9 @@ from typing import Any, Callable, Coroutine, Dict, Iterable, List, Optional, Set
 from nicegui import ui
 
 from app.agents.base import style_for_agent
-from app.orchestration.graph_run import NodeBadges
-from app.orchestration.speech_comments import commentable
-from app.orchestration.speech_retry import retryable
+from app.orchestration.graphs.graph_run import NodeBadges
+from app.orchestration.speaking.speech_comments import commentable
+from app.orchestration.speaking.speech_retry import retryable
 from app.ui.components.chat_feed import card_updates
 from app.ui.components.chat_feed.card_folding import CardFolding
 from app.ui.components.chat_feed.comments import CommentRows

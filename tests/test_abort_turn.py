@@ -230,7 +230,7 @@ class _HangingEngine:
 async def test_abort_reports_what_the_turn_produced_and_kills_it():
     import asyncio
 
-    from app.orchestration.runner import DebateRunner
+    from app.orchestration.run.runner import DebateRunner
 
     engine = _HangingEngine()
     runner = DebateRunner(engine=engine)
@@ -249,7 +249,7 @@ async def test_abort_reports_what_the_turn_produced_and_kills_it():
 @pytest.mark.asyncio
 async def test_aborting_nothing_says_so():
     """이미 끝난 토론을 지우려 들면 안 됩니다 — 그건 정상적인 기록입니다."""
-    from app.orchestration.runner import DebateRunner
+    from app.orchestration.run.runner import DebateRunner
 
     runner = DebateRunner(engine=_HangingEngine())
 

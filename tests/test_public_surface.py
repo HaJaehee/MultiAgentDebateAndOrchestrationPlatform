@@ -63,7 +63,7 @@ def test_llm_caller_is_subclassable_at_the_completion_seam():
 
 
 def test_context_memory_markers():
-    from app.orchestration.context_memory import LEDGER_PROMPT_MARKER, SUMMARY_PROMPT_MARKER
+    from app.orchestration.memory.context_memory import LEDGER_PROMPT_MARKER, SUMMARY_PROMPT_MARKER
 
     assert LEDGER_PROMPT_MARKER and SUMMARY_PROMPT_MARKER
 
@@ -104,8 +104,8 @@ def test_turn_messages_surface():
 
 
 def test_runner_surface():
-    from app.orchestration.runner import DebateRunner, get_debate_runner
-    from app.orchestration.turn_run import TurnRun
+    from app.orchestration.run.runner import DebateRunner, get_debate_runner
+    from app.orchestration.run.turn_run import TurnRun
 
     assert callable(get_debate_runner)
     assert _params(DebateRunner.start)[:3] == ["session_id", "user_prompt", "workspace"]
@@ -328,7 +328,7 @@ def test_wargame_graph_file_passes_and_skips_the_ledger_between_steps():
     `GraphScheduler`·`GraphRunner.heading_to_end`).
     """
     from app.common.graph_store import graphs_dir
-    from app.orchestration.graph import GraphScheduler, parse_graph, validate_graph
+    from app.orchestration.graphs.graph import GraphScheduler, parse_graph, validate_graph
     from app.orchestration.phases.graph import GraphRunner
 
     assert callable(graphs_dir)

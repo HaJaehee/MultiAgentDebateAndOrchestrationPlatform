@@ -11,12 +11,12 @@ from nicegui import ui
 
 from app.agents.catalog import server_options, skill_options
 from app.agents.draft import SaveRefused
-from app.orchestration.graph_files import free_graph_id, graph_agent_keys, list_graphs, load_graph, save_graph
-from app.orchestration.graph import graph_from_card_order, parse_graph, validate_graph
+from app.orchestration.graphs.graph_files import free_graph_id, graph_agent_keys, list_graphs, load_graph, save_graph
+from app.orchestration.graphs.graph import graph_from_card_order, parse_graph, validate_graph
 from app.orchestration.roster_service import RosterService
-from app.orchestration.runner import get_debate_runner
+from app.orchestration.run.runner import get_debate_runner
 from app.orchestration.strategies import STRATEGY_MAP, resolve_strategy_name
-from app.orchestration.workflow_builder import CompositeDraft, builder_context, new_graph_id, save_workflow
+from app.orchestration.graphs.workflow_builder import CompositeDraft, builder_context, new_graph_id, save_workflow
 from app.ui.components.graph_builder_dialog import GraphBuilderChat
 from app.ui.components.graph_canvas import GraphCanvas, agent_infos, spec_to_canvas
 from app.ui.components.roster.changes import RosterChanges

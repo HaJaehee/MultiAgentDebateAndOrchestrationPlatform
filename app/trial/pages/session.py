@@ -1,6 +1,6 @@
 """대화 화면 — 토론 진행 중에는 실시간 과정 중심, 완료 후에는 최종 결과 중심으로 렌더링합니다.
 
-토론은 페이지가 아니라 러너가 굴립니다(`app/orchestration/runner.py`). 이 화면은 그 실행을
+토론은 페이지가 아니라 러너가 굴립니다(`app/orchestration/run/runner.py`). 이 화면은 그 실행을
 구독해 그릴 뿐이라, 창을 닫았다 다시 열어도 토론은 이어지고 화면은 스냅샷으로 따라잡습니다.
 
 발언을 그리는 것은 주인 화면과 같은 `ChatFeed` 입니다. 스트리밍 묶음(0.25초)과 1초 경과
@@ -25,7 +25,7 @@ from app.config import get_config
 from app.database.models import SessionModel
 from app.database.session import get_session_factory
 from app.common.events import WAITING_EVENTS, EventType
-from app.orchestration.runner import get_debate_runner
+from app.orchestration.run.runner import get_debate_runner
 from app.orchestration.turns import unfinished_turn
 from app.common.routes import TRIAL_LOGIN_PATH
 from app.services.session_ops import load_feed_messages

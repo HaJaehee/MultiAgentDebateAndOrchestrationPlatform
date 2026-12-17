@@ -19,7 +19,8 @@ from app.agents.llm.types import LLMUnavailableError
 from app.agents.llm.reasoning import strip_reasoning_trace
 from app.common.names import ORCHESTRATOR_KEY
 from app.common.events import EventType
-from app.orchestration import context_memory as memory, diagnostic_loop, ledger_history, turns
+from app.orchestration.memory import context_memory as memory, ledger_history
+from app.orchestration import diagnostic_loop, turns
 from app.orchestration.phases.base import PhaseExecutor
 from app.orchestration.phases.graph import GraphRunner
 from app.orchestration.phases.graph_drafting import GraphDrafter

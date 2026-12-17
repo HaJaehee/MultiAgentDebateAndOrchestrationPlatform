@@ -66,10 +66,10 @@ from app.config import DEFAULT_CONFIG_PATH, DEFAULT_SUB_DEBATE_ROUNDS, get_confi
 from app.common.paths import PROJECT_ROOT
 from app.database.models import SessionAgentModel, SessionModel, ToolCallRecordModel, TurnModel
 from app.database.session import get_engine, get_session_factory, init_db
-from app.orchestration.graph_files import load_graph
+from app.orchestration.graphs.graph_files import load_graph
 from app.services.headless import HeadlessError, create_session, turn_result
 from app.mcp.pool import get_runtime_pool
-from app.orchestration import context_memory as memory
+from app.orchestration.memory import context_memory as memory
 from app.orchestration.engine import get_orchestrator_engine
 from app.orchestration.strategies import STRATEGY_MAP
 from app.services.plugins import load_plugins

@@ -11,8 +11,8 @@ from typing import Callable, Coroutine, List, Optional
 from nicegui import ui
 
 from app.common.names import ORCHESTRATOR_KEY
-from app.orchestration import ledger_edit, ledger_history
-from app.orchestration.ledger_edit import LedgerItem, LedgerSection
+from app.orchestration.memory import ledger_edit, ledger_history
+from app.orchestration.memory.ledger_edit import LedgerItem, LedgerSection
 from app.orchestration.roster_service import RosterService
 from app.ui.components.roster.state import RosterState
 from app.ui.math_markdown import MathMarkdown

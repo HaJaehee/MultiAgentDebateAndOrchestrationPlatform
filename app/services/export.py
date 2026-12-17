@@ -14,7 +14,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 from app.mcp.policy import OUTCOME_LABELS, describe_verdict, tool_outcome
-from app.orchestration.graph_run import NodeBadges, node_labels
+from app.orchestration.graphs.graph_run import NodeBadges, node_labels
 from app.orchestration.state import FALLBACK_BADGE, fallback_sentence
 from app.orchestration.strategies import get_strategy
 from app.orchestration.turns import sub_debate_label

@@ -1,7 +1,7 @@
 """대화형 워크플로 빌더 대화창 — 도우미와 대화하여 실행 그래프와 필요한 신규 에이전트를 함께 설계합니다 (ADR-050).
 
 기본 대화 흐름(말풍선 표시, 스트리밍, 연결 예외 처리)은 `BuilderChat.send`를 그대로 계승하며, 질의 생성 및 응답 처리
-로직만 목적에 맞게 재정의합니다 (`app/orchestration/workflow_builder.py`). 이 대화창 자체는 직접 저장 작업을 수행하지 않습니다.
+로직만 목적에 맞게 재정의합니다 (`app/orchestration/graphs/workflow_builder.py`). 이 대화창 자체는 직접 저장 작업을 수행하지 않습니다.
 사용자가 완료 버튼을 누르면 완성된 복합 설계도를 `on_finish` 콜백으로 전달하며, 호출한 화면에서 자체 방식으로 저장 및 반영합니다.
 
 * 대화 세션 화면 로스터(`GraphRow`) — 새 에이전트 등록 → 새 그래프 파일 생성 → 현재 대화의 `graph_id`로 연결
@@ -21,7 +21,7 @@ from nicegui import ui
 
 from app.agents.base import CARD_COLOR_CHOICES, ICON_CHOICES, style_for_agent
 from app.agents.draft import AgentDraft
-from app.orchestration.workflow_builder import (
+from app.orchestration.graphs.workflow_builder import (
     BUILDER_ATTEMPTS,
     BuilderContext,
     CompositeDraft,

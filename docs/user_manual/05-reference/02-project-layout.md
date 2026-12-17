@@ -146,47 +146,56 @@ app/
 │   └── exec_scan.py                 343   실행 전 코드 검사
 │
 ├── orchestration/
-│   ├── engine.py                    727   조립과 턴 수명 (run_turn · resume_turn · retry_speech)
-│   ├── context.py                    51   EngineContext — 서비스가 함께 쓰는 것
-│   ├── turn_setup.py                280   턴 구성·참여자·도구 게이트
-│   ├── recording.py                 673   TurnRecorder — 기록, 재시도, data/unsaved/
-│   ├── speech.py                    854   SpeechRunner — 발언 받기·기록·확정 (조각 묶음·초안은 _ChunkStream·_Speech)
-│   ├── speech_retry.py              350   완료된 단일 발언 재생성: 대상 선별, 리비전 이력 관리 및 타임라인 안내 (ADR-036)
-│   ├── speech_comments.py           153   문장 단위 인라인 코멘트 영속화 및 에이전트 프롬프트 주입 (ADR-036)
-│   ├── ledger_edit.py               201   결정 장부 항목 단위 직접 편집, 서식 재구성 및 낙관적 락 저장 (ADR-038)
-│   ├── session_title.py             124   신규 대화 세션의 초기 제목 자동 추출: 첫 공식 발언 첫 문장
-│   ├── conversation.py              567   ConversationMemory — 맥락·요약·장부
-│   ├── context_memory.py            665   대화 기억 규칙 (LLM 을 부르지 않음)
-│   ├── phases/base.py                27   단계 실행기 바탕
-│   ├── phases/planning.py           348   1단계: 계획과 계획 승인
-│   ├── phases/debate.py             416   2단계: 라운드, 발언자 지명
-│   ├── phases/parallel.py           388   병렬 지시 라운드
-│   ├── phases/graph.py              721   그래프 토론
-│   ├── phases/graph_drafting.py     164   적응형 그래프 토론: 오케스트레이터의 동적 실행 그래프 생성 및 스키마 검증 (ADR-034)
-│   ├── phases/sub_debate.py         370   쟁점별 서브 토론: 두 전문가 간 독립 심층 토론 및 결론 메인 합류 (ADR-034)
-│   ├── phases/retry.py              253   완료된 발언의 신규 버전 생성 및 이전 버전 롤백 (ADR-036)
-│   ├── phases/routing.py            118   지명·분배 응답 읽기
-│   ├── phases/synthesis.py          766   3단계: 합성, 다이어그램 수선, 산출물
-│   ├── artifacts.py                 289   코드 블록·Mermaid 정규화, 로스터 글
-│   ├── strategies.py                401   토론 전략 레지스트리 및 전략 실행 실패 시 우선순위 폴백 메커니즘
-│   ├── graph.py                     541   그래프 모델·검증·스케줄러
-│   ├── graph_files.py               105   그래프 파일 읽기·쓰기·목록
-│   ├── graph_run.py                 304   그래프 실행 표시
-│   ├── graph_draft.py               265   그래프 작성 프롬프트·응답 읽기·허용 범위 (LLM 을 부르지 않음)
-│   ├── skill_draft.py               143   결론 기반 스킬 초안 생성
-│   ├── roster_service.py            328   로스터 도메인 서비스: conf.json 갱신, 런타임 반영 및 잠금 검증 (UI 비종속)
-│   ├── plan_gate.py                 430   계획 승인 규칙 (ADR-028)
-│   ├── tool_gate.py                 453   도구 보안 판정을 토론에 붙임
-│   ├── control.py                   693   정지·개입·한도·승인 제어 채널
-│   ├── turns.py                     589   턴 기록, 끊긴 턴 (ADR-024)
-│   ├── record_fields.py              17   기록 한 줄(DB 행·dict)에서 값 읽기 field_of
-│   ├── usage_report.py              277   토큰 및 소요 시간을 에이전트별·라운드별·턴별로 집계 (ADR-048)
-│   ├── kernel_replay.py             283   중단된 턴 재개 전 커널 코드 셀 선별 재실행 (ADR-046)
-│   ├── state.py                     148   DebateState · DebateMessage · ArtifactItem
-│   ├── runner.py                    449   DebateRunner — 백그라운드 턴 시작·끝
-│   ├── turn_run.py                  725   TurnRun — 턴 스냅샷 (이벤트별 리듀서)
-│   ├── event_bus.py                 114   구독자 큐 이벤트 버스
-│   └── worker.py                    168   태스크 워커 풀
+│   ├── engine.py                     845   조립과 턴 수명 (run_turn · resume_turn · retry_speech)
+│   ├── context.py                     90   EngineContext — 서비스가 함께 쓰는 것
+│   ├── turn_setup.py                 334   턴 구성·참여자·도구 게이트, TurnScope
+│   ├── recording.py                  703   TurnRecorder — 기록, 재시도, data/unsaved/
+│   ├── session_title.py              124   신규 대화 세션의 초기 제목 자동 추출: 첫 공식 발언 첫 문장
+│   ├── artifacts.py                  338   코드 블록·Mermaid 정규화, 로스터 글
+│   ├── strategies.py                 496   토론 전략 레지스트리 및 전략 실행 실패 시 우선순위 폴백 메커니즘
+│   ├── skill_draft.py                151   결론 기반 스킬 초안 생성
+│   ├── roster_service.py             474   로스터 도메인 서비스: conf.json 갱신, 런타임 반영 및 잠금 검증 (UI 비종속)
+│   ├── turns.py                      727   턴 기록, 끊긴 턴 (ADR-024)
+│   ├── record_fields.py               15   기록 한 줄(DB 행·dict)에서 값 읽기 field_of
+│   ├── usage_report.py               343   토큰 및 소요 시간을 에이전트별·라운드별·턴별로 집계 (ADR-048)
+│   ├── kernel_replay.py              278   중단된 턴 재개 전 커널 코드 셀 선별 재실행 (ADR-046)
+│   ├── state.py                      186   DebateState · DebateMessage · ArtifactItem
+│   ├── phases/                            단계 실행기
+│   ├── phases/base.py                 70   단계 실행기 바탕
+│   ├── phases/planning.py            347   1단계: 계획과 계획 승인
+│   ├── phases/debate.py              580   2단계: 라운드, 발언자 지명
+│   ├── phases/parallel.py            363   병렬 지시 라운드
+│   ├── phases/graph.py               711   그래프 토론
+│   ├── phases/graph_drafting.py      161   적응형 그래프 토론: 오케스트레이터의 동적 실행 그래프 생성 및 스키마 검증 (ADR-034)
+│   ├── phases/sub_debate.py          377   쟁점별 서브 토론: 두 전문가 간 독립 심층 토론 및 결론 메인 합류 (ADR-034)
+│   ├── phases/retry.py               262   완료된 발언의 신규 버전 생성 및 이전 버전 롤백 (ADR-036)
+│   ├── phases/routing.py             128   지명·분배 응답 읽기
+│   ├── phases/synthesis.py           941   3단계: 합성, 다이어그램 수선, 산출물
+│   ├── speaking/                          발언 하나의 처리
+│   ├── speaking/speech.py           1026   SpeechRunner — 발언 받기·기록·확정 (조각 묶음·초안은 _ChunkStream·_Speech)
+│   ├── speaking/speech_retry.py      350   완료된 단일 발언 재생성: 대상 선별, 리비전 이력 관리 및 타임라인 안내 (ADR-036)
+│   ├── speaking/speech_comments.py   153   문장 단위 인라인 코멘트 영속화 및 에이전트 프롬프트 주입 (ADR-036)
+│   ├── memory/                            대화 기억
+│   ├── memory/context_memory.py      796   대화 기억 규칙 (LLM 을 부르지 않음)
+│   ├── memory/conversation.py        618   ConversationMemory — 맥락·요약·장부
+│   ├── memory/ledger_history.py      471   결정 장부의 쟁점 고정 번호와 개정 이력 (ADR-051)
+│   ├── memory/ledger_edit.py         277   결정 장부 항목 단위 직접 편집, 서식 재구성 및 낙관적 락 저장 (ADR-038)
+│   ├── graphs/                            그래프 토론의 모델과 파일
+│   ├── graphs/graph.py               590   그래프 모델·검증·스케줄러
+│   ├── graphs/graph_files.py         105   그래프 파일 읽기·쓰기·목록
+│   ├── graphs/graph_run.py           300   그래프 실행 표시
+│   ├── graphs/graph_draft.py         279   그래프 작성 프롬프트·응답 읽기·허용 범위 (LLM 을 부르지 않음)
+│   ├── graphs/workflow_builder.py    626   대화로 실행 그래프와 새 에이전트 짜기 (ADR-050)
+│   ├── gates/                             사람이 끼어드는 자리
+│   ├── gates/control.py              699   정지·개입·한도·승인 제어 채널
+│   ├── gates/plan_gate.py            431   계획 승인 규칙 (ADR-028)
+│   ├── gates/tool_gate.py            533   도구 보안 판정을 토론에 붙임
+│   ├── gates/tool_audit.py           120   규칙·모드·고정 보호가 막은 도구 호출 모아 보기
+│   ├── run/                               백그라운드 실행
+│   ├── run/runner.py                 449   DebateRunner — 백그라운드 턴 시작·끝
+│   ├── run/turn_run.py               774   TurnRun — 턴 스냅샷 (이벤트별 리듀서)
+│   ├── run/event_bus.py              114   구독자 큐 이벤트 버스
+│   └── run/worker.py                 168   태스크 워커 풀
 │
 ├── database/
 │   ├── search.py                    331   대화 세션 및 발언 검색, DB 별 색인 (FTS5 / pg_trgm + tsvector) (ADR-041)
@@ -244,14 +253,14 @@ app/
 | 새 토론 전략 확장 | 코드를 수정하지 않고 프로젝트 루트의 `strategies/` 디렉터리 또는 `mado.strategies` 엔트리포인트를 통해 플러그인으로 등록 ([플러그인 가이드](../03-core/11-plugins.md)) · 예제: `docs/examples/plugins/`, 기반 클래스: `orchestration/strategies.py` |
 | 새 호스트 도구 확장 | 코드를 수정하지 않고 프로젝트 루트의 `host_tools/` 디렉터리 또는 `mado.host_tools` 엔트리포인트를 통해 플러그인으로 등록 ([플러그인 가이드](../03-core/11-plugins.md)) · 예제: `docs/examples/plugins/`, 기반 클래스 및 레지스트리: `agents/host_tools.py` |
 | 토론 흐름 변경 | `orchestration/phases/` (계획·토론·합성) · 턴 수명은 `orchestration/engine.py` |
-| 발언 한 번의 처리 | `orchestration/speech.py` |
-| 신규 대화의 첫 제목 | `orchestration/session_title.py` · 설정 위치: `orchestration/speech.py`의 `_title_new_session` · 복원 로직: `session_ops.py`의 `discard_turn` |
-| 단일 발언 재생성 및 버전 관리 | `orchestration/speech_retry.py` · 실행 파이프라인: `orchestration/phases/retry.py`, UI 대화상자: `ui/components/chat_feed/speech_actions.py` |
-| 문장별 인라인 코멘트 | `orchestration/speech_comments.py` · 선택 스크립트 및 UI: `ui/components/chat_feed/speech_actions.py` |
-| 발언 맥락·요약·결정 장부 | `orchestration/conversation.py` (규칙은 `context_memory.py`) |
-| 결정 장부 직접 편집 | `orchestration/ledger_edit.py` · UI 편집 패널: `ui/components/roster/ledger_panel.py` |
-| 새 토론 이벤트 | `events.py` 에 이름 → 스냅샷은 `orchestration/turn_run.py`, 전문가 화면은 `ui/expert/events.py` |
-| 사용자 승인 대기 상태 정의 | `orchestration/turn_run.py`의 `waiting_requests`, `events.py`의 `WAITING_EVENTS`, 알림 메시지는 `ui/attention.py` |
+| 발언 한 번의 처리 | `orchestration/speaking/speech.py` |
+| 신규 대화의 첫 제목 | `orchestration/session_title.py` · 설정 위치: `orchestration/speaking/speech.py`의 `_title_new_session` · 복원 로직: `session_ops.py`의 `discard_turn` |
+| 단일 발언 재생성 및 버전 관리 | `orchestration/speaking/speech_retry.py` · 실행 파이프라인: `orchestration/phases/retry.py`, UI 대화상자: `ui/components/chat_feed/speech_actions.py` |
+| 문장별 인라인 코멘트 | `orchestration/speaking/speech_comments.py` · 선택 스크립트 및 UI: `ui/components/chat_feed/speech_actions.py` |
+| 발언 맥락·요약·결정 장부 | `orchestration/memory/conversation.py` (규칙은 `context_memory.py`) |
+| 결정 장부 직접 편집 | `orchestration/memory/ledger_edit.py` · UI 편집 패널: `ui/components/roster/ledger_panel.py` |
+| 새 토론 이벤트 | `events.py` 에 이름 → 스냅샷은 `orchestration/run/turn_run.py`, 전문가 화면은 `ui/expert/events.py` |
+| 사용자 승인 대기 상태 정의 | `orchestration/run/turn_run.py`의 `waiting_requests`, `events.py`의 `WAITING_EVENTS`, 알림 메시지는 `ui/attention.py` |
 | LLM 호출 파라미터 | `agents/llm_request.py` (`build_completion_kwargs`) |
 | Claude 프롬프트 캐시 마커 위치 정의 | `agents/llm_prompt_cache.py` |
 | 도구 루프 | `agents/llm_loop.py` (`_run_litellm_loop` 와 단계 함수) · 도구 호출 한 번은 `agents/llm_tool_calls.py` |
@@ -271,12 +280,12 @@ app/
 | 발언·보고서 시각 표기 | `timestamps.py` (화면·저장 문서·보고서가 모두 여기를 거칩니다) |
 | API 엔드포인트 | `api.py` · 헤드리스 토론 실행은 `headless.py`, 내장 MCP 서버 도구는 `mcp_server.py` |
 | 토큰 및 LLM 실행 시간 계측 | 계측은 `agents/llm_usage.py`, 집계는 `orchestration/usage_report.py`, 차트 시각화는 `ui/components/usage_chart.py` |
-| 합의 판정 및 조기 종료 | 판정은 `orchestration/context_memory.py` (`ledger_converged`), 라운드 마감은 `orchestration/phases/debate.py` (`_close_round`) |
+| 합의 판정 및 조기 종료 | 판정은 `orchestration/memory/context_memory.py` (`ledger_converged`), 라운드 마감은 `orchestration/phases/debate.py` (`_close_round`) |
 | 턴 체크포인트 및 롤백 | `workspace_checkpoint.py` · 화면은 `ui/components/turn_changes.py` |
 | 코드 변경점 Diff 비교 | 연산 코어는 `code_diff.py`, 비교 추천은 `code_versions.py` · UI는 `ui/components/diff_viewer.py`, `ui/components/code_compare.py` |
 | 대화 세션 및 발언 검색 | `database/search.py` · 화면은 `ui/components/sidebar.py` |
 | 세션 분기, 비교 및 결론 평가 | `session_fork.py` · 화면은 `ui/compare_page.py` |
-| 에이전트 사용자 질문 | `agents/ask_user.py` · 응답 대기는 `orchestration/control.py`, UI 카드는 `ui/components/chat_feed/approvals.py` |
+| 에이전트 사용자 질문 | `agents/ask_user.py` · 응답 대기는 `orchestration/gates/control.py`, UI 카드는 `ui/components/chat_feed/approvals.py` |
 | 전략 비교 벤치마크 | `bench.py` · 테스트 시나리오는 루트 디렉터리의 `bench/` |
 | 결론 기반 스킬 초안 생성 | `orchestration/skill_draft.py` · 화면은 `ui/components/skill_draft_dialog.py` |
 | 버전·저작자 표기 | `about.py` (이곳만 수정하면 전체에 일괄 반영) |

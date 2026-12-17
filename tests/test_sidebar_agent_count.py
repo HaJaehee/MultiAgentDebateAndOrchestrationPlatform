@@ -13,11 +13,11 @@
 import pytest
 
 from app.common import graph_store
-from app.orchestration import graph_files
+from app.orchestration.graphs import graph_files
 from app.agents.pool import AgentPool
 from app.config import AgentConfig
 from app.database.models import SessionModel
-from app.orchestration.graph import graph_from_card_order
+from app.orchestration.graphs.graph import graph_from_card_order
 from app.ui.components import sidebar
 from app.orchestration import roster_service
 from app.ui.components.roster.control import AgentRosterControl

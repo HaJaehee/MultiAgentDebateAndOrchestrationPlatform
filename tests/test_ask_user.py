@@ -21,9 +21,9 @@ from app.agents.consultation import consultation_scope
 from app.agents.llm.caller import LLMCaller
 from app.database.models import MessageModel, SessionModel
 from app.database.session import get_session_factory, init_db
-from app.orchestration.control import TurnControl, UserQuestionRequest
+from app.orchestration.gates.control import TurnControl, UserQuestionRequest
 from app.orchestration.engine import OrchestratorEngine
-from app.orchestration.runner import DebateRunner
+from app.orchestration.run.runner import DebateRunner
 from tests.fake_llm import FakeLLMCaller
 
 ARCH = Agent(key="architect", name="System Architect", role="Arch", model="openai/gpt-4o", api_key="k",

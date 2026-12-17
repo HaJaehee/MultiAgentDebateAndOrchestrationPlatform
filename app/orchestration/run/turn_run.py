@@ -18,9 +18,9 @@ from typing import Any, Callable, Dict, List, Optional, Set
 from app.agents.llm.usage import usage_line
 from app.config import resolve_workspace_dir
 from app.common.events import DECISION_RESOLVED, WAITING_CHANNEL, WAITING_EVENTS, Event, EventType, runtime_queue_label
-from app.orchestration.control import TurnControl
-from app.orchestration.event_bus import BaseEventBus, get_event_bus
-from app.orchestration.graph_run import GraphRunTracker
+from app.orchestration.gates.control import TurnControl
+from app.orchestration.run.event_bus import BaseEventBus, get_event_bus
+from app.orchestration.graphs.graph_run import GraphRunTracker
 
 logger = logging.getLogger(__name__)
 

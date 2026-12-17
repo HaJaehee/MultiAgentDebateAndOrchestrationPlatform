@@ -103,7 +103,7 @@ class SessionModel(Base):
     known_agents: Mapped[List[str]] = mapped_column(JSON, default=list)
     custom_instructions: Mapped[str] = mapped_column(Text, default="")
     # 결정 장부 — 오케스트레이터가 라운드마다 갱신하고, 시스템 프롬프트의 커스텀 지침 바로
-    # 뒤에 들어갑니다 (`app/orchestration/context_memory.py`). 턴이 정상 종료될 때만 씁니다.
+    # 뒤에 들어갑니다 (`app/orchestration/memory/context_memory.py`). 턴이 정상 종료될 때만 씁니다.
     decision_ledger: Mapped[str] = mapped_column(Text, default="", nullable=False)
     # 장부에 반영된 마지막 발언. 비어 있으면 아직 아무것도 반영하지 않았습니다.
     ledger_through_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
@@ -318,7 +318,7 @@ class MessageModel(Base):
     # * 해당 발언의 토큰 소모량 및 소요 시간: `"usage": {...}` (`app/agents/llm_usage.Usage` 구조).
     # 메타데이터가 없는 일반 메시지(사용자 입력, 시스템 안내, 이전 레거시 메시지 등)는 NULL입니다.
     llm_meta: Mapped[Optional[Any]] = mapped_column(JSON, nullable=True)
-    # 이 발언의 지금 보이지 않는 버전들 (`app/orchestration/speech_retry.py`, ADR-036). 발언 하나만 다시 실행하면
+    # 이 발언의 지금 보이지 않는 버전들 (`app/orchestration/speaking/speech_retry.py`, ADR-036). 발언 하나만 다시 실행하면
     # 이 행의 값이 새 버전으로 바뀌고 옛 값이 여기로 옮겨 갑니다. 다시 실행한 적 없는 발언은 NULL.
     revisions: Mapped[Optional[Any]] = mapped_column(JSON, nullable=True)
 
@@ -334,7 +334,7 @@ COMMENT_DELIVERED = "delivered"  # 그 에이전트의 발언에 실렸습니다
 
 
 class SpeechCommentModel(Base):
-    """발언의 한 부분에 유저가 단 코멘트 (`app/orchestration/speech_comments.py`, ADR-036).
+    """발언의 한 부분에 유저가 단 코멘트 (`app/orchestration/speaking/speech_comments.py`, ADR-036).
 
     개입 메모(`TurnControl`)와 달리 메모리가 아니라 여기에 둡니다. 턴이 돌지 않을 때도 달 수 있고, 그 에이전트가
     이번 턴에 다시 말하지 않으면 다음 턴까지 기다려야 하기 때문입니다.
@@ -360,7 +360,7 @@ class SpeechCommentModel(Base):
 
 
 class LedgerRevisionModel(Base):
-    """결정 장부가 갱신될 때마다 기록되는 개정 이력 모델 (`app/orchestration/ledger_history.py`, ADR-051).
+    """결정 장부가 갱신될 때마다 기록되는 개정 이력 모델 (`app/orchestration/memory/ledger_history.py`, ADR-051).
 
     장부 자체는 `sessions.decision_ledger`에 턴 종료 시에만 영속화되고, 라운드별 중간 장부는 턴 실행 중 메모리에만 유지되다 소멸되었습니다.
     본 테이블을 통해 라운드별 미해결 쟁점의 해결/추가 추이를 추적하고, 세션 전반에 걸쳐 쟁점 고정 번호의 연속성을 보장할 수 있습니다.
@@ -414,7 +414,7 @@ class ToolCallRecordModel(Base):
     arguments: Mapped[Any] = mapped_column(JSON, default=dict)
     output: Mapped[str] = mapped_column(Text, default="")
     status: Mapped[str] = mapped_column(String(20), default="success")  # 'success', 'error', 'denied'
-    # 도구 보안 판정 (`app/orchestration/tool_gate.py`). 비어 있으면 판정 없이 실행된 호출.
+    # 도구 보안 판정 (`app/orchestration/gates/tool_gate.py`). 비어 있으면 판정 없이 실행된 호출.
     #   decision : allow · approved · deny · hard · rejected · timeout
     #   rule     : 걸린 규칙 원문, 허락한 범위, 또는 `mode:<모드>`
     #   approver : 사람이 답했으면 local · remote

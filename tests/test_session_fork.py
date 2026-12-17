@@ -25,7 +25,7 @@ from app.database.models import (
     TurnModel,
 )
 from app.database.session import get_session_factory, init_db
-from app.orchestration import context_memory as memory
+from app.orchestration.memory import context_memory as memory
 from app.orchestration.engine import OrchestratorEngine
 from app.services.session_fork import FORK_TITLE_SUFFIX, ForkError, compare_view, fork_session, rate_turn
 from app.services.session_ops import expire_checkpoints

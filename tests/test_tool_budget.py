@@ -22,9 +22,9 @@ from app.agents.pool import AgentPool
 from app.config import TOOL_ITERATION_CEILING, AgentConfig
 from app.database.models import SessionModel
 from app.database.session import get_session_factory, init_db
-from app.orchestration.control import TurnControl
+from app.orchestration.gates.control import TurnControl
 from app.orchestration.engine import OrchestratorEngine
-from app.orchestration.runner import DebateRunner
+from app.orchestration.run.runner import DebateRunner
 from tests.fake_llm import FakeLLMCaller
 
 

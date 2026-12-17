@@ -37,17 +37,19 @@ from app.database.models import (
 from app.database.session import get_session_factory
 from app.common.events import EventCallback, EventType
 from app.mcp.pool import get_runtime_pool
-from app.orchestration import kernel_replay, ledger_history, project_instructions, speech_retry, turns
+from app.orchestration import kernel_replay, project_instructions, turns
+from app.orchestration.memory import ledger_history
+from app.orchestration.speaking import speech_retry
 from app.orchestration.context import EngineContext
-from app.orchestration.control import TurnControl
-from app.orchestration.conversation import ConversationMemory
-from app.orchestration.graph import GraphSpec, GraphTurnError, parse_graph
+from app.orchestration.gates.control import TurnControl
+from app.orchestration.memory.conversation import ConversationMemory
+from app.orchestration.graphs.graph import GraphSpec, GraphTurnError, parse_graph
 from app.orchestration.phases.debate import DebatePhaseExecutor
 from app.orchestration.phases.planning import PlanningPhaseExecutor
 from app.orchestration.phases.retry import SpeechRevisionExecutor
 from app.orchestration.phases.synthesis import SynthesisPhaseExecutor
 from app.orchestration.recording import TurnRecorder
-from app.orchestration.speech import SpeechRunner
+from app.orchestration.speaking.speech import SpeechRunner
 from app.orchestration.state import DebateMessage, DebateState
 from app.orchestration.strategies import get_strategy, resolve_strategy_name
 from app.orchestration.turn_setup import TurnPreparer, TurnScope, TurnSetup, new_state, restore_turn_state

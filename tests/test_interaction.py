@@ -14,8 +14,8 @@ from sqlalchemy import select
 
 from app.database.models import MessageModel
 from app.database.session import get_session_factory
-from app.orchestration.control import TurnControl
-from app.orchestration.runner import DebateRunner
+from app.orchestration.gates.control import TurnControl
+from app.orchestration.run.runner import DebateRunner
 from tests.fake_llm import FakeLLMCaller
 from tests.test_resilience import _engine, _make_session
 

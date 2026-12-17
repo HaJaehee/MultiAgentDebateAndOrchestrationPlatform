@@ -22,10 +22,11 @@ from sqlalchemy import select
 from app.agents.llm.types import LLMUnavailableError
 from app.database.models import TURN_COMPLETED, TURN_FAILED, MessageModel, TurnModel
 from app.database.session import get_session_factory
-from app.orchestration import context_memory as memory
-from app.orchestration import plan_gate, turns
-from app.orchestration.control import PlanApprovalRequest, TurnControl
-from app.orchestration.runner import DebateRunner
+from app.orchestration.memory import context_memory as memory
+from app.orchestration.gates import plan_gate
+from app.orchestration import turns
+from app.orchestration.gates.control import PlanApprovalRequest, TurnControl
+from app.orchestration.run.runner import DebateRunner
 from app.orchestration.state import DebateMessage, DebateState
 from app.orchestration.turn_setup import restore_turn_state
 from app.ui.components.chat_feed.common import background_paint, toggled_visibility, unfinished_turn_text

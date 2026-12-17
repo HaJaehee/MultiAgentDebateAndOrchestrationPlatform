@@ -59,7 +59,7 @@ async def _stand_in(control, answer: str, seen: list) -> None:
 @pytest.fixture(scope="module")
 def story(mado):
     from app.orchestration import project_instructions as pi
-    from app.orchestration.control import TurnControl
+    from app.orchestration.gates.control import TurnControl
 
     cards: list = []
 
@@ -207,7 +207,7 @@ def test_adr064_an_agent_edit_of_agents_md_is_asked(mado, story):
         # 무인 턴은 '묻기' 판정을 거부로 적고 규칙 칸에 `unattended` 를 남깁니다. 어느 규칙이 물었는지는 같은 호출을
         # 지금의 게이트 규칙으로 다시 판정해 봅니다.
         from app.mcp.policy import ToolMeta, evaluate, profile_call
-        from app.orchestration.tool_gate import ToolGate
+        from app.orchestration.gates.tool_gate import ToolGate
 
         policy = ToolGate(session_id=story["sid"]).policy_for("rt_reader")
         rules = []

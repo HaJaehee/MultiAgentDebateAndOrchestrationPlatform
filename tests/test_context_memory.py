@@ -1,4 +1,4 @@
-"""대화 기억 — 컨텍스트 창이 차도 잃으면 안 되는 것 (app/orchestration/context_memory.py).
+"""대화 기억 — 컨텍스트 창이 차도 잃으면 안 되는 것 (app/orchestration/memory/context_memory.py).
 
 예전에는 창이 차면 `fit_context_window` 가 오래된 발언부터 통째로 버렸고, 그 기준은
 "얼마나 오래됐나" 하나였습니다. 1턴에 사용자가 준 제약이 5턴에서 사라져, 에이전트가
@@ -29,10 +29,10 @@ from app.agents.pool import AgentPool
 from app.config import AgentConfig
 from app.database.models import SessionModel
 from app.database.session import _add_missing_columns, get_session_factory, init_db
-from app.orchestration import context_memory as memory
-from app.orchestration.conversation import ConversationMemory
+from app.orchestration.memory import context_memory as memory
+from app.orchestration.memory.conversation import ConversationMemory
 from app.orchestration.engine import OrchestratorEngine
-from app.orchestration.turn_run import TurnRun
+from app.orchestration.run.turn_run import TurnRun
 from app.orchestration.state import DebateMessage, DebateState
 from app.services.session_ops import continue_session
 from tests.fake_llm import LEDGER_REPLY, FakeLLMCaller
@@ -564,7 +564,7 @@ async def test_artifacts_reach_the_screen_before_the_closing_ledger_update():
 @pytest.mark.asyncio
 async def test_a_stop_at_the_end_of_a_round_skips_that_rounds_ledger_update():
     """정지를 원한 사람을 장부 갱신 한 번 더 기다리게 하지 않습니다. 합성 뒤 갱신이 대신합니다."""
-    from app.orchestration.control import TurnControl
+    from app.orchestration.gates.control import TurnControl
 
     control = TurnControl()
 

@@ -19,7 +19,7 @@ from sqlalchemy import select
 from app.database.models import MessageModel, SessionModel, TurnModel
 from app.database.session import get_session_factory, init_db
 from app.common.events import EventType
-from app.orchestration.control import TurnControl
+from app.orchestration.gates.control import TurnControl
 from app.orchestration.recording import TurnRecorder
 from app.orchestration.session_title import (
     API_SESSION_TITLE,

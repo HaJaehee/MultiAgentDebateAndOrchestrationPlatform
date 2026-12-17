@@ -24,7 +24,7 @@ LIMIT = 1000
 OVERSIZED: Dict[str, int] = {
     "app/config/schema.py": 1108,
     "app/mcp/policy.py": 1063,
-    "app/orchestration/speech.py": 1025,
+    "app/orchestration/speaking/speech.py": 1026,
 }
 
 

@@ -68,7 +68,7 @@
 브라우저 입력
    │
    ▼
-DebateRunner.start(session_id, prompt)      ← app/orchestration/runner.py
+DebateRunner.start(session_id, prompt)      ← app/orchestration/run/runner.py
    │  세션 단위 asyncio.Task 생성
    │  ┌────────────────────────────────────────────────┐
    │  │ TurnRun : 정본 스냅샷 + 구독 큐 팬아웃          │

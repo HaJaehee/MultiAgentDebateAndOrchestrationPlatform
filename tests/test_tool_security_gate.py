@@ -22,7 +22,7 @@ from typing import Any, Dict, List
 import pytest
 
 import app.agents.llm.caller as llm_module
-import app.orchestration.tool_gate as gate_module
+import app.orchestration.gates.tool_gate as gate_module
 from app.agents.base import Agent
 from app.agents.llm.caller import LLMCaller
 from app.agents.llm.tools import file_editing_guidance
@@ -32,10 +32,10 @@ from app.database.session import get_session_factory, init_db
 from app.common.errors import UserInputError
 from app.mcp import manager as manager_module
 from app.mcp.manager import MCPManager
-from app.orchestration.control import ToolApprovalRequest, TurnControl
+from app.orchestration.gates.control import ToolApprovalRequest, TurnControl
 from app.orchestration.engine import OrchestratorEngine
-from app.orchestration.turn_run import TurnRun
-from app.orchestration.tool_gate import ToolGate
+from app.orchestration.run.turn_run import TurnRun
+from app.orchestration.gates.tool_gate import ToolGate
 from tests.fake_llm import FakeLLMCaller
 
 

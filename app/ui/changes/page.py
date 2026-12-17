@@ -29,7 +29,7 @@ from app.agents.personas import session_roster_agents
 from app.agents.pool import get_agent_pool
 from app.database.models import SessionModel
 from app.common.events import Event, EventType
-from app.orchestration.turn_run import TurnRun
+from app.orchestration.run.turn_run import TurnRun
 from app.common.routes import CHANGES_PAGE, changes_url
 from app.ui.changes.entries import ChangeEntry, ChangeFilter, entry_for, status_text
 from app.ui.components.diff_viewer import SPLIT, DiffViewer, change_diff, change_message, change_summary

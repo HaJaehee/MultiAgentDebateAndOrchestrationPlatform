@@ -23,7 +23,7 @@ from sqlalchemy import select
 from app.database.models import SessionModel
 from app.database.session import get_session_factory
 from app.common.events import WAITING_CHANNEL
-from app.orchestration.turn_run import WaitingRequest
+from app.orchestration.run.turn_run import WaitingRequest
 
 logger = logging.getLogger(__name__)
 

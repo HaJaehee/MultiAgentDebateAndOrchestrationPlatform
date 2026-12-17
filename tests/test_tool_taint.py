@@ -19,7 +19,7 @@ from typing import Any, Dict, List, Sequence
 import pytest
 
 import app.agents.llm.tool_calls as tool_calls_module
-import app.orchestration.tool_gate as gate_module
+import app.orchestration.gates.tool_gate as gate_module
 from app.agents.base import Agent
 from app.agents.consultation import CONSULT_AGENT_TOOL, consultation_scope
 from app.agents.llm.caller import LLMCaller
@@ -54,8 +54,8 @@ from app.mcp.policy import (
     wrap_untrusted,
 )
 from app.orchestration import turns
-from app.orchestration.control import TurnControl
-from app.orchestration.tool_gate import ToolGate
+from app.orchestration.gates.control import TurnControl
+from app.orchestration.gates.tool_gate import ToolGate
 from app.common.tool_rules import parse_rules
 from tests.test_tool_loading import _install
 

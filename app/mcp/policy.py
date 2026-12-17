@@ -19,7 +19,7 @@ Claude Code · Zed · Antigravity 의 도구 권한에서 가져온 것들입니
 그 서버들은 인자 단위까지 봅니다 (`KNOWN_TOOLS`). 모르는 서버는 도구 단위입니다.
 
 본 모듈은 순수 함수 계층입니다 — 판정에 필요한 모든 상태를 인자로 전달받습니다. 사용자 승인 대기 및
-이력 기록은 `app/orchestration/tool_gate.py`에서 담당합니다.
+이력 기록은 `app/orchestration/gates/tool_gate.py`에서 담당합니다.
 """
 
 from __future__ import annotations

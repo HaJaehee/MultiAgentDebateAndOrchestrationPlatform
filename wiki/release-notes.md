@@ -285,7 +285,7 @@ into view. While any card is open, the status bar also offers `카드 모두 접
 - `app/config.py` became the `app/config/` package (`env`, `paths`, `schema`, `loader`, `editors`); the tool rule
   grammar moved to `app/common/tool_rules.py`.
 - Event names are listed once in `app/common/events.py`; the runner's snapshot handles one event per method
-  (`orchestration/turn_run.py`).
+  (`orchestration/run/turn_run.py`).
 - The expert page (`create_ui()`, one 1,224-line function) became `app/ui/expert/`; the roster panel and the chat
   feed became packages of files by concern; the trial and beginner pages share `app/ui/shared/` and
   `app/common/routes.py` instead of importing each other; all three screens attach to a debate through one `RunBinding`.

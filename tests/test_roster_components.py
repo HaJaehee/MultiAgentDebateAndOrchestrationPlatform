@@ -12,12 +12,12 @@ import pytest
 from nicegui import ui
 
 from app.common import graph_store
-from app.orchestration import graph_files
+from app.orchestration.graphs import graph_files
 from app.agents.pool import AgentPool
 from app.agents.skills import Skill
 from app.config import DEFAULT_SUB_DEBATE_ROUNDS, MAX_SUB_DEBATE_ROUNDS, AgentConfig
-from app.orchestration.graph import graph_from_card_order
-from app.orchestration.graph_run import GraphRunTracker
+from app.orchestration.graphs.graph import graph_from_card_order
+from app.orchestration.graphs.graph_run import GraphRunTracker
 from app.orchestration.roster_service import Notice, ReloadResult
 from app.ui.components.roster.agent_admin import AgentAdminComponent
 from app.ui.components.roster.agent_cards import AgentCardsComponent

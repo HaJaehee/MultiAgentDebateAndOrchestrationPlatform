@@ -3,10 +3,10 @@
 Implementation:
 [app/mcp/policy.py](file:///d:/MultiAgentDebateOrchestration/app/mcp/policy.py) (pure verdicts) ·
 [app/mcp/exec_scan.py](file:///d:/MultiAgentDebateOrchestration/app/mcp/exec_scan.py) (sandbox code scan) ·
-[app/orchestration/tool_gate.py](file:///d:/MultiAgentDebateOrchestration/app/orchestration/tool_gate.py) (asking, remembering) ·
-[app/orchestration/control.py](file:///d:/MultiAgentDebateOrchestration/app/orchestration/control.py) (`ToolApprovalRequest`) ·
+[app/orchestration/gates/tool_gate.py](file:///d:/MultiAgentDebateOrchestration/app/orchestration/gates/tool_gate.py) (asking, remembering) ·
+[app/orchestration/gates/control.py](file:///d:/MultiAgentDebateOrchestration/app/orchestration/gates/control.py) (`ToolApprovalRequest`) ·
 [app/mcp/manager.py](file:///d:/MultiAgentDebateOrchestration/app/mcp/manager.py) (last-line hard protection) ·
-[app/orchestration/tool_audit.py](file:///d:/MultiAgentDebateOrchestration/app/orchestration/tool_audit.py) (blocked calls) ·
+[app/orchestration/gates/tool_audit.py](file:///d:/MultiAgentDebateOrchestration/app/orchestration/gates/tool_audit.py) (blocked calls) ·
 [app/ui/components/roster/tool_security_panel.py](file:///d:/MultiAgentDebateOrchestration/app/ui/components/roster/tool_security_panel.py) (global rules and audit window)
 
 Until v0.10.0 every MCP tool an agent was allowed to see ran as soon as the model called it. The only
@@ -59,7 +59,7 @@ Two incidents shaped the defaults: Antigravity's `.env` read through `cat` (rule
 
 ```text
 model calls a tool
-  └─ ToolGate.check ───────────────────────────── app/orchestration/tool_gate.py
+  └─ ToolGate.check ───────────────────────────── app/orchestration/gates/tool_gate.py
        1. hard protection  (MCPManager.hard_refusal)        → deny, no card
        2. profile_call     tool + arguments → actions
        3. evaluate         deny → session denials → ask → held by taint → allow/grants → mode default

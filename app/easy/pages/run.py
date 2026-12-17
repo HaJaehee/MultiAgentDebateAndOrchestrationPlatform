@@ -19,7 +19,7 @@ from app.database.session import get_session_factory
 from app.easy.catalog import DEMO_MISSION, EXAMPLE_MISSIONS, MAX_RUN_AGENTS, OWNER_MISSIONS, example_files
 from app.easy.pages.common import Viewer, agent_avatar, easy_header, easy_setup, resolve_viewer
 from app.easy.sessions import DEMO_REF, Choice, agent_choices, create_easy_session
-from app.orchestration.runner import get_debate_runner
+from app.orchestration.run.runner import get_debate_runner
 from app.common.routes import EASY_HOME, EASY_RUN
 from app.ui.shared.page import disabled_page, footer_notice
 

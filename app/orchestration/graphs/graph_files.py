@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import List, Optional, Tuple
 
 from app.common import graph_store
-from app.orchestration.graph import GraphSpec, parse_graph
+from app.orchestration.graphs.graph import GraphSpec, parse_graph
 
 logger = logging.getLogger(__name__)
 

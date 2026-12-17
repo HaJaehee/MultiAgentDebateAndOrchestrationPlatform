@@ -1,7 +1,7 @@
 """끝난 턴의 발언 하나만 다시 실행하거나 지난 버전으로 되돌립니다 (ADR-036).
 
 턴 전체를 다시 돌리지 않고, 그 발언이 나오던 시점의 맥락을 기록에서 다시 세워 그 자리의 발언만 다시 받습니다.
-버전을 어떻게 남기는지는 `app/orchestration/speech_retry.py` 에 있습니다.
+버전을 어떻게 남기는지는 `app/orchestration/speaking/speech_retry.py` 에 있습니다.
 """
 
 from __future__ import annotations
@@ -18,8 +18,10 @@ from app.agents.llm.usage import Usage
 from app.config import get_config
 from app.database.models import MessageModel, SessionModel, TurnModel
 from app.common.events import EventCallback, EventType
-from app.orchestration import ledger_history, speech_comments, speech_retry, turns
-from app.orchestration.control import TurnControl
+from app.orchestration.memory import ledger_history
+from app.orchestration.speaking import speech_comments, speech_retry
+from app.orchestration import turns
+from app.orchestration.gates.control import TurnControl
 from app.orchestration.phases.base import PhaseExecutor
 from app.orchestration.state import DebateMessage, DebateState
 from app.orchestration.strategies import get_strategy, resolve_strategy_name

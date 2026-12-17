@@ -1,4 +1,4 @@
-"""그래프 토론 — 에이전트를 선으로 이어 도는 다섯 번째 전략 (app/orchestration/graph.py).
+"""그래프 토론 — 에이전트를 선으로 이어 도는 다섯 번째 전략 (app/orchestration/graphs/graph.py).
 
 지키려는 것.
 
@@ -24,11 +24,11 @@ from app.agents.pool import AgentPool
 from app.config import AgentConfig
 from app.database.models import MessageModel, SessionModel
 from app.database.session import get_session_factory, init_db
-from app.orchestration.control import TurnControl
-from app.orchestration.graph import GraphTurnError
+from app.orchestration.gates.control import TurnControl
+from app.orchestration.graphs.graph import GraphTurnError
 from app.orchestration.phases.graph import parse_gate_decision
 from app.orchestration.engine import OrchestratorEngine
-from app.orchestration.graph import (
+from app.orchestration.graphs.graph import (
     GraphScheduler,
     back_edges,
     graph_from_card_order,
@@ -36,7 +36,7 @@ from app.orchestration.graph import (
     validate_graph,
 )
 from app.common import graph_store
-from app.orchestration import graph_files
+from app.orchestration.graphs import graph_files
 from tests.fake_llm import FakeLLMCaller
 
 DB_URL = "sqlite+aiosqlite:///:memory:"

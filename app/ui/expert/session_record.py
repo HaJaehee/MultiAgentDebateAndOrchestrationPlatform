@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.personas import effective_personas, session_roster_agents
 from app.database.models import TURN_COMPLETED, ArtifactModel, SessionModel, TurnModel
-from app.orchestration import ledger_history
+from app.orchestration.memory import ledger_history
 from app.orchestration.strategies import get_strategy
 from app.orchestration.turns import EARLY_END_CONVERGED, KIND_EARLY_END, closing_message, kind_of
 from app.services.session_ops import reviewable_changes

@@ -1,6 +1,6 @@
 # Conversation Memory: Pinned User Record, Decision Ledger & Summaries (v0.8.3)
 
-[app/orchestration/context_memory.py](file:///d:/MultiAgentDebateOrchestration/app/orchestration/context_memory.py)
+[app/orchestration/memory/context_memory.py](file:///d:/MultiAgentDebateOrchestration/app/orchestration/memory/context_memory.py)
 holds the pure functions; [`OrchestratorEngine`](file:///d:/MultiAgentDebateOrchestration/app/orchestration/engine.py)
 makes the LLM calls (section `대화 기억`).
 
@@ -117,7 +117,7 @@ the anchor is appended verbatim to the elision notice under
 The model rewrites the whole ledger every time, so an open issue used to have no identity: the same issue came
 back in other words each round, and the sub-debate and the stagnation observer found issues by list position or
 text. Items under `미해결 쟁점` now carry a number, `- [I-3] 내용`, and every ledger change is saved as a
-revision. Code: [`ledger_history.py`](file:///d:/MultiAgentDebateOrchestration/app/orchestration/ledger_history.py).
+revision. Code: [`ledger_history.py`](file:///d:/MultiAgentDebateOrchestration/app/orchestration/memory/ledger_history.py).
 The decision is [ADR-051](../../lectures/05-adr/ADR-051-fixed-issue-ids-and-ledger-revisions.md).
 
 - **The server numbers issues** (`assign_issue_ids`). The prompt only asks the model to keep earlier `[I-n]` tags and
@@ -405,7 +405,7 @@ item under `미해결 쟁점` is closed by unchecking it. The decision is
 | Takes effect | The next speech, with no LLM call | The next ledger update |
 | Authority over later updates | The pinned user record | The pinned user record |
 
-- **Format.** [`ledger_edit.py`](file:///d:/MultiAgentDebateOrchestration/app/orchestration/ledger_edit.py) parses
+- **Format.** [`ledger_edit.py`](file:///d:/MultiAgentDebateOrchestration/app/orchestration/memory/ledger_edit.py) parses
   by the same rules as `ledger_items`, and rewrites the text on save. A section left without items becomes
   `- 없음`, and a fixed section the model dropped returns in its place, so convergence can read the ledger.
   Indented lines, lines outside a list and sections the model invented are kept.

@@ -27,9 +27,10 @@ from app.database.models import (
     TurnModel,
 )
 from app.database.session import get_session_factory
-from app.orchestration import speech_comments, speech_retry, turns
-from app.orchestration.runner import DebateRunner
-from app.orchestration.speech_retry import SpeechRetryError
+from app.orchestration.speaking import speech_comments, speech_retry
+from app.orchestration import turns
+from app.orchestration.run.runner import DebateRunner
+from app.orchestration.speaking.speech_retry import SpeechRetryError
 from app.services.session_fork import fork_session
 from tests.fake_llm import FakeLLMCaller
 from tests.test_turn_resume import DB_URL, REQUEST, WRITE_CALL, _crash, _engine, _session

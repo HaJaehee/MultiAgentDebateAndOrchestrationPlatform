@@ -171,8 +171,8 @@ def drawn(mado):
 
 @pytest.mark.adr(34)
 def test_adr034_orchestrator_draws_a_valid_graph_once(mado, drawn):
-    from app.orchestration import graph_draft
-    from app.orchestration.graph import parse_graph
+    from app.orchestration.graphs import graph_draft
+    from app.orchestration.graphs.graph import parse_graph
 
     messages, outcome = drawn["messages"], drawn["outcome"]
     drafts = [m for m in messages if _kind(m) == "graph_draft"]

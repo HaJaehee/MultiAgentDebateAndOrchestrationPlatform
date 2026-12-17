@@ -39,7 +39,7 @@ from app.easy.pages.common import Viewer, agent_avatar, easy_header, easy_setup,
 from app.easy.sessions import load_messages, owned_session
 from app.common.events import WAITING_EVENTS, EventType, runtime_queue_label
 from app.mcp.policy import OUTCOME_LABELS, tool_outcome
-from app.orchestration.runner import get_debate_runner
+from app.orchestration.run.runner import get_debate_runner
 from app.orchestration.turns import unfinished_turn
 from app.common.routes import EASY_HOME
 from app.ui.attention import WaitingTabTitle

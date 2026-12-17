@@ -8,7 +8,7 @@ import re
 from pathlib import Path
 
 from app.common.events import DECISION_RESOLVED, EventType
-from app.orchestration.turn_run import _REDUCERS
+from app.orchestration.run.turn_run import _REDUCERS
 
 APP = Path(__file__).resolve().parents[1] / "app"
 NAMES = {e.value for e in EventType}

@@ -19,7 +19,7 @@ from app.agents.llm.tool_loading import ToolShelf, plan_shelf
 from app.mcp.manager import MCPManager
 from app.mcp.pool import get_runtime_pool
 from app.orchestration.state import DebateState
-from app.orchestration.tool_gate import ToolGate
+from app.orchestration.gates.tool_gate import ToolGate
 
 if TYPE_CHECKING:
     from app.agents.base import Agent

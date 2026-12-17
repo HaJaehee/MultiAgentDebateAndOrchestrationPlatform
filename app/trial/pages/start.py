@@ -12,7 +12,7 @@ from nicegui import ui
 from app.agents.pool import get_agent_pool
 from app.config import get_config
 from app.database.session import get_session_factory
-from app.orchestration.runner import get_debate_runner
+from app.orchestration.run.runner import get_debate_runner
 from app.common.routes import TRIAL_LOGIN_PATH
 from app.trial.catalog import ResolvedTemplate, resolve_template
 from app.trial.pages.common import header

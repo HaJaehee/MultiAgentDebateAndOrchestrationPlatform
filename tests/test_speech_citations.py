@@ -17,7 +17,7 @@ from sqlalchemy import select
 
 from app.database.models import MessageModel, SessionModel
 from app.database.session import get_session_factory
-from app.orchestration import context_memory as memory
+from app.orchestration.memory import context_memory as memory
 from app.orchestration import turns
 from app.orchestration.engine import OrchestratorEngine
 from app.orchestration.state import DebateMessage

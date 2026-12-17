@@ -34,7 +34,7 @@ from app.agents.llm.tool_loading import (
 )
 from app.config import RootConfig, ToolLoadingConfig
 from app.orchestration.context import EngineContext
-from app.orchestration.conversation import ConversationMemory
+from app.orchestration.memory.conversation import ConversationMemory
 
 PADDING = "This parameter takes a value described at some length, as real MCP schemas do. " * 6
 

@@ -23,8 +23,9 @@ from app.agents.llm.reasoning import strip_reasoning_trace
 from app.config import DEFAULT_PEER_TOOL_ITERATIONS
 from app.common.names import PEERS_TOOL_PREFIX
 from app.common.events import EventType
-from app.orchestration import context_memory as memory
-from app.orchestration import ledger_history, observed, turns
+from app.orchestration.memory import context_memory as memory
+from app.orchestration.memory import ledger_history
+from app.orchestration import observed, turns
 from app.orchestration.phases.base import PhaseExecutor
 from app.orchestration.phases.routing import parse_sub_debate
 from app.orchestration.state import DebateMessage, DebateState

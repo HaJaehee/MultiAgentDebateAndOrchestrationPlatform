@@ -35,7 +35,7 @@ from sqlalchemy import func, insert, select
 
 from app.database.models import LedgerRevisionModel, new_id, utc_now
 from app.common.events import EventCallback, EventType
-from app.orchestration import context_memory as memory
+from app.orchestration.memory import context_memory as memory
 
 logger = logging.getLogger(__name__)
 

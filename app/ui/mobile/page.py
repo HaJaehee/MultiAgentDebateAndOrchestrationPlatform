@@ -26,9 +26,9 @@ from app.agents.pool import get_agent_pool
 from app.database.models import ArtifactModel, SessionModel
 from app.common.events import Event, EventType
 from app.services.headless import list_sessions
-from app.orchestration.graph_run import node_labels
-from app.orchestration.runner import get_debate_runner
-from app.orchestration.turn_run import TurnRun, WaitingRequest
+from app.orchestration.graphs.graph_run import node_labels
+from app.orchestration.run.runner import get_debate_runner
+from app.orchestration.run.turn_run import TurnRun, WaitingRequest
 from app.common.routes import MOBILE_PAGE, mobile_url
 from app.common.security import LOGOUT_PATH, client_is_local
 from app.ui.attention import WaitingTabTitle, waiting_text

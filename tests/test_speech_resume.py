@@ -41,7 +41,7 @@ from app.database.models import (
 )
 from app.database.session import get_session_factory, init_db
 from app.orchestration import turns
-from app.orchestration.control import TurnControl
+from app.orchestration.gates.control import TurnControl
 from app.orchestration.usage_report import load_usage_report
 from app.services.session_ops import discard_turn
 from tests.fake_llm import FakeLLMCaller

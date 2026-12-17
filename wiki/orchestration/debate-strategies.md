@@ -223,7 +223,7 @@ graph TD
   start into `sessions.graph_snapshot`. Nodes `start` · `agent` · `merge` · `gate` (yes/no) · `end`;
   each wire carries `full`, `digest` (`## 요지` only) or `refs` (long code referenced). Schema,
   validation and scheduling are pure code in
-  [app/orchestration/graph.py](file:///d:/MultiAgentDebateOrchestration/app/orchestration/graph.py), tested
+  [app/orchestration/graphs/graph.py](file:///d:/MultiAgentDebateOrchestration/app/orchestration/graphs/graph.py), tested
   without an LLM.
 - **Participants**: the agents placed in the graph — not the roster checkboxes.
 - **Execution — supersteps**: nodes that received new input run together in one step (bounded by
@@ -254,7 +254,7 @@ graph TD
   participation checkboxes show the graph's agents and are locked. The editor is described in
   [UI Components §1.6](../ui/components.md). While a turn runs the roster preview becomes a live
   execution overlay, and chat cards carry node badges ([UI Components §1.2.2](../ui/components.md)).
-- **Run state from the record** ([app/orchestration/graph_run.py](file:///d:/MultiAgentDebateOrchestration/app/orchestration/graph_run.py)):
+- **Run state from the record** ([app/orchestration/graphs/graph_run.py](file:///d:/MultiAgentDebateOrchestration/app/orchestration/graphs/graph_run.py)):
   every node output stores its node and port (`messages.graph_node_id`, `graph_port`), so visit counts, gate
   branches and flowed wires are counted from messages alone. `GraphRunTracker` builds the same picture from
   live events, from the runner snapshot plus this turn's messages after a refresh, and from the database for
@@ -275,7 +275,7 @@ graph TD
 - **Participants**: the checked specialists. The checkboxes stay live, and drawing an unchecked agent fails validation.
 - **Base graph**: a graph picked in the row (labelled 기준 그래프) is shown to the orchestrator as the thing to adapt. The
   file is never written. A base that cannot be read means drawing from scratch.
-- **Answer format** (`app/orchestration/graph_draft.py`, no LLM): `{"name", "reason", "nodes", "edges"}`, with edges as
+- **Answer format** (`app/orchestration/graphs/graph_draft.py`, no LLM): `{"name", "reason", "nodes", "edges"}`, with edges as
   `{"from", "to", "port"?, "carry"?}`. Reading fills in what models get wrong: `start`/`end` nodes, edge ids, port names,
   and `wait: "all"` on a merge of two or more non-gate branches (the two branches of one gate never arrive together, so
   those stay `any`). Only known fields are read, so a drawing cannot turn off `plan` on the start node.

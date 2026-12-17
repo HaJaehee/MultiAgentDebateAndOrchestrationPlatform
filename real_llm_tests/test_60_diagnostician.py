@@ -172,7 +172,7 @@ def test_adr049_attempt_history_rides_only_on_the_last_user_message(mado, stuck)
 
 @pytest.mark.adr(49)
 def test_adr049_two_rounds_of_the_same_failure_escalate_to_a_redesign(mado, stuck):
-    from app.orchestration import context_memory as memory
+    from app.orchestration.memory import context_memory as memory
     from app.orchestration import diagnostic_loop
 
     outcome, messages = stuck["outcome"], stuck["messages"]

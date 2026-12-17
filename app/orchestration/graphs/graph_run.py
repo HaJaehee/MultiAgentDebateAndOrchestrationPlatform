@@ -250,7 +250,7 @@ class GraphRunTracker:
 
 def node_labels(spec: Optional[Mapping[str, Any]]) -> Dict[str, str]:
     """{노드 id: 화면 이름}. `GraphNode.display` 와 같은 규칙."""
-    from app.orchestration.graph import NODE_TYPE_LABELS
+    from app.orchestration.graphs.graph import NODE_TYPE_LABELS
 
     out: Dict[str, str] = {}
     for node in (spec or {}).get("nodes") or []:

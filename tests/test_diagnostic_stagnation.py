@@ -39,10 +39,10 @@ from app.database.models import MessageModel, SessionModel, ToolCallRecordModel,
 from app.database.session import get_session_factory, init_db
 from app.common.events import EventType
 from app.mcp.policy import ALLOW, ASK, DENY, Policy, ToolMeta, evaluate, profile_call, tool_always_denied
-from app.orchestration import context_memory as memory
+from app.orchestration.memory import context_memory as memory
 from app.orchestration import diagnostic_loop, turns
 from app.orchestration.context import EngineContext
-from app.orchestration.conversation import ConversationMemory
+from app.orchestration.memory.conversation import ConversationMemory
 from app.orchestration.engine import OrchestratorEngine
 from app.orchestration.state import DebateMessage, DebateState
 from app.orchestration.strategies import (

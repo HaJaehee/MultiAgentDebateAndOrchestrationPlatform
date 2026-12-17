@@ -26,16 +26,16 @@ from app.agents.catalog import server_options, skill_options
 from app.agents.draft import SaveRefused
 from app.agents.pool import get_agent_pool
 from app.config import get_config
-from app.orchestration.graph import (
+from app.orchestration.graphs.graph import (
     CARRY_LABELS,
     GraphReport,
     graph_from_card_order,
     validate_graph,
 )
-from app.orchestration.graph_files import free_graph_id, load_graph, save_graph
-from app.orchestration.runner import get_debate_runner
+from app.orchestration.graphs.graph_files import free_graph_id, load_graph, save_graph
+from app.orchestration.run.runner import get_debate_runner
 from app.orchestration.strategies import order_by_priority, specialists_of
-from app.orchestration.workflow_builder import builder_context, draft_from_graph, save_workflow
+from app.orchestration.graphs.workflow_builder import builder_context, draft_from_graph, save_workflow
 from app.ui.components.graph_builder_dialog import EDIT_GREETING, GraphBuilderChat
 from app.ui.components.graph_canvas import (
     GraphCanvas,
@@ -516,7 +516,7 @@ class GraphEditorPage:
 
 def new_blank_graph(name: Optional[str] = None):
     """시작 → 최종 합성 두 노드만 있는 새 그래프를 만들어 저장하고 돌려줍니다."""
-    from app.orchestration.graph import GraphEdge, GraphNode, GraphSpec
+    from app.orchestration.graphs.graph import GraphEdge, GraphNode, GraphSpec
 
     spec = GraphSpec(
         id=free_graph_id("graph"),

@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Any, Dict, Optional
 from nicegui import ui
 
 from app.config import get_config
-from app.orchestration import speech_comments, speech_retry
+from app.orchestration.speaking import speech_comments, speech_retry
 
 if TYPE_CHECKING:
     from app.ui.expert.page import ExpertPage

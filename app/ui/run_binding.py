@@ -12,7 +12,7 @@ import logging
 from typing import Any, Awaitable, Callable, Dict, Optional
 
 from app.common.events import Event, EventType
-from app.orchestration.turn_run import TurnRun
+from app.orchestration.run.turn_run import TurnRun
 
 logger = logging.getLogger(__name__)
 

@@ -17,8 +17,9 @@ from app.agents.llm.context import context_budget
 from app.agents.llm.reasoning import strip_reasoning_trace
 from app.database.models import SessionModel, order_time
 from app.common.events import EventCallback, EventType
-from app.orchestration import context_memory as memory, ledger_history, observed, turns
-from app.orchestration.graph import (
+from app.orchestration.memory import context_memory as memory, ledger_history
+from app.orchestration import observed, turns
+from app.orchestration.graphs.graph import (
     CARRY_LABELS,
     Activation,
     GraphScheduler,
@@ -26,7 +27,7 @@ from app.orchestration.graph import (
     GraphTurnError,
     validate_graph,
 )
-from app.orchestration.graph_files import load_graph
+from app.orchestration.graphs.graph_files import load_graph
 from app.orchestration.phases.base import PhaseExecutor
 from app.orchestration.state import DebateMessage, DebateState
 

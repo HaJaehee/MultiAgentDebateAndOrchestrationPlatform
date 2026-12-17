@@ -210,8 +210,8 @@ def test_adr048_usage_report_adds_up_to_what_the_provider_reported(mado, debate)
 
 @pytest.mark.adr(51)
 def test_adr051_issue_ids_and_ledger_revisions(mado, debate):
-    from app.orchestration import context_memory as memory
-    from app.orchestration.ledger_history import ISSUE_TAG
+    from app.orchestration.memory import context_memory as memory
+    from app.orchestration.memory.ledger_history import ISSUE_TAG
 
     ledger = debate["session"].decision_ledger or ""
     revisions = debate["revisions"]
@@ -257,7 +257,7 @@ def test_adr051_issue_ids_and_ledger_revisions(mado, debate):
 
 @pytest.mark.adr(52)
 def test_adr052_speech_numbers_headers_and_citations(mado, debate):
-    from app.orchestration import context_memory as memory
+    from app.orchestration.memory import context_memory as memory
 
     messages = debate["messages"]
     numbered = [m for m in messages if m.speech_no]

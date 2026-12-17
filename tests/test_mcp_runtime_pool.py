@@ -22,8 +22,8 @@ from app.common.events import EventType
 from app.mcp import pool as pool_module
 from app.mcp.pool import MCPRuntimePool, RuntimeCapacityError, RuntimeWaitAborted, get_runtime_pool
 from app.orchestration.engine import OrchestratorEngine
-from app.orchestration.runner import DebateRunner
-from app.orchestration.turn_run import TurnRun
+from app.orchestration.run.runner import DebateRunner
+from app.orchestration.run.turn_run import TurnRun
 from app.ui.expert.events import ExpertEventView
 from tests.fake_llm import FakeLLMCaller
 

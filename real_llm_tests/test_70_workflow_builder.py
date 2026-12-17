@@ -33,8 +33,8 @@ def built(mado):
     from app.agents.catalog import server_options, skill_options
     from app.config import get_config, read_conf_file
     from app.common.graph_store import graphs_dir, load_graph
-    from app.orchestration.runner import get_debate_runner
-    from app.orchestration.workflow_builder import (
+    from app.orchestration.run.runner import get_debate_runner
+    from app.orchestration.graphs.workflow_builder import (
         CompositeDraft, SaveRefused, apply_reply, ask_workflow_builder, builder_context, compact_reply,
         correction_message, new_graph_id, request_messages, save_workflow, split_composite_reply,
     )
@@ -121,7 +121,7 @@ def built(mado):
 
 @pytest.mark.adr(50)
 def test_adr050_deepseek_produces_a_usable_design(mado, built):
-    from app.orchestration.workflow_builder import CURRENT_DRAFT_MARKER
+    from app.orchestration.graphs.workflow_builder import CURRENT_DRAFT_MARKER
 
     draft = built["draft"]
     keys = sorted(a.key for a in draft.new_agents)

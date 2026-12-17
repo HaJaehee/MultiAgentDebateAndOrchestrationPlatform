@@ -3,9 +3,9 @@ from __future__ import annotations
 import asyncio
 import pytest
 
-from app.orchestration.event_bus import BaseEventBus, InMemoryEventBus, get_event_bus
-from app.orchestration.runner import DebateRunner
-from app.orchestration.worker import TaskWorkerPool, get_task_worker_pool
+from app.orchestration.run.event_bus import BaseEventBus, InMemoryEventBus, get_event_bus
+from app.orchestration.run.runner import DebateRunner
+from app.orchestration.run.worker import TaskWorkerPool, get_task_worker_pool
 from tests.fake_llm import FakeLLMCaller
 
 

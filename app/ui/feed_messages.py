@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database.message_view import message_fields, tool_security
 from app.database.models import MessageModel
-from app.orchestration import speech_comments, speech_retry
+from app.orchestration.speaking import speech_comments, speech_retry
 from app.ui.components.chat_feed.common import clip_reloaded_output
 
 

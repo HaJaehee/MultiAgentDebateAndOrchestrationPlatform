@@ -18,7 +18,7 @@ import pytest
 from sqlalchemy import select
 
 from app.common import graph_store
-from app.orchestration import graph_files
+from app.orchestration.graphs import graph_files
 from app.agents.pool import AgentPool
 from app.config import DEFAULT_SUB_DEBATE_ROUNDS, MAX_SUB_DEBATE_ROUNDS, AgentConfig, clamp_sub_debate_rounds
 from app.common.names import PEERS_TOOL_PREFIX
@@ -26,9 +26,9 @@ from app.database.models import LedgerRevisionModel, MessageModel, SessionModel,
 from app.database.session import get_session_factory, init_db
 from app.services.export import build_session_markdown
 from app.orchestration import turns
-from app.orchestration.control import TurnControl
+from app.orchestration.gates.control import TurnControl
 from app.orchestration.engine import OrchestratorEngine
-from app.orchestration.graph import parse_graph
+from app.orchestration.graphs.graph import parse_graph
 from app.orchestration.phases.routing import parse_sub_debate
 from app.orchestration.phases.sub_debate import (
     MAX_SUB_DEBATES_PER_TURN,

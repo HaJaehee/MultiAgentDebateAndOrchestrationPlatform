@@ -46,7 +46,7 @@ from app.config import (
     write_conf_file,
 )
 from app.common.errors import UserInputError
-from app.orchestration.conversation import ConversationMemory
+from app.orchestration.memory.conversation import ConversationMemory
 
 
 def _write_skill(root: Path, name: str, description: str = "표를 요약할 때 씁니다.",

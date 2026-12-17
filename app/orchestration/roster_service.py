@@ -52,8 +52,8 @@ from app.database.session import get_session_factory
 from app.common.errors import ConfigError, UserInputError
 from app.mcp.manager import MCPManager
 from app.mcp.pool import get_runtime_pool
-from app.orchestration.runner import get_debate_runner
-from app.orchestration.tool_audit import AUDIT_PAGE_SIZE, BlockedCall, blocked_tool_calls
+from app.orchestration.run.runner import get_debate_runner
+from app.orchestration.gates.tool_audit import AUDIT_PAGE_SIZE, BlockedCall, blocked_tool_calls
 from app.common.security import TOKEN_ENV
 
 logger = logging.getLogger(__name__)
@@ -188,7 +188,7 @@ class RosterService:
     async def blocked_calls(
         session_id: Optional[str] = None, decision: str = "", limit: int = AUDIT_PAGE_SIZE,
     ) -> Tuple[List[BlockedCall], int]:
-        """보안 감사 탭의 목록 (`app.orchestration.tool_audit`)."""
+        """보안 감사 탭의 목록 (`app.orchestration.gates.tool_audit`)."""
         return await blocked_tool_calls(get_session_factory(), session_id=session_id, decision=decision, limit=limit)
 
     @staticmethod

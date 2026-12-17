@@ -161,7 +161,7 @@ class LLMCaller(RequestBuilderMixin, AnswerRecoveryMixin, ToolCallMixin, ToolLoo
         리스너로 `FallbackNotice`를 전달합니다. 대체 모델을 호출하기 **전에** 알리므로, 화면은 스트리밍 출력 위에
         "어떤 모델이 대신 응답 중인지"를 먼저 표시할 수 있습니다.
 
-        `tool_gate`는 도구 보안 게이트입니다(`app/orchestration/tool_gate.py`). 항상 거부될
+        `tool_gate`는 도구 보안 게이트입니다(`app/orchestration/gates/tool_gate.py`). 항상 거부될
         도구를 목록에서 제외하고, 호출마다 허용·승인 요청·거부를 판정합니다. 전달하지 않으면 판정 없이
         실행하며, 매니저의 고정 보호 규칙만 적용됩니다.
         """

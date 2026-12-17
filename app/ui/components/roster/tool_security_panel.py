@@ -9,7 +9,7 @@ from nicegui import ui
 
 from app.config import DEFAULT_TOOL_DENY_RULES, FIXED_TOOL_ASK_RULES
 from app.orchestration.roster_service import RosterService
-from app.orchestration.tool_audit import AUDIT_PAGE_SIZE, BlockedCall
+from app.orchestration.gates.tool_audit import AUDIT_PAGE_SIZE, BlockedCall
 from app.common.timestamps import to_local
 from app.ui.components.roster.state import RosterState
 

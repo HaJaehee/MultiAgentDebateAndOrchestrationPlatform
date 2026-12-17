@@ -18,11 +18,11 @@ from app.common.errors import ConfigError, ExternalServiceError, MadoError, Stat
 from app.services.headless import HeadlessError
 from app.mcp.client import MCPToolError
 from app.mcp.pool import RuntimeCapacityError, RuntimeWaitAborted
-from app.orchestration.graph import GraphTurnError
-from app.orchestration.ledger_edit import LedgerEditError
-from app.orchestration.plan_gate import PlanApprovalExpired
-from app.orchestration.speech_comments import SpeechCommentError
-from app.orchestration.speech_retry import SpeechRetryError
+from app.orchestration.graphs.graph import GraphTurnError
+from app.orchestration.memory.ledger_edit import LedgerEditError
+from app.orchestration.gates.plan_gate import PlanApprovalExpired
+from app.orchestration.speaking.speech_comments import SpeechCommentError
+from app.orchestration.speaking.speech_retry import SpeechRetryError
 from app.services.session_fork import ForkError
 from app.trial.templates import TemplateError
 from app.workdir.files import WorkspaceDownloadError, WorkspacePathError

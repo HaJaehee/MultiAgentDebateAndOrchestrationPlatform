@@ -12,7 +12,7 @@ from app.orchestration.artifacts import (
 from app.orchestration.engine import OrchestratorEngine
 from app.orchestration.phases.debate import DebatePhaseExecutor
 from app.orchestration.phases.graph import parse_gate_decision
-from app.orchestration.graph import GraphTurnError
+from app.orchestration.graphs.graph import GraphTurnError
 from app.orchestration.phases.planning import PlanningPhaseExecutor
 from app.orchestration.phases.routing import parse_speaker_selection
 from app.orchestration.phases.synthesis import SynthesisPhaseExecutor

@@ -17,16 +17,17 @@ import pytest
 from sqlalchemy import select
 
 from app.common import graph_store
-from app.orchestration import graph_files
+from app.orchestration.graphs import graph_files
 from app.agents.llm.types import LLMUnavailableError
 from app.agents.pool import AgentPool
 from app.services.bench import load_scenario
 from app.config import AgentConfig
 from app.database.models import MessageModel, SessionModel, TurnModel
 from app.database.session import get_session_factory, init_db
-from app.orchestration import graph_draft, turns
+from app.orchestration.graphs import graph_draft
+from app.orchestration import turns
 from app.orchestration.engine import OrchestratorEngine
-from app.orchestration.graph import GraphNode, GraphSpec, graph_from_card_order, parse_graph
+from app.orchestration.graphs.graph import GraphNode, GraphSpec, graph_from_card_order, parse_graph
 from app.orchestration.strategies import STRATEGY_MAP
 from app.ui.components.sidebar import active_agent_count
 from tests.fake_llm import FakeLLMCaller
@@ -442,7 +443,7 @@ async def test_one_specialist_needs_no_drawing(graphs):
 
 @pytest.mark.asyncio
 async def test_a_stop_during_planning_never_draws(graphs):
-    from app.orchestration.control import TurnControl
+    from app.orchestration.gates.control import TurnControl
 
     sid = await _session()
     control = TurnControl()

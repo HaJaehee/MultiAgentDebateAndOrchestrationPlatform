@@ -14,7 +14,7 @@ from types import SimpleNamespace
 
 import pytest
 
-import app.orchestration.speech as speech
+import app.orchestration.speaking.speech as speech
 from app.agents.base import Agent
 from app.agents.llm.types import LLMUnavailableError
 from app.orchestration.engine import OrchestratorEngine

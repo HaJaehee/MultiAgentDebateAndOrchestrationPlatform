@@ -12,8 +12,8 @@ import pytest
 from nicegui import ui
 
 from app.common import graph_store
-from app.orchestration import graph_files
-from app.orchestration.graph import parse_graph
+from app.orchestration.graphs import graph_files
+from app.orchestration.graphs.graph import parse_graph
 from app.ui import graph_page as gp
 from tests.test_graph_debate import example
 

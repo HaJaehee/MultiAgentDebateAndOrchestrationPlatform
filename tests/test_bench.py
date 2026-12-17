@@ -17,11 +17,11 @@ from sqlalchemy import select
 
 from app.services import bench
 from app.common import graph_store
-from app.orchestration import graph_files
+from app.orchestration.graphs import graph_files
 from app.agents.llm.decision import DecisionAnswer, DecisionResponse
 from app.agents.pool import get_agent_pool
 from app.services.headless import HeadlessError, create_session
-from app.orchestration.graph import parse_graph
+from app.orchestration.graphs.graph import parse_graph
 from app.database.models import SessionAgentModel, SessionModel
 from app.database.session import get_session_factory, init_db
 from app.orchestration.engine import OrchestratorEngine

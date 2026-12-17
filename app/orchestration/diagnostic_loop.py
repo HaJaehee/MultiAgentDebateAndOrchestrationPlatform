@@ -32,8 +32,9 @@ from app.agents.llm.tools import is_file_writing_call
 from app.agents.llm.reasoning import strip_reasoning_trace
 from app.agents.llm.tool_loading import LOAD_TOOLS_TOOL
 from app.mcp.policy import EXEC, KNOWN_TOOLS, tool_outcome
-from app.orchestration import context_memory as memory
-from app.orchestration import ledger_history, turns
+from app.orchestration.memory import context_memory as memory
+from app.orchestration.memory import ledger_history
+from app.orchestration import turns
 from app.orchestration.record_fields import field_of
 
 DIAGNOSTICIAN_STANCE = "diagnostician"

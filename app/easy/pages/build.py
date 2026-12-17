@@ -20,7 +20,7 @@ from app.database.session import get_session_factory
 from app.easy.pages.common import Viewer, agent_avatar, easy_header, easy_setup, resolve_viewer
 from app.easy.sessions import save_guest_agent
 from app.common.errors import UserInputError
-from app.orchestration.runner import get_debate_runner
+from app.orchestration.run.runner import get_debate_runner
 from app.common.routes import EASY_BUILD, EASY_HOME, EASY_RUN
 from app.ui.components.agent_builder_chat import EXAMPLES, GREETING, BuilderChat
 from app.ui.math_markdown import MathMarkdown

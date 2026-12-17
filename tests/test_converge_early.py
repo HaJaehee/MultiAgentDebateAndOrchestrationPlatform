@@ -16,8 +16,9 @@ from sqlalchemy import select
 from app.agents.base import Agent
 from app.database.models import MessageModel, SessionModel, TurnModel
 from app.database.session import get_session_factory, init_db
-from app.orchestration import context_memory as memory
-from app.orchestration import ledger_history, turns
+from app.orchestration.memory import context_memory as memory
+from app.orchestration.memory import ledger_history
+from app.orchestration import turns
 from app.orchestration.engine import OrchestratorEngine
 from tests.fake_llm import LEDGER_REPLY, FakeLLMCaller
 

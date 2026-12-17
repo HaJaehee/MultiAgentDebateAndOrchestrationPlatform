@@ -1,6 +1,6 @@
 """대화 기억을 쓰는 쪽: 발언 맥락 조립, 요약 접기, 결정 장부 갱신.
 
-규칙은 `app/orchestration/context_memory.py` 에 있습니다 (그 모듈은 LLM 을 부르지 않습니다).
+규칙은 `app/orchestration/memory/context_memory.py` 에 있습니다 (그 모듈은 LLM 을 부르지 않습니다).
 """
 
 import asyncio
@@ -15,7 +15,9 @@ from app.agents.llm.tools import memory_search_tool
 from app.agents.llm.reasoning import strip_reasoning_trace
 from app.database.models import SessionModel, TurnModel
 from app.common.events import EventCallback, EventType
-from app.orchestration import context_memory as memory, diagnostic_loop, ledger_history, observed, plan_gate, turns
+from app.orchestration.memory import context_memory as memory, ledger_history
+from app.orchestration import diagnostic_loop, observed, turns
+from app.orchestration.gates import plan_gate
 from app.orchestration.context import EngineContext
 from app.orchestration.state import DebateMessage, DebateState
 from app.workdir.files import mention_token

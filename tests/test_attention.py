@@ -25,10 +25,10 @@ from typing import Any, Dict, List
 import pytest
 
 from app.common.events import WAITING_CHANNEL, EventType
-from app.orchestration.event_bus import InMemoryEventBus
-from app.orchestration.runner import DebateRunner
-from app.orchestration.turn_run import TurnRun, WaitingCards, WaitingRequest
-from app.orchestration.worker import TaskWorkerPool
+from app.orchestration.run.event_bus import InMemoryEventBus
+from app.orchestration.run.runner import DebateRunner
+from app.orchestration.run.turn_run import TurnRun, WaitingCards, WaitingRequest
+from app.orchestration.run.worker import TaskWorkerPool
 from app.ui import attention
 from app.ui.attention import (
     ALERT_STATES,

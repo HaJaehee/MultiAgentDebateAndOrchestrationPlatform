@@ -243,7 +243,7 @@ def test_a_call_without_a_change_stores_sql_null_not_json_null():
 
 
 def test_a_streaming_speech_in_the_snapshot_gets_its_tools():
-    from app.orchestration.turn_run import TurnRun
+    from app.orchestration.run.turn_run import TurnRun
 
     run = TurnRun("s", "요청", turn_id="t")
     run.apply({"type": EventType.MESSAGE_STREAM_START, "message": {"id": "m1", "sender_key": "coder", "content": ""}})

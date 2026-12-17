@@ -22,7 +22,7 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from nicegui import ui
 
-from app.orchestration import ledger_history
+from app.orchestration.memory import ledger_history
 
 # 쟁점 칩 최대 표시 개수. 초과 시 '외 n'으로 축약하고 툴팁에 상세 목록을 표시합니다.
 MAX_ISSUE_CHIPS = 4

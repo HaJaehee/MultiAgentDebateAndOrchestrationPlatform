@@ -18,9 +18,9 @@ from nicegui import ui
 
 from app.database.session import get_session_factory
 from app.common.events import Event, EventType
-from app.orchestration.graph_run import node_labels
-from app.orchestration.runner import get_debate_runner
-from app.orchestration.turn_run import TurnRun
+from app.orchestration.graphs.graph_run import node_labels
+from app.orchestration.run.runner import get_debate_runner
+from app.orchestration.run.turn_run import TurnRun
 from app.ui.components.chat_feed.cards import CardTimeline
 from app.ui.components.chat_feed.common import apply_speech_event
 from app.ui.feed_messages import load_feed_messages, merge_live_messages

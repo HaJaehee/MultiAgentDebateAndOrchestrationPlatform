@@ -12,13 +12,14 @@ from app.agents.personas import frozen_agents, prepare_agents_for_turn
 from app.config import DEFAULT_SUB_DEBATE_ROUNDS, SKILL_NAME_PATTERN, clamp_sub_debate_rounds
 from app.database.models import SessionModel
 from app.common.events import EventCallback
-from app.orchestration import plan_gate, project_instructions, turns
+from app.orchestration.gates import plan_gate
+from app.orchestration import project_instructions, turns
 from app.orchestration.context import EngineContext
-from app.orchestration.control import TurnControl
-from app.orchestration.graph import GraphSpec, GraphTurnError
+from app.orchestration.gates.control import TurnControl
+from app.orchestration.graphs.graph import GraphSpec, GraphTurnError
 from app.orchestration.state import DebateState
 from app.orchestration.strategies import get_strategy, resolve_strategy_name
-from app.orchestration.tool_gate import ToolGate
+from app.orchestration.gates.tool_gate import ToolGate
 
 logger = logging.getLogger(__name__)
 

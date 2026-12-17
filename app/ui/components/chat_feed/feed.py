@@ -12,7 +12,7 @@ from typing import Any, Callable, Coroutine, Dict, Iterable, List, Optional
 from nicegui import ui
 
 from app.common.events import Event, EventType
-from app.orchestration import ledger_history
+from app.orchestration.memory import ledger_history
 from app.ui.components.chat_feed.approvals import ApprovalCards, PlanApprovalCard
 from app.ui.components.chat_feed.cards import CardTimeline
 from app.ui.components.chat_feed.common import (

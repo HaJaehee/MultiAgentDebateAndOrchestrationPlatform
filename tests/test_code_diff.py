@@ -21,14 +21,14 @@ import pytest
 from sqlalchemy import select
 
 from app.common import graph_store
-from app.orchestration import graph_files
+from app.orchestration.graphs import graph_files
 from app.workdir import checkpoint as wc
 from app.common.code_diff import ADD, DEL, MAX_ALIGN_LINES, MAX_COMPARE_CHARS, SAME, FileDiff, diff_texts, parse_unified, similarity
 from app.services.code_versions import CodeVersion, artifact_versions, earlier_versions, speech_code_versions
 from app.database.models import MessageModel, SessionModel, TurnModel
 from app.database.session import get_session_factory, init_db
 from app.orchestration.engine import OrchestratorEngine
-from app.orchestration.graph import parse_graph
+from app.orchestration.graphs.graph import parse_graph
 from app.orchestration.turns import KIND_SUBDEBATE_SPEECH
 from app.services.session_ops import TurnChanges, session_code_versions, turn_changes, turn_file_diff
 from app.ui.components.code_compare import CodeCompare

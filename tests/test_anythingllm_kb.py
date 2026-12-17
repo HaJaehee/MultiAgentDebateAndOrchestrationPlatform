@@ -25,14 +25,14 @@ from urllib.parse import unquote
 
 import pytest
 
-import app.orchestration.tool_gate as gate_module
+import app.orchestration.gates.tool_gate as gate_module
 from app.agents.base import Agent
 from app.agents.llm.caller import LLMCaller
 from app.config import MCPServerConfig, RootConfig, load_config
 from app.mcp import manager as manager_module
 from app.mcp.manager import MCPManager
 from app.mcp.policy import KNOWN_TOOLS, READ, profile_call
-from app.orchestration.tool_gate import ToolGate
+from app.orchestration.gates.tool_gate import ToolGate
 
 ROOT = Path(__file__).resolve().parents[1]
 SERVER = ROOT / "mcp_servers" / "anythingllm_kb" / "server.py"

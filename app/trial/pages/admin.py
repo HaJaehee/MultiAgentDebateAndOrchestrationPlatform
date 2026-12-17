@@ -14,7 +14,7 @@ from nicegui import ui
 from app.agents.llm.gate import get_llm_gate
 from app.config import get_config
 from app.database.session import get_session_factory
-from app.orchestration.runner import get_debate_runner
+from app.orchestration.run.runner import get_debate_runner
 from app.common.routes import TRIAL_ADMIN
 from app.common.timestamps import as_utc
 from app.trial.catalog import official_templates

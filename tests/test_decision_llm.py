@@ -25,7 +25,7 @@ from nicegui import ui
 
 from app.services import api as api_module
 from app.common import graph_store
-from app.orchestration import graph_files
+from app.orchestration.graphs import graph_files
 from app.agents.llm import fallback as llm_fallback, usage as llm_usage
 from app.agents.models import status as model_status
 from app.agents import pool as pool_module
@@ -46,10 +46,10 @@ from app.config import (
 from app.common.paths import PROJECT_ROOT
 from app.database.models import SessionModel
 from app.database.session import get_session_factory, init_db
-from app.orchestration import context_memory as memory
+from app.orchestration.memory import context_memory as memory
 from app.orchestration import roster_service
 from app.orchestration.engine import OrchestratorEngine
-from app.orchestration.graph import parse_graph
+from app.orchestration.graphs.graph import parse_graph
 from app.orchestration.roster_service import RosterService
 from app.ui.components.roster.agent_cards import AgentCardsComponent
 from app.ui.components.roster.agent_dialogs import AgentDialogs

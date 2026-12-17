@@ -17,10 +17,10 @@ import time
 
 import pytest
 
-from app.orchestration import runner as runner_module
-from app.orchestration.event_bus import InMemoryEventBus
-from app.orchestration.runner import DebateRunner
-from app.orchestration.worker import TaskWorkerPool
+from app.orchestration.run import runner as runner_module
+from app.orchestration.run.event_bus import InMemoryEventBus
+from app.orchestration.run.runner import DebateRunner
+from app.orchestration.run.worker import TaskWorkerPool
 
 
 class _EndlessEngine:

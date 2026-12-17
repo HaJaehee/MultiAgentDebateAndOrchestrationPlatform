@@ -48,7 +48,7 @@ async def _finish(run, timeout: float) -> None:
 @pytest.fixture(scope="module")
 def waiting(mado):
     from app.common.events import WAITING_CHANNEL
-    from app.orchestration.runner import get_debate_runner
+    from app.orchestration.run.runner import get_debate_runner
 
     async def go():
         runner = get_debate_runner()
@@ -165,7 +165,7 @@ def test_adr037_a_guest_turn_does_not_reach_the_owners_alerts(mado, waiting):
 @pytest.fixture(scope="module")
 def queued(mado):
     from app.mcp.pool import get_runtime_pool
-    from app.orchestration.runner import get_debate_runner
+    from app.orchestration.run.runner import get_debate_runner
 
     async def go():
         runner, pool = get_debate_runner(), get_runtime_pool()

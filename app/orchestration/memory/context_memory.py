@@ -63,7 +63,7 @@ OpenAI·Gemini·vLLM 등은 **앞부분이 같은** 요청을 싸고 빠르게 �
 시스템 프롬프트(페르소나 + 커스텀 지침)와 목표 메시지는 한 턴 동안 그대로이고, 기록은 뒤에만
 붙습니다. 새 발언이 오래된 발언이 되며 요지로 바뀌는 자리부터는 캐시가 다시 쓰입니다.
 
-이 모듈은 LLM 을 부르지 않습니다. 부르는 쪽은 `app/orchestration/conversation.py` 입니다.
+이 모듈은 LLM 을 부르지 않습니다. 부르는 쪽은 `app/orchestration/memory/conversation.py` 입니다.
 """
 
 import re
@@ -73,7 +73,8 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 from app.agents.llm.context import estimate_tokens
 from app.agents.llm.tools import is_file_writing_call
 from app.agents.llm.reasoning import strip_reasoning_trace
-from app.orchestration import observed, plan_gate, turns
+from app.orchestration import observed, turns
+from app.orchestration.gates import plan_gate
 from app.orchestration.artifacts import iter_code_fences
 from app.orchestration.state import DebateMessage, DebateState
 

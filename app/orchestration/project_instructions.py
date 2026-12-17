@@ -37,7 +37,7 @@ from typing import Any, Dict, List, Mapping, Optional, Tuple
 from app.config import ProjectInstructionsConfig, get_config
 from app.database.models import ProjectInstructionApprovalModel, SessionModel, utc_now
 from app.common.events import EventCallback, EventType
-from app.orchestration.control import TurnControl, asks_human
+from app.orchestration.gates.control import TurnControl, asks_human
 from app.common.timestamps import as_utc, to_local
 
 logger = logging.getLogger(__name__)

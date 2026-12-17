@@ -89,8 +89,8 @@ The rule is now stated in one place and enforced at every layer:
 | [`LLMCaller._execute_tool_safely()`](file:///d:/MultiAgentDebateOrchestration/app/agents/llm/tool_calls.py) | Enforces the same rule again in case the manager is replaced (test doubles) or lookup itself throws. |
 | [`LLMCaller._parse_tool_call()`](file:///d:/MultiAgentDebateOrchestration/app/agents/llm/tool_calls.py) | Absorbs malformed `tool_calls` — object or dict shape, broken argument JSON, missing `tool_call_id` (an empty id makes the *next* request 400). |
 | [`LLMCaller._notify_tool_call()`](file:///d:/MultiAgentDebateOrchestration/app/agents/llm/tool_calls.py) | A dead browser callback cannot discard the observation of a tool that actually ran. |
-| [`SpeechRunner.speak()`](file:///d:/MultiAgentDebateOrchestration/app/orchestration/speech.py) | Catches `BaseException`, records a `msg_type="error"` turn, and lets the other agents continue. A failed DB commit rolls back so the session is not left broken. |
-| [`DebateRunner`](file:///d:/MultiAgentDebateOrchestration/app/orchestration/runner.py) | Reports `BaseExceptionGroup` as `failed` instead of dying silently. `cancel()` uses `asyncio.wait` with a 20 s cap so shutdown is never blocked by a task that ignores cancellation. |
+| [`SpeechRunner.speak()`](file:///d:/MultiAgentDebateOrchestration/app/orchestration/speaking/speech.py) | Catches `BaseException`, records a `msg_type="error"` turn, and lets the other agents continue. A failed DB commit rolls back so the session is not left broken. |
+| [`DebateRunner`](file:///d:/MultiAgentDebateOrchestration/app/orchestration/run/runner.py) | Reports `BaseExceptionGroup` as `failed` instead of dying silently. `cancel()` uses `asyncio.wait` with a 20 s cap so shutdown is never blocked by a task that ignores cancellation. |
 | [`app/main.py`](file:///d:/MultiAgentDebateOrchestration/app/main.py) | Installs an event-loop exception handler and `threading.excepthook`; MCP init failure no longer prevents the app from starting. |
 
 ### Time and size limits

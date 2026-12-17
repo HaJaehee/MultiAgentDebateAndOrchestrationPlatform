@@ -15,7 +15,7 @@
 2. **구독 큐** — 붙어 있는 화면마다 큐 하나. 화면이 죽으면 큐만 버리고 토론은
    계속됩니다.
 
-스냅샷과 구독 큐는 `app/orchestration/turn_run.py` 의 `TurnRun` 이 들고, 여기의 `DebateRunner` 는
+스냅샷과 구독 큐는 `app/orchestration/run/turn_run.py` 의 `TurnRun` 이 들고, 여기의 `DebateRunner` 는
 세션마다 그 실행을 띄우고 끝내는 일을 맡습니다.
 
 UI 쪽 코드는 이 모듈을 import 하지만, 이 모듈은 UI 를 전혀 모릅니다. 엔진 태스크가
@@ -29,10 +29,10 @@ from typing import Any, Awaitable, Callable, Dict, List, Optional
 from app.common.events import EventType
 from app.mcp.pool import RuntimeWaitAborted
 from app.orchestration.engine import OrchestratorEngine, get_orchestrator_engine
-from app.orchestration.event_bus import BaseEventBus, get_event_bus
-from app.orchestration.plan_gate import PlanApprovalExpired
-from app.orchestration.turn_run import TurnRun, WaitingRequest
-from app.orchestration.worker import TaskWorkerPool, get_task_worker_pool
+from app.orchestration.run.event_bus import BaseEventBus, get_event_bus
+from app.orchestration.gates.plan_gate import PlanApprovalExpired
+from app.orchestration.run.turn_run import TurnRun, WaitingRequest
+from app.orchestration.run.worker import TaskWorkerPool, get_task_worker_pool
 
 logger = logging.getLogger(__name__)
 

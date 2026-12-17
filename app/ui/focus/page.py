@@ -22,8 +22,8 @@ from app.agents.personas import session_roster_agents
 from app.agents.pool import get_agent_pool
 from app.database.models import SessionModel
 from app.common.events import Event, EventType
-from app.orchestration.graph_run import node_labels
-from app.orchestration.turn_run import TurnRun
+from app.orchestration.graphs.graph_run import node_labels
+from app.orchestration.run.turn_run import TurnRun
 from app.common.routes import FOCUS_PAGE, focus_url
 from app.ui.clipboard import copy_to_clipboard
 from app.ui.components.chat_feed.cards import CardTimeline

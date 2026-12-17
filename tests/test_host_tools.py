@@ -39,8 +39,8 @@ from app.config import RootConfig
 from app.common.names import RESERVED_SERVER_NAMES
 from app.mcp.client import clip_tool_output
 from app.mcp.policy import ToolMeta, UNKNOWN, profile_call
-from app.orchestration.control import TurnControl
-from app.orchestration.tool_gate import ToolGate
+from app.orchestration.gates.control import TurnControl
+from app.orchestration.gates.tool_gate import ToolGate
 
 BASE = {"agents": {"orchestrator": {"name": "O", "role": "R", "model": "openai/gpt-4o"}}}
 
@@ -361,7 +361,7 @@ def _config_with_rules(**security: Any) -> RootConfig:
 
 @pytest.mark.asyncio
 async def test_a_deny_rule_blocks_the_call_and_takes_it_off_the_list(glossary, monkeypatch):
-    from app.orchestration import tool_gate as tool_gate_module
+    from app.orchestration.gates import tool_gate as tool_gate_module
 
     monkeypatch.setattr(tool_gate_module, "get_config", lambda: _config_with_rules(deny=["mcp(glossary/*)"]))
     gate, mcp = _gate(), _MCP()

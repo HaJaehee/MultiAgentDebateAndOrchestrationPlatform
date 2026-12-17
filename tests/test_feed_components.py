@@ -745,7 +745,7 @@ async def test_debate_events_drive_the_strip_on_the_expert_page(ui_page, monkeyp
 
 def test_a_reattached_page_knows_the_turn_is_synthesizing():
     from app.common.events import EventType
-    from app.orchestration.turn_run import TurnRun
+    from app.orchestration.run.turn_run import TurnRun
 
     run = TurnRun("s", "요청", None)
     run.apply({"type": EventType.STATUS_CHANGED, "status": "synthesizing", "speaker": "Orchestrator"})

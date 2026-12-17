@@ -2,7 +2,7 @@
 
 > 상위: [핵심 기술 개관](README.md) · 이전: [데이터베이스와 세션 스냅샷](07-persistence.md) · 다음: [스킬](09-skills.md)
 >
-> 관련 소스: `app/mcp/policy.py` · `app/mcp/exec_scan.py` · `app/orchestration/tool_gate.py` · `app/orchestration/control.py`
+> 관련 소스: `app/mcp/policy.py` · `app/mcp/exec_scan.py` · `app/orchestration/gates/tool_gate.py` · `app/orchestration/gates/control.py`
 
 에이전트가 MCP 도구를 호출하면, 실제 실행에 앞서 **허용(Allow) · 확인(Ask) · 거부(Deny)** 중 하나로 정책을 판정합니다. 확인(Ask) 판정이 내려지면 채팅 피드 상단에 승인 요청 카드가 표시되며, 사용자가 응답할 때까지 해당 발언만 대기 상태로 전환됩니다. 보안 판정 아키텍처는 Claude Code, Zed, Google Antigravity의 도구 권한 모델을 참고하였으며, 여러 에이전트가 사용자 개입 없이 자율적으로 심층 토론을 수행하는 MADO의 환경에 맞게 고도화되었습니다.
 

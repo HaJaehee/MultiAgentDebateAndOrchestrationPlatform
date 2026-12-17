@@ -807,7 +807,7 @@ class Harness:
         async def close() -> None:
             from app.database.session import get_engine
             from app.mcp.pool import get_runtime_pool
-            from app.orchestration.runner import get_debate_runner
+            from app.orchestration.run.runner import get_debate_runner
 
             try:
                 await get_debate_runner().shutdown()

@@ -10,7 +10,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 from nicegui import ui
 
-from app.orchestration.speech_comments import commentable
+from app.orchestration.speaking.speech_comments import commentable
 from app.orchestration.state import FALLBACK_BADGE
 from app.orchestration.turns import in_main_record, sub_debate_label
 from app.ui.clipboard import copy_to_clipboard

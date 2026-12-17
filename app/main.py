@@ -29,7 +29,7 @@ from app.database.session import get_session_factory, init_db, instance_presence
 from app.services.diagnostics import start_loop_watchdog, stop_loop_watchdog
 from app.easy import setup_easy
 from app.mcp.pool import get_runtime_pool
-from app.orchestration.runner import get_debate_runner
+from app.orchestration.run.runner import get_debate_runner
 from app.orchestration.turns import mark_interrupted_turns
 from app.services.plugins import load_plugins
 from app.common.security import AccessMiddleware, get_access_control

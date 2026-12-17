@@ -2,7 +2,7 @@
 
 > 상위: [핵심 기술 개관](README.md) · 이전: [오케스트레이션 엔진](05-orchestration-engine.md) · 다음: [데이터베이스와 세션 스냅샷](07-persistence.md)
 >
-> 관련 소스: `app/orchestration/strategies.py` (330줄), `app/orchestration/graph_draft.py`, `app/orchestration/phases/sub_debate.py`
+> 관련 소스: `app/orchestration/strategies.py` (330줄), `app/orchestration/graphs/graph_draft.py`, `app/orchestration/phases/sub_debate.py`
 
 토론 전략(Debate Strategy)은 다음 두 가지 핵심 요소를 결정합니다: **누가 어떤 순서로 발언권을 얻는가**, 그리고 **각 발언 턴마다 어떤 지침(Turn Instruction)이 프롬프트에 주입되는가**. 전략 간의 본질적인 질적 차이는 바로 이 동적 지침에서 비롯됩니다.
 

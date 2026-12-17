@@ -5,7 +5,7 @@
 // 드래그 중 이벤트마다 서버로 보내면 웹소켓이 가득 찹니다 (roster-editing.md §5.2 의 교훈).
 //
 // `readonly` 로 띄우면 로스터의 실행 표시가 됩니다. 끌기·잇기·선택을 끄고, 서버가 `setRun(view)` 로
-// 넘기는 실행 상태(app/orchestration/graph_run.py 의 `GraphRunTracker.view()`)를 노드와 선에 칠합니다.
+// 넘기는 실행 상태(app/orchestration/graphs/graph_run.py 의 `GraphRunTracker.view()`)를 노드와 선에 칠합니다.
 import { VueFlow, Handle, Position, MarkerType } from "vue-flow";
 import { markRaw } from "vue";
 

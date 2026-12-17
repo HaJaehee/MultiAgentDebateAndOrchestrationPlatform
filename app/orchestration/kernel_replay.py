@@ -33,7 +33,7 @@ from app.agents.base import Agent
 from app.mcp.pool import get_runtime_pool
 from app.orchestration import turns
 from app.orchestration.context import EngineContext
-from app.orchestration.control import TurnControl
+from app.orchestration.gates.control import TurnControl
 from app.orchestration.recording import TurnRecorder
 from app.orchestration.state import DebateState
 from app.orchestration.turn_setup import TurnScope, TurnSetup

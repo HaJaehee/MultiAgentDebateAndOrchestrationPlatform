@@ -39,7 +39,7 @@ from app.database.models import (
 from app.database.session import get_session_factory, init_db
 from app.orchestration import turns
 from app.orchestration.engine import OrchestratorEngine
-from app.orchestration.runner import DebateRunner
+from app.orchestration.run.runner import DebateRunner
 from app.services.session_ops import discard_turn
 from app.common.timestamps import report_completed_line
 from tests.fake_llm import FakeLLMCaller
@@ -613,8 +613,8 @@ def _graph_llm(**kwargs):
 
 
 async def _graph_session() -> str:
-    from app.orchestration import graph_files
-    from app.orchestration.graph import parse_graph
+    from app.orchestration.graphs import graph_files
+    from app.orchestration.graphs.graph import parse_graph
     from tests.test_graph_debate import example
     graph_files.save_graph(parse_graph(example()))
     await init_db(DB_URL)
@@ -633,7 +633,7 @@ GATE_ANSWERS = ['{"decision": "no", "reason": "인증 누락"}', '{"decision": "
 
 @pytest.mark.asyncio
 async def test_replaying_a_finished_graph_turn_lands_on_its_end(graphs):
-    from app.orchestration.graph import parse_graph
+    from app.orchestration.graphs.graph import parse_graph
     from tests.test_graph_debate import _pool as graph_pool, example
     sid = await _graph_session()
     llm = _graph_llm(gate_answers=list(GATE_ANSWERS))

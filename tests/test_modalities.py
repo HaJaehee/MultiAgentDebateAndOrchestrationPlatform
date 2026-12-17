@@ -37,7 +37,7 @@ from app.database.models import TurnModel
 from app.database.session import get_session_factory
 from app.common.errors import UserInputError
 from app.mcp.client import MCPClientConnection, ToolMedia, ToolOutput
-from app.orchestration.control import TurnControl
+from app.orchestration.gates.control import TurnControl
 from app.workdir.files import MentionAgent, expand_mentions
 from tests.fake_llm import FakeLLMCaller
 from tests.test_interaction import HookedCaller

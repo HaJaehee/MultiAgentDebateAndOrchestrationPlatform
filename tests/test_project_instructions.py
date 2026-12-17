@@ -22,9 +22,9 @@ from app.config import FIXED_TOOL_ASK_RULES, ToolSecurityConfig
 from app.database.models import ProjectInstructionApprovalModel, SessionModel, TurnModel
 from app.database.session import get_session_factory, init_db
 from app.orchestration import project_instructions as pi
-from app.orchestration.control import TurnControl
+from app.orchestration.gates.control import TurnControl
 from app.orchestration.engine import OrchestratorEngine
-from app.orchestration.runner import DebateRunner
+from app.orchestration.run.runner import DebateRunner
 from app.orchestration.turn_setup import TurnSetup, new_state
 from app.mcp.policy import ASK, Policy, ToolMeta, evaluate, profile_call
 from app.common.tool_rules import parse_rules
@@ -329,8 +329,8 @@ def test_the_fixed_ask_rule_survives_an_empty_ask_list_and_an_allow_rule(tmp_pat
     """예전 예제로 만든 conf.json 의 `"ask": []` 와 넓은 허용 규칙이 있어도 AGENTS.md 쓰기는 묻습니다."""
     from types import SimpleNamespace
 
-    from app.orchestration import tool_gate
-    from app.orchestration.tool_gate import ToolGate
+    from app.orchestration.gates import tool_gate
+    from app.orchestration.gates.tool_gate import ToolGate
 
     security = ToolSecurityConfig(mode="auto", ask=[], allow=["write(**)"])
     monkeypatch.setattr(tool_gate, "get_config", lambda: SimpleNamespace(tool_security=security))

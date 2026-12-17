@@ -76,7 +76,7 @@ Until 2026-12-17 these modules sat directly under `app/`, kept there because the
 them by path (§5). They moved into the packages above together with a patch to the driver (§6.16).
 
 `common/graph_store.py` holds only `graphs_dir()`, the folder the driver writes graph files into. Reading, writing and
-listing graph files is in [orchestration/graph_files.py](file:///d:/MultiAgentDebateOrchestration/app/orchestration/graph_files.py),
+listing graph files is in [orchestration/graphs/graph_files.py](file:///d:/MultiAgentDebateOrchestration/app/orchestration/graphs/graph_files.py),
 which looks the folder up through `graph_store.graphs_dir` on every call, so a test that swaps that function still
 moves every read and write. Before this split the graph store imported `orchestration/` and was imported back by
 the graph phase, a cycle hidden behind a function-level import.
@@ -126,16 +126,17 @@ is fixed but left in the list also fails the test, so the list can only shrink.
   code outside this repository relies on. The MADOWarGame driver (`wargame/driver/mado_bridge.py`, `fake_brain.py`,
   `mado_host.py`, `whatif.py`, and its tests `test_mado_profile.py`, `test_precheck.py`) uses MADO without changing
   it. It changes only together with that driver. Checked against MADOWarGame commit `9e4ecf5` (2026-12-03); the
-  paths below were moved on 2026-12-17 with the matching driver patch, MADOWarGame commit `497aa6f` (§6.16).
+  paths below were moved on 2026-12-17 with the matching driver patches, MADOWarGame commits `497aa6f` (§6.16) and
+  `ba6802d` (§6.19).
 
   | What the driver relies on | Where in MADO |
   | :--- | :--- |
-  | Subclassing `LLMCaller` at `_complete_unthrottled` and `_emit_chunk`; the ledger and summary prompt markers | `agents/llm/caller.py`, `orchestration/context_memory.py` |
-  | Building the engine, swapping `engine.llm_caller`, `engine.session_factory`, `run_turn`, the runner's `start` and `TurnRun` (`task`, `status`, `error`, `user_prompt`, `messages`) | `orchestration/engine.py`, `runner.py`, `turn_run.py` |
+  | Subclassing `LLMCaller` at `_complete_unthrottled` and `_emit_chunk`; the ledger and summary prompt markers | `agents/llm/caller.py`, `orchestration/memory/context_memory.py` |
+  | Building the engine, swapping `engine.llm_caller`, `engine.session_factory`, `run_turn`, the runner's `start` and `TurnRun` (`task`, `status`, `error`, `user_prompt`, `messages`) | `orchestration/engine.py`, `run/runner.py`, `run/turn_run.py` |
   | What a turn returns: `DebateState` (`messages`, `turn_message_start`, `failed_agent_keys`, `tool_records`, `usage.as_meta()`), `DebateMessage` fields, `turns.failed_agents` | `orchestration/state.py`, `turns.py` |
   | Config: `get_config(reload, config_path)`, `RootConfig` (`app`, `agents`, `tool_security.mode`, `tool_loading.enabled`), `AgentConfig.enabled`·`decision_llm`, `DecisionLLMConfig` (`enabled`, `is_live`, `backend`), the connection fields of `config_snapshot_of` | `config/`, `agents/personas.py` |
   | Rows it writes or reads directly: `SessionModel`, `SessionAgentModel`, `MessageModel`, `TurnModel` columns, `TURN_COMPLETED`; strategy names `sequential_debate`, `graph_debate` | `database/models.py`, `orchestration/strategies.py` |
-  | Graph files it writes into `graphs_dir()`, and the behaviour they depend on: `parse_graph`, `validate_graph`, `GraphScheduler`, `GraphRunner.heading_to_end` (ADR-048) | `common/graph_store.py` (folder only), `orchestration/graph.py`, `orchestration/graph_files.py` (reading), `phases/graph.py` |
+  | Graph files it writes into `graphs_dir()`, and the behaviour they depend on: `parse_graph`, `validate_graph`, `GraphScheduler`, `GraphRunner.heading_to_end` (ADR-048) | `common/graph_store.py` (folder only), `orchestration/graphs/graph.py`, `orchestration/graphs/graph_files.py` (reading), `phases/graph.py` |
   | Connection check (ADR-054): `targets_for_agents`, `check_target`, `format_profile`, `save_profile`, `ModelProfile`, `CheckResult` | `agents/models/check.py` |
   | The staff's scale question: `DecisionCaller().evaluate`, `DecisionQuestion`, `DecisionResponse` | `agents/llm/decision.py` |
   | Branch games: `fork_session(db, session_id, turn_id)`, `compare_url` | `services/session_fork.py`, `common/routes.py` |
@@ -228,7 +229,7 @@ Listed on 2026-12-16:
 | :--- | ---: | :--- |
 | `config/schema.py` | 1,108 | The Pydantic models of `conf.json`. Grew past the limit after v1.4.1; not yet reviewed for a split (by section is the obvious cut). |
 | `mcp/policy.py` | 1,063 | A pure judgement module: everything it decides on comes in as arguments. Only the rule grammar moved out (6.5). |
-| `orchestration/speech.py` | 1,025 | `SpeechRunner` after the split of 6.8. Grew past the limit afterwards; not yet reviewed. One line on 2026-12-17 from the import split of §6.18. |
+| `orchestration/speaking/speech.py` | 1,026 | `SpeechRunner` after the split of 6.8. Grew past the limit afterwards; not yet reviewed. Two lines on 2026-12-17 from the import splits of §6.18 and §6.19. |
 
 `ui/components/chat_feed/cards.py` (1,070 lines) was split the same day instead of being listed (§6.9).
 `config/editors.py` was listed at 1,132 lines and split into a package later the same day (§6.13).
@@ -620,4 +621,29 @@ modules that only wanted a name depended on the whole config package (103 import
 - `RESERVED_SERVER_NAMES` stays a mutable dict: `agents/host_tools.register_host_tool` still adds plugin prefixes to it.
 - The layering test now forbids every leaf to import `app.config`; the separate rule for `common/tool_rules.py` went
   into it. The MADOWarGame driver imports none of these names.
+
+### 6.19. `orchestration/` split into part packages (2026-12-17)
+
+Files moved; no code changed except imports. The root of `orchestration/` held 38 modules side by side. Twenty of them
+form five groups that the import graph already showed, and now live in packages; module names are unchanged.
+
+| Package | Modules | What it is |
+| :--- | :--- | :--- |
+| `graphs/` | `graph`, `graph_draft`, `graph_files`, `graph_run`, `workflow_builder` | Graph debate: the graph and its check, graph files, run state, the orchestrator's draft, designing a graph by conversation |
+| `memory/` | `context_memory`, `conversation`, `ledger_history`, `ledger_edit` | Conversation memory: pinned user record, decision ledger, summaries, speech context, ledger history and direct edits |
+| `gates/` | `control`, `plan_gate`, `tool_gate`, `tool_audit` | Where a person steps in: the control channel (stop, interjection, limit and approval waits), plan approval, tool security |
+| `speaking/` | `speech`, `speech_retry`, `speech_comments` | One speech: streaming, tool records, limit requests, commit; retrying a finished speech; inline comments |
+| `run/` | `runner`, `turn_run`, `worker`, `event_bus` | Running a turn in the background, its snapshot, the task workers and the event bus |
+
+What stays at the root is the turn itself and what every part uses: `engine` (assembles), `context`, `turn_setup`,
+`recording`, `turns`, `state`, `record_fields`, `strategies`, `artifacts`, `observed`, `diagnostic_loop`, `session_title`,
+`kernel_replay`, `project_instructions`, `skill_draft`, `roster_service`, `usage_report`, and `phases/`.
+
+- `tests/test_layering.py`: the four part packages (`graphs`, `memory`, `gates`, `speaking`) may not import the engine,
+  `phases/` or `run/`. `run/` sits above the engine (`runner` builds turns with it).
+- Package `__init__` files hold only a docstring. Nothing is re-exported under the old names (6.2).
+- `runner`, `turn_run`, `graph`, `graph_files` and `context_memory` are in the public surface (§5). The MADOWarGame driver
+  was patched in the same change (commit `ba6802d`: `mado_bridge.py`, `fake_brain.py`, `tests/test_mado_profile.py`) and its whole suite
+  (382 tests) passed against this tree.
+- `speaking/speech.py` grew by one line (an import split), so its `OVERSIZED` number went up by one (§6.6).
 

@@ -46,7 +46,7 @@ from app.database.session import (
 from app.easy.models import EasySessionModel
 from app.mcp import protected as mcp_protected
 from app.orchestration.engine import OrchestratorEngine
-from app.orchestration.tool_audit import blocked_tool_calls
+from app.orchestration.gates.tool_audit import blocked_tool_calls
 from app.common.timestamps import as_utc
 from app.trial import store as trial_store
 from app.trial.models import TrialFeedbackModel, TrialSessionModel, TrialUserModel

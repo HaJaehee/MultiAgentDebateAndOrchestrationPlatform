@@ -70,7 +70,7 @@ time. Every `call_agent()` in the turn is handed that runtime explicitly. See
 For each round $r \in [1, \text{max\_rounds}]$:
 1. The active strategy (e.g. `sequential_debate`) determines the speaker order. Under `orchestrator_led` the orchestrator is asked, each round, which agents should speak.
 2. For each agent in the speaker list:
-   - [`ConversationMemory.context_for_speech()`](file:///d:/MultiAgentDebateOrchestration/app/orchestration/conversation.py) first folds old messages into the rolling summary if the request would exceed this agent's window, then [`ConversationMemory.build_context_for_agent()`](file:///d:/MultiAgentDebateOrchestration/app/orchestration/conversation.py) constructs the transcript labeled by speaker name and role. Its goal message pins the user record, this turn's plan and (when needed) the summary; pinned messages appear in the transcript as references.
+   - [`ConversationMemory.context_for_speech()`](file:///d:/MultiAgentDebateOrchestration/app/orchestration/memory/conversation.py) first folds old messages into the rolling summary if the request would exceed this agent's window, then [`ConversationMemory.build_context_for_agent()`](file:///d:/MultiAgentDebateOrchestration/app/orchestration/memory/conversation.py) constructs the transcript labeled by speaker name and role. Its goal message pins the user record, this turn's plan and (when needed) the summary; pinned messages appear in the transcript as references.
    - The engine emits `message_stream_start` and streams response tokens via `message_stream_chunk` events in real time.
    - If the agent calls MCP tools (e.g. reading files or executing code in the sandbox), every tool invocation is stored in the database (`ToolCallRecordModel`) and streamed to the UI as a real-time event.
    - Once completed, the agent's full text response is finalized in the database (`MessageModel`) and emitted via `message_added`.
@@ -138,7 +138,7 @@ string and goes out as JSON unchanged). Senders and receivers never spell an eve
 ## 4. Who Owns the Running Turn
 
 `run_turn()` is never awaited from a page callback.
-[`DebateRunner`](file:///d:/MultiAgentDebateOrchestration/app/orchestration/runner.py) owns it:
+[`DebateRunner`](file:///d:/MultiAgentDebateOrchestration/app/orchestration/run/runner.py) owns it:
 `runner.start(session_id, prompt)` spawns an `asyncio.Task` and returns immediately.
 
 This is not a detail. Awaiting the turn inside a NiceGUI click handler tied the debate to
@@ -150,7 +150,7 @@ one browser client, and that had two consequences:
   propagated out of `run_turn()` and killed the debate, usually near the end of a turn.
 - Even when it survived, there was no way to see progress after coming back.
 
-`DebateRunner` keeps a [`TurnRun`](file:///d:/MultiAgentDebateOrchestration/app/orchestration/turn_run.py) per session with two things:
+`DebateRunner` keeps a [`TurnRun`](file:///d:/MultiAgentDebateOrchestration/app/orchestration/run/turn_run.py) per session with two things:
 
 | | Purpose |
 | :--- | :--- |

@@ -36,10 +36,10 @@ from app.database.models import MessageModel, SessionModel
 from app.database.session import get_session_factory, init_db
 from app.mcp import protected as protected_module
 from app.mcp.policy import ALLOW, ASK, DENY, MODE_DEFAULTS, RISK_LABELS, CallProfile, Action, hard_block
-from app.orchestration.control import TurnControl
+from app.orchestration.gates.control import TurnControl
 from app.orchestration.engine import OrchestratorEngine
 from app.orchestration.state import DebateState
-from app.orchestration.tool_gate import ToolGate
+from app.orchestration.gates.tool_gate import ToolGate
 from app.orchestration.strategies import (
     STRATEGY_MAP,
     SequentialDebateStrategy,

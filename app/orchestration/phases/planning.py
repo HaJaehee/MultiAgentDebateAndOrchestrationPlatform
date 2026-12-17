@@ -18,12 +18,13 @@ from app.agents.llm.context import context_budget
 from app.agents.llm.reasoning import strip_reasoning_trace
 from app.database.models import TurnModel
 from app.common.events import EventType
-from app.orchestration import context_memory as memory
-from app.orchestration import plan_gate, turns
-from app.orchestration.control import asks_human
+from app.orchestration.memory import context_memory as memory
+from app.orchestration.gates import plan_gate
+from app.orchestration import turns
+from app.orchestration.gates.control import asks_human
 from app.orchestration.phases.base import PhaseExecutor
 from app.orchestration.state import DebateMessage, DebateState
-from app.orchestration.tool_gate import reads_only_speech
+from app.orchestration.gates.tool_gate import reads_only_speech
 
 if TYPE_CHECKING:
     from app.orchestration.turn_setup import TurnScope

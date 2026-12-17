@@ -36,7 +36,7 @@ from app.database.session import get_session_factory, init_db
 from app.mcp.client import MCPClientConnection, MCPToolError, clip_tool_output
 from app.mcp.manager import MCPManager
 from app.orchestration.engine import OrchestratorEngine
-from app.orchestration.runner import DebateRunner
+from app.orchestration.run.runner import DebateRunner
 from tests.fake_llm import FakeLLMCaller
 
 

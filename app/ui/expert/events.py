@@ -2,7 +2,7 @@
 
 이벤트 하나에 메서드 하나입니다 (`@_handles`). 상태 줄·알림·카드·로스터 표시를 무엇으로 바꾸는지가
 이벤트별로 모여 있어, 새 이벤트를 화면에 보이게 하려면 여기에 메서드 하나를 더합니다. 스냅샷에
-남겨야 하는 것(새로고침한 화면이 다시 그릴 것)은 `app/orchestration/turn_run.py` 쪽입니다.
+남겨야 하는 것(새로고침한 화면이 다시 그릴 것)은 `app/orchestration/run/turn_run.py` 쪽입니다.
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from nicegui import ui
 from app.agents.llm.usage import usage_line
 from app.common.events import TURN_END_EVENTS, Event, EventType, runtime_queue_label
 from app.orchestration import project_instructions
-from app.orchestration.graph_run import GraphRunTracker, node_labels
+from app.orchestration.graphs.graph_run import GraphRunTracker, node_labels
 from app.ui.components.sidebar import event_changes_session_list
 
 if TYPE_CHECKING:

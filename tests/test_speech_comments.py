@@ -16,8 +16,9 @@ from sqlalchemy import select
 
 from app.database.models import MessageModel, SessionModel, SpeechCommentModel, TurnModel
 from app.database.session import get_session_factory
-from app.orchestration import speech_comments, turns
-from app.orchestration.speech_comments import SpeechCommentError, comment_block, with_comments
+from app.orchestration.speaking import speech_comments
+from app.orchestration import turns
+from app.orchestration.speaking.speech_comments import SpeechCommentError, comment_block, with_comments
 from app.services.session_fork import fork_session
 from app.services.session_ops import discard_turn
 from tests.fake_llm import FakeLLMCaller

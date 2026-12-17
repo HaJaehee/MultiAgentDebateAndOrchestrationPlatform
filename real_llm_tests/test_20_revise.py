@@ -33,7 +33,8 @@ def _kind(message) -> str:
 
 @pytest.fixture(scope="module")
 def story(mado):
-    from app.orchestration import ledger_edit, speech_comments
+    from app.orchestration.memory import ledger_edit
+    from app.orchestration.speaking import speech_comments
 
     async def go():
         sid = await mado.new_session("revise", agents=AGENTS, max_rounds=2, converge_early=False)
@@ -209,8 +210,8 @@ def test_adr048_retried_attempts_are_counted_for_the_turn(mado, story):
 
 @pytest.mark.adr(38)
 def test_adr038_ledger_edit_is_saved_as_a_user_record(mado, story):
-    from app.orchestration import context_memory as memory
-    from app.orchestration.ledger_history import tagged_open_issues
+    from app.orchestration.memory import context_memory as memory
+    from app.orchestration.memory.ledger_history import tagged_open_issues
 
     saved = story["saved"]
     mado.check("ADR-038", "저장됨", saved is not None)
@@ -245,8 +246,8 @@ def test_adr038_ledger_edit_is_saved_as_a_user_record(mado, story):
 
 @pytest.mark.adr(38)
 def test_adr038_next_turn_keeps_the_users_decision(mado, story):
-    from app.orchestration.ledger_edit import NOTE_HEADER
-    from app.orchestration.ledger_history import tagged_open_issues
+    from app.orchestration.memory.ledger_edit import NOTE_HEADER
+    from app.orchestration.memory.ledger_history import tagged_open_issues
 
     second = story["second"]
     mado.check("ADR-038", "두 번째 턴이 끝남", second.error is None, second.error)

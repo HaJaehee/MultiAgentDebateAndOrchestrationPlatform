@@ -31,8 +31,8 @@ from app.common.errors import UserInputError
 from app.orchestration import roster_service
 from app.orchestration.recording import TurnRecorder
 from app.orchestration.roster_service import RosterService
-from app.orchestration.tool_audit import ARGUMENTS_TEXT_LIMIT, blocked_tool_calls
-from app.orchestration.tool_gate import ToolGate
+from app.orchestration.gates.tool_audit import ARGUMENTS_TEXT_LIMIT, blocked_tool_calls
+from app.orchestration.gates.tool_gate import ToolGate
 from app.ui.components.roster.state import RosterState
 from app.ui.components.roster.tool_security_panel import ToolSecurityDialog
 from tests.test_tool_security_gate import _agent, _manager

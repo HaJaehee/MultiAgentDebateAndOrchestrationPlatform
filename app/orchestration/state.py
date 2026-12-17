@@ -149,10 +149,10 @@ class DebateState(BaseModel):
     # 실패가 아닙니다 — 발언은 받았습니다. 다만 여러 모델을 섞어 얻으려던 다양성이 그만큼 줄었으므로
     # 턴이 끝날 때 사람에게 알립니다.
     fallback_agent_keys: List[str] = Field(default_factory=list)
-    # ---- 대화 기억 (`app/orchestration/context_memory.py`) ----
+    # ---- 대화 기억 (`app/orchestration/memory/context_memory.py`) ----
     # 이번 턴 오케스트레이터 계획 발언의 자리. 목표 메시지에 고정합니다.
     plan_index: Optional[int] = None
-    # 유저가 승인한 태스크 분담과 그 승인 기록의 자리 (ADR-028, `app/orchestration/plan_gate.py`).
+    # 유저가 승인한 태스크 분담과 그 승인 기록의 자리 (ADR-028, `app/orchestration/gates/plan_gate.py`).
     # 비어 있으면 승인을 거치지 않은 턴입니다 — 그때는 예전처럼 계획 발언만 고정됩니다.
     plan_tasks: List[Dict[str, Any]] = Field(default_factory=list)
     approval_index: Optional[int] = None

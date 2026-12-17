@@ -24,11 +24,12 @@ from app.config import TOOL_ITERATION_CEILING
 from app.common.names import ORCHESTRATOR_KEY
 from app.database.models import MessageModel, SpeechDraftModel, ToolCallRecordModel, utc_now
 from app.common.events import EventCallback, EventType
-from app.orchestration import diagnostic_loop, observed, session_title, speech_comments, turns
+from app.orchestration import diagnostic_loop, observed, session_title, turns
+from app.orchestration.speaking import speech_comments
 from app.orchestration.context import EngineContext
-from app.orchestration.control import TurnControl, asks_human
+from app.orchestration.gates.control import TurnControl, asks_human
 from app.orchestration.recording import TurnRecorder
-from app.orchestration.speech_retry import PROMPT_TAIL, SpeechRevision
+from app.orchestration.speaking.speech_retry import PROMPT_TAIL, SpeechRevision
 from app.orchestration.state import DebateMessage, DebateState
 
 logger = logging.getLogger(__name__)

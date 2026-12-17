@@ -28,7 +28,7 @@ from app.config import (
 )
 from app.database.models import MessageModel, SessionModel
 from app.database.session import get_session_factory
-from app.orchestration.runner import get_debate_runner
+from app.orchestration.run.runner import get_debate_runner
 from app.ui.components.agent_appearance import AgentAppearanceEditor
 from app.ui.theme import CUSTOM_CSS, FAVICON_SVG
 

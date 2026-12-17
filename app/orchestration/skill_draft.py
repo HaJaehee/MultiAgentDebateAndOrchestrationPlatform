@@ -31,7 +31,7 @@ from app.config import SKILL_NAME_PATTERN, active_config_path, set_skill_enabled
 from app.common.names import ORCHESTRATOR_KEY
 from app.database.models import MessageModel, SessionModel, TurnModel
 from app.orchestration import turns
-from app.orchestration.conversation import ConversationMemory
+from app.orchestration.memory.conversation import ConversationMemory
 from app.orchestration.strategies import get_strategy
 
 SKILL_DRAFT_MARKER = "[스킬 초안 작성]"

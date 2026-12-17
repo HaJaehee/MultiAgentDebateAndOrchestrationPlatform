@@ -11,9 +11,9 @@ if TYPE_CHECKING:
     from app.agents.base import Agent
     from app.orchestration.context import EngineContext
     from app.orchestration.state import DebateState
-    from app.orchestration.conversation import ConversationMemory
+    from app.orchestration.memory.conversation import ConversationMemory
     from app.orchestration.recording import TurnRecorder
-    from app.orchestration.speech import SpeechRunner
+    from app.orchestration.speaking.speech import SpeechRunner
 
 
 class PhaseExecutor:

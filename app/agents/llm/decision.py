@@ -40,7 +40,7 @@ logger = logging.getLogger(__name__)
 
 QuestionKind = Literal["noul", "choice", "score"]
 
-# 결정 장부 미해결 쟁점 머리의 고정 번호 패턴 (`app.orchestration.ledger_history.ISSUE_TAG`와 동일한 정규식).
+# 결정 장부 미해결 쟁점 머리의 고정 번호 패턴 (`app.orchestration.memory.ledger_history.ISSUE_TAG`와 동일한 정규식).
 # 순환 참조 방지를 위해 app.agents 계층에 독립적으로 정의합니다.
 _ISSUE_TAG = re.compile(r"^\[I-(\d{1,5})\]\s*")
 

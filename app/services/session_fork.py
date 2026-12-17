@@ -46,7 +46,7 @@ from app.database.models import (
     utc_now,
 )
 from app.common.errors import UserInputError
-from app.orchestration import ledger_history
+from app.orchestration.memory import ledger_history
 # 비교 화면은 화면 없는 길(`app/services/headless.py`)과 같은 결과 모양을 씁니다.
 from app.services.headless import turn_result
 from app.mcp.manager import memory_graph_dir

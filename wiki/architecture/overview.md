@@ -129,15 +129,15 @@ flowchart TD
 - [engine.py](file:///d:/MultiAgentDebateOrchestration/app/orchestration/engine.py) assembles the pieces and owns a turn's life: `run_turn()` / `resume_turn()` borrow the workspace's MCP runtime, record the turn, and run the three phases.
 - The pieces share one [`EngineContext`](file:///d:/MultiAgentDebateOrchestration/app/orchestration/context.py) (agent pool, swappable `llm_caller`, DB session factory, tool gates) and never call back into the engine:
   - [recording.py](file:///d:/MultiAgentDebateOrchestration/app/orchestration/recording.py) — `TurnRecorder`: messages, notes, tool records, turn state; retries and the `data/unsaved/` fallback.
-  - [speech.py](file:///d:/MultiAgentDebateOrchestration/app/orchestration/speech.py) — `SpeechRunner`: one agent's speech, streamed and recorded; the limit prompts (tool budget, context window). `speak()` runs it in steps — receive (`_receive_speech`), record (`_record_speech`), publish (`_publish_speech`) — with the speech's own state (chunk batching, tool records, draft) in `_Speech` and `_ChunkStream`.
-  - [conversation.py](file:///d:/MultiAgentDebateOrchestration/app/orchestration/conversation.py) — `ConversationMemory`: the speaker's context, folding into the summary, the decision ledger.
+  - [speech.py](file:///d:/MultiAgentDebateOrchestration/app/orchestration/speaking/speech.py) — `SpeechRunner`: one agent's speech, streamed and recorded; the limit prompts (tool budget, context window). `speak()` runs it in steps — receive (`_receive_speech`), record (`_record_speech`), publish (`_publish_speech`) — with the speech's own state (chunk batching, tool records, draft) in `_Speech` and `_ChunkStream`.
+  - [conversation.py](file:///d:/MultiAgentDebateOrchestration/app/orchestration/memory/conversation.py) — `ConversationMemory`: the speaker's context, folding into the summary, the decision ledger.
   - [turn_setup.py](file:///d:/MultiAgentDebateOrchestration/app/orchestration/turn_setup.py) — `TurnPreparer`: configuration and participants of a turn, the tool gate.
 - Phase executors in [phases/](file:///d:/MultiAgentDebateOrchestration/app/orchestration/phases/):
   1. **Planning** (`planning.py`): the orchestrator analyzes the goal; the plan can be approved or revised by a person.
   2. **Specialist Debate** (`debate.py`, with `parallel.py` for parallel dispatch, `graph.py` for graph debates, `routing.py` for reading the orchestrator's speaker and task choices): order comes from each agent's `debate_priority`; the adversarial strategy pairs them by `debate_stance`.
   3. **Consensus & Synthesis** (`synthesis.py`): the orchestrator synthesizes the transcript into final artifacts.
-  - Outside a turn's phases, `retry.py` rebuilds the moment before one finished speech and takes a new version of it ([speech_retry.py](file:///d:/MultiAgentDebateOrchestration/app/orchestration/speech_retry.py), [Retrying One Speech](../orchestration/speech-revisions.md)).
-- [turn_run.py](file:///d:/MultiAgentDebateOrchestration/app/orchestration/turn_run.py) keeps the canonical snapshot of a running turn (one reducer per event); [runner.py](file:///d:/MultiAgentDebateOrchestration/app/orchestration/runner.py) starts and ends turns in the background. Event names are listed once in [app/common/events.py](file:///d:/MultiAgentDebateOrchestration/app/common/events.py).
+  - Outside a turn's phases, `retry.py` rebuilds the moment before one finished speech and takes a new version of it ([speech_retry.py](file:///d:/MultiAgentDebateOrchestration/app/orchestration/speaking/speech_retry.py), [Retrying One Speech](../orchestration/speech-revisions.md)).
+- [turn_run.py](file:///d:/MultiAgentDebateOrchestration/app/orchestration/run/turn_run.py) keeps the canonical snapshot of a running turn (one reducer per event); [runner.py](file:///d:/MultiAgentDebateOrchestration/app/orchestration/run/runner.py) starts and ends turns in the background. Event names are listed once in [app/common/events.py](file:///d:/MultiAgentDebateOrchestration/app/common/events.py).
 
 ### 4.7. User Interface Subsystem ([app/ui/](file:///d:/MultiAgentDebateOrchestration/app/ui/))
 - Built with NiceGUI on Quasar/Vue components; real-time updates over WebSockets without page reloads.
@@ -162,8 +162,8 @@ flowchart TD
 | `app/services/headless.py`, `app/services/mcp_server.py` | Debates without a page: REST and MCP ([Headless API](../operations/headless-api.md)) |
 | `app/services/session_fork.py` | Forking a conversation at a turn, compare data, ratings ([Session Handoff §7](../orchestration/session-handoff.md)) |
 | `app/orchestration/skill_draft.py` | Skill drafts from a turn ([Skills §10](../agents/skills.md)) |
-| `app/orchestration/speech_comments.py` | Inline comments delivered to one agent's next speech ([Retrying One Speech §6](../orchestration/speech-revisions.md#6-inline-comments)) |
-| `app/orchestration/ledger_edit.py` | A person's direct edit of the decision ledger ([Conversation Memory §4.1](../orchestration/context-memory.md#41-editing-it-directly)) |
+| `app/orchestration/speaking/speech_comments.py` | Inline comments delivered to one agent's next speech ([Retrying One Speech §6](../orchestration/speech-revisions.md#6-inline-comments)) |
+| `app/orchestration/memory/ledger_edit.py` | A person's direct edit of the decision ledger ([Conversation Memory §4.1](../orchestration/context-memory.md#41-editing-it-directly)) |
 | `app/services/bench.py` | Strategy comparison harness ([Bench](../operations/bench.md)) |
 | `app/orchestration/usage_report.py`, `app/ui/components/usage_chart.py` | Token and time per agent, round and turn, and the charts ([UI Components §1.3.12](../ui/components.md#1312-token-and-time-charts-adr-048)) |
 | `app/ui/compare_page.py`, `app/ui/components/turn_changes.py`, `app/ui/components/skill_draft_dialog.py` | Compare page and the conclusion card's dialogs |

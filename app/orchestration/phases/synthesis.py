@@ -19,8 +19,10 @@ from app.agents.llm.reasoning import strip_reasoning_trace
 from app.database.models import TURN_COMPLETED, ArtifactModel, utc_now
 from app.common.events import EventCallback, EventType
 from app.mermaid.lint import format_issues, lint_mermaid
-from app.orchestration import context_memory as memory
-from app.orchestration import ledger_history, observed, plan_gate, turns
+from app.orchestration.memory import context_memory as memory
+from app.orchestration.memory import ledger_history
+from app.orchestration import observed, turns
+from app.orchestration.gates import plan_gate
 from app.orchestration.artifacts import (
     CODE_LANGUAGES,
     MAX_DEBATE_CODE_ARTIFACTS,

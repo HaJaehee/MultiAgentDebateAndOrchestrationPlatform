@@ -5,7 +5,7 @@ from typing import Any, Callable, Coroutine, Dict, List, Optional, Tuple
 
 from nicegui import ui
 
-from app.orchestration.plan_gate import card_actions
+from app.orchestration.gates.plan_gate import card_actions
 from app.ui.components.chat_feed.common import (
     APPROVAL_CARD_CLASSES,
     COUNTDOWN_CLASSES,

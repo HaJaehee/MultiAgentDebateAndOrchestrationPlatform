@@ -254,7 +254,7 @@ _approve_plan()  ──▶ on_event: plan_approval_requested ──▶ UI 화면
 
 **승인 단계를 생략하는 경우**: 기능이 비활성화되었을 때, 대화형 사용자가 부재한 헤드리스 실행일 때, 계획 생성이 실패했거나 태스크를 할당받을 전문가가 없을 때.
 
-순수 로직(분담표 해석, 답의 반영, 문구)은 `app/orchestration/plan_gate.py` 에, 대기와 응답은 `TurnControl` 에, 기록과 계획 재작성은 `PlanningPhaseExecutor.approve_plan` 에 있습니다.
+순수 로직(분담표 해석, 답의 반영, 문구)은 `app/orchestration/gates/plan_gate.py` 에, 대기와 응답은 `TurnControl` 에, 기록과 계획 재작성은 `PlanningPhaseExecutor.approve_plan` 에 있습니다.
 
 ---
 

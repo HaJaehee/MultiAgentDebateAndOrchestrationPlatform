@@ -1,4 +1,4 @@
-"""결정 장부의 쟁점 고정 번호와 개정 이력 (ADR-051, `app/orchestration/ledger_history.py`).
+"""결정 장부의 쟁점 고정 번호와 개정 이력 (ADR-051, `app/orchestration/memory/ledger_history.py`).
 
 핵심 원칙:
 
@@ -15,10 +15,10 @@ from sqlalchemy import select
 
 from app.database.models import LedgerRevisionModel, SessionModel
 from app.database.session import get_session_factory
-from app.orchestration import context_memory as memory
-from app.orchestration import ledger_history
+from app.orchestration.memory import context_memory as memory
+from app.orchestration.memory import ledger_history
 from app.orchestration.engine import OrchestratorEngine
-from app.orchestration.ledger_history import IssueIndex, assign_issue_ids
+from app.orchestration.memory.ledger_history import IssueIndex, assign_issue_ids
 from app.services.session_fork import fork_session
 from app.services.session_ops import discard_turn
 from tests.fake_llm import FakeLLMCaller

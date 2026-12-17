@@ -18,9 +18,9 @@ from fastapi import FastAPI
 from app.services import headless, mcp_server
 from app.services.api import router
 from app.database.session import init_db
-from app.orchestration.control import TurnControl, asks_human
+from app.orchestration.gates.control import TurnControl, asks_human
 from app.orchestration.engine import OrchestratorEngine
-from app.orchestration.runner import DebateRunner
+from app.orchestration.run.runner import DebateRunner
 from app.common.security import MAX_FAILURES, AccessControl, AccessMiddleware
 from tests.fake_llm import FakeLLMCaller
 

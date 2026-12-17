@@ -44,10 +44,10 @@ from app.agents.llm.reasoning import strip_reasoning_trace
 from app.config import DEFAULT_CONFIG_PATH, active_config_path, add_agents_to_conf_file, get_config
 from app.common.names import ORCHESTRATOR_KEY
 from app.common.errors import ConfigError, UserInputError
-from app.orchestration.graph_files import free_graph_id, save_graph
+from app.orchestration.graphs.graph_files import free_graph_id, save_graph
 from app.orchestration.artifacts import format_roster
-from app.orchestration.graph import GraphNode, GraphSpec
-from app.orchestration.graph_draft import (
+from app.orchestration.graphs.graph import GraphNode, GraphSpec
+from app.orchestration.graphs.graph_draft import (
     DRAFT_ATTEMPTS,
     GRAPH_FORMAT_GUIDE,
     MAX_DRAFT_CALLS,
