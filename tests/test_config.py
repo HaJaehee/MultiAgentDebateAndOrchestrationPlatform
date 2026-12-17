@@ -76,7 +76,7 @@ def test_bare_keys_must_not_start_with_a_digit_or_hyphen(name, ok):
     assert bool(BARE_KEY_PATTERN.fullmatch(name)) is ok
 
 
-# ---------------------------------------------------------------- 읽기 실패는 ConfigError (wiki module-boundaries §6.10)
+# ---------------------------------------------------------------- 읽기 실패는 ConfigError (wiki module-boundaries §5.4)
 
 
 @pytest.mark.parametrize("text, cause, words", [

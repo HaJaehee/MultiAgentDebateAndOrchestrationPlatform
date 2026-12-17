@@ -145,7 +145,7 @@ flowchart TD
 - Every screen (expert, trial, beginner) attaches to a running debate through [`RunBinding`](file:///d:/MultiAgentDebateOrchestration/app/ui/run_binding.py); closing the page drops the subscription, never the debate.
 - Components:
   - [SessionSidebar](file:///d:/MultiAgentDebateOrchestration/app/ui/components/sidebar.py): session history, creation, and deletion.
-  - [AgentRosterControl](file:///d:/MultiAgentDebateOrchestration/app/ui/components/roster/control.py): assembles the components in `roster/` (session settings, workspace row, agent cards, MCP panel, agent administration, per-card dialogs, skills panel, graph row) over a shared `RosterState`, `RosterService` and `RosterChanges` ([Module Boundaries §6.9](module-boundaries.md)).
+  - [AgentRosterControl](file:///d:/MultiAgentDebateOrchestration/app/ui/components/roster/control.py): assembles the components in `roster/` (session settings, workspace row, agent cards, MCP panel, agent administration, per-card dialogs, skills panel, graph row) over a shared `RosterState`, `RosterService` and `RosterChanges` ([Module Boundaries §3.2](module-boundaries.md#32-components-not-mixins)).
   - [ChatFeed](file:///d:/MultiAgentDebateOrchestration/app/ui/components/chat_feed/feed.py): assembles the pieces in `chat_feed/` (card timeline, approval cards, decision bars, mentions) behind one public surface.
   - [ArtifactViewer](file:///d:/MultiAgentDebateOrchestration/app/ui/components/artifact_viewer.py): multi-tab viewer with syntax highlighting and Mermaid diagram rendering.
   - [PersonasPage](file:///d:/MultiAgentDebateOrchestration/app/ui/personas_page.py): session persona configuration editor.
@@ -170,7 +170,7 @@ flowchart TD
 | `app/common/code_diff.py`, `app/services/code_versions.py`, `app/ui/components/diff_viewer.py`, `app/ui/components/code_compare.py` | Code diffs in the turn dialog and on code tabs ([UI Components §1.4.1](../ui/components.md#141-code-diff-viewer-adr-043)) |
 
 ### 4.8. Module Boundaries
-Which package may import which is checked by a test. See [Module Boundaries](file:///d:/MultiAgentDebateOrchestration/wiki/architecture/module-boundaries.md), which also records the decisions of the v1.4.1 restructuring (§6).
+Which package may import which is checked by a test. See [Module Boundaries](file:///d:/MultiAgentDebateOrchestration/wiki/architecture/module-boundaries.md), which holds the rules in force; the decisions behind them and the record of the restructuring are in [ADR-069](../../lectures/05-adr/ADR-069-module-boundaries-held-by-tests.md).
 
 ---
 

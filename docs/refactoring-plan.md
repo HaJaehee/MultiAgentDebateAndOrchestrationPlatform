@@ -106,7 +106,7 @@
 | P7 | 완료 | `app/config/` (env · paths · schema · loader · editors), `app/tool_rules.py`. 남은 의존 방향 위반 0건 |
 | P8 | 완료 | `app/api.py` 라우터, main 은 조립만. 구조·테스트 문서, 위키 개요·모듈 경계·릴리스 노트 갱신 |
 
-결정과 이유, 하지 않은 항목은 위키 `wiki/architecture/module-boundaries.md` §6 에 정리했습니다.
+지금 지킬 규칙은 위키 `wiki/architecture/module-boundaries.md` 에, 결정과 이유·하지 않은 항목·이후의 정비 기록은 `lectures/05-adr/ADR-069-module-boundaries-held-by-tests.md` 에 정리했습니다.
 
 **AppServices 는 하지 않았습니다.** 전역 `get_*()` 는 이미 각 모듈이 처음 불릴 때 만들어 들고 있고, 테스트와
 MADOWarGame 구동기가 그 이름에 기대고 있습니다. 컨테이너를 하나 더 두면 소유자가 둘이 되어 오히려 읽기 어렵습니다.

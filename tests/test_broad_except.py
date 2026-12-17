@@ -1,7 +1,7 @@
 """`app/` 의 넓은 `except` 개수 상한.
 
 `except Exception`·`except BaseException`·맨 `except:` 은 버그(`int("x")`, 잘못된 속성 이름)까지 함께 삼킵니다.
-화면이나 API 가 답할 실패는 분류(`app/common/errors.py`, wiki/architecture/module-boundaries.md §6.10)로 잡습니다.
+화면이나 API 가 답할 실패는 분류(`app/common/errors.py`, wiki/architecture/module-boundaries.md §5.4)로 잡습니다.
 
 이미 있는 넓은 `except` 중에는 일부러 둔 것도 있습니다 — 실행 중인 MCP 런타임이나 백그라운드 작업이 하나의
 실패로 멈추지 않게 막는 자리입니다. 그래서 파일마다 지금 개수를 `BROAD` 에 적고, 늘지 못하게만 합니다.

@@ -20,7 +20,7 @@ MCP 서버는 `app/services/mcp_server._error`에서 예외의 `notice_type`과 
 예외 메시지(`str(e)`)는 화면과 API 응답에 그대로 노출되는 한국어 안내 문장이므로 민감 정보를 포함하지 않습니다.
 
 이 모듈은 다른 `app` 내부 모듈을 import하지 않는 최하위 리프 모듈입니다 (`tests/test_layering.py`의 `ROOT_LEAVES`).
-상세 설계 및 전환 단계: wiki/architecture/module-boundaries.md §6.10.
+규칙: wiki/architecture/module-boundaries.md §5.4. 전환 단계: lectures/05-adr/ADR-069.
 """
 
 from __future__ import annotations

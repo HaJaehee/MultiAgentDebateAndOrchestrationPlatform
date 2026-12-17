@@ -28,7 +28,7 @@
 **다음 사항은 구현하지 않습니다.**
 
 - `LLMCaller`의 믹스인 구조는 유지합니다. MADOWarGame 실행기가 상속하여 `_complete_unthrottled`를 오버라이드하는 공개 인터페이스이기 때문입니다.
-- 서비스 계층에 무거운 DI(의존성 주입) 컨테이너를 도입하지 않습니다. 서비스는 기본 인자 없이 인스턴스화되며 내부에서 `get_*()`를 호출합니다 ([모듈 경계 §6.3](../../wiki/architecture/module-boundaries.md)). 테스트 시에는 컴포넌트에 Mock 서비스를 전달하거나 `roster_service` 모듈 레벨의 참조를 교체합니다.
+- 서비스 계층에 무거운 DI(의존성 주입) 컨테이너를 도입하지 않습니다. 서비스는 기본 인자 없이 인스턴스화되며 내부에서 `get_*()`를 호출합니다 ([모듈 경계 §5.2](../../wiki/architecture/module-boundaries.md#52-process-wide-objects-no-service-container)). 테스트 시에는 컴포넌트에 Mock 서비스를 전달하거나 `roster_service` 모듈 레벨의 참조를 교체합니다.
 - 레거시 심볼에 대한 별칭(Alias) 재익스포트는 제공하지 않습니다.
 
 ## 결과 (Consequences)
@@ -38,7 +38,7 @@
 - 개별 컴포넌트와 서비스를 격리하여 독립적으로 단위 테스트를 수행할 수 있습니다 (`tests/test_roster_service.py`, `tests/test_roster_components.py`, `tests/test_feed_components.py`). 임시 패치 유틸리티였던 `tests/roster_patch.py`를 완전히 제거했습니다.
 - `conf.json` 수정 검증 규칙을 UI 인스턴스화 없이 임시 파일과 `Notice` 반환값만으로 신속하게 테스트할 수 있습니다.
 - 화면 컴포넌트 간 결합도가 제거되어 아키텍처 의존 방향 표의 예외가 해소되었습니다.
-- 브라우저 DOM 트리 수준의 회귀 검증을 통해 기존 기능과 UI 동작이 100% 동일하게 보존됨을 확인했습니다 (시나리오 50개, 287단계 검증 완료, [모듈 경계 §6.9](../../wiki/architecture/module-boundaries.md)).
+- 브라우저 DOM 트리 수준의 회귀 검증을 통해 기존 기능과 UI 동작이 100% 동일하게 보존됨을 확인했습니다 (시나리오 50개, 287단계 검증 완료, [모듈 경계 §3.2](../../wiki/architecture/module-boundaries.md#32-components-not-mixins)).
 
 **트레이드오프**
 

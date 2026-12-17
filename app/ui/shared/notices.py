@@ -1,4 +1,4 @@
-"""도메인 예외를 UI 알림으로 변환하는 공용 헬퍼 (wiki/architecture/module-boundaries.md §6.10).
+"""도메인 예외를 UI 알림으로 변환하는 공용 헬퍼 (wiki/architecture/module-boundaries.md §5.4).
 
 알림 유형(색상)은 예외 분류(`MadoError.notice_type`, `app/common/errors.py`)에 따라 자동으로 결정됩니다.
 사용자 입력 오류와 상태 충돌은 경고(`warning`), 설정 오류와 외부 시스템 실패는 오류(`negative`) 알림으로 표시되며,

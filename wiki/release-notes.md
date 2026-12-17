@@ -28,6 +28,11 @@ Models picked from lists instead of typed: System 1 and System 2 backends and mo
 
 **The System 1 decision LLM is picked the same way.** The `⚡ System 1` box of the `모델` dialog and the add dialog's 결정 LLM section choose the backend, a key from `.env` by variable name (saved as `${VAR}`; `MADO_*` secrets are never offered), and a model from the decision server's live `/v1/models` list (Jev lists `jev-latest` and `jev-preview`), with `✎ 모델 직접 입력` first for versioned names such as `jev-1.13.0`. The plaintext decision key field is gone; an existing plaintext key is kept, not shown. `연결 확인` sends one decision question. The System 2 connection list no longer offers `JEV_API_BASE`/`LAYA_API_BASE`/`DECISION_API_BASE` as OpenAI-compatible servers. Checked on the real page: live Jev list, `연결 확인` answered in 328 ms, and the saved entry held only `${JEV_API_KEY}`. → [Roster Editing §3.3](agents/roster-editing.md#33-the-system-1-decision-llm-jev-laya-typed-backends) · `tests/test_decision_picker.py`
 
+**Code restructuring, and the few things it changed on screen.** Most of the work moved code without changing behaviour, checked each time by recording what leaves the code before and after. The engine's parts, `agents/`, the root of `app/`, `config/schema.py`, `config/editors.py`, `export_mermaid.py` and the expert page were split. Screens no longer touch the database: they go through controllers. A new conversation is made in one place. Module size, function complexity, broad `except` and global config reads are counted and may not grow. What users see:
+- Errors are grouped by who fixes them, and the group decides the answer. A locked persona and a wrong trial template are now yellow warnings (they were red). The REST and MCP APIs answer an LLM or config failure with its sentence and 502 or 500 instead of an unhandled 500, and `GET /api/sessions/{id}/personas` answers a missing conversation with `{"error": …}` and 404 like the other routes.
+- The expert, trial and beginner screens share one way to start, resume, stop and answer a turn. A beginner-screen turn that fails to start no longer leaves the input locked on "토론 준비 중...", a late limit-bar answer on the trial and beginner screens now drops the bar, and every screen releases the stopping state when nothing is running.
+→ [Module Boundaries](architecture/module-boundaries.md) · [ADR-069](../lectures/05-adr/ADR-069-module-boundaries-held-by-tests.md)
+
 ## v2.2
 
 An agent library to copy agents from, carried by both packages, and a window that follows selected agents.
@@ -169,7 +174,7 @@ tested alone. The rules for changing `conf.json` and for locking moved to `Roste
 NiceGUI, and the agent draft and catalog moved below the screens, so the expert page no longer imports the beginner
 pages. The two decisions against this from 2026-10-24 are reversed. A golden master of what the browser receives
 was identical before and after.
-→ [Module Boundaries §6.9](architecture/module-boundaries.md) · [ADR-032](../lectures/05-adr/ADR-032-compose-roster-and-feed.md)
+→ [Module Boundaries §3.2](architecture/module-boundaries.md#32-components-not-mixins) · [ADR-032](../lectures/05-adr/ADR-032-compose-roster-and-feed.md)
 
 **Agents change part of a file with `edit_file` instead of rewriting it.** The standing rule from v1.1.2 says how
 to get a long file out (write the first part, append the rest) and nothing about an existing file, so changing a
@@ -301,7 +306,7 @@ context, announce limits, settle an answer, run a tool round, extend the budget)
 handling in two small classes. Before the change, eight untested branches were pinned by
 `tests/test_speech_edges.py`, and scripted golden-master runs (every message sent to the model, callback,
 checkpoint, event and DB row) came out byte-for-byte identical after it. The names the MADOWarGame driver
-uses did not move. → [Module Boundaries §6.8](architecture/module-boundaries.md) ·
+uses did not move. → [ADR-069](../lectures/05-adr/ADR-069-module-boundaries-held-by-tests.md) ·
 [LLM Integration §2](agents/llm-integration.md)
 
 ## v1.4

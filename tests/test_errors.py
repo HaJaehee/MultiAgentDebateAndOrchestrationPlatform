@@ -1,4 +1,4 @@
-"""도메인 예외 분류 체계 및 응답 매핑 검증 (`app/common/errors.py`, wiki/architecture/module-boundaries.md §6.10).
+"""도메인 예외 분류 체계 및 응답 매핑 검증 (`app/common/errors.py`, wiki/architecture/module-boundaries.md §5.4).
 
 호출부는 구체 예외 대신 상위 분류(`UserInputError` 등)를 포착하므로, 각 예외 클래스가 어느 분류에 속하는지에 따라
 UI와 API의 응답 방식이 결정됩니다. 이 테스트에서는 다음 불변식을 검증합니다:

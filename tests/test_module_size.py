@@ -6,7 +6,7 @@
 `OVERSIZED` 는 `test_layering.KNOWN_VIOLATIONS` 처럼 줄이기만 하는 목록입니다.
 
 - 적힌 파일을 고쳐서 줄 수가 늘었다면, 먼저 그 파일을 나눌 수 있는지 봅니다. 나누지 않기로 했다면 같은 커밋에서
-  숫자를 올리고 커밋 메시지에 이유를 적습니다 (wiki/architecture/module-boundaries.md §6.6).
+  숫자를 올리고 커밋 메시지에 이유를 적습니다 (wiki/architecture/module-boundaries.md §7.2).
 - 줄었다면 숫자를 낮춥니다. `LIMIT` 아래로 내려왔다면 목록에서 지웁니다 — 남겨 두면 이 시험이 실패합니다.
 """
 
@@ -20,7 +20,7 @@ APP = ROOT / "app"
 
 LIMIT = 1000
 
-# 상한을 넘은 채 남겨 둔 파일과 지금의 줄 수. 왜 통째로 두는지는 module-boundaries.md §6.6.
+# 상한을 넘은 채 남겨 둔 파일과 지금의 줄 수. 왜 통째로 두는지는 module-boundaries.md §7.2.
 OVERSIZED: Dict[str, int] = {
     "app/mcp/policy.py": 1063,
     "app/orchestration/speaking/speech.py": 1026,

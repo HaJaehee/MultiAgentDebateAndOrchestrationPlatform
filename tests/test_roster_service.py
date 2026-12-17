@@ -299,7 +299,7 @@ def test_broken_skill_folder_is_an_empty_list(monkeypatch):
 
 
 def test_a_refused_edit_is_a_warning_and_a_failed_write_is_an_error():
-    """사람이 고칠 값(`ConfigEditError`)은 경고, 그 밖의 실패는 오류로 알립니다 (wiki module-boundaries §6.10)."""
+    """사람이 고칠 값(`ConfigEditError`)은 경고, 그 밖의 실패는 오류로 알립니다 (wiki module-boundaries §5.4)."""
     def refused():
         raise ConfigEditError("자기 자신은 자문 대상이 될 수 없습니다.")
 

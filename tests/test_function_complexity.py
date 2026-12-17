@@ -3,7 +3,7 @@
 분기가 많은 함수는 읽기도, 빠짐없이 시험하기도 어렵습니다. 그래서 새 함수는 `LIMIT` 를 넘지 못하고, 이미 넘은
 함수는 `COMPLEX` 에 적힌 값보다 복잡해지지 못합니다. `test_module_size.OVERSIZED` 처럼 줄이기만 하는 목록입니다.
 
-복잡도(CC)는 1 에 다음을 더한 값입니다 (wiki/architecture/module-boundaries.md §6.11 과 같은 셈).
+복잡도(CC)는 1 에 다음을 더한 값입니다 (wiki/architecture/module-boundaries.md §7.3).
 
 - `if`·조건식(`a if c else b`), `for`·`while`, `except`, `with`, 컴프리헨션의 `for` 하나마다 1
 - 불리언 연산(`and`·`or`)은 피연산자 수 − 1
