@@ -274,14 +274,21 @@ ROSTER_MODALITY_NOTE = (
     "파일 도구로 다시 읽도록 할 필요가 없으며, 다른 전문가는 해당 내용을 전달받지 않습니다.)"
 )
 
-ROSTER_SYSTEM1_LABEL = " · ⚡ System 1: judgment only (cannot call tools, run code or write files)"
+ROSTER_SYSTEM1_LABEL = " · ⚡ System 1: fixed verdict only (no tools, no code, no files, no written text)"
 
+# System 1 전문가는 태스크와 상관없이 고정된 세 질문에만 답합니다 (`DecisionCaller.evaluate_specialist_turn`).
+# 태스크 문장은 질문이 되지 않고 맥락으로만 들어가므로, 맞춤 질문(어느 가설·어느 해석)이나 글쓰기를 맡기면 안 됩니다.
 ROSTER_SYSTEM1_NOTE = (
-    "(⚡ System 1 specialists only judge what they are given, in a single pass. They cannot call tools, run code "
-    "or leave files. Assign them judgment tasks only, such as which hypothesis holds, whether the evidence supports "
-    "a conclusion, or whether a criterion is met. Reassign any work that needs execution (installing, running, "
-    "measuring, writing files) to another specialist that has the right tools, and order the work so the System 1 "
-    "specialist judges that result afterwards. If no specialist can do the work, say that it cannot be done.)"
+    "(⚡ System 1 specialists answer the same three fixed questions on every turn, whatever task you give them: "
+    "(1) does the current proposal meet the user's requirements and quality bar — a yes/no probability; "
+    "(2) how complete and safe is it — a 4-level score; (3) what next step to recommend — one of approve, revise, "
+    "re-examine, or adopt an alternative. Your task text only becomes context; it is never asked as a question. "
+    "So they cannot pick between options you name (such as interpretation A or B, or which hypothesis holds), "
+    "judge against a criterion other than the current proposal as a whole, or write anything — no reasons, "
+    "summaries, lists or questions. Assign them only a check of the current proposal, placed after the work it "
+    "should check. Give every other part to a System 2 specialist or do it yourself: execution (installing, running, "
+    "measuring, writing files) to one with the right tools, and choosing between options, explaining reasons or "
+    "drafting questions to one that writes. If no specialist can do the work, say that it cannot be done.)"
 )
 
 

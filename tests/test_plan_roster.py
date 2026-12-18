@@ -73,7 +73,8 @@ def test_system1_specialists_are_listed_as_judge_only_with_reassignment_note():
     assert "sandbox" not in roster, "System 1 전문가는 도구를 부르지 못합니다"
     assert lines[1] == "- critic: Quality Critic (Review) · 도구: 없음", "System 2 전문가 표기는 그대로입니다"
     assert lines[-1] == ROSTER_SYSTEM1_NOTE
-    assert "Reassign" in ROSTER_SYSTEM1_NOTE
+    assert "three fixed questions" in ROSTER_SYSTEM1_NOTE, "고정 질문에만 답한다는 것을 알립니다"
+    assert "cannot pick between options" in ROSTER_SYSTEM1_NOTE, "A/B 고르기를 맡기지 않게 합니다"
 
 
 def test_roster_without_system1_has_no_system1_note():
