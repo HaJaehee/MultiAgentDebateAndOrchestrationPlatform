@@ -8,6 +8,7 @@
 5. **UI 상호작용**: 토론 시작 시 편집창이 비활성화되며, 변경 충돌 발생 시 명확한 안내를 제공해야 합니다.
 """
 
+from datetime import timedelta
 from typing import Any, Dict, List
 
 import pytest
@@ -16,7 +17,7 @@ from sqlalchemy import select
 
 from app.agents.pool import AgentPool
 from app.config import AgentConfig
-from app.database.models import MessageModel, SessionModel, TurnModel
+from app.database.models import LedgerRevisionModel, MessageModel, SessionModel, TurnModel
 from app.database.session import get_session_factory
 from app.orchestration.memory import context_memory as memory
 from app.orchestration.memory import ledger_edit
@@ -377,6 +378,49 @@ async def test_a_fork_at_the_edited_turn_carries_both_the_ledger_and_the_note(tm
 
     assert (await _session_row(fork.session_id)).decision_ledger == FIXED_SAVED
     assert [turns.kind_of(m) for m in await _rows(fork.session_id)].count(turns.KIND_LEDGER_EDIT) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("wall_clock_behind_ms", [0, 3])
+async def test_a_fork_keeps_an_edit_written_in_the_same_clock_tick_as_the_next_turn(tmp_path, wall_clock_behind_ms):
+    """다음 턴의 `started_at`(벽시계)이 장부 편집 메모의 `created_at`(정렬 시각)과 같거나 앞서도 메모와 개정이 남습니다.
+
+    Windows 벽시계는 약 15ms 단위라 같은 값이 되고(0), 정렬 시각은 벽시계보다 몇 ms 앞설 수 있습니다(3).
+    예전에는 둘을 `<` 로 비교해 이 경우 분기에서 메모와 개정이 빠졌습니다 (간헐 실패의 원인).
+    """
+    sid = await _finished_turn()
+    async with get_session_factory(DB_URL)() as db:
+        (await db.get(SessionModel, sid)).workspace_dir = str(tmp_path / "ws")
+        await db.commit()
+    await _set_ledger(sid)
+    await _save(sid, FIXED)
+    async with get_session_factory(DB_URL)() as db:
+        turn_id = (await db.execute(select(TurnModel.id).where(TurnModel.session_id == sid))).scalar_one()
+    await _engine(FakeLLMCaller()).run_turn(session_id=sid, user_prompt="다음 요청")
+
+    async with get_session_factory(DB_URL)() as db:
+        note = next(m for m in (await db.execute(
+            select(MessageModel).where(MessageModel.session_id == sid, MessageModel.turn_id.is_(None))
+        )).scalars() if turns.kind_of(m) == turns.KIND_LEDGER_EDIT)
+        tick = note.created_at - timedelta(milliseconds=wall_clock_behind_ms)
+        next_turn = (await db.execute(
+            select(TurnModel).where(TurnModel.session_id == sid, TurnModel.id != turn_id)
+        )).scalar_one()
+        next_turn.started_at = tick
+        edit = (await db.execute(
+            select(LedgerRevisionModel).where(LedgerRevisionModel.session_id == sid, LedgerRevisionModel.message_id == note.id)
+        )).scalar_one()
+        edit.created_at = tick
+        await db.commit()
+
+    async with get_session_factory(DB_URL)() as db:
+        fork = await fork_session(db, sid, turn_id)
+        kinds = [row.kind for row in (await db.execute(
+            select(LedgerRevisionModel).where(LedgerRevisionModel.session_id == fork.session_id)
+        )).scalars()]
+
+    assert [turns.kind_of(m) for m in await _rows(fork.session_id)].count(turns.KIND_LEDGER_EDIT) == 1
+    assert kinds.count(edit.kind) == 1, "메모가 남으면 그 메모가 알린 장부 개정도 남습니다"
 
 
 @pytest.mark.asyncio

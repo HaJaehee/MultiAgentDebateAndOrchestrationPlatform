@@ -115,7 +115,12 @@ class _ForkPlan:
     turn: TurnModel
     is_latest: bool
     # 다음 턴이 시작되기 전까지가 이 턴의 몫입니다 (산출물은 결론 발언보다 조금 뒤에 기록됩니다). 마지막 턴이면 None.
+    # 벽시계(`utc_now`)로 적는 행(산출물·장부 개정)은 `boundary`(다음 턴의 `started_at`)와 비교합니다.
     boundary: Any
+    # 발언 행의 `created_at` 은 벽시계가 아니라 정렬 시각(`order_time`)이라 벽시계보다 몇 ms 앞설 수 있고, Windows 에서는
+    # 벽시계가 약 15ms 단위로 움직여 같은 값이 되기도 합니다. 그래서 턴 밖 발언(장부 편집 메모 등)은 같은 시계인 다음 턴 첫
+    # 발언의 `created_at` 과 비교합니다 — 정렬 시각은 늘 앞으로만 가므로 먼저 쓴 발언이 늘 작습니다.
+    message_boundary: Any
     kept_turns: List[TurnModel]
     kept_messages: List[MessageModel]
     tool_rows: List[ToolCallRecordModel]
@@ -136,6 +141,9 @@ class _ForkPlan:
     def before_boundary(self, at: Any) -> bool:
         return self.boundary is None or (at is not None and at < self.boundary)
 
+    def before_message_boundary(self, at: Any) -> bool:
+        return self.message_boundary is None or (at is not None and at < self.message_boundary)
+
     def new(self, old_id: Optional[str]) -> Optional[str]:
         """원본 id 의 새 id. 비어 있으면 None (대응표에 없는 id 도 None)."""
         return self.ids.get(old_id) if old_id else None
@@ -146,6 +154,11 @@ async def _rows(db, model: Any, session_id: str, order: Any = None) -> List[Any]
     if order is not None:
         query = query.order_by(order)
     return list((await db.execute(query)).scalars().all())
+
+
+def _first_message_time(messages: List[MessageModel], turn: TurnModel) -> Any:
+    """그 턴 첫 발언의 정렬 시각. 발언이 하나도 없는 턴이면 턴의 `started_at` 으로 갈음합니다."""
+    return next((m.created_at for m in messages if m.turn_id == turn.id), turn.started_at)
 
 
 async def _plan_fork(db, source_session_id: str, turn_id: str) -> _ForkPlan:
@@ -161,16 +174,19 @@ async def _plan_fork(db, source_session_id: str, turn_id: str) -> _ForkPlan:
     if turn.status in TURN_UNFINISHED:
         raise ForkError("진행 중이거나 비정상 종료된 턴에서는 세션을 분기할 수 없습니다. 턴 완료 후 다시 시도해 주세요.")
     is_latest = cut == len(turns) - 1
+    messages = await _rows(db, MessageModel, source_session_id, MessageModel.created_at)
+    next_turn = None if is_latest else turns[cut + 1]
     plan = _ForkPlan(
         source=source, turn=turn, is_latest=is_latest,
-        boundary=None if is_latest else turns[cut + 1].started_at,
+        boundary=None if next_turn is None else next_turn.started_at,
+        message_boundary=None if next_turn is None else _first_message_time(messages, next_turn),
         kept_turns=turns[:cut + 1], kept_messages=[], tool_rows=[], ids={},
     )
     kept_turn_ids = plan.kept_turn_ids
     plan.kept_messages = [
-        m for m in await _rows(db, MessageModel, source_session_id, MessageModel.created_at)
+        m for m in messages
         if (m.turn_id in kept_turn_ids)
-        or (m.turn_id is None and plan.before_boundary(m.created_at)
+        or (m.turn_id is None and plan.before_message_boundary(m.created_at)
             # 작업 공간 롤백 메모는 원본 작업 공간의 내역이므로 분기 세션에는 계승하지 않습니다.
             and not (m.turn_meta or {}).get("reverted_turn"))
     ]
@@ -282,15 +298,22 @@ def _copy_tool_rows(db, plan: _ForkPlan) -> None:
 async def _copy_ledger_revisions(db, plan: _ForkPlan) -> None:
     """결정 장부 개정 이력 (ADR-051). 메시지와 같은 분기 경계로 고릅니다.
 
-    남는 턴의 것이라도 분기 시점 뒤에 다시 실행해 고친 장부(`retry`)는 뺍니다. 쟁점 번호는 그대로라 새 세션에서도
-    번호가 이어집니다.
+    남는 턴의 것이라도 분기 시점 뒤에 다시 실행해 고친 장부(`retry`)는 뺍니다. 턴 밖의 개정(직접 수정)은 그 개정을
+    알린 발언이 남을 때만 남깁니다 — 시각으로 따로 가르면 벽시계 해상도 때문에 메모와 개정이 갈라질 수 있습니다.
+    쟁점 번호는 그대로라 새 세션에서도 번호가 이어집니다.
     """
     kept_turn_ids = plan.kept_turn_ids
+    kept_message_ids = plan.kept_message_ids
     for row in await _rows(db, LedgerRevisionModel, plan.source.id, LedgerRevisionModel.seq):
         if row.turn_id in kept_turn_ids:
             if row.kind == ledger_history.KIND_RETRY and not plan.before_boundary(row.created_at):
                 continue
-        elif row.turn_id is not None or not plan.before_boundary(row.created_at):
+        elif row.turn_id is not None:
+            continue
+        elif row.message_id is not None:
+            if row.message_id not in kept_message_ids:
+                continue
+        elif not plan.before_boundary(row.created_at):
             continue
         fields = _columns(row)
         fields.update(
