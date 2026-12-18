@@ -25,7 +25,6 @@ from app.config import (
     remove_tool_security_rule_from_conf_file,
     replace_tool_security_rule_in_conf_file,
 )
-from app.config import loader
 from app.database.models import Base, SessionModel, ToolCallRecordModel
 from app.common.errors import UserInputError
 from app.services import roster_reads
@@ -40,7 +39,7 @@ from tests.test_tool_security_gate import _agent, _manager
 
 
 @pytest.fixture
-def conf(tmp_path, monkeypatch):
+def conf(tmp_path):
     path = tmp_path / "conf.json"
     path.write_text(json.dumps({
         "llm": {"model": "openai/gpt-4o", "api_key": "sk-test"},
@@ -49,9 +48,8 @@ def conf(tmp_path, monkeypatch):
         "tool_security": {"ask": ["mcp(git/git_checkout)"], "allow": ["net(a.com)", "net(b.com)"]},
     }, ensure_ascii=False), encoding="utf-8")
     get_config(reload=True, config_path=path)
+    # 테스트 뒤 전역 설정·풀은 conftest 의 `_restore_global_config` 가 되돌립니다.
     yield path
-    # 다른 시험이 이 임시 파일을 읽지 않도록 전역 설정을 비웁니다.
-    monkeypatch.setattr(loader, "_config", None)
 
 
 @pytest_asyncio.fixture

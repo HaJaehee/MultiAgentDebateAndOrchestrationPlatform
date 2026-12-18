@@ -169,6 +169,23 @@ def _never_touch_the_real_database():
 
 
 @pytest.fixture(autouse=True)
+def _restore_global_config():
+    """전역 설정(`loader._config`·`_config_path`)과 에이전트 풀(`_agent_pool`)을 테스트 전 값으로 되돌립니다.
+
+    임시 conf.json 을 읽는 테스트가 셋 중 하나라도 되돌리지 않으면, 뒤 테스트가 그 임시 설정의 에이전트로
+    돕니다 (예: `coder` 가 없는 설정이 남아 단일 에이전트 채팅에서 오케스트레이터가 답하던 순서 의존 실패).
+    teardown 에서 `monkeypatch.setattr(loader, "_config", None)` 을 부르는 것도 안 됩니다 — monkeypatch 가
+    그 순간의 값(임시 설정)을 원래 값으로 기록해 두었다가 자기 정리 단계에서 되살립니다.
+    """
+    from app.agents import pool as agent_pool_module
+    from app.config import loader
+
+    saved = (loader._config, loader._config_path, agent_pool_module._agent_pool)  # noqa: SLF001
+    yield
+    loader._config, loader._config_path, agent_pool_module._agent_pool = saved  # noqa: SLF001
+
+
+@pytest.fixture(autouse=True)
 def _fresh_runtime_pool():
     """테스트마다 빈 풀에서 시작합니다.
 

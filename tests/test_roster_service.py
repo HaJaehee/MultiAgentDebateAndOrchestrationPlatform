@@ -71,11 +71,8 @@ def conf(tmp_path, monkeypatch):
     path.write_text(json.dumps(SAMPLE, ensure_ascii=False), encoding="utf-8")
     get_config(reload=True, config_path=path)
     monkeypatch.setattr(pool_module, "_agent_pool", None)
+    # 테스트 뒤 전역 설정·풀은 conftest 의 `_restore_global_config` 가 되돌립니다.
     yield path
-    # 다른 시험이 이 임시 파일을 읽지 않도록 전역 설정을 비웁니다.
-    from app.config import loader
-
-    monkeypatch.setattr(loader, "_config", None)
 
 
 @pytest.fixture
