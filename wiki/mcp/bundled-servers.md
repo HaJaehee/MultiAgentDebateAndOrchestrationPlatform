@@ -15,6 +15,7 @@ The platform comes pre-configured with a suite of official and open-source MCP s
 | `sequential_thinking` | Node.js | `@modelcontextprotocol/server-sequential-thinking`| 1 | *Disabled* | Step-by-step reasoning (used only when `mode = "mcp"`). |
 | `fetch` | Python | `mcp-server-fetch` (pip package) | 1 | *Disabled* | Web URL to Markdown extractor. **Keep disabled in air-gaps.** |
 | `kb` | Python | this repository ([`mcp_servers/anythingllm_kb/`](file:///d:/MultiAgentDebateOrchestration/mcp_servers/anythingllm_kb/server.py)) | 2 | *Disabled* | Document search in an AnythingLLM workspace: source chunks with title, source and score. |
+| `web_search` | Python | this repository ([`mcp_servers/ddg_search/`](file:///d:/MultiAgentDebateOrchestration/mcp_servers/ddg_search/server.py)) launching `duckduckgo-mcp-server[browser]<0.7` | 2 | *Not in the default config* | DuckDuckGo web search and page fetch. **Do not use in air-gaps.** |
 
 ---
 
@@ -133,6 +134,25 @@ The platform comes pre-configured with a suite of official and open-source MCP s
   runs against a fake AnythingLLM (a standard-library HTTP server with the same routes, shapes and refusal
   texts), directly, over stdio through `MCPManager`, through `ToolGate` with nobody to ask, and through the
   real tool loop with a scripted `complete_request`.
+
+### 2.6. DuckDuckGo Web Search (`web_search`)
+- **Source**: [`mcp_servers/ddg_search/server.py`](file:///d:/MultiAgentDebateOrchestration/mcp_servers/ddg_search/server.py),
+  a launcher for the PyPI package `duckduckgo-mcp-server` (0.6.x; 0.7 needs `mcp` 2.x, which breaks `git`, `fetch`
+  and the sandbox). The offline bundle collects `duckduckgo-mcp-server[browser]<0.7`; `[browser]` brings `curl_cffi`.
+- **Why a launcher**: html.duckduckgo.com answers clients whose TLS fingerprint it distrusts with HTTP 202 and an
+  empty "anomaly" page, so the package replies "No results were found". The package's retry impersonates
+  `chrome131`, hard-coded. On 2026-12-19 DuckDuckGo blocked the chrome and chrome131 profiles and passed `safari`
+  (HTTP 200, 10 results, on both the html and lite endpoints). The launcher replaces `curl_cffi.requests.AsyncSession`
+  with a subclass that always passes its own `impersonate` value, then calls the package's `main()`. The package
+  file is untouched, so reinstalling keeps the behaviour. No browser runs: curl only mimics the TLS handshake,
+  HTTP/2 settings and header order. A JavaScript challenge or an IP block would defeat it.
+- **Settings** (in the `env` block): `DDG_IMPERSONATE` (default `safari`), `DDG_SEARCH_BACKEND` (default `curl`, so
+  no request is wasted on the blocked httpx path; `auto` or `httpx` restore the package's behaviour). Other `DDG_*`
+  variables go to the package. Without `curl_cffi` the launcher warns on stderr and uses `httpx`.
+- **Config**: `conf.example.json` lists it only as an example under `// web_search (예시)`; add it to `mcp_servers`
+  to use it.
+- **Tests**: [tests/test_ddg_search_launcher.py](file:///d:/MultiAgentDebateOrchestration/tests/test_ddg_search_launcher.py)
+  checks the session swap, the environment overrides and the fallback with fake modules (no network).
 
 ---
 

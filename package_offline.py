@@ -11,7 +11,7 @@
     ├── python_runtime/      포터블 CPython
     ├── node_runtime/        node.exe (MCP 공식 Node 서버 구동용, npm 미포함)
     ├── mcp_node/            filesystem / memory / sequential-thinking MCP 서버
-    ├── mcp_servers/         내장 MCP 서버 (memory_scoped: 세션별 지식 그래프, anythingllm_kb: 문서 검색)
+    ├── mcp_servers/         내장 MCP 서버 (memory_scoped: 세션별 지식 그래프, anythingllm_kb: 문서 검색, ddg_search: 웹 검색)
     ├── mcp_sandbox/         AirgappedPySandbox (Python 코드 실행 MCP 서버)
     ├── trial_templates/     체험 서버의 공식 템플릿 (trial.templates_dir)
     ├── skills/              기본 스킬 디렉터리 (skills.dir)
@@ -86,10 +86,14 @@ NODE_REQUIRED_FILES = [
 # 설치해도 그대로 재배치됩니다. 목록과 버전 범위(2.0 계열 제외)는 `setup_mcp.py` 에 있습니다 —
 # 그 파일은 설치본에 실려 가고 이 파일은 그렇지 않으므로, 이쪽이 가져다 씁니다.
 
-# 공식 레퍼런스 MCP 서버 중 Python 구현. 기존 wheel 파이프라인에 그대로 얹힙니다.
+# wheel 파이프라인에 얹는 Python MCP 서버. fetch·git 은 공식 레퍼런스 서버이고, DuckDuckGo 검색은
+# 내장 실행기 mcp_servers/ddg_search 가 띄웁니다. [browser] 는 curl_cffi 를 함께 받습니다 — 실행기가 이것으로
+# Safari 의 TLS 지문을 흉내 내야 DuckDuckGo 가 빈 결과(HTTP 202)를 주지 않습니다. 0.7 부터는 mcp 2.x 를
+# 요구하므로 0.6 계열에 묶습니다 (PIP_CONSTRAINTS 의 mcp<2 와도 충돌합니다).
 PYTHON_MCP_PACKAGES = [
     "mcp-server-fetch",
     "mcp-server-git",
+    "duckduckgo-mcp-server[browser]<0.7",
 ]
 
 # Python 코드 실행 샌드박스 MCP 서버.
@@ -111,6 +115,8 @@ REQUIRED_IMPORTS = [
     ("mcp", "MCP 클라이언트"),
     ("mcp.server.fastmcp", "샌드박스 MCP 서버 (mcp 2.x 에서는 제거됨 → mcp<2 필요)"),
     ("mcp_server_git", "git MCP 서버"),
+    ("duckduckgo_mcp_server.server", "DuckDuckGo 웹 검색 MCP 서버"),
+    ("curl_cffi", "DuckDuckGo 검색의 브라우저 TLS 흉내 (duckduckgo-mcp-server[browser])"),
     ("jupyter_client", "샌드박스 커널"),
     ("ipykernel", "샌드박스 커널"),
 ]
@@ -178,7 +184,7 @@ def stage_sources() -> None:
     shutil.copytree(ROOT_DIR / "app", staging_app, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
 
     # 내장 MCP 서버 소스. memory 포크 실행 사본(mcp_node/memory-scoped.mjs)은 앱 구동 시
-    # mcp_node/ 로 복사되며, anythingllm_kb 는 이 경로에서 직접 실행됩니다.
+    # mcp_node/ 로 복사되며, anythingllm_kb·ddg_search 는 이 경로에서 직접 실행됩니다.
     staging_forks = STAGING_DIR / "mcp_servers"
     if (ROOT_DIR / "mcp_servers").is_dir():
         if staging_forks.exists():
@@ -439,7 +445,7 @@ def collect_wheels(sandbox_source: Path | None) -> None:
         )
 
     pip_download(["-r", str(ROOT_DIR / "requirements.txt")], "애플리케이션 의존성")
-    pip_download(PYTHON_MCP_PACKAGES, "공식 Python MCP 서버 (fetch / git)")
+    pip_download(PYTHON_MCP_PACKAGES, "Python MCP 서버 (fetch / git / DuckDuckGo 검색)")
 
     if sandbox_source is not None:
         req = sandbox_source / "requirements-server.txt"
@@ -911,17 +917,17 @@ def write_launchers(has_node: bool, has_sandbox: bool, target_dir: Optional[Path
         "echo [*] wheels 디렉토리의 오프라인 패키지를 설치합니다...\r\n"
         "\"%TARGET_PY%\" -m pip install --no-index --find-links=.\\wheels %PIP_C% "
         "--upgrade --no-warn-script-location -r requirements.txt\r\n"
-        "echo [*] MCP 서버 패키지(fetch / git / 샌드박스 커널)를 설치합니다...\r\n"
+        "echo [*] MCP 서버 패키지(fetch / git / DuckDuckGo 검색 / 샌드박스 커널)를 설치합니다...\r\n"
         "\"%TARGET_PY%\" -m pip install --no-index --find-links=.\\wheels %PIP_C% "
         "--upgrade --no-warn-script-location "
-        "mcp-server-fetch mcp-server-git jupyter_client ipykernel\r\n"
+        "mcp-server-fetch mcp-server-git \"duckduckgo-mcp-server[browser]<0.7\" jupyter_client ipykernel\r\n"
         "if exist \"%~dp0mcp_sandbox\\requirements-kernel.txt\" (\r\n"
         "    echo [*] 샌드박스 커널 필수 라이브러리를 설치합니다...\r\n"
         "    \"%TARGET_PY%\" -m pip install --no-index --find-links=.\\wheels %PIP_C% "
         "--upgrade --no-warn-script-location -r \"%~dp0mcp_sandbox\\requirements-kernel.txt\"\r\n"
         ")\r\n\r\n"
         "echo [*] 필수 모듈 검증...\r\n"
-        "\"%TARGET_PY%\" -c \"import nicegui, litellm, mcp.server.fastmcp, mcp_server_git, "
+        "\"%TARGET_PY%\" -c \"import nicegui, litellm, mcp.server.fastmcp, mcp_server_git, duckduckgo_mcp_server, curl_cffi, "
         "jupyter_client, ipykernel; print('  전부 정상')\"\r\n"
         "if errorlevel 1 echo [!] 위에 표시된 모듈이 빠져 있습니다. 해당 MCP 서버가 동작하지 않습니다.\r\n"
         "echo.\r\n"
@@ -974,7 +980,9 @@ def write_launchers(has_node: bool, has_sandbox: bool, target_dir: Optional[Path
         + node_line
         + sandbox_line
         + "- `wheels/` 에 포함된 `mcp-server-git` : 산출물 버전 관리 (기본 활성)\r\n"
-        "- `wheels/` 에 포함된 `mcp-server-fetch` : URL 조회 (기본 **비활성** — 폐쇄망에서는 켜지 마세요)\r\n\r\n"
+        "- `wheels/` 에 포함된 `mcp-server-fetch` : URL 조회 (기본 **비활성** — 폐쇄망에서는 켜지 마세요)\r\n"
+        "- `mcp_servers/ddg_search` + `wheels/` 의 `duckduckgo-mcp-server[browser]` : DuckDuckGo 웹 검색 "
+        "(conf.json 에 직접 추가 — 폐쇄망에서는 쓰지 마세요)\r\n\r\n"
         "### 런타임에 모듈이 빠졌을 때\r\n"
         "`No module named mcp_server_git` / `No module named 'mcp.server.fastmcp'` 처럼 모듈이 없다는 "
         "로그가 보이면, 번들 런타임에 의존성이 설치되지 않은 것입니다. 아래를 실행하세요.\r\n"

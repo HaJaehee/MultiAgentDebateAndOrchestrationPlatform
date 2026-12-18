@@ -46,6 +46,7 @@ MCPManager  (프로세스 전역 싱글턴)
 | `sequential_thinking` | Node.js (공식) | 1 | 단계적 심층 추론 도구 (`mcp` 추론 모드에서 사용) |
 | `fetch` | Python | 1 | 외부 URL 웹페이지 내용 마크다운 변환 (**폐쇄망 환경에서는 비활성화 권장**) |
 | `kb` | Python (**내장 서버**) | 2 | AnythingLLM 작업 공간의 문서 검색. 원문 청크와 근거 출처 제공 (기본 비활성) |
+| `web_search` | Python (**내장 실행기**) | 2 | DuckDuckGo 웹 검색. 번들에 설치되어 있으나 기본 설정에는 없음 — `conf.example.json` 의 예시를 `mcp_servers` 에 추가 (**폐쇄망에서는 쓰지 마세요**) |
 
 ### 공식 Memory 서버를 포크(Fork)하여 개선한 이유
 
