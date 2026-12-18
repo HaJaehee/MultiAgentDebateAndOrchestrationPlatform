@@ -345,9 +345,9 @@ async def test_the_ledger_prompt_sees_the_previous_ledger_and_only_new_speeches(
     await engine.run_turn(session_id=sid, user_prompt="설계해줘")
 
     first, second = llm.ledger_calls()
-    assert "(아직 없음)" in first[0]["content"]
+    assert "(none yet)" in first[0]["content"]
     assert LEDGER_REPLY.strip() in second[0]["content"], "두 번째 갱신은 이전 장부 위에 씁니다"
-    new_part = second[0]["content"].split("[새로 나온 발언")[1]
+    new_part = second[0]["content"].split("[New speeches")[1]
     assert new_part.count("1라운드 아키텍트 발언") == 1, "2라운드 발언만 새로 들어가야 합니다"
     assert "· Round 2" in new_part and "· Round 1" not in new_part
 
@@ -384,7 +384,7 @@ async def test_an_aborted_turn_does_not_leave_its_ledger_behind():
     """긴급 종료는 턴의 발언을 지웁니다. 그 발언을 반영한 장부가 남으면 없던 결정이 남습니다."""
     class AbortAtSynthesis(FakeLLMCaller):
         async def call_agent(self, agent, messages, *args, **kwargs):
-            if "최종 합의 보고서" in messages[-1]["content"]:
+            if "final consensus report" in messages[-1]["content"]:
                 raise asyncio.CancelledError()
             return await super().call_agent(agent, messages, *args, **kwargs)
 
@@ -408,7 +408,7 @@ async def test_a_ledger_whose_anchor_is_gone_does_not_replay_the_whole_history()
     await engine.run_turn(session_id=sid, user_prompt="둘째 턴")
 
     (only,) = llm.ledger_calls()
-    assert "첫 턴" not in only[0]["content"].split("[새로 나온 발언")[1]
+    assert "첫 턴" not in only[0]["content"].split("[New speeches")[1]
 
 
 @pytest.mark.asyncio

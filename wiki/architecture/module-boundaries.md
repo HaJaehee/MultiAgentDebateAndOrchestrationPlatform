@@ -428,7 +428,7 @@ Last checked against MADOWarGame commit `d6bb4bd`.
 | The staff's scale question: `DecisionCaller().evaluate`, `DecisionQuestion`, `DecisionResponse` | `agents/llm/decision.py` |
 | Branch games: `fork_session(db, session_id, turn_id)`, `compare_url` | `services/session_fork.py`, `common/routes.py` |
 | Starting MADO: `app.main.server` and its lifespan, `start()` with `--config --host --port --no-reload`; the event name `message_added` | `main.py`, `common/events.py` |
-| **Text and screen shape**: the synthesis prompt contains "최종 합의 보고서" (the fake LLM recognises the synthesis step by it); the selected sidebar card is a `ui.card` with `border-indigo-400` around a `ui.label` holding the title (`HostedMado._follow` clicks it, and stops following without an error if it is not found) | `phases/synthesis.py`, `ui/components/sidebar.py` |
+| **Text and screen shape**: the synthesis prompt contains "final consensus report" (the fake LLM recognises the synthesis step by it; it was "최종 합의 보고서" before 2026-12-19, and the driver's `fake_brain.py` must follow); the selected sidebar card is a `ui.card` with `border-indigo-400` around a `ui.label` holding the title (`HostedMado._follow` clicks it, and stops following without an error if it is not found) | `phases/synthesis.py`, `ui/components/sidebar.py` |
 
 A module in this table moves only together with a patch to the driver, tested against the driver's own tests (§5.1).
 

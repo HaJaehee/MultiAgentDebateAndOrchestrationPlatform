@@ -61,9 +61,9 @@ class PlanLLM(FakeLLMCaller):
         last = messages[-1]["content"] if messages else ""
         if plan_gate.TASKS_MARKER in last:
             return self.tasks_reply
-        if "[유저의 계획 수정 요청]" in last:
+        if "[User's revision request for the plan]" in last:
             return SECOND_PLAN
-        if agent.key == "orchestrator" and "발언 지침을 작성하세요" in last:
+        if agent.key == "orchestrator" and "speaking instructions for each specialist" in last:
             return FIRST_PLAN
         return super()._reply_for(agent, messages)
 
@@ -72,7 +72,7 @@ class PlanLLM(FakeLLMCaller):
         last = messages[-1]["content"] if messages else ""
         if self.fail_tasks and plan_gate.TASKS_MARKER in last:
             raise LLMUnavailableError(agent, "APIConnectionError: 500")
-        if self.fail_replan and "[유저의 계획 수정 요청]" in last:
+        if self.fail_replan and "[User's revision request for the plan]" in last:
             raise LLMUnavailableError(agent, "APIConnectionError: 500")
         return await super().call_agent(agent, messages, *args, **kwargs)
 
@@ -228,12 +228,12 @@ async def test_the_synthesis_checks_each_approved_task_against_what_was_recorded
     llm, control = PlanLLM(fail_keys=["critic"]), TurnControl()
     state, _ = await _turn(llm, control, [_approve])
 
-    synthesis = llm.prompts("orchestrator", "최종 합의 보고서")[0][-1]["content"]
-    assert "[유저가 승인한 태스크와 기록]" in synthesis
-    assert "1. System Architect: 캐시 스키마를 설계한다 | 완료 기준: 스키마 표가 있다 | 기록: 발언 1회" in synthesis
-    assert "3. Quality Critic: 설계와 구현을 검토한다 | 기록: 응답 실패 — 발언 없음" in synthesis
-    assert "다음 세 가지만 쓰세요" in synthesis
-    assert "3. **태스크별 완료 확인**" in synthesis
+    synthesis = llm.prompts("orchestrator", "final consensus report")[0][-1]["content"]
+    assert "[Tasks approved by the user, with the record]" in synthesis
+    assert "1. System Architect: 캐시 스키마를 설계한다 | done when: 스키마 표가 있다 | record: spoke 1 time" in synthesis
+    assert "3. Quality Critic: 설계와 구현을 검토한다 | record: failed to respond — no speech" in synthesis
+    assert "Write only these three things" in synthesis
+    assert "3. **Per-task completion check**" in synthesis
     assert state.failed_agent_keys == ["critic"]
 
 
@@ -244,9 +244,9 @@ async def test_a_turn_without_approval_keeps_the_old_synthesis_prompt():
     sid = await _make_session()
     await _engine(llm_caller=llm).run_turn(session_id=sid, user_prompt=REQUEST)
 
-    synthesis = llm.prompts("orchestrator", "최종 합의 보고서")[0][-1]["content"]
-    assert "다음 두 가지만 쓰세요" in synthesis
-    assert "태스크별 완료 확인" not in synthesis
+    synthesis = llm.prompts("orchestrator", "final consensus report")[0][-1]["content"]
+    assert "Write only these two things" in synthesis
+    assert "Per-task completion check" not in synthesis
     assert "[유저가 승인한" not in _text(llm.prompts("coder")[0])
     assert llm.count(plan_gate.TASKS_MARKER) == 0, "승인이 없으면 분담표도 묻지 않습니다"
 
@@ -257,7 +257,7 @@ async def test_routing_calls_see_the_approved_tasks(plan_approval):
     llm, control = PlanLLM(), TurnControl()
     await _turn(llm, control, [_approve], strategy="orchestrator_led")
 
-    nomination = llm.prompts("orchestrator", "[이번 라운드에 부를 수 있는 에이전트]")[0][-1]["content"]
+    nomination = llm.prompts("orchestrator", "[Agents you can call this round]")[0][-1]["content"]
     assert plan_gate.ROUTING_TASKS_HEADING in nomination
     assert "- Senior Engineer (Implementation): 캐시 계층을 구현한다" in nomination
 
@@ -295,9 +295,9 @@ async def test_a_revision_request_makes_the_orchestrator_rewrite_the_plan(plan_a
         "- Senior Engineer 완료 기준: 테스트가 통과한다"
     )
     # 오케스트레이터는 앞의 계획과 요청을 함께 받아 다시 씁니다.
-    replan = llm.prompts("orchestrator", "[유저의 계획 수정 요청]")[0][-1]["content"]
+    replan = llm.prompts("orchestrator", "[User's revision request for the plan]")[0][-1]["content"]
     assert FIRST_PLAN in replan and "API 부터 정해 주세요." in replan
-    assert "[이번 토론 참여 전문가]" in replan
+    assert "[Specialists in this debate]" in replan
 
     # 두 번째 카드는 다시 쓴 계획의 것입니다.
     assert cards[0]["plan_id"] != cards[1]["plan_id"]
@@ -411,7 +411,7 @@ async def test_continuing_a_parked_turn_asks_again_with_the_same_plan(plan_appro
     request = await _card(control, task)
     assert request.payload["tasks"][1]["task"] == "캐시 계층을 구현한다"
     assert llm.count(plan_gate.TASKS_MARKER) == 1, "받아 둔 분담표를 다시 묻지 않습니다"
-    assert llm.count("발언 지침을 작성하세요") == 1, "계획도 다시 쓰지 않습니다"
+    assert llm.count("speaking instructions for each specialist") == 1, "계획도 다시 쓰지 않습니다"
     _approve(control, request)
     state = await task
 
@@ -478,7 +478,7 @@ async def test_a_revision_request_left_unanswered_is_rewritten_first(plan_approv
     again = asyncio.ensure_future(engine.resume_turn(sid, turn.id, "continue", control=resumed))
     card = await _card(resumed, again)
 
-    assert "API 부터 정해 주세요." in llm.prompts("orchestrator", "[유저의 계획 수정 요청]")[0][-1]["content"]
+    assert "API 부터 정해 주세요." in llm.prompts("orchestrator", "[User's revision request for the plan]")[0][-1]["content"]
     assert card.payload["revision"] == 1
     _approve(resumed, card)
     state = await again
@@ -516,7 +516,7 @@ async def test_a_failed_plan_is_not_put_up_for_approval(plan_approval):
 
     class NoPlan(PlanLLM):
         async def call_agent(self, agent, messages, *args, **kwargs):
-            if agent.key == "orchestrator" and "발언 지침을 작성하세요" in messages[-1]["content"]:
+            if agent.key == "orchestrator" and "speaking instructions for each specialist" in messages[-1]["content"]:
                 self.calls.append(agent.key)
                 raise LLMUnavailableError(agent, "APIConnectionError: 500")
             return await super().call_agent(agent, messages, *args, **kwargs)

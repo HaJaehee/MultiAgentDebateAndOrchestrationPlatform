@@ -33,6 +33,7 @@ from app.orchestration.artifacts import (
     synthesis_has_content,
 )
 from app.orchestration.phases.base import PhaseExecutor
+from app.orchestration.prompt_language import REPLY_IN_USER_LANGUAGE
 from app.orchestration.state import ArtifactItem, DebateMessage, DebateState
 from app.common.timestamps import report_completed_line, to_local
 
@@ -446,9 +447,9 @@ class SynthesisPhaseExecutor(PhaseExecutor):
         notice = context_trim_notice(dropped, memory_tool)
         if memory_tool:
             notice += (
-                f"\n[생략된 초반 라운드가 결론에 필요하면 `{memory_tool}` 로 "
-                f"이 대화의 그래프를 찾아보세요 — 토론 중에 에이전트들이 "
-                f"핵심을 그곳에 남겼을 수 있습니다.]"
+                f"\n[If the conclusion needs the early rounds that were left out, search this "
+                f"conversation's graph with `{memory_tool}` — the agents may have left the key points "
+                f"there during the debate.]"
             )
         return notice
 
@@ -557,20 +558,20 @@ class SynthesisPhaseExecutor(PhaseExecutor):
     ) -> List[str]:
         """문법 오류가 발생한 다이어그램만 취합하여 수정을 요청하고, 보정된 다이어그램 블록을 순서대로 반환합니다."""
         parts = [
-            "방금 작성한 보고서의 Mermaid 다이어그램이 문법 오류로 렌더링되지 않습니다.",
+            "The Mermaid diagrams in the report you just wrote do not render because of syntax errors.",
             "",
-            f"아래 {len(broken)}개를 고쳐서 다시 주세요. **다이어그램만** 주면 됩니다 — "
-            "보고서 본문은 다시 쓰지 마세요.",
+            f"Fix the {len(broken)} below and send them again. Send **only the diagrams** — "
+            "do not rewrite the report body.",
             "",
         ]
         for order, (_index, block, issues) in enumerate(broken, start=1):
             parts += [
-                f"### 다이어그램 {order}",
+                f"### Diagram {order}",
                 "",
-                "렌더러가 지적한 곳:",
+                "What the renderer reported:",
                 format_issues(issues),
                 "",
-                "원본:",
+                "Original:",
                 "```mermaid",
                 block["code"],
                 "```",
@@ -579,20 +580,21 @@ class SynthesisPhaseExecutor(PhaseExecutor):
         parts += [
             "---",
             "",
-            f"고친 다이어그램 {len(broken)}개를 **같은 순서로**, 각각 ```mermaid 코드 블록"
-            " 하나씩으로 출력하세요. 다른 설명은 붙이지 마세요.",
+            f"Output the {len(broken)} fixed diagrams **in the same order**, each as its own ```mermaid code "
+            "block. Add no other explanation.",
             "",
-            "지킬 것:",
-            '- 라벨에 괄호·따옴표·특수문자가 있으면 큰따옴표로 감싸세요: `A["결제 (PG)"]`',
-            "- `end` 는 예약어입니다. 노드 이름으로 쓰지 마세요 (`END` 는 됩니다).",
-            "- `subgraph` 는 반드시 `end` 로 닫으세요.",
-            "- 첫 줄은 `graph TD` 처럼 다이어그램 종류 선언이어야 합니다.",
-            "- **의미는 바꾸지 마세요.** 노드와 관계는 그대로 두고 문법만 고치세요.",
+            "Rules:",
+            '- Wrap a label in double quotes if it has parentheses, quotes or special characters: `A["Payment (PG)"]`',
+            "- `end` is a reserved word. Do not use it as a node name (`END` is fine).",
+            "- Always close a `subgraph` with `end`.",
+            "- The first line must declare the diagram type, such as `graph TD`.",
+            "- **Do not change the meaning.** Keep the nodes and relations; fix only the syntax.",
+            "- Keep the label text in its original language.",
         ]
         if attempt > 1:
             parts.append(
-                f"- 이번이 {attempt}번째 시도입니다. 앞서 고친 것도 같은 이유로 실패했으니, "
-                f"의심스러운 라벨은 전부 큰따옴표로 감싸세요."
+                f"- This is attempt {attempt}. Earlier fixes failed for the same reason, so wrap every "
+                f"doubtful label in double quotes."
             )
 
         content, _ = await self.ctx.llm_caller.call_agent(
@@ -868,24 +870,25 @@ def _early_stop_note(state: DebateState) -> str:
     if state.stopped_early:
         if state.interrupted:
             why = (
-                "서버가 다시 시작되어 토론이 예정보다 일찍 끊겼고, 유저가 지금까지의 논의로 "
-                "결론을 내도록 골랐습니다"
+                "The server restarted and cut the debate short, and the user chose to conclude from the "
+                "discussion so far"
             )
         elif state.budget_stopped:
-            why = "이번 턴의 토큰 예산을 다 써서 예정된 라운드보다 일찍 토론을 마쳤습니다"
+            why = "This turn's token budget ran out, so the debate ended before the planned rounds"
         else:
-            why = "유저가 예정된 라운드보다 일찍 토론을 정지시켰습니다"
+            why = "The user stopped the debate before the planned rounds"
         return (
-            f"\n[주의] {why} "
-            f"(진행: {state.current_round}/{state.max_rounds} 라운드). 남은 라운드에서 "
-            f"나왔을 의견을 추측해 채우지 말고, 지금까지 오간 논의만으로 정리하되 "
-            f"아직 검토되지 못한 쟁점을 보고서에 명시하세요.\n"
+            f"\n[Caution] {why} "
+            f"(progress: round {state.current_round}/{state.max_rounds}). Do not guess what the remaining "
+            f"rounds would have said. Conclude from the discussion so far only, and state in the report "
+            f"which issues were not yet reviewed.\n"
         )
     if state.converged_round is not None:
         return (
-            f"\n[참고] Round {state.converged_round} 에서 결정 장부가 수렴해(미해결 쟁점 없음, 새 결정 없음) "
-            f"남은 라운드를 건너뛰었습니다 (진행: {state.current_round}/{state.max_rounds} 라운드). "
-            f"미완료 중단이 아니라 상호 합의에 도달한 것이므로 이를 반영하여 최종 결론을 정리하세요.\n"
+            f"\n[Note] The decision ledger converged in Round {state.converged_round} (no open issues, no new "
+            f"decisions), so the remaining rounds were skipped (progress: round "
+            f"{state.current_round}/{state.max_rounds}). This is mutual agreement, not an unfinished stop; "
+            f"write the final conclusion accordingly.\n"
         )
     return ""
 
@@ -895,9 +898,9 @@ def _missing_note(state: DebateState) -> str:
     if not state.failed_agent_keys:
         return ""
     return (
-        f"\n[주의] 다음 에이전트는 LLM 연결 실패로 이번 토론에서 발언하지 못했습니다: "
-        f"{', '.join(state.failed_agent_keys)}. 이들의 의견을 추측해서 채우지 말고, "
-        f"보고서에 누락 사실을 명시하세요.\n"
+        f"\n[Caution] These agents could not speak in this debate because their LLM connection failed: "
+        f"{', '.join(state.failed_agent_keys)}. Do not guess their views; state in the report that they are "
+        f"missing.\n"
     )
 
 
@@ -925,17 +928,18 @@ def _synthesis_request(state: DebateState, record_text: str, summary: str, trans
         f"{_early_stop_note(state)}"
         f"{_missing_note(state)}"
         f"{completion}\n"
-        f"수석 오케스트레이터로서 토론을 종합해 최종 합의 보고서를 작성하세요. "
-        f"이 보고서가 맡는 것은 **결론과 종합 다이어그램까지**입니다.\n"
-        f"다음 {'세' if completion else '두'} 가지만 쓰세요:\n"
-        f"1. **최종 합의 결론** — 결정 사항과 그 근거, 채택하지 않은 대안과 이유, "
-        f"남은 쟁점과 위험\n"
-        f"2. **종합 Mermaid 다이어그램** 하나 (```mermaid 블록. 노드 라벨에 괄호를 쓸 때는 "
-        f'A["결제 서비스 (Payment)"] 처럼 반드시 큰따옴표로 감쌀 것)\n'
+        f"As the lead orchestrator, synthesize the debate into the final consensus report. "
+        f"This report covers **the conclusion and the overall diagram only**.\n"
+        f"Write only these {'three' if completion else 'two'} things:\n"
+        f"1. **Final consensus conclusion** — the decisions and their grounds, the alternatives not adopted "
+        f"and why, and the remaining issues and risks\n"
+        f"2. **One overall Mermaid diagram** (a ```mermaid block. When a node label has parentheses, always "
+        f'wrap it in double quotes, like A["Payment service (Payment)"])\n'
         + (f"3. {plan_gate.COMPLETION_INSTRUCTION}\n" if completion else "") +
         "\n"
-        "[하지 말 것] 소스 코드를 다시 쓰거나 붙여 넣지 마세요. 코드는 전문가 발언과 작업 "
-        "공간 파일에 이미 있고, 산출물 탭에도 전문가 발언에서 따로 모읍니다. 코드가 필요한 "
-        "자리는 파일 경로·모듈·함수 이름으로만 가리키세요.\n\n"
+        "[Do not] Do not rewrite or paste source code. The code is already in the specialists' speeches and "
+        "the workspace files, and the artifacts tab collects it from the speeches separately. Where code is "
+        "needed, point to it only by file path, module or function name.\n\n"
+        f"{REPLY_IN_USER_LANGUAGE}\n\n"
         f"{memory.CITE_INSTRUCTION}"
     )

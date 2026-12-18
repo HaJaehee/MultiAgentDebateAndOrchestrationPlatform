@@ -263,8 +263,8 @@ async def test_each_ledger_update_is_saved_at_once_with_stable_numbers(_revision
                            "created_at"}
 
     # 프롬프트: 번호 부여 규칙과 함께, 닫힌 쟁점이 존재할 때만 '최근에 닫힌 쟁점' 안내를 포함합니다
-    assert "[I-n]" in llm.ledger_prompts[0] and "[최근에 닫힌 쟁점" not in llm.ledger_prompts[1]
-    assert "[최근에 닫힌 쟁점" in llm.ledger_prompts[2] and "- [I-2] 장애 시 동작" in llm.ledger_prompts[2]
+    assert "[I-n]" in llm.ledger_prompts[0] and "[Recently closed issues" not in llm.ledger_prompts[1]
+    assert "[Recently closed issues" in llm.ledger_prompts[2] and "- [I-2] 장애 시 동작" in llm.ledger_prompts[2]
 
     loaded = await _load_revisions(sid)
     assert [(r["opened"], r["closed"]) for r in loaded] == [([1, 2], []), ([3], [2]), ([2, 4], [1, 3])]

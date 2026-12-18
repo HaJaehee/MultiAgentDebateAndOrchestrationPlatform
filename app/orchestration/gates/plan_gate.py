@@ -41,6 +41,7 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 from app.config import PlanApprovalConfig, get_config
 from app.orchestration import turns
+from app.orchestration.prompt_language import REPLY_IN_USER_LANGUAGE
 from app.orchestration.record_fields import field_of
 
 logger = logging.getLogger(__name__)
@@ -57,7 +58,7 @@ DECISION_STOPPED = "stopped"
 ANSWERS = (DECISION_APPROVE, DECISION_REVISE)
 
 # 분담표를 받는 호출의 표식. 프롬프트의 마지막 줄 근처에 있어, 테스트 대역도 이것으로 알아봅니다.
-TASKS_MARKER = "[태스크 분담표]"
+TASKS_MARKER = "[Task assignment table]"
 
 # 한 칸의 상한. 카드에 그려지고, 발언마다 프롬프트에 실리는 글입니다.
 MAX_TASK_CHARS = 600
@@ -112,19 +113,22 @@ def blank_tasks(specialists: Sequence[Any]) -> List[Dict[str, Any]]:
 def tasks_prompt(user_prompt: str, plan_body: str, roster: str) -> str:
     """계획 본문을 전문가별 태스크로 옮겨 달라는 지시 (도구 없는 호출용)."""
     return (
-        f"[목표]\n{user_prompt}\n\n"
-        f"[방금 세운 계획]\n{plan_body}\n\n"
-        f"[이번 토론 참여 전문가]\n{roster}\n\n"
-        f"{TASKS_MARKER} 위 계획을 유저가 승인 화면에서 읽고 고칠 수 있게, 전문가별 태스크로 "
-        f"옮기세요. 계획에 없는 일을 새로 만들지 말고, 목록의 전문가마다 한 줄씩 적으세요.\n"
-        f"- task: 그 전문가가 이번 턴에 할 일과 낼 산출물을 한두 문장으로.\n"
-        f"- done_when: 결과를 확인할 수 있는 태스크면, 끝났을 때 무엇이 있거나 참인지 한 문장으로. "
-        f"확인할 수 없으면 빈 문자열.\n"
-        f"- alternatives: 같은 태스크를 다르게 할 방법이 있고 그 선택이 유저의 취향에 달렸을 때만 "
-        f"최대 {MAX_ALTERNATIVES - 1}개. 사실로 가릴 수 있는 선택이면 비우고 당신이 정하세요.\n\n"
-        f"다음 JSON 형식으로만 답하세요:\n"
-        '{"tasks": [{"agent": "에이전트키", "task": "태스크", "done_when": "완료 기준", '
-        '"alternatives": ["다른 방법"]}]}'
+        f"[Goal]\n{user_prompt}\n\n"
+        f"[Plan you just wrote]\n{plan_body}\n\n"
+        f"[Specialists in this debate]\n{roster}\n\n"
+        f"{TASKS_MARKER} Turn the plan above into one task per specialist so the user can read and edit it "
+        f"on the approval screen. Do not invent work the plan does not contain; write one entry for each "
+        f"specialist on the list.\n"
+        f"- task: what that specialist does this turn and what it delivers, in one or two sentences.\n"
+        f"- done_when: if the result can be checked, one sentence on what exists or is true when it is done. "
+        f"Otherwise an empty string.\n"
+        f"- alternatives: only when the same task can be done another way and the choice depends on the "
+        f"user's preference, at most {MAX_ALTERNATIVES - 1}. If facts can settle the choice, leave it empty "
+        f"and decide yourself.\n"
+        f"{REPLY_IN_USER_LANGUAGE}\n\n"
+        f"Answer only in this JSON format:\n"
+        '{"tasks": [{"agent": "agent_key", "task": "task", "done_when": "completion criterion", '
+        '"alternatives": ["another way"]}]}'
     )
 
 
@@ -346,8 +350,8 @@ PINNED_TASKS_HEADING = (
 
 # 발언자 지명·라운드별 태스크 분배처럼, 계획 본문 없이 분담만 싣는 호출에서의 머리표.
 ROUTING_TASKS_HEADING = (
-    "[유저가 승인한 태스크 분담] 유저가 승인 화면에서 확인한 것입니다. 이 분담을 벗어나는 일을 "
-    "새로 맡기지 마세요."
+    "[Task assignment approved by the user] The user confirmed this on the approval screen. Do not assign "
+    "new work outside it."
 )
 
 
@@ -366,33 +370,37 @@ def own_task(tasks: Iterable[Mapping[str, Any]], agent_key: str) -> str:
     return ""
 
 
+COMPLETION_HEADING = "Tasks approved by the user, with the record"
+NO_SPEECH = "no speech"
+
+
 def completion_block(
     tasks: Sequence[Mapping[str, Any]],
     speeches: Mapping[str, int],
     failed: Sequence[str],
 ) -> str:
     """합성 프롬프트에 싣는 태스크별 기록. 누가 말했는지는 엔진이 센 값입니다."""
-    lines = ["[유저가 승인한 태스크와 기록]"]
+    lines = [f"[{COMPLETION_HEADING}]"]
     for number, task in enumerate(tasks, start=1):
         key = str(task.get("agent"))
         count = int(speeches.get(key, 0))
         if count:
-            record = f"발언 {count}회"
+            record = f"spoke {count} time{'s' if count != 1 else ''}"
             if key in failed:
-                record += " (응답 실패한 차례 있음)"
+                record += " (some turns failed to respond)"
         else:
-            record = "응답 실패 — 발언 없음" if key in failed else "발언 없음"
+            record = f"failed to respond — {NO_SPEECH}" if key in failed else NO_SPEECH
         line = f"{number}. {task.get('name') or key}: {task.get('task') or FOLLOWS_PLAN}"
         if task.get("done_when"):
-            line += f" | 완료 기준: {task['done_when']}"
-        lines.append(f"{line} | 기록: {record}")
+            line += f" | done when: {task['done_when']}"
+        lines.append(f"{line} | record: {record}")
     return "\n".join(lines)
 
 
 COMPLETION_INSTRUCTION = (
-    "**태스크별 완료 확인** — 위 [유저가 승인한 태스크와 기록]의 태스크마다 한 줄: 담당, "
-    "판정(완료 · 부분 · 미완료), 근거(어느 발언이나 파일에서 확인되는지). 완료 기준이 있으면 "
-    "그 기준으로 판정하고, 기록이 '발언 없음' 인 태스크는 완료로 적지 마세요."
+    f"**Per-task completion check** — one line for each task in [{COMPLETION_HEADING}] above: owner, "
+    "verdict (done · partial · not done), and evidence (which speech or file shows it). Judge by the "
+    f"completion criterion when there is one, and never mark a task whose record says '{NO_SPEECH}' as done."
 )
 
 

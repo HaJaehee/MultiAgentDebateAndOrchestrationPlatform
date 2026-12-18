@@ -12,6 +12,7 @@ from app.agents.base import Agent
 from app.agents.media import MODALITY_LABELS
 from app.agents.llm.reasoning import NATIVE_REASONING_HEADER, strip_reasoning_trace
 from app.agents.skills import visible_skill_names
+from app.common.names import ORCHESTRATOR_KEY
 from app.mermaid.lint import diagram_kind, STYLE_LINE_RE
 
 # 코드 펜스를 여는 줄. 줄 머리(들여쓰기 허용)의 ``` 또는 ~~~ 세 개 이상, 언어, 그리고
@@ -273,6 +274,16 @@ ROSTER_MODALITY_NOTE = (
     "파일 도구로 다시 읽도록 할 필요가 없으며, 다른 전문가는 해당 내용을 전달받지 않습니다.)"
 )
 
+ROSTER_SYSTEM1_LABEL = " · ⚡ System 1: judgment only (cannot call tools, run code or write files)"
+
+ROSTER_SYSTEM1_NOTE = (
+    "(⚡ System 1 specialists only judge what they are given, in a single pass. They cannot call tools, run code "
+    "or leave files. Assign them judgment tasks only, such as which hypothesis holds, whether the evidence supports "
+    "a conclusion, or whether a criterion is met. Reassign any work that needs execution (installing, running, "
+    "measuring, writing files) to another specialist that has the right tools, and order the work so the System 1 "
+    "specialist judges that result afterwards. If no specialist can do the work, say that it cannot be done.)"
+)
+
 
 def _server_label(server: str, names: Optional[Sequence[str]]) -> str:
     """`probe(lookup_code)` — 서버 이름과 그 안에서 부를 수 있는 도구 이름."""
@@ -304,10 +315,20 @@ def format_roster(
     직접 수신하는 입력 형식(`allowed_modalities`)도 함께 표기합니다. 사용자가 @언급한 해당 형식의 파일은 앱이 전문가의
     요청 프롬프트에 본문 형태로 직접 포함하여 전달하므로(`app/agents/media.py`), 도구로 다시 읽도록 지시할 필요가 없으며,
     다른 전문가가 동일한 내용을 수신했다고 간주해서도 안 됩니다.
+
+    System 1 결정 LLM 으로 답하는 전문가는 도구 없이 한 번에 판정만 합니다(`LLMCaller.call_agent`). 도구를 적어 두면
+    오케스트레이터가 이들에게 설치·실행·파일 작성을 맡기므로(2026-12-19), 도구·스킬 대신 판단 전용임을 적고 실행 작업을
+    도구를 가진 전문가에게 다시 배정하라는 안내(`ROSTER_SYSTEM1_NOTE`)를 붙입니다.
     """
     lines = []
     modal = False
+    system1 = False
     for agent in agents:
+        if agent.decision_llm.enabled and agent.key != ORCHESTRATOR_KEY:
+            system1 = True
+            head = f"{agent.key}: {agent.name}" if with_keys else agent.name
+            lines.append(f"- {head} ({agent.role}){ROSTER_SYSTEM1_LABEL}")
+            continue
         thinking_server = agent.sequential_thinking.mcp_server
         servers = [s for s in agent.allowed_mcp_servers if s != thinking_server]
         head = f"{agent.key}: {agent.name}" if with_keys else agent.name
@@ -325,6 +346,8 @@ def format_roster(
         lines.append(f"- {head} ({agent.role}){tools}")
     if modal:
         lines.append(ROSTER_MODALITY_NOTE)
+    if system1:
+        lines.append(ROSTER_SYSTEM1_NOTE)
     return "\n".join(lines)
 
 

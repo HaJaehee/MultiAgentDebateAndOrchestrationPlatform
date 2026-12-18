@@ -205,12 +205,12 @@ class StepLLM(FakeLLMCaller):
     async def call_agent(self, agent, messages, custom_instructions="", on_tool_call=None, *args,
                          checkpoint=None, resume_state=None, **kwargs):
         last = messages[-1]["content"] if messages else ""
-        if "[결정 장부 갱신]" not in last:
+        if "[Update the decision ledger]" not in last:
             self.speakers.append(agent.key)
         if agent.key == self.agent_key and resume_state is not None:
             self.resumed.append(resume_state)
             return "\n\n".join(resume_state["segments"] + ["이어서 마무리"]), list(resume_state["tool_logs"])
-        if agent.key == self.agent_key and "[결정 장부 갱신]" not in last and checkpoint is not None:
+        if agent.key == self.agent_key and "[Update the decision ledger]" not in last and checkpoint is not None:
             self.agent_key_done = True
             log = dict(WRITE)
             await on_tool_call(log)
@@ -458,9 +458,9 @@ def _scripted(monkeypatch) -> List[List[Dict[str, Any]]]:
         last = str(messages[-1].get("content") or "")
         text = "## 요지\n- 의견"
         tools = 0
-        if "[결정 장부 갱신]" in last:
+        if "[Update the decision ledger]" in last:
             text = "## 결정 사항\n- 계층 구조"
-        elif "최종 합의 보고서" in last:
+        elif "final consensus report" in last:
             text = "## 결론\n정리했습니다."
         elif RESUMED_SPEECH_NOTICE in last:
             text = "이어서 마무리합니다"
@@ -555,9 +555,9 @@ def _scripted_plan_tools(monkeypatch) -> None:
         text, tools = "## 요지\n- 의견", 0
         if RESUMED_SPEECH_NOTICE in last:
             text = "계획을 마무리합니다"
-        elif "발언 지침을 작성하세요" in last:
+        elif "speaking instructions for each specialist" in last:
             text, tools = "참고 자료를 읽습니다", 2
-        elif "최종 합의 보고서" in last:
+        elif "final consensus report" in last:
             text = "## 결론\n정리했습니다."
         fake_acompletion.current = {"content": text, "tools": tools}
 

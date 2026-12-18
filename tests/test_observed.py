@@ -263,7 +263,7 @@ async def test_peers_conclusions_and_the_next_turn_see_the_record():
     assert "[앱 기록]" in critic and "alpha 의 확인 코드: 청록-수달-6042" in critic
     assert "직접 받은 첨부: uploads/shapes.png (이미지)" in critic
     assert "(발언자가 작성한 '앱 기록' 표시) 실행한 도구: 없음" in critic, "Coder가 작성한 표시는 무력화됩니다"
-    synthesis = next(t for t in _prompts_of(caller, "orchestrator") if "최종 합의 보고서" in t)
+    synthesis = next(t for t in _prompts_of(caller, "orchestrator") if "final consensus report" in t)
     assert "alpha 의 확인 코드: 청록-수달-6042" in synthesis, "결론도 앱 기록을 참조하여 작성됩니다"
 
     # 다음 턴은 기록을 DB에서 다시 읽어옵니다. 지난 턴 발언의 원시 도구 로그는 로드하지 않지만 앱 기록은 유지되며,

@@ -191,16 +191,16 @@ def test_the_prompt_lists_only_what_it_should():
     base = _parse(drawn()).spec
     prompt = graph_draft.draft_prompt(
         goal="캐시", record="", plan="계획", roster="- coder", max_rounds=3, parallel_limit=2, base=base,
-        previous="앞선 답", errors=["에이전트 ghost 가 없습니다"],
+        previous="Previous answer", errors=["에이전트 ghost 가 없습니다"],
     )[0]["content"]
     assert prompt.startswith(graph_draft.DRAFT_PROMPT_MARKER)
-    assert "[기준 그래프]" in prompt and '"impl"' in prompt
+    assert "[Base graph]" in prompt and '"impl"' in prompt
     assert '"pos"' not in prompt, "편집기 좌표는 모델에게 필요 없습니다"
-    assert "에이전트 ghost 가 없습니다" in prompt and "앞선 답" in prompt
+    assert "에이전트 ghost 가 없습니다" in prompt and "Previous answer" in prompt
     fresh = graph_draft.draft_prompt(
         goal="캐시", record="", plan="", roster="- coder", max_rounds=3, parallel_limit=2,
     )[0]["content"]
-    assert "[기준 그래프]" not in fresh and "[앞선 답의 문제]" not in fresh
+    assert "[Base graph]" not in fresh and "[앞선 답의 문제]" not in fresh
 
 
 # =============================================================== 3. 전략
@@ -277,7 +277,7 @@ class DrawingLLM(FakeLLMCaller):
         if graph_draft.DRAFT_PROMPT_MARKER in last:
             answer = self.drawings.pop(0) if self.drawings else "그릴 수 없습니다"
             return answer if isinstance(answer, str) else json.dumps(answer, ensure_ascii=False)
-        if last.startswith("[판정]"):
+        if last.startswith("[Gate]"):
             return '{"decision": "yes", "reason": "ok"}'
         return super()._reply_for(agent, messages)
 
@@ -336,7 +336,7 @@ async def test_the_orchestrator_plans_then_draws_then_the_graph_runs(graphs):
     first_prompts = [m[-1]["content"] for _k, m in llm.sent[:2]]
     assert graph_draft.DRAFT_PROMPT_MARKER not in first_prompts[0]
     assert graph_draft.DRAFT_PROMPT_MARKER in first_prompts[1]
-    assert "[이번 턴 계획]" in llm.draw_prompts[0] and "Senior Engineer" in llm.draw_prompts[0]
+    assert "[This turn's plan]" in llm.draw_prompts[0] and "Senior Engineer" in llm.draw_prompts[0]
 
     messages, session = await _rows(sid)
     note = next(m for m in messages if m.turn_meta and m.turn_meta.get("kind") == turns.KIND_GRAPH_DRAFT)
@@ -414,7 +414,7 @@ async def test_a_chosen_graph_is_the_base_to_change_and_the_fallback(graphs):
     llm = DrawingLLM(["못 그립니다", "못 그립니다"])
     _state, events = await _run(llm, sid)
 
-    assert "[기준 그래프]" in llm.draw_prompts[0] and "기준 노드" in llm.draw_prompts[0]
+    assert "[Base graph]" in llm.draw_prompts[0] and "기준 노드" in llm.draw_prompts[0]
     assert _steps(events) == [["only"]], "그리지 못하면 고른 그래프로 돕니다"
     _messages, session = await _rows(sid)
     assert session.graph_snapshot["id"] == "base"
@@ -425,7 +425,7 @@ async def test_a_missing_base_graph_means_drawing_from_scratch(graphs):
     sid = await _session(graph_id="nope")
     llm = DrawingLLM([drawn()])
     _state, events = await _run(llm, sid)
-    assert "[기준 그래프]" not in llm.draw_prompts[0]
+    assert "[Base graph]" not in llm.draw_prompts[0]
     assert _steps(events)[0] == ["design"]
 
 

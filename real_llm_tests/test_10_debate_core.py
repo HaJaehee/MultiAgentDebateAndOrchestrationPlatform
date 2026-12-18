@@ -131,7 +131,7 @@ def test_adr045_non_claude_requests_are_untouched_and_prefix_is_stable(mado, deb
         mado.check("ADR-045", f"{mado.s2} 요청의 메시지는 블록이 아니라 일반 텍스트임", not blocks, blocks)
 
     for agent in ("architect", "critic"):
-        own = [r for r in outcome.requests_by(agent) if "[결정 장부 갱신]" not in r.last_user()]
+        own = [r for r in outcome.requests_by(agent) if "[Update the decision ledger]" not in r.last_user()]
         firsts = _first_request_per_round(own)
         if len(firsts) < 2:
             mado.check("ADR-045", f"{agent}: 두 라운드의 발언 요청을 찾음", False, [r.index for r in own])
@@ -272,7 +272,7 @@ def test_adr052_speech_numbers_headers_and_citations(mado, debate):
 
     outcome = debate["outcome"]
     speech_requests = [r for r in outcome.requests if r.agent in ("architect", "critic")
-                       and "[결정 장부 갱신]" not in r.last_user()]
+                       and "[Update the decision ledger]" not in r.last_user()]
     cited = [r for r in speech_requests if memory.CITE_INSTRUCTION in r.text()]
     mado.check("ADR-052", "전문가 발언 요청마다 인용 지시가 들어 있음", len(cited) == len(speech_requests) > 0,
                f"{len(cited)}/{len(speech_requests)}")

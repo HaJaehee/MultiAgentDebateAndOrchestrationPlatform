@@ -75,7 +75,7 @@ async def test_stop_request_skips_remaining_rounds_but_still_synthesizes():
     # 계획 발언과 최종 합성은 그대로 있고, 합성 뒤에 결정 장부를 한 번 갱신합니다.
     # 정지로 건너뛴 라운드의 장부 갱신은 없습니다.
     assert caller.calls.count("orchestrator") == 3
-    assert _contains(caller.prompt_for("orchestrator", occurrence=2), "[결정 장부 갱신]")
+    assert _contains(caller.prompt_for("orchestrator", occurrence=2), "[Update the decision ledger]")
 
     snapshot = run.snapshot()
     assert snapshot["stop_requested"] is True
@@ -103,8 +103,8 @@ async def test_stopped_synthesis_prompt_admits_the_debate_was_cut_short():
     assert state.is_consensus_reached is False
 
     synthesis_prompt = caller.prompt_for("orchestrator", occurrence=1)
-    assert _contains(synthesis_prompt, "일찍 토론을 정지")
-    assert _contains(synthesis_prompt, "1/3 라운드")
+    assert _contains(synthesis_prompt, "stopped the debate before the planned rounds")
+    assert _contains(synthesis_prompt, "round 1/3")
 
 
 @pytest.mark.asyncio
@@ -122,7 +122,7 @@ async def test_stop_requested_before_the_debate_still_yields_artifacts():
     assert state.stopped_early is True
     # 계획 → 합성 → 결정 장부 갱신. 라운드가 없었으므로 라운드 장부 갱신도 없습니다.
     assert caller.calls == ["orchestrator", "orchestrator", "orchestrator"]
-    assert _contains(caller.prompt_for("orchestrator", occurrence=2), "[결정 장부 갱신]")
+    assert _contains(caller.prompt_for("orchestrator", occurrence=2), "[Update the decision ledger]")
     assert state.artifacts
 
 
@@ -219,7 +219,7 @@ async def test_interjection_arriving_during_synthesis_is_kept_not_dropped():
     class SynthesisHook(FakeLLMCaller):
         async def call_agent(self, agent, messages, *args, **kwargs):
             last = messages[-1]["content"] if messages else ""
-            if "최종 합의 보고서" in last:
+            if "final consensus report" in last:
                 control.add_note("합성 중에 도착한 개입")
             return await super().call_agent(agent, messages, *args, **kwargs)
 

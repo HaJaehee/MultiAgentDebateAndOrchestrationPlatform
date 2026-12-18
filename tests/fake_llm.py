@@ -98,11 +98,11 @@ class FakeLLMCaller:
         if agent.key in self.replies:
             return self.replies[agent.key]
         last = messages[-1]["content"] if messages else ""
-        if "[결정 장부 갱신]" in last:
+        if "[Update the decision ledger]" in last:
             return LEDGER_REPLY
-        if "[대화 요약 갱신]" in last:
+        if "[Update the conversation summary]" in last:
             return SUMMARY_REPLY
-        if "최종 합의 보고서" in last:
+        if "final consensus report" in last:
             return SYNTHESIS_REPLY
         if agent.key == "architect":
             return ARCHITECT_REPLY

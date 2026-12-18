@@ -115,7 +115,7 @@ class IssueLLM(FakeLLMCaller):
 
     def _reply_for(self, agent, messages):
         last = messages[-1]["content"]
-        if "[결정 장부 갱신]" in last:
+        if "[Update the decision ledger]" in last:
             return self.ledger
         if SUB_DEBATE_PROMPT_MARKER in last:
             return self.answer
@@ -123,7 +123,7 @@ class IssueLLM(FakeLLMCaller):
             return "합의: 토큰은 서버 세션에 둡니다."
         if self._is_side_speech(last):
             return f"{agent.name} 의 서브 토론 비밀 발언 {self.side_count}"
-        if last.startswith("[판정]"):
+        if last.startswith("[Gate]"):
             return '{"decision": "yes", "reason": "ok"}'
         return super()._reply_for(agent, messages)
 
@@ -367,11 +367,11 @@ async def test_only_the_conclusion_joins_the_main_debate():
         assert secret not in text, "참여자를 포함해 다음 라운드에는 안의 발언이 없습니다"
         assert "합의: 토큰은 서버 세션에 둡니다." in text, "결론은 모두가 읽습니다"
 
-    ledger_prompts = llm.prompts_with("[결정 장부 갱신]")
+    ledger_prompts = llm.prompts_with("[Update the decision ledger]")
     assert any("합의: 토큰은 서버 세션에 둡니다." in p for p in ledger_prompts)
     assert not any(secret in p for p in ledger_prompts), "합의되지 않은 중간 입장이 장부로 가지 않습니다"
 
-    synthesis = llm.prompts_with("최종 합의 보고서")[0]
+    synthesis = llm.prompts_with("final consensus report")[0]
     assert secret not in synthesis and "합의: 토큰은 서버 세션에 둡니다." in synthesis
 
 
@@ -385,7 +385,7 @@ async def test_the_ledger_is_updated_right_after_the_conclusion():
         last = messages[-1]["content"]
         if SUB_DEBATE_CONCLUSION_MARKER in last:
             order.append("conclusion")
-        elif "[결정 장부 갱신]" in last:
+        elif "[Update the decision ledger]" in last:
             order.append("ledger")
         elif "Round 2 of 2" in last:
             order.append("round2")
@@ -535,7 +535,7 @@ async def test_in_a_graph_the_conclusion_reaches_nodes_whatever_their_wires_carr
 
     node = next(m for k, m in llm.sent if "“둘째”" in m[-1]["content"])
     assert "합의: 토큰은 서버 세션에 둡니다." in "\n".join(x["content"] for x in node)
-    gate = llm.prompts_with("[판정]")[0]
+    gate = llm.prompts_with("[Gate]")[0]
     assert "합의: 토큰은 서버 세션에 둡니다." in gate, "판정도 이 결론을 알고 판단합니다"
     assert state.status == "completed"
     rows = await _rows(sid)

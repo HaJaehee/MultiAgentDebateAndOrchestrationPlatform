@@ -251,11 +251,11 @@ def test_adr038_next_turn_keeps_the_users_decision(mado, story):
 
     second = story["second"]
     mado.check("ADR-038", "두 번째 턴이 끝남", second.error is None, second.error)
-    speeches = [r for r in second.requests if r.agent in ("architect", "critic") and "[결정 장부 갱신]" not in r.last_user()]
+    speeches = [r for r in second.requests if r.agent in ("architect", "critic") and "[Update the decision ledger]" not in r.last_user()]
     carrying = [r for r in speeches if NOTE_HEADER[:20] in r.text()]
     mado.check("ADR-038", "다음 턴의 전문가 요청에 장부 수정 기록이 실림 (유저 발언과 같은 자리)",
                len(carrying) == len(speeches) > 0, f"{len(carrying)}/{len(speeches)}")
-    ledger_prompts = [r for r in second.requests if "[결정 장부 갱신]" in r.last_user()]
+    ledger_prompts = [r for r in second.requests if "[Update the decision ledger]" in r.last_user()]
     mado.check("ADR-038", "장부를 다시 쓰는 요청도 그 수정 기록을 봄",
                ledger_prompts and all(NOTE_HEADER[:20] in r.text() for r in ledger_prompts),
                f"{sum(NOTE_HEADER[:20] in r.text() for r in ledger_prompts)}/{len(ledger_prompts)}")

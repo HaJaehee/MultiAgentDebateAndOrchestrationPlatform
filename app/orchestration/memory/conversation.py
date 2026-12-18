@@ -357,7 +357,7 @@ class ConversationMemory:
         placeholders = {i: memory.user_placeholder(n) for i, n in record.refs.items()}
         opening = memory.opening_index(state)
         if opening is not None:
-            placeholders[opening] = "(이번 턴 요청 — 위 [이번 턴 요청]에 전문이 있습니다)"
+            placeholders[opening] = "(this turn's request — full text in [This turn's request] above)"
 
         room = (
             budget

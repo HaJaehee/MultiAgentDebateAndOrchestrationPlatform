@@ -287,7 +287,7 @@ class GraphLLM(FakeLLMCaller):
 
     def _reply_for(self, agent, messages):
         last = messages[-1]["content"]
-        if last.startswith("[판정]"):
+        if last.startswith("[Gate]"):
             answer = self.gate_answers.pop(0) if self.gate_answers else "읽을 수 없는 답"
             return answer
         if "[Graph Step]" in last:

@@ -101,7 +101,7 @@ class _SelectingLLM(FakeLLMCaller):
         self.selector_agents: List[Agent] = []
 
     def _is_selection(self, messages: List[Dict[str, Any]]) -> bool:
-        return "발언 순서를 정하세요" in (messages[-1]["content"] if messages else "")
+        return "set their speaking order" in (messages[-1]["content"] if messages else "")
 
     async def call_agent(self, agent, messages, custom_instructions="",
                          on_tool_call=None, on_chunk=None, session_id=None,

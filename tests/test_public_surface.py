@@ -370,7 +370,7 @@ def test_synthesis_prompt_carries_the_phrase_the_fake_brain_looks_for():
 
     engine = OrchestratorEngine()
     prompt = engine.synthesis_phase.build_synthesis_prompt(DebateState(session_id="s", user_prompt="p"))
-    assert "최종 합의 보고서" in prompt[-1]["content"]
+    assert "final consensus report" in prompt[-1]["content"]
 
 
 @pytest.mark.asyncio

@@ -77,7 +77,7 @@ class Recording(FakeLLMCaller):
         last = messages[-1]["content"] if messages else ""
         if memory.LEDGER_PROMPT_MARKER in last:
             return self.ledger
-        if "최종 합의 보고서" in last:
+        if "final consensus report" in last:
             self.synthesis_prompt = last
         return super()._reply_for(agent, messages)
 
@@ -134,8 +134,8 @@ async def test_a_converged_ledger_skips_the_remaining_rounds():
     assert completed["converged_round"] == 2 and completed["consensus"] is True
     assert not completed["stopped_early"]
 
-    assert "[참고] Round 2 에서 결정 장부가 수렴해" in caller.synthesis_prompt
-    assert "[주의]" not in caller.synthesis_prompt
+    assert "[Note] The decision ledger converged in Round 2" in caller.synthesis_prompt
+    assert "[Caution]" not in caller.synthesis_prompt
     assert turn.config["converge_early"] is True
 
     # 조기 수렴된 라운드에는 라운드 종료 개정과 최종 합성 개정이 함께 기록됩니다. 라운드별 변화량은 마지막 개정을 기준으로 계산합니다 (ADR-051).
@@ -193,7 +193,7 @@ async def test_the_token_budget_ends_the_debate_at_a_round_boundary():
     assert state.budget_stopped and state.stopped_early and not state.is_consensus_reached
     note = next(m for m in messages if turns.kind_of(m) == turns.KIND_EARLY_END)
     assert note.turn_meta["reason"] == turns.EARLY_END_BUDGET and "[토큰 예산]" in note.content
-    assert "토큰 예산을 다 써서" in caller.synthesis_prompt
+    assert "token budget ran out" in caller.synthesis_prompt
     assert turn.stopped_early and turn.config["token_budget"] == 5000
     completed = next(e for e in events if e["type"] == "turn_completed")
     assert completed["budget_stopped"] is True

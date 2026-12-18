@@ -76,6 +76,7 @@ from app.agents.llm.reasoning import strip_reasoning_trace
 from app.orchestration import observed, turns
 from app.orchestration.gates import plan_gate
 from app.orchestration.artifacts import iter_code_fences
+from app.orchestration.prompt_language import REPLY_IN_USER_LANGUAGE
 from app.orchestration.state import DebateMessage, DebateState
 
 # 토론 도중 들어온 사용자 발언의 머리표 (`TurnRecorder.apply_interjections`).
@@ -101,15 +102,17 @@ LEDGER_MAX_CHARS = 5000
 # 않도록, 이번 턴 참여자 중 **가장 작은** 예산에 비례해 상한을 둡니다 (`memory_cap`).
 LEDGER_SHARE = 0.1
 LEDGER_SECTIONS = ("요구사항·제약", "결정 사항", "기각된 대안", "미해결 쟁점", "담당·다음 할 일")
+# 장부의 빈 칸 표기. 제목과 함께 코드가 읽으므로(`EMPTY_ITEMS`) 지시문이 영어여도 이 글자 그대로 쓰게 합니다.
+EMPTY_ITEM = "없음"
 # 장부 갱신 프롬프트의 머리표. 테스트 대역이 이 호출을 알아보는 데에도 씁니다.
-LEDGER_PROMPT_MARKER = "[결정 장부 갱신]"
+LEDGER_PROMPT_MARKER = "[Update the decision ledger]"
 
 # ---------------------------------------------------------------- 3. 요약
 
 SUMMARY_MAX_CHARS = 6000
 # 요약도 모든 발언자의 목표 메시지에 실리므로 장부와 같은 방식으로 상한을 둡니다.
 SUMMARY_SHARE = 0.2
-SUMMARY_PROMPT_MARKER = "[대화 요약 갱신]"
+SUMMARY_PROMPT_MARKER = "[Update the conversation summary]"
 # 요약으로 접을 때 창을 이만큼까지만 채웁니다. 꽉 채우면 다음 발언 하나에 또 접습니다 —
 # 발언 하나가 창의 1/3 쯤 되는 작은 창에서 0.8 로 두었더니 발언마다 요약을 불렀습니다.
 SUMMARY_TARGET_FILL = 0.6
@@ -445,37 +448,44 @@ def ledger_prompt(
     """
     sections = "\n".join(f"## {name}" for name in LEDGER_SECTIONS)
     skipped_note = (
-        f"\n(이보다 앞선 발언 {skipped}건은 길이 한도로 싣지 못했습니다. 이전 장부에 반영돼 있다고 보세요.)\n"
+        f"\n({skipped} earlier speech(es) did not fit the length limit; treat them as already reflected in the "
+        f"previous ledger.)\n"
         if skipped else ""
     )
     closed_part = (
-        f"[최근에 닫힌 쟁점 — 이전 장부에서 해결되어 제외된 항목]\n{closed_issues}\n\n" if closed_issues else ""
+        f"[Recently closed issues — resolved and removed from the previous ledger]\n{closed_issues}\n\n"
+        if closed_issues else ""
     )
     reopen_rule = (
-        "- 위 [최근에 닫힌 쟁점] 중 하나가 다시 제기되었을 때만 해당 번호를 붙여 미해결 쟁점에 다시 복원하세요.\n"
+        "- Only when one of the [Recently closed issues] above is raised again, restore it to the open issues "
+        "with its number.\n"
         if closed_issues else ""
     )
     content = (
-        f"{LEDGER_PROMPT_MARKER} 멀티 에이전트 토론의 **결정 장부**를 갱신합니다. 이 장부는 이후 모든 "
-        f"에이전트의 시스템 프롬프트에 고정되어, 앞선 발언이 컨텍스트에서 생략돼도 남습니다.\n\n"
-        f"[이번 턴 요청]\n{user_prompt}\n\n"
+        f"{LEDGER_PROMPT_MARKER} Update the **decision ledger** of a multi-agent debate. The ledger is "
+        f"pinned in every agent's system prompt from now on, so it survives even when earlier speeches drop "
+        f"out of the context.\n\n"
+        f"[This turn's request]\n{user_prompt}\n\n"
         + (f"{user_record}\n\n" if user_record else "")
-        + f"[이전 장부]\n{previous.strip() or '(아직 없음)'}\n\n"
+        + f"[Previous ledger]\n{previous.strip() or '(none yet)'}\n\n"
         + closed_part
-        + f"[새로 나온 발언 — 오래된 순]{skipped_note}\n" + "\n\n".join(blocks) + "\n\n"
-        "이전 장부에 새 발언을 반영해 **갱신된 장부 전체**를 쓰세요.\n"
-        "- 각 항목은 한 줄. 결정과 기각에는 근거를 짧게 붙이세요.\n"
-        "- 뒤집힌 결정은 결정 사항에서 빼고 기각된 대안으로 옮기되 이유를 적으세요. 해결된 쟁점은 "
-        "미해결에서 지우세요.\n"
-        "- 미해결 쟁점은 `- [I-3] 내용` 형식입니다. 이전 장부에 있던 쟁점은 `[I-n]` 번호를 그대로 유지하고, 새 쟁점은 "
-        "번호 없이 `- 내용`으로 작성하세요. 번호는 시스템이 자동으로 부여합니다.\n"
+        + f"[New speeches — oldest first]{skipped_note}\n" + "\n\n".join(blocks) + "\n\n"
+        "Apply the new speeches to the previous ledger and write **the whole updated ledger**.\n"
+        "- One line per item. Add a short reason to each decision and each rejection.\n"
+        f"- Move a reversed decision out of {LEDGER_SECTIONS[1]} into {LEDGER_SECTIONS[2]}, with the reason. "
+        f"Remove resolved issues from {LEDGER_SECTIONS[3]}.\n"
+        f"- {LEDGER_SECTIONS[3]} items use the form `- [I-3] text`. Keep the `[I-n]` number of every issue "
+        "that was in the previous ledger, and write new issues without a number as `- text`. The system "
+        "assigns numbers.\n"
         + reopen_rule +
-        "- 유저 발언과 어긋나는 결정은 유저 발언을 따르세요. 누군가 제안만 했고 합의되지 않은 것은 "
-        "결정 사항이 아니라 미해결 쟁점입니다. 없는 사실을 지어내지 마세요.\n"
-        "- 파일 경로·함수·인터페이스 이름·수치는 원문 그대로.\n"
-        f"- 전체 {max_chars}자 이내. 넘칠 것 같으면 기각된 대안부터 줄이고, 해결되지 않은 미해결 쟁점은 길이 때문에 "
-        f"지우지 마세요. 머리말이나 설명 없이 아래 다섯 제목을 이 순서대로 쓰고, "
-        f"비어 있는 칸은 `- 없음` 으로 두세요.\n\n{sections}"
+        "- When a decision conflicts with what the user said, follow the user. Something only proposed and "
+        f"not agreed is not a decision but an item in {LEDGER_SECTIONS[3]}. Do not invent facts.\n"
+        "- Keep file paths, functions, interface names and numbers exactly as written.\n"
+        f"- At most {max_chars} characters in total. If it may run over, shorten {LEDGER_SECTIONS[2]} first, "
+        f"and never drop an unresolved issue for length. With no preamble or explanation, write the five "
+        f"headings below exactly as given and in this order, and put `- {EMPTY_ITEM}` under an empty one. "
+        f"Write the items in the language of the user's request, but keep the headings and `{EMPTY_ITEM}` "
+        f"exactly as given.\n\n{sections}"
     )
     return [{"role": "user", "content": content}]
 
@@ -686,16 +696,20 @@ def summary_prompt(
     *, previous: str, blocks: Sequence[str], covered: int, max_chars: int = SUMMARY_MAX_CHARS,
 ) -> List[Dict[str, str]]:
     content = (
-        f"{SUMMARY_PROMPT_MARKER} 멀티 에이전트 토론의 오래된 발언을 컨텍스트에서 내보내기 전에 요약으로 "
-        f"접습니다. 이 요약은 이후 발언자의 맥락 맨 앞에 고정되어 원문 대신 읽힙니다.\n\n"
-        f"[지금까지의 요약 — 앞선 기록 {covered}건]\n{previous.strip() or '(아직 없음)'}\n\n"
-        f"[이번에 접을 발언 — 오래된 순]\n" + "\n\n".join(blocks) + "\n\n"
-        "위 둘을 합쳐 **갱신된 요약 하나**를 쓰세요.\n"
-        "- 누가 무엇을 제안·주장했고 어떻게 정리됐는지 흐름을 남기세요 (발언자 이름 유지).\n"
-        "- 결정·기각과 그 이유, 수치·파일 경로·함수·인터페이스 이름·명령은 원문 그대로 남기세요.\n"
-        "- 유저 발언은 따로 고정되므로 요약에서는 무엇을 요구했는지만 짧게 적으세요.\n"
-        "- 사고 과정, 인사, 반복, 이미 뒤집힌 중간안의 세부는 버리세요. 없는 내용을 지어내지 마세요.\n"
-        f"- {max_chars}자 이내. 머리말 없이 요약 본문만 쓰세요."
+        f"{SUMMARY_PROMPT_MARKER} Fold the old speeches of a multi-agent debate into a summary before they "
+        f"leave the context. The summary is pinned at the start of every later speaker's context and is read "
+        f"in place of the originals.\n\n"
+        f"[Summary so far — covers {covered} earlier record(s)]\n{previous.strip() or '(none yet)'}\n\n"
+        f"[Speeches to fold now — oldest first]\n" + "\n\n".join(blocks) + "\n\n"
+        "Combine the two above into **one updated summary**.\n"
+        "- Keep the flow: who proposed or argued what, and how it was settled (keep speaker names).\n"
+        "- Keep decisions, rejections and their reasons, and numbers, file paths, functions, interface names "
+        "and commands exactly as written.\n"
+        "- The user's words are pinned separately, so only note briefly what the user asked for.\n"
+        "- Drop reasoning traces, greetings, repetition and the details of interim proposals already "
+        "reversed. Do not invent anything.\n"
+        f"- At most {max_chars} characters. Write only the summary body, with no preamble. "
+        f"{REPLY_IN_USER_LANGUAGE}"
     )
     return [{"role": "user", "content": content}]
 

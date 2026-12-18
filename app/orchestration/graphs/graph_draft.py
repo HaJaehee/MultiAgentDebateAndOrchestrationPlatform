@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from app.agents.llm.reasoning import strip_reasoning_trace
+from app.orchestration.prompt_language import REPLY_IN_USER_LANGUAGE
 from app.orchestration.graphs.graph import (
     CARRY_LABELS,
     GraphReport,
@@ -31,20 +32,23 @@ DRAFT_ATTEMPTS = 2
 MAX_DRAFT_NODES = 12
 # 한 턴의 최악 호출 수 상한 (`GraphReport.max_calls`). 그린 그래프가 비용을 정하게 두지 않습니다.
 MAX_DRAFT_CALLS = 40
-DRAFT_PROMPT_MARKER = "[실행 그래프 작성]"
+DRAFT_PROMPT_MARKER = "[Draw the execution graph]"
 
 _NODE_FIELDS = ("id", "type", "label", "agent", "instruction", "question", "default", "wait", "max_visits", "sees")
 
 # 응답으로 수신할 그래프의 노드 및 엣지(선) 규격입니다. 적응형 그래프와 대화형 워크플로 빌더(`workflow_builder.py`)가
 # 동일한 가이드를 공유합니다. 규격이 변경될 경우 이곳 한 곳만 수정합니다.
 GRAPH_FORMAT_GUIDE = (
-    "노드 종류:\n"
-    '- agent: 전문가 한 명의 발언. "agent" 에 키, "label" 에 짧은 이름, "instruction" 에 이 차례의 구체적 지시.\n'
-    '- merge: 오케스트레이터가 들어온 발언을 하나로 합칩니다. 갈라진 갈래를 모을 때 씁니다.\n'
-    '- gate: 오케스트레이터가 예/아니오로 판정합니다. "question" 필수, "default" 는 판정을 못 읽었을 때 갈 쪽.\n'
-    "- 시작과 최종 합성은 id 가 start, end 인 노드로 이미 있습니다. 선에서 그 id 만 쓰세요.\n\n"
-    "선: {\"from\": 노드 id, \"to\": 노드 id, \"port\": \"yes\"|\"no\" (판정에서 나가는 선만), "
-    "\"carry\": \"full\"(전문, 기본)|\"digest\"(요지만)|\"refs\"(긴 코드는 참조로)}"
+    "Node types:\n"
+    '- agent: one specialist speaks. "agent" is its key, "label" a short name, "instruction" the concrete '
+    'instruction for this turn.\n'
+    '- merge: the orchestrator merges the incoming speeches into one. Use it to join branches that split.\n'
+    '- gate: the orchestrator judges yes or no. "question" is required; "default" is the branch to take when '
+    'the verdict cannot be read.\n'
+    "- Start and final synthesis already exist as the nodes with ids start and end. Only use those ids in "
+    "edges.\n\n"
+    "Edge: {\"from\": node id, \"to\": node id, \"port\": \"yes\"|\"no\" (only for edges leaving a gate), "
+    "\"carry\": \"full\" (whole text, default)|\"digest\" (gist only)|\"refs\" (long code as references)}"
 )
 
 
@@ -87,36 +91,41 @@ def draft_prompt(
 ) -> List[Dict[str, str]]:
     """그래프를 그려 달라는 프롬프트. `errors` 가 있으면 앞선 답(`previous`)의 틀린 곳을 알려 줍니다."""
     base_block = (
-        "[기준 그래프] 유저가 이 대화에 골라 둔 그래프입니다. 이번 작업에 맞게 **고쳐 쓰세요**. 바꿀 이유가 "
-        "없는 부분은 그대로 두고, 그대로 충분하면 그대로 답해도 됩니다.\n"
+        "[Base graph] The user picked this graph for the conversation. **Adapt it** to this task. Leave "
+        "alone any part with no reason to change, and if it is already enough, answer with it as is.\n"
         f"{json.dumps(draft_view(base), ensure_ascii=False)}\n\n"
         if base is not None else ""
     )
     retry_block = (
-        f"[앞선 답의 문제] 아래 문제를 고쳐 그래프 전체를 다시 쓰세요.\n"
+        "[Problems in your previous answer] Fix the problems below and write the whole graph again.\n"
         + "\n".join(f"- {e}" for e in errors)
-        + f"\n\n[앞선 답]\n{previous[:4000]}\n\n"
+        + f"\n\n[Previous answer]\n{previous[:4000]}\n\n"
         if errors else ""
     )
     content = (
-        f"{DRAFT_PROMPT_MARKER} 멀티 에이전트 토론의 이번 턴을 어떤 흐름으로 돌릴지 그래프로 그립니다.\n\n"
-        f"[목표]\n{goal}\n\n"
+        f"{DRAFT_PROMPT_MARKER} Draw, as a graph, the flow this turn of the multi-agent debate will follow.\n\n"
+        f"[Goal]\n{goal}\n\n"
         f"{record}"
-        f"[이번 턴 계획]\n{plan or '(계획 없음)'}\n\n"
-        f"[쓸 수 있는 전문가]\n{roster}\n\n"
+        f"[This turn's plan]\n{plan or '(no plan)'}\n\n"
+        f"[Specialists you can use]\n{roster}\n\n"
         f"{base_block}"
         f"{retry_block}"
         f"{GRAPH_FORMAT_GUIDE}\n\n"
-        "규칙:\n"
-        "- 작업의 성격에 맞추세요. 단순하면 짧게 — 전문가 한두 명으로 끝나도 됩니다. 서로의 결과가 필요 없는 일만 "
-        f"병렬로 가르고(동시 실행 상한 {parallel_limit}), 뒤 일이 앞 결과를 쓰면 줄지어 이으세요.\n"
-        "- 갈라진 갈래는 merge 로 모은 뒤 최종 합성으로 보내세요.\n"
-        "- 되돌아가는 선은 반드시 gate 를 거쳐야 합니다. 검토 후 고칠 일이 실제로 있을 때만 루프를 만드세요.\n"
-        f"- 한 노드는 한 턴에 최대 {max_rounds}번까지 불립니다. 시작·최종 합성을 빼고 노드는 {MAX_DRAFT_NODES}개까지입니다.\n"
-        "- 위 목록의 전문가만 쓰세요. 유저가 승인한 태스크 분담이 있으면 그 전문가를 빠뜨리지 마세요.\n\n"
-        "다음 JSON 형식으로만 답하세요:\n"
-        '{"name": "그래프 이름", "reason": "이 흐름을 고른 이유 한두 문장", '
-        '"nodes": [{"id": "design", "type": "agent", "agent": "에이전트키", "label": "설계", "instruction": "..."}], '
+        "Rules:\n"
+        "- Fit the nature of the task. Keep simple work short — one or two specialists may be enough. Run in "
+        f"parallel only work that needs no one else's result (at most {parallel_limit} at once), and chain work "
+        "in sequence when a later step uses an earlier result.\n"
+        "- Join split branches with a merge, then send them to the final synthesis.\n"
+        "- An edge that goes back must pass through a gate. Make a loop only when review may really find "
+        "something to fix.\n"
+        f"- A node is called at most {max_rounds} times per turn. Apart from start and final synthesis, use at "
+        f"most {MAX_DRAFT_NODES} nodes.\n"
+        "- Use only specialists on the list above. If the user approved a task assignment, do not leave any of "
+        "its specialists out.\n"
+        f"- {REPLY_IN_USER_LANGUAGE}\n\n"
+        "Answer only in this JSON format:\n"
+        '{"name": "graph name", "reason": "why you chose this flow, in one or two sentences", '
+        '"nodes": [{"id": "design", "type": "agent", "agent": "agent_key", "label": "Design", "instruction": "..."}], '
         '"edges": [{"from": "start", "to": "design"}, {"from": "design", "to": "end"}]}'
     )
     return [{"role": "user", "content": content}]

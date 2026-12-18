@@ -84,18 +84,18 @@ class CrashingLLM(FakeLLMCaller):
     def _reply_for(self, agent, messages):
         last = messages[-1]["content"] if messages else ""
         # 병렬 지시의 태스크 분배와 오케스트레이터 지명에는 읽을 수 있는 JSON 으로 답합니다.
-        if "[태스크를 맡길 수 있는 에이전트]" in last:
+        if "[Agents you can give tasks to]" in last:
             return json.dumps({"assignments": [
                 {"agent": "architect", "task": "스키마 설계"}, {"agent": "coder", "task": "캐시 구현"},
             ], "reason": "분담"}, ensure_ascii=False)
-        if "[이번 라운드에 부를 수 있는 에이전트]" in last:
+        if "[Agents you can call this round]" in last:
             return json.dumps({"speakers": ["coder", "architect"], "reason": "구현 먼저"}, ensure_ascii=False)
         return super()._reply_for(agent, messages)
 
     async def call_agent(self, agent, messages, custom_instructions="", on_tool_call=None, *args, **kwargs):
         self.sent.append((agent.key, messages))
         last = messages[-1]["content"] if messages else ""
-        routing = any(marker in last for marker in ("[결정 장부 갱신]", "[대화 요약 갱신]"))
+        routing = any(marker in last for marker in ("[Update the decision ledger]", "[Update the conversation summary]"))
         if not routing:
             self.speeches[agent.key] = self.speeches.get(agent.key, 0) + 1
             if self.crash_at == (agent.key, self.speeches[agent.key]):
@@ -285,8 +285,8 @@ async def test_finishing_an_interrupted_turn_synthesizes_only_what_was_said():
     assert state.stopped_early and state.interrupted
     assert not state.is_consensus_reached, "서버 중단으로 덜 논의된 턴은 합의가 아닙니다"
     assert [k for k, _m in llm.sent if k != "orchestrator"] == [], "전문가는 다시 부르지 않습니다"
-    synthesis_prompt = next(m for k, m in llm.sent if "최종 합의 보고서" in m[-1]["content"])
-    assert "서버가 다시 시작되어" in synthesis_prompt[-1]["content"]
+    synthesis_prompt = next(m for k, m in llm.sent if "final consensus report" in m[-1]["content"])
+    assert "The server restarted" in synthesis_prompt[-1]["content"]
 
     messages, tools, (turn,), artifacts = await _rows(sid)
     assert (turn.status, turn.resumed_count) == (TURN_COMPLETED, 1)
@@ -459,10 +459,10 @@ async def test_continuing_picks_up_with_the_speaker_who_was_cut_off():
 
     assert state.status == "completed" and state.is_consensus_reached
     assert not state.stopped_early and not state.interrupted
-    speakers = [k for k, m in llm.sent if "[결정 장부 갱신]" not in m[-1]["content"]]
+    speakers = [k for k, m in llm.sent if "[Update the decision ledger]" not in m[-1]["content"]]
     assert speakers == ["coder", "architect", "coder", "orchestrator"], \
         "1라운드의 architect 는 다시 부르지 않고, 끊긴 coder 부터 이어 갑니다"
-    first_ledger = next(i for i, (_k, m) in enumerate(llm.sent) if "[결정 장부 갱신]" in m[-1]["content"])
+    first_ledger = next(i for i, (_k, m) in enumerate(llm.sent) if "[Update the decision ledger]" in m[-1]["content"])
     first_coder = next(i for i, (k, _m) in enumerate(llm.sent) if k == "coder")
     assert first_ledger < first_coder, "이어 가기 전에 끊기기 전의 발언을 장부에 접습니다"
 
@@ -508,13 +508,13 @@ async def test_a_turn_cut_during_synthesis_only_synthesizes_and_keeps_the_stop()
     llm = CrashingLLM()
     state = await _engine(llm).resume_turn(session_id=sid, turn_id=turn_id, mode="continue")
 
-    assert [k for k, m in llm.sent if "[결정 장부 갱신]" not in m[-1]["content"]] == ["orchestrator"]
+    assert [k for k, m in llm.sent if "[Update the decision ledger]" not in m[-1]["content"]] == ["orchestrator"]
     assert state.stopped_early and not state.interrupted and not state.is_consensus_reached
 
 
 def _speeches(llm) -> List[str]:
     """장부 갱신을 뺀 호출 순서 (에이전트 키)."""
-    return [k for k, m in llm.sent if "[결정 장부 갱신]" not in m[-1]["content"]]
+    return [k for k, m in llm.sent if "[Update the decision ledger]" not in m[-1]["content"]]
 
 
 @pytest.mark.asyncio
@@ -541,9 +541,9 @@ async def test_continuing_a_parallel_round_reruns_only_the_missing_task_then_mer
     assert not any("아키텍처 제안" in part["content"] for part in coder_prompt), \
         "같은 라운드 동료의 결과는 도는 중처럼 보이지 않습니다"
     merge_prompt = [
-        m for k, m in llm.sent if k == "orchestrator" and "[결정 장부 갱신]" not in m[-1]["content"]
+        m for k, m in llm.sent if k == "orchestrator" and "[Update the decision ledger]" not in m[-1]["content"]
     ][0]
-    assert "[Round 1 취합]" in merge_prompt[-1]["content"]
+    assert "[Round 1 merge]" in merge_prompt[-1]["content"]
 
     messages, _tools, _turns, _arts = await _rows(sid)
     kinds = [(turns.kind_of(m), m.sender_key) for m in messages]

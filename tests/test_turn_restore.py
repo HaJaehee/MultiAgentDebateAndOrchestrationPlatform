@@ -511,7 +511,7 @@ class _CellLLM(FakeLLMCaller):
             if self.cut_again:
                 raise asyncio.CancelledError()
             return "이어서 마무리", list(resume_state["tool_logs"])
-        if agent.key == "coder" and self.cells and checkpoint is not None and "[결정 장부 갱신]" not in last:
+        if agent.key == "coder" and self.cells and checkpoint is not None and "[Update the decision ledger]" not in last:
             logs = []
             for code in self.cells:
                 output, status = await self.sandbox.execute_tool(

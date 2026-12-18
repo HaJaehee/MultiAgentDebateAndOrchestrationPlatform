@@ -371,7 +371,7 @@ async def test_synthesis_prompt_is_bounded_by_context_window():
     assert len(bounded) < len(full)
     assert "컨텍스트 한도로 생략" in bounded
     # 잘라도 지시문은 남아야 보고서 형식이 유지됩니다.
-    assert "Mermaid 다이어그램" in bounded
+    assert "Mermaid diagram" in bounded
 
 
 # --------------------------------------------------------------- 6. 도구 루프 한도

@@ -76,7 +76,7 @@ def test_adr039_only_core_tools_ride_along_and_the_rest_wait(mado, lazy):
 
     first = lazy["first"]
     mado.check("ADR-039", "턴이 끝남", first.error is None, first.error)
-    speech = [r for r in first.requests_by("coder") if "[결정 장부 갱신]" not in r.last_user()]
+    speech = [r for r in first.requests_by("coder") if "[Update the decision ledger]" not in r.last_user()]
     mado.check("ADR-039", "coder 의 발언 요청이 있음", bool(speech), len(first.requests))
     if not speech:
         mado.settle()
@@ -121,7 +121,7 @@ def test_adr039_the_model_reaches_a_waiting_tool_and_keeps_it(mado, lazy):
     loads = [c for c in turn1 if c.tool_name == LOAD_TOOLS_TOOL]
     mado.check("ADR-039", "모델이 기다리던 `git__git_log` 를 실제로 실행함",
                any(c.status == "success" for c in log_calls), [(c.tool_name, c.status) for c in turn1])
-    speech = [r for r in first.requests_by("coder") if "[결정 장부 갱신]" not in r.last_user()]
+    speech = [r for r in first.requests_by("coder") if "[Update the decision ledger]" not in r.last_user()]
     after = [r for r in speech if "git__git_log" in r.tool_names]
     mado.check("ADR-039", "불러온 뒤의 요청에는 `git__git_log` 스키마가 tools 에 실림", bool(after),
                [len(r.tool_names) for r in speech])
@@ -132,7 +132,7 @@ def test_adr039_the_model_reaches_a_waiting_tool_and_keeps_it(mado, lazy):
     mado.note("ADR-039", f"{mado.s2}의 경로: {path} · 호출 순서 {[(c.tool_name, c.status) for c in turn1]}")
 
     mado.check("ADR-039", "불러 둔 도구가 그 대화의 그 에이전트에게 남음", "git__git_log" in lazy["remembered"], lazy["remembered"])
-    second_speech = [r for r in second.requests_by("coder") if "[결정 장부 갱신]" not in r.last_user()]
+    second_speech = [r for r in second.requests_by("coder") if "[Update the decision ledger]" not in r.last_user()]
     mado.check("ADR-039", "다음 턴 첫 요청부터 `git__git_log` 가 실려 있어 다시 불러오지 않음",
                bool(second_speech) and "git__git_log" in second_speech[0].tool_names,
                second_speech[0].tool_names if second_speech else None)
@@ -207,7 +207,7 @@ def test_adr040_stale_file_reads_become_stubs_but_logs_keep_the_text(mado, compa
 
     outcome = compaction["outcome"]
     mado.check("ADR-040", "턴이 끝남", outcome.error is None, outcome.error)
-    reader = [r for r in outcome.requests_by("rt_reader") if "[결정 장부 갱신]" not in r.last_user()]
+    reader = [r for r in outcome.requests_by("rt_reader") if "[Update the decision ledger]" not in r.last_user()]
     stubbed = []
     for request in reader:
         stubs = [m for m in request.messages if m.get("role") == "tool"

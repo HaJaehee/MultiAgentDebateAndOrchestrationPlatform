@@ -80,7 +80,7 @@ def _sub_debate_checks(mado, label: str, messages, outcome, issue_numbers_open_b
     """서브 토론이 열렸으면 ADR-034 §2 의 규칙을 확인합니다. 열렸는지를 돌려줍니다."""
     opens = [m for m in messages if _kind(m) == "subdebate_open"]
     if not opens:
-        asked = [r for r in outcome.requests if "[서브 토론 판단]" in r.last_user()]
+        asked = [r for r in outcome.requests if "[Sub-debate decision]" in r.last_user()]
         jev = [d for d in outcome.decisions if "conflict_0" in (d.payload.get("questions") or {})]
         mado.note("ADR-034", f"{label}: 서브 토론이 열리지 않음 — 모델에게 물은 횟수 {len(asked)}, Jev 쟁점 판정 {len(jev)}회 · "
                              f"경계별 가장 높은 충돌 확률 {[_top_conflict(d) for d in jev]}")
@@ -112,7 +112,7 @@ def _sub_debate_checks(mado, label: str, messages, outcome, issue_numbers_open_b
                              f"“{str(data.get('issue'))[:80]}” · {pair} · 발언 {len(mine)}건")
 
     # 격리: 서브 토론 안의 발언은 그 서브 토론 밖의 어떤 요청에도 실리지 않습니다.
-    inside_markers = ("[서브 토론 ", "[서브 토론 결론 작성]")
+    inside_markers = ("[서브 토론 ", "[Write the sub-debate conclusion]")
     probes = []
     for message in speeches:
         body = (message.content or "").strip()
@@ -136,7 +136,7 @@ def _sub_debate_checks(mado, label: str, messages, outcome, issue_numbers_open_b
             continue
         body = (conclusion.content or "").strip()
         probe = body[len(body) // 2: len(body) // 2 + 60]
-        joined += any(probe in r.text() for r in outcome.requests if r.at > 0 and "[서브 토론 결론 작성]" not in r.last_user())
+        joined += any(probe in r.text() for r in outcome.requests if r.at > 0 and "[Write the sub-debate conclusion]" not in r.last_user())
     mado.check("ADR-034", f"{label}: 결론은 뒤따르는 요청(다음 발언·장부·합성)에 실림", joined >= 1, joined)
 
     inside = [r for r in outcome.requests if "[서브 토론 " in r.last_user() and r.agent != "orchestrator"]
@@ -312,7 +312,7 @@ def test_adr034_jev_decides_whether_to_open_a_sub_debate(mado, judged):
     outcome, messages = judged["outcome"], judged["messages"]
     mado.check("ADR-034", "오케스트레이터의 System 1 판정이 이 대화에서 켜짐", judged["decision"].get("enabled") is True,
                judged["decision"])
-    asked_llm = [r for r in outcome.requests if "[서브 토론 판단]" in r.last_user()]
+    asked_llm = [r for r in outcome.requests if "[Sub-debate decision]" in r.last_user()]
     mado.check("ADR-034", "판정이 System 1 로 가므로 DeepSeek 에게는 서브 토론을 묻지 않음", not asked_llm, len(asked_llm))
     threshold = float(judged["decision"].get("threshold") or 0.5)
     # 판정은 두 단계입니다 (ADR-034, 2026-11-11): 1단계는 쟁점마다 "두 전문가가 서로 다른 안을 고수하는가",

@@ -13,6 +13,7 @@ from app.database.models import order_time
 from app.common.events import EventType
 from app.orchestration import turns
 from app.orchestration.phases.base import PhaseExecutor
+from app.orchestration.prompt_language import REPLY_IN_USER_LANGUAGE
 from app.orchestration.phases.routing import parse_assignments
 from app.orchestration.state import DebateMessage, DebateState
 from app.orchestration.strategies import BaseDebateStrategy, instruction_for_turn, speakers_for_round
@@ -270,20 +271,21 @@ class ParallelRoundRunner(PhaseExecutor):
         roster = self.roster(candidates, state, with_keys=True)
 
         content = await self.ask_tool_less(planner, (
-            f"[목표]\n{state.user_prompt}\n\n"
+            f"[Goal]\n{state.user_prompt}\n\n"
             + self.conversation.routing_record(state, planner) +
-            f"[지금까지의 토론]\n{self.recent_record(state)}\n\n"
-            f"[태스크를 맡길 수 있는 에이전트]\n{roster}\n\n"
-            f"지금은 Round {round_num}/{state.max_rounds} 이고, 지목된 에이전트는 "
-            f"**동시에 각자의 태스크를 수행합니다**. 서로의 이번 라운드 결과를 볼 수 없으므로 "
-            f"태스크가 겹치면 같은 일을 두 번 하게 됩니다.\n\n"
-            f"겹치지 않게 태스크를 나누세요. 전원을 부를 필요는 없고, 한 명만 불러도 됩니다. "
-            f"각 태스크는 다른 에이전트의 결과를 기다리지 않고 혼자 끝낼 수 있는 것이어야 하며, "
-            f"무엇을 만들어 낼지(산출물)까지 한두 문장으로 적으세요. "
-            f"동시 실행은 {parallel_limit}명까지이고 그보다 많이 부르면 나머지는 순차적으로 밀립니다.\n\n"
-            f"다음 JSON 형식으로만 답하세요:\n"
-            '{"assignments": [{"agent": "에이전트키", "task": "이 라운드에 맡길 구체적 태스크"}], '
-            '"reason": "한두 문장으로 분배 사유"}'
+            f"[Discussion so far]\n{self.recent_record(state)}\n\n"
+            f"[Agents you can give tasks to]\n{roster}\n\n"
+            f"This is Round {round_num}/{state.max_rounds}. The agents you pick **work on their tasks at the "
+            f"same time** and cannot see each other's results this round, so overlapping tasks mean the same "
+            f"work is done twice.\n\n"
+            f"Split the tasks so they do not overlap. You do not have to call everyone; calling just one is "
+            f"fine. Each task must be something the agent can finish alone without waiting for another agent's "
+            f"result; state it, including what it produces, in one or two sentences. "
+            f"Up to {parallel_limit} agents run at once; any more are queued and run in turn. "
+            f"{REPLY_IN_USER_LANGUAGE}\n\n"
+            f"Answer only in this JSON format:\n"
+            '{"assignments": [{"agent": "agent_key", "task": "the concrete task for this round"}], '
+            '"reason": "why you split it this way, in one or two sentences"}'
         ), state, custom_instructions)
         return parse_assignments(content, candidates)
 
@@ -336,15 +338,15 @@ class ParallelRoundRunner(PhaseExecutor):
 
         board = self.assignment_board(assignments)
         instruction = (
-            f"[Round {round_num} 취합] 방금 다음 에이전트가 **동시에** 각자의 태스크를 수행했습니다:\n"
+            f"[Round {round_num} merge] These agents just worked on their tasks **at the same time**:\n"
             f"{board}\n\n"
-            f"이들은 서로의 결과를 보지 못한 채 답했습니다. 수석 오케스트레이터로서 "
-            f"이번 라운드의 결과를 하나로 붙이세요:\n"
-            f"1. 통합된 현재 결론 (무엇이 정해졌는가)\n"
-            f"2. 서로 어긋나는 지점과 그 판정 (누구 말이 맞는지, 아직 판단할 수 없다면 그 이유)\n"
-            f"3. 각자가 세운 가정 중 아직 검증되지 않은 것\n"
-            f"4. 다음 라운드로 넘길 미해결 과제\n\n"
-            f"발언하지 못했거나 실패한 에이전트의 몫을 지어내지 마세요."
+            f"They answered without seeing each other's results. As the lead orchestrator, merge this "
+            f"round's results into one:\n"
+            f"1. The merged current conclusion (what has been decided)\n"
+            f"2. Where they disagree, and your verdict (who is right, or why it cannot be judged yet)\n"
+            f"3. Assumptions any of them made that are not yet verified\n"
+            f"4. Open problems to carry into the next round\n\n"
+            f"Do not invent the share of an agent that did not speak or failed. {REPLY_IN_USER_LANGUAGE}"
         )
 
         return await self.speech.speak(

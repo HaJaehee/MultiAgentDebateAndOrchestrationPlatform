@@ -130,7 +130,7 @@ class ScriptedLLM(FakeLLMCaller):
 
     def _reply_for(self, agent, messages):
         last = messages[-1]["content"] if messages else ""
-        if agent.key == "orchestrator" and "발언 지침을 작성하세요" in last and self.plans:
+        if agent.key == "orchestrator" and "speaking instructions for each specialist" in last and self.plans:
             return self.plans.pop(0)
         return super()._reply_for(agent, messages)
 

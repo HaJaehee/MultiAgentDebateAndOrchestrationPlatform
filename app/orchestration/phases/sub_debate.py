@@ -27,6 +27,7 @@ from app.orchestration.memory import context_memory as memory
 from app.orchestration.memory import ledger_history
 from app.orchestration import observed, turns
 from app.orchestration.phases.base import PhaseExecutor
+from app.orchestration.prompt_language import REPLY_IN_USER_LANGUAGE
 from app.orchestration.phases.routing import parse_sub_debate
 from app.orchestration.state import DebateMessage, DebateState
 from app.orchestration.strategies import specialists_of
@@ -41,8 +42,8 @@ logger = logging.getLogger(__name__)
 SPEECHES_PER_ROUND = 2
 MAX_SUB_DEBATES_PER_TURN = 2
 SUB_DEBATE_TOOL_ITERATIONS = DEFAULT_PEER_TOOL_ITERATIONS
-SUB_DEBATE_PROMPT_MARKER = "[서브 토론 판단]"
-SUB_DEBATE_CONCLUSION_MARKER = "[서브 토론 결론 작성]"
+SUB_DEBATE_PROMPT_MARKER = "[Sub-debate decision]"
+SUB_DEBATE_CONCLUSION_MARKER = "[Write the sub-debate conclusion]"
 # 쟁점이 나온 직전 논의로 함께 주는 발언 수와 한 발언의 길이.
 RECENT_SPEECHES = 6
 RECENT_CHARS = 600
@@ -99,13 +100,13 @@ class SubDebateRunner(PhaseExecutor):
                 selector = self.conversation.tool_less(setup.orchestrator)
                 issues = memory.ledger_items(state.decision_ledger, "미해결 쟁점") or []
                 state_parts = [
-                    f"[목표]\n{state.user_prompt}",
+                    f"[Goal]\n{state.user_prompt}",
                     self.conversation.routing_record(state, selector).strip(),
-                    "[미해결 쟁점]\n" + "\n".join(f"- {item}" for item in issues),
-                    f"[지금까지의 토론]\n{self.recent_record(state, numbered=True)}",
+                    "[Open issues]\n" + "\n".join(f"- {item}" for item in issues),
+                    f"[Discussion so far]\n{self.recent_record(state, numbered=True)}",
                 ]
                 if state.decision_ledger:
-                    state_parts.append(f"[결정 장부]\n{state.decision_ledger}")
+                    state_parts.append(f"[Decision ledger]\n{state.decision_ledger}")
                 decision = await decision_caller.evaluate_sub_debate(
                     setup.orchestrator,
                     "\n\n".join(part for part in state_parts if part),
@@ -150,20 +151,21 @@ class SubDebateRunner(PhaseExecutor):
         selector = self.conversation.tool_less(setup.orchestrator)
         issues = memory.ledger_items(state.decision_ledger, "미해결 쟁점") or []
         return await self.ask_tool_less(selector, (
-            f"{SUB_DEBATE_PROMPT_MARKER} 결정 장부에 미해결 쟁점이 있습니다. 그대로 다음 차례로 넘길지, 전문가 "
-            f"두 명을 따로 붙여 결론을 낼지 정합니다.\n\n"
-            f"[목표]\n{state.user_prompt}\n\n"
+            f"{SUB_DEBATE_PROMPT_MARKER} The decision ledger has open issues. Decide whether to move on to the "
+            f"next turn as is, or to pair two specialists separately to settle one issue.\n\n"
+            f"[Goal]\n{state.user_prompt}\n\n"
             + self.conversation.routing_record(state, selector) +
-            "[미해결 쟁점]\n" + "\n".join(f"- {item}" for item in issues) + "\n\n"
-            f"[지금까지의 토론]\n{self.recent_record(state, numbered=True)}\n\n"
-            f"[부를 수 있는 전문가]\n{self.roster(candidates, state, with_keys=True)}\n\n"
-            "두 전문가의 의견이 실제로 부딪히거나, 두 분야를 함께 봐야 풀리는 **구체적인 쟁점 하나**가 있을 때만 "
-            "여세요. 다음 차례에 자연히 다룰 일, 한 사람이 혼자 답할 수 있는 일, 유저에게 물어야 풀리는 일에는 "
-            "열지 마세요. 확신이 없으면 열지 마세요.\n\n"
-            "다음 JSON 형식으로만 답하세요. `issue_id` 는 위 쟁점의 번호(`I-3` 모양)이고, 번호가 없는 쟁점이면 "
-            "빼세요:\n"
-            '{"open": true, "issue_id": "I-3", "issue": "쟁점 한 문장", "agents": ["에이전트키", "에이전트키"], '
-            '"reason": "한두 문장으로 연 이유"} 또는 {"open": false}'
+            "[Open issues]\n" + "\n".join(f"- {item}" for item in issues) + "\n\n"
+            f"[Discussion so far]\n{self.recent_record(state, numbered=True)}\n\n"
+            f"[Specialists you can call]\n{self.roster(candidates, state, with_keys=True)}\n\n"
+            "Open one only when there is **one concrete issue** on which two specialists really clash, or which "
+            "needs two fields looked at together. Do not open one for something the next turn will cover anyway, "
+            "something one person can answer alone, or something only the user can settle. If unsure, do not "
+            f"open one. {REPLY_IN_USER_LANGUAGE}\n\n"
+            "Answer only in this JSON format. `issue_id` is the issue's number above (shaped like `I-3`); leave it "
+            "out if the issue has no number:\n"
+            '{"open": true, "issue_id": "I-3", "issue": "the issue in one sentence", "agents": ["agent_key", "agent_key"], '
+            '"reason": "why you opened it, in one or two sentences"} or {"open": false}'
         ), state, setup.custom_instructions)
 
     async def run(
@@ -342,16 +344,17 @@ class SubDebateRunner(PhaseExecutor):
             for m in spoken
         )
         prompt = [{"role": "user", "content": (
-            f"{SUB_DEBATE_CONCLUSION_MARKER} 두 전문가가 쟁점 하나를 따로 다뤘습니다. 다른 전문가는 이 대화를 읽지 "
-            f"않고 지금 쓰는 결론만 읽습니다.\n\n"
-            f"[목표]\n{state.user_prompt}\n\n"
+            f"{SUB_DEBATE_CONCLUSION_MARKER} Two specialists handled one issue separately. The other "
+            f"specialists will not read this exchange, only the conclusion you write now.\n\n"
+            f"[Goal]\n{state.user_prompt}\n\n"
             + (f"{record.text}\n\n" if record.text else "")
-            + f"[쟁점]\n{heading}\n\n[두 전문가의 발언]\n{body}\n\n"
-            "수석 오케스트레이터로서 이 쟁점을 닫으세요:\n"
-            "1. 합의된 것\n"
-            "2. 남은 이견과 그 판정 (아직 판단할 수 없다면 그 이유)\n"
-            "3. 다른 전문가가 반영해야 할 것\n\n"
-            "10줄 이내로 쓰세요. 말하지 못했거나 실패한 쪽의 몫을 지어내지 마세요."
+            + f"[Issue]\n{heading}\n\n[What the two specialists said]\n{body}\n\n"
+            "As the lead orchestrator, close this issue:\n"
+            "1. What was agreed\n"
+            "2. Remaining disagreements and your verdict (or why it cannot be judged yet)\n"
+            "3. What the other specialists must take into account\n\n"
+            "Keep it within 10 lines. Do not invent the share of a side that did not speak or failed. "
+            f"{REPLY_IN_USER_LANGUAGE}"
         )}]
 
         async def _label(text: str) -> str:

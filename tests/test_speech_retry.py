@@ -368,10 +368,10 @@ async def test_the_decision_ledger_is_corrected_for_the_new_version():
     llm = RecordingLLM(replies={"architect": "NEW-DESIGN", "orchestrator": "## 결정 사항\n- 새 설계로 간다"})
     await _engine(llm).retry_speech(sid, target.id)
 
-    ledger_calls = [s for s in llm.sent if "[결정 장부 갱신]" in str(s["messages"][-1]["content"])]
+    ledger_calls = [s for s in llm.sent if "[Update the decision ledger]" in str(s["messages"][-1]["content"])]
     assert len(ledger_calls) == 1
     text = str(ledger_calls[0]["messages"][-1]["content"])
-    assert "NEW-DESIGN" in text and "옛 버전에 근거한 항목" in text
+    assert "NEW-DESIGN" in text and "based on the old version" in text
     async with get_session_factory(DB_URL)() as db:
         session = await db.get(SessionModel, sid)
         assert session.ledger_through_id == through, "다음 턴이 접을 범위는 그대로입니다"

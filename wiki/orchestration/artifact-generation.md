@@ -12,8 +12,8 @@ viewer.
 > empty. The prompt now asks for (1) the conclusion — decisions and their grounds, rejected
 > alternatives, open issues and risks — and (2) one overall Mermaid diagram, and explicitly forbids
 > rewriting or pasting source code: code is to be referred to by file path, module or function name.
-> The prompt keeps the phrase `최종 합의 보고서`, which the rest of the pipeline and the test fake use
-> to recognise a synthesis request.
+> The prompt keeps the phrase `final consensus report`, which the rest of the pipeline and the test fake use
+> to recognise a synthesis request (it was `최종 합의 보고서` until the orchestrator prompts moved to English).
 
 ---
 

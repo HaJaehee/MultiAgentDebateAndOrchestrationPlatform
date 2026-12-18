@@ -236,7 +236,7 @@ class SpeechRevisionExecutor(PhaseExecutor):
         if not current.strip():
             return
         corrected = message.model_copy(update={"content": (
-            "[유저가 이 발언을 다른 버전으로 바꿨습니다. 이전 장부에서 옛 버전에 근거한 항목은 이 내용에 맞게 고치세요.]\n"
+            "[The user replaced this speech with another version. Fix any item in the previous ledger that was based on the old version so it matches this content.]\n"
             f"{message.content}"
         )})
         view = state.model_copy(update={

@@ -875,7 +875,7 @@ class LoopLag:
 # --------------------------------------------------------------------------- 도우미
 
 
-LEDGER_UPDATE_MARKER = "[결정 장부 갱신]"
+LEDGER_UPDATE_MARKER = "[Update the decision ledger]"
 
 
 def _ledger_items(text: str) -> Dict[str, List[str]]:

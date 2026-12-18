@@ -351,7 +351,7 @@ async def test_the_repair_prompt_carries_the_error_and_the_original():
     prompt = engine.llm_caller.calls[0]
     assert "subgraph" in prompt, "원본이 들어가야 합니다"
     assert "닫히지 않았습니다" in prompt, "렌더러의 지적이 들어가야 합니다"
-    assert "보고서 본문은 다시 쓰지 마세요" in prompt, "전체를 다시 쓰게 하면 결론이 흔들립니다"
+    assert "do not rewrite the report body" in prompt, "전체를 다시 쓰게 하면 결론이 흔들립니다"
 
 
 @pytest.mark.asyncio
@@ -376,7 +376,7 @@ async def test_the_second_attempt_says_it_is_the_second_attempt():
     broken = "```mermaid\ngraph TD\n  subgraph S\n    A --> B\n```"
     engine = _engine([broken, "```mermaid\ngraph TD\n    A --> B\n```"])
     await _repair(engine, broken, [])
-    assert "2번째 시도" in engine.llm_caller.calls[1]
+    assert "attempt 2" in engine.llm_caller.calls[1]
 
 
 @pytest.mark.asyncio
@@ -403,7 +403,7 @@ async def test_only_the_broken_diagram_is_replaced():
     codes = [b["code"] for b in find_mermaid_blocks(out)]
     assert codes[0] == good, "멀쩡한 것은 그대로"
     assert "FIXED" in codes[1]
-    assert "고쳐서 다시 주세요" in engine.llm_caller.calls[0]
+    assert "send them again" in engine.llm_caller.calls[0]
     assert "OK1" not in engine.llm_caller.calls[0], "멀쩡한 것은 프롬프트에도 넣지 않습니다"
 
 

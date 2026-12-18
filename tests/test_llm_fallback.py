@@ -635,7 +635,7 @@ class FallingBack(FakeLLMCaller):
         self.then_fail = then_fail
 
     async def call_agent(self, agent, messages, *args, **kwargs):
-        if agent.key == "critic" and "최종 합의 보고서" not in (messages[-1]["content"] if messages else ""):
+        if agent.key == "critic" and "final consensus report" not in (messages[-1]["content"] if messages else ""):
             listener = fb.current_listener()
             if listener is not None:
                 outcome = listener(fb.FallbackNotice(

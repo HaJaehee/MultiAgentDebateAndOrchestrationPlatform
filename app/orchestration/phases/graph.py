@@ -29,6 +29,7 @@ from app.orchestration.graphs.graph import (
 )
 from app.orchestration.graphs.graph_files import load_graph
 from app.orchestration.phases.base import PhaseExecutor
+from app.orchestration.prompt_language import REPLY_IN_USER_LANGUAGE
 from app.orchestration.state import DebateMessage, DebateState
 
 if TYPE_CHECKING:
@@ -579,12 +580,13 @@ class GraphRunner(PhaseExecutor):
         lines = [f"[Graph Step]: {step}단계 · 노드 “{node.display}”{visit}"]
         if node.type == "merge":
             lines.append(
-                "[취합] 위 [입력]으로 들어온 발언들을 하나로 붙이세요:\n"
-                "1. 통합된 현재 결론 (무엇이 정해졌는가)\n"
-                "2. 서로 어긋나는 지점과 그 판정\n"
-                "3. 아직 검증되지 않은 가정\n"
-                "4. 다음으로 넘길 미해결 과제\n"
-                "발언하지 못했거나 실패한 쪽의 몫을 지어내지 마세요."
+                "[Merge] Merge the speeches that came in above (the [입력 …] blocks) into one:\n"
+                "1. The merged current conclusion (what has been decided)\n"
+                "2. Where they disagree, and your verdict\n"
+                "3. Assumptions not yet verified\n"
+                "4. Open problems to pass on\n"
+                "Do not invent the share of a side that did not speak or failed. "
+                f"{REPLY_IN_USER_LANGUAGE}"
             )
         else:
             lines.append(
@@ -635,29 +637,29 @@ class GraphRunner(PhaseExecutor):
         default_label = "예" if node.default == "yes" else "아니오"
         conclusions = memory.sub_debate_block(state)
         prompt = [{"role": "user", "content": (
-            f"[판정] 그래프 토론의 판정 노드 “{node.display}” 입니다.\n\n"
-            f"[목표]\n{state.user_prompt}\n\n"
+            f"[Gate] This is the gate node “{node.display}” of a graph debate.\n\n"
+            f"[Goal]\n{state.user_prompt}\n\n"
             + (f"{record.text}\n\n" if record.text else "")
-            + "[판정할 내용]\n" + ("\n\n".join(blocks) or "(들어온 발언이 없습니다)") + "\n\n"
+            + "[Content to judge]\n" + ("\n\n".join(blocks) or "(no speeches came in)") + "\n\n"
             + (f"{conclusions}\n\n" if conclusions else "")
-            + f"[질문]\n{node.question.strip()}\n\n"
-            f"위 내용만 근거로 질문에 예/아니오로 답하세요. 근거가 부족해 판단할 수 없으면 "
-            f"“{default_label}” 로 답하고 그 이유를 적으세요.\n\n"
-            '다음 JSON 한 줄로만 답하세요:\n{"decision": "yes" 또는 "no", "reason": "한두 문장"}'
+            + f"[Question]\n{node.question.strip()}\n\n"
+            f"Answer the question yes or no, based only on the content above. If the evidence is too thin "
+            f"to judge, answer “{node.default}” and give the reason. {REPLY_IN_USER_LANGUAGE}\n\n"
+            'Answer only with this one-line JSON:\n{"decision": "yes" or "no", "reason": "one or two sentences"}'
         )}]
 
         decision, reason, understood = node.default, "", False
         decision_caller = getattr(self.ctx.llm_caller, "decision_caller", None)
         try:
             if orchestrator.decision_llm.enabled and decision_caller is not None:
-                state_parts = [f"[목표]\n{state.user_prompt}"]
+                state_parts = [f"[Goal]\n{state.user_prompt}"]
                 if record.text:
                     state_parts.append(record.text)
-                state_parts.append("[판정할 내용]\n" + ("\n\n".join(blocks) or "(들어온 발언이 없습니다)"))
+                state_parts.append("[Content to judge]\n" + ("\n\n".join(blocks) or "(no speeches came in)"))
                 if conclusions:
                     state_parts.append(conclusions)
                 if state.decision_ledger:
-                    state_parts.append(f"[결정 장부]\n{state.decision_ledger}")
+                    state_parts.append(f"[Decision ledger]\n{state.decision_ledger}")
                 decision, reason = await decision_caller.evaluate_gate(
                     orchestrator, "\n\n".join(state_parts), node.question,
                 )

@@ -35,6 +35,7 @@ from app.mcp.policy import EXEC, KNOWN_TOOLS, tool_outcome
 from app.orchestration.memory import context_memory as memory
 from app.orchestration.memory import ledger_history
 from app.orchestration import turns
+from app.orchestration.prompt_language import REPLY_IN_USER_LANGUAGE
 from app.orchestration.record_fields import field_of
 
 DIAGNOSTICIAN_STANCE = "diagnostician"
@@ -44,7 +45,7 @@ ATTEMPT_HISTORY_HEADING = "[시도·검증 이력]"
 ATTEMPT_HISTORY_SHARE = 0.08
 ATTEMPT_HISTORY_MAX_CHARS = 3200
 
-REDESIGN_PROMPT_MARKER = "[정체 에스컬레이션 · 오케스트레이터 재설계]"
+REDESIGN_PROMPT_MARKER = "[Stagnation escalation · orchestrator redesign]"
 
 UNVERIFIED_DIAGNOSTIC_TAG = "[실행 검증 미수행]"
 UNVERIFIED_DIAGNOSTIC_NOTICE = (
@@ -758,19 +759,25 @@ def redesign_prompt(
     failure_lines = "\n".join(f"- {s}" for s in report.summaries)
     content = (
         f"{REDESIGN_PROMPT_MARKER}\n"
-        f"토론 루프 외부 관찰자가 {report.streak}회 연속 동일 실패({', '.join(f'Round {r}' for r in report.rounds)})를 "
-        f"감지했습니다. 기존 계획의 점진적 증상 패치로는 해결되지 않았으므로, 남은 {remaining_rounds}라운드에서 "
-        f"실행할 **구조적 재설계 계획**을 수립하세요.\n\n"
-        f"[이번 턴 요청]\n{user_prompt}\n\n"
+        f"An observer outside the debate loop saw the same failure {report.streak} times in a row "
+        f"({', '.join(f'Round {r}' for r in report.rounds)}). Incremental symptom patches under the current plan "
+        f"did not fix it, so write a **structural redesign plan** to carry out in the remaining "
+        f"{remaining_rounds} rounds.\n\n"
+        f"[This turn's request]\n{user_prompt}\n\n"
         + (f"{user_record}\n\n" if user_record else "")
-        + (f"[기존 계획 — 연속 실패로 대체 대상]\n{previous_plan.strip()}\n\n" if previous_plan.strip() else "")
-        + f"[외부 관찰자 감지 실패]\n{failure_lines}\n\n"
+        + (f"[Current plan — to be replaced after repeated failure]\n{previous_plan.strip()}\n\n" if previous_plan.strip() else "")
+        + f"[Failures seen by the outside observer]\n{failure_lines}\n\n"
         + (f"{attempt_history}\n\n" if attempt_history else "")
-        + (f"[현재 결정 장부]\n{ledger.strip()}\n\n" if ledger.strip() else "")
-        + f"[이번 토론 참여 전문가]\n{roster_block}\n\n"
-        "아래 항목을 포함해 **새 계획 본문만** 명확히 작성하세요 (이 계획이 기존 계획을 대체하여 모든 전문가 프롬프트 상단에 고정됩니다):\n"
-        "1. **기존 접근이 실패한 근본 원인**: 실행 증거 기준으로 왜 이전 패치가 통하지 않았는지 한두 문장으로 규정.\n"
-        "2. **폐기할 가정과 새 구조적 해법**: 증상 우회(예외 삼키기·임시 분기)를 금지하고, 데이터 흐름·상태 경계·알고리즘 중 무엇을 바꿀지 명시.\n"
-        "3. **전문가별 다음 라운드 역할 분배**: 설계·구현·비평·진단(재현 검증) 담당자가 각각 확인해야 할 구체적 완료 기준."
+        + (f"[Current decision ledger]\n{ledger.strip()}\n\n" if ledger.strip() else "")
+        + f"[Specialists in this debate]\n{roster_block}\n\n"
+        "Write **only the new plan body**, clearly, with the items below (it replaces the current plan and is "
+        "pinned at the top of every specialist's prompt):\n"
+        "1. **Root cause of the failed approach**: in one or two sentences, based on the execution evidence, why "
+        "the earlier patches did not work.\n"
+        "2. **Assumptions to drop and the new structural fix**: no symptom workarounds (swallowing exceptions, "
+        "ad-hoc branches); state what changes among data flow, state boundaries and algorithm.\n"
+        "3. **Roles for the next round, per specialist**: concrete completion criteria that the design, "
+        "implementation, review and diagnosis (reproduction) owners must each check.\n"
+        f"{REPLY_IN_USER_LANGUAGE}"
     )
     return [{"role": "user", "content": content}]

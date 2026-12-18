@@ -22,6 +22,7 @@ from app.common.events import EventType
 from app.orchestration.memory import context_memory as memory, ledger_history
 from app.orchestration import diagnostic_loop, turns
 from app.orchestration.phases.base import PhaseExecutor
+from app.orchestration.prompt_language import REPLY_IN_USER_LANGUAGE
 from app.orchestration.phases.graph import GraphRunner
 from app.orchestration.phases.graph_drafting import GraphDrafter
 from app.orchestration.phases.parallel import ParallelRoundRunner
@@ -432,7 +433,7 @@ class DebatePhaseExecutor(PhaseExecutor):
         )
         attempt_history = diagnostic_loop.format_attempt_history(attempts, max_chars=attempt_cap)
         specialists = [a for a in setup.active_agents if a.key != ORCHESTRATOR_KEY]
-        roster_block = self.roster(specialists, state) if specialists else "(전문가 없음)"
+        roster_block = self.roster(specialists, state) if specialists else "(no specialists)"
 
         redesigned = await self.speech.speak(
             db=db,
@@ -549,14 +550,14 @@ class DebatePhaseExecutor(PhaseExecutor):
         decision_caller = getattr(self.ctx.llm_caller, "decision_caller", None)
         if orchestrator.decision_llm.enabled and decision_caller is not None:
             state_parts = [
-                f"[목표]\n{state.user_prompt}",
+                f"[Goal]\n{state.user_prompt}",
                 self.conversation.routing_record(state, selector).strip(),
-                f"[지금까지의 토론]\n{recent}",
+                f"[Discussion so far]\n{recent}",
             ]
             if state.decision_ledger:
-                state_parts.append(f"[결정 장부]\n{state.decision_ledger}")
+                state_parts.append(f"[Decision ledger]\n{state.decision_ledger}")
             if custom_instructions and custom_instructions.strip():
-                state_parts.append(f"[추가 지시]\n{custom_instructions.strip()}")
+                state_parts.append(f"[Additional instructions]\n{custom_instructions.strip()}")
             return await decision_caller.select_speakers(
                 orchestrator,
                 "\n\n".join(part for part in state_parts if part),
@@ -566,15 +567,15 @@ class DebatePhaseExecutor(PhaseExecutor):
             )
 
         content = await self.ask_tool_less(selector, (
-            f"[목표]\n{state.user_prompt}\n\n"
+            f"[Goal]\n{state.user_prompt}\n\n"
             + self.conversation.routing_record(state, selector) +
-            f"[지금까지의 토론]\n{recent}\n\n"
-            f"[이번 라운드에 부를 수 있는 에이전트]\n{roster}\n\n"
-            f"지금은 Round {round_num}/{state.max_rounds} 입니다. 논의를 진전시키기 위해 "
-            f"이번 라운드에 **꼭 필요한 에이전트만** 골라 발언 순서를 정하세요. 전원을 부를 "
-            f"필요는 없고, 한 명만 불러도 됩니다.\n\n"
-            f"다음 JSON 형식으로만 답하세요:\n"
-            f'{{"speakers": ["에이전트키", ...], "reason": "한두 문장으로 지명 사유"}}'
+            f"[Discussion so far]\n{recent}\n\n"
+            f"[Agents you can call this round]\n{roster}\n\n"
+            f"This is Round {round_num}/{state.max_rounds}. To move the discussion forward, pick "
+            f"**only the agents this round really needs** and set their speaking order. You do not have "
+            f"to call everyone; calling just one is fine. {REPLY_IN_USER_LANGUAGE}\n\n"
+            f"Answer only in this JSON format:\n"
+            f'{{"speakers": ["agent_key", ...], "reason": "why you picked them, in one or two sentences"}}'
         ), state, custom_instructions)
         return parse_speaker_selection(content, candidates)
 

@@ -646,7 +646,7 @@ async def test_orchestrator_system1_controls_speaker_selection_sub_debate_and_gr
 
         def _reply_for(self, agent, messages):
             last = messages[-1]["content"] if messages else ""
-            if "[결정 장부 갱신]" in last:
+            if "[Update the decision ledger]" in last:
                 return open_ledger
             return f"{agent.name} System 2 응답\n\n## 요지\n- 핵심 요지"
 

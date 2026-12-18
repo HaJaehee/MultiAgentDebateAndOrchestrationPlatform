@@ -22,6 +22,7 @@ from app.orchestration.memory import context_memory as memory
 from app.orchestration.gates import plan_gate
 from app.orchestration import turns
 from app.orchestration.gates.control import asks_human
+from app.orchestration.prompt_language import REPLY_IN_USER_LANGUAGE
 from app.orchestration.phases.base import PhaseExecutor
 from app.orchestration.state import DebateMessage, DebateState
 from app.orchestration.gates.tool_gate import reads_only_speech
@@ -33,8 +34,9 @@ logger = logging.getLogger(__name__)
 
 # 계획 발언의 도구는 읽기 전용입니다 (ADR-053). 모델이 쓰기 도구가 안 보이는 까닭을 "그런 도구가 없다" 로 읽지 않게 알립니다.
 PLAN_READ_ONLY_NOTE = (
-    "이 계획 발언에서는 읽기 도구만 쓸 수 있습니다. 파일 쓰기·코드 실행·네트워크는 이 발언에서 빠져 있을 뿐 전문가는 쓸 수 "
-    "있으니, 그 일은 분담에 적으세요. 읽기도 계획에 필요한 만큼만 하고 조사 자체는 전문가에게 맡기세요."
+    "Only read tools are available in this planning speech. Writing files, running code and network access are "
+    "left out of this speech only; the specialists can still use them, so put that work in the assignments. Read "
+    "only as much as the plan needs and leave the investigation itself to the specialists."
 )
 
 
@@ -62,16 +64,16 @@ class PlanningPhaseExecutor(PhaseExecutor):
 
         specialists = [a for a in setup.active_agents if a.key != "orchestrator"]
         roster_block = (
-            f"[이번 토론 참여 전문가]\n{self.roster(specialists, state)}\n\n"
+            f"[Specialists in this debate]\n{self.roster(specialists, state)}\n\n"
             if specialists else ""
         )
         assign_rule = (
-            "위 전문가 각각에게, 목록의 이름 그대로 불러 이번 턴에 맡을 일과 산출물을 "
-            "한두 문장으로 지시하세요. 도구가 필요한 일(파일 쓰기 등)은 그 도구를 가진 "
-            "전문가에게 맡기고, 목록에 없는 역할에는 일을 주지 마세요. "
-            f"{PLAN_READ_ONLY_NOTE}"
+            "Address each specialist above by the exact name on the list and tell them, in one or two "
+            "sentences, what to do this turn and what to deliver. Give work that needs a tool (such as "
+            "writing files) to a specialist that has that tool, and give no work to roles not on the list. "
+            f"{PLAN_READ_ONLY_NOTE} "
             if specialists else ""
-        )
+        ) + REPLY_IN_USER_LANGUAGE
 
         plan_record = memory.build_user_record(
             state,
@@ -91,11 +93,12 @@ class PlanningPhaseExecutor(PhaseExecutor):
                     f"[User Request]: {user_prompt}\n\n"
                     f"{plan_record_block}"
                     f"{roster_block}"
-                    f"[이전 계획]\n{previous or '(기록 없음)'}\n\n"
-                    f"[유저의 계획 수정 요청]\n{revision}\n\n"
-                    "유저가 위 계획을 승인하지 않고 수정을 요청했습니다. 요청을 반영해 이번 토론의 "
-                    "핵심 목표, 접근 방향, 각 전문가에게 부여할 발언 지침을 처음부터 끝까지 다시 "
-                    "작성하세요. 요청이 언급하지 않은 부분은 이전 계획을 유지하세요. "
+                    f"[Previous plan]\n{previous or '(no record)'}\n\n"
+                    f"[User's revision request for the plan]\n{revision}\n\n"
+                    "The user did not approve the plan above and asked for changes. Rewrite, from start to "
+                    "finish and with the request applied, this debate's core goal, approach, and the speaking "
+                    "instructions for each specialist. Keep the previous plan wherever the request says "
+                    "nothing. "
                     f"{assign_rule}"
                 )}
             ]
@@ -108,12 +111,12 @@ class PlanningPhaseExecutor(PhaseExecutor):
             history_text = "\n".join(history_snippets[-6:])
             orch_plan_prompt = [
                 {"role": "user", "content": (
-                    f"[이전 대화 맥락]:\n{history_text}\n\n"
+                    f"[Earlier conversation]:\n{history_text}\n\n"
                     f"{plan_record_block}"
-                    f"[신규 User Request]:\n{user_prompt}\n\n"
+                    f"[New User Request]:\n{user_prompt}\n\n"
                     f"{roster_block}"
-                    "위의 이전 세션 논의 맥락과 새로운 유저 요청을 종합 분석하여 이번 토론의 핵심 목표, "
-                    "접근 방향, 각 전문가에게 부여할 발언 지침을 작성하세요. "
+                    "Analyze the earlier discussion above together with the new user request, and write this "
+                    "debate's core goal, approach, and the speaking instructions for each specialist. "
                     f"{assign_rule}"
                 )}
             ]
@@ -122,8 +125,8 @@ class PlanningPhaseExecutor(PhaseExecutor):
                 {"role": "user", "content": (
                     f"[User Request]: {user_prompt}\n\n"
                     f"{roster_block}"
-                    "위 요청을 분석하고 이번 토론의 핵심 목표, 접근 방향, 각 전문가에게 부여할 "
-                    f"발언 지침을 작성하세요. {assign_rule}"
+                    "Analyze the request above and write this debate's core goal, approach, and the "
+                    f"speaking instructions for each specialist. {assign_rule}"
                 )}
             ]
 

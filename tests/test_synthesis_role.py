@@ -39,7 +39,7 @@ class SynthesisCaller(FakeLLMCaller):
 
     def _reply_for(self, agent, messages):
         last = messages[-1]["content"] if messages else ""
-        if "최종 합의 보고서" in last:
+        if "final consensus report" in last:
             return self.synthesis
         return super()._reply_for(agent, messages)
 
@@ -62,9 +62,9 @@ def test_the_synthesis_prompt_asks_for_conclusion_and_diagram_only():
     ))
     prompt = OrchestratorEngine(agent_pool=_engine().agent_pool).synthesis_phase.build_synthesis_prompt(state)[0]["content"]
 
-    assert "최종 합의 보고서" in prompt, "가짜 LLM 과 기존 흐름이 합성 요청을 이 표시로 알아봅니다"
-    assert "종합 Mermaid 다이어그램" in prompt
-    assert "소스 코드를 다시 쓰거나 붙여 넣지 마세요" in prompt
+    assert "final consensus report" in prompt, "가짜 LLM 과 기존 흐름이 합성 요청을 이 표시로 알아봅니다"
+    assert "One overall Mermaid diagram" in prompt
+    assert "Do not rewrite or paste source code" in prompt
     assert "완전한 실행 가능 소스 코드" not in prompt
     assert "```python" not in prompt.split("[Full Multi-Agent Debate Transcript]")[0]
 

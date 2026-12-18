@@ -322,7 +322,7 @@ class _DiagGateCaller(FakeLLMCaller):
         **kwargs: Any,
     ) -> Tuple[str, List[Dict[str, Any]]]:
         last = messages[-1]["content"] if messages else ""
-        if agent.debate_stance == "diagnostician" and "[결정 장부 갱신]" not in last:
+        if agent.debate_stance == "diagnostician" and "[Update the decision ledger]" not in last:
             self.diag_attempts += 1
             self.diag_prompts.append(last)
             if self.run_exec_on_attempt == self.diag_attempts:
@@ -758,7 +758,7 @@ class _StagnationScenarioCaller(FakeLLMCaller):
                 raise asyncio.CancelledError()
             return REDESIGNED_PLAN_TEXT, []
 
-        if "최종 합의 보고서" in last:
+        if "final consensus report" in last:
             return SYNTHESIS_REPLY, []
 
         if agent.key == "orchestrator":

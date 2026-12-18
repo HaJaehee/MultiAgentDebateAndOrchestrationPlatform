@@ -135,7 +135,7 @@ class _DispatchingLLM(FakeLLMCaller):
         self.orchestrator_prompts: List[str] = []
 
     def _is_dispatch(self, messages: List[Dict[str, Any]]) -> bool:
-        return "겹치지 않게 태스크를 나누세요" in (messages[-1]["content"] if messages else "")
+        return "Split the tasks so they do not overlap" in (messages[-1]["content"] if messages else "")
 
     async def call_agent(self, agent, messages, custom_instructions="",
                          on_tool_call=None, on_chunk=None, session_id=None,
@@ -287,7 +287,7 @@ async def test_the_dispatch_and_the_round_merge_are_recorded():
     # 아무도 서로를 못 봤으므로 라운드 끝에 붙이는 발언이 반드시 있어야 합니다.
     # 취합 **발언의 내용**은 LLM 이 쓰므로, 여기서 확인할 것은 그 요청이 나갔고
     # 그 자리에 발언이 남았다는 사실입니다.
-    assert any("[Round 1 취합]" in p for p in llm.orchestrator_prompts)
+    assert any("[Round 1 merge]" in p for p in llm.orchestrator_prompts)
     round_one = [r for r in rows if r.msg_type == "orchestrator" and r.round_number == 1]
     assert len(round_one) == 2, "라운드 1 에는 지시와 취합, 두 발언이 남아야 합니다"
 

@@ -438,7 +438,7 @@ async def test_a_turn_resumed_after_a_crash_reads_the_edit_made_in_between():
     await _engine(llm).resume_turn(session_id=sid, turn_id=turn_id, mode="continue")
 
     update = next(s for s in llm.sent if memory.LEDGER_PROMPT_MARKER in s["text"])
-    previous = update["text"].split("[이전 장부]")[1].split("[새로 나온 발언")[0]
+    previous = update["text"].split("[Previous ledger]")[1].split("[New speeches")[0]
     assert "끊긴 사이에 사람이 넣은 항목" in previous, "재개한 턴은 고친 장부 위에서 갱신합니다"
     speech = next(s for s in llm.sent if s["key"] != "orchestrator")
     assert "담당·다음 할 일에 넣음: 끊긴 사이에 사람이 넣은 항목" in speech["text"]

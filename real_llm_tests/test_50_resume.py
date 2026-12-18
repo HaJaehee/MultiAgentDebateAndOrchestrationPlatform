@@ -89,7 +89,7 @@ def _probe_checks(mado, story, label: str, applied: bool):
 
     resumed = story["resumed"]
     mado.check("ADR-046", f"{label}: 이어 가기가 끝까지 감", resumed.error is None, resumed.error)
-    coder = [r for r in resumed.requests_by("coder") if "[결정 장부 갱신]" not in r.last_user()]
+    coder = [r for r in resumed.requests_by("coder") if "[Update the decision ledger]" not in r.last_user()]
     expected = write_probe.APPLIED_RESULT if applied else write_probe.NOT_APPLIED_RESULT
     # 문구에서 `{path}` 바로 뒤, 다음 자리표시(`{absent}`) 앞까지가 두 결과를 가르는 말입니다.
     marker = expected.split("`{path}`")[1].split("{")[0][:22]
@@ -216,7 +216,7 @@ def test_adr046_replay_restores_variables_and_rolls_files_back(mado, replayed):
     out = (replayed["workspace"] / "out.txt").read_text(encoding="utf-8")
     mado.check("ADR-046", "셀 다시 실행: 다시 돈 셀이 덮은 파일이 유저가 고친 내용으로 되돌아옴",
                out == "edited-by-user-after-crash", out)
-    coder = [r for r in resumed.requests_by("coder") if "[결정 장부 갱신]" not in r.last_user()]
+    coder = [r for r in resumed.requests_by("coder") if "[Update the decision ledger]" not in r.last_user()]
     head = kernel_replay.KERNEL_REPLAYED_NOTE.split("{ran}")[0][:30]
     mado.check("ADR-046", "셀 다시 실행: 이어 가는 발언에게 '셀 N개를 다시 실행해 변수를 되살렸다' 고 알림",
                bool(coder) and head in coder[0].text(), coder[0].text()[-600:] if coder else None)
@@ -246,7 +246,7 @@ def test_adr046_continue_tells_the_model_the_kernel_is_empty(mado, continued):
     mado.check("ADR-046", "그대로 이어 가기: 셀을 다시 돌리지 않음 (다시 실행 기록 없음)",
                not [m for m in continued["messages"] if _kind(m) == "kernel_replay"])
     out = (continued["workspace"] / "out.txt").read_text(encoding="utf-8")
-    coder = [r for r in resumed.requests_by("coder") if "[결정 장부 갱신]" not in r.last_user()]
+    coder = [r for r in resumed.requests_by("coder") if "[Update the decision ledger]" not in r.last_user()]
     mado.check("ADR-046", "그대로 이어 가기: 발언에게 '커널의 변수가 사라졌다' 고 미리 알림",
                bool(coder) and kernel_replay.KERNEL_LOST_NOTE[:30] in coder[0].text(), coder[0].text()[-500:] if coder else None)
     after = [c for c in continued["calls"] if c.tool_name == "sandbox__execute_python_code"

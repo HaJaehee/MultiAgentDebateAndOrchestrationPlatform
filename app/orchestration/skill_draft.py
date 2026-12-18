@@ -34,7 +34,7 @@ from app.orchestration import turns
 from app.orchestration.memory.conversation import ConversationMemory
 from app.orchestration.strategies import get_strategy
 
-SKILL_DRAFT_MARKER = "[스킬 초안 작성]"
+SKILL_DRAFT_MARKER = "[Draft a skill]"
 EXAMPLE_SKILL = "mermaid-diagrams"
 EXAMPLE_LINES = 30
 MAX_INPUT_CHARS = 12000
@@ -66,19 +66,24 @@ def _example() -> str:
 
 def draft_prompt(request: str, conclusion: str, ledger: str) -> List[dict]:
     content = (
-        f"{SKILL_DRAFT_MARKER} 아래 토론에서 정한 규칙을, 다음에 같은 종류의 일을 하는 에이전트가 따를 **스킬**로 "
-        "정리합니다. 스킬은 에이전트가 일이 맞을 때 불러 읽는 지침서입니다.\n\n"
-        f"[토론의 요청]\n{_clip(request, 3000)}\n\n"
-        f"[결정 장부]\n{_clip(ledger) or '(없음)'}\n\n"
-        f"[최종 결론]\n{_clip(conclusion)}\n\n"
-        f"[스킬 파일 형식의 예]\n{_example()}\n\n"
-        "규칙:\n"
-        "- 위 예와 같은 SKILL.md 하나만 쓰세요. 머리말(`---` 로 감싼 name, description) 다음에 본문.\n"
-        "- name 은 영문 소문자·숫자·하이픈(예: `order-cache-rules`), 64자 이내.\n"
-        "- description 은 **언제 이 스킬을 쓰는지** 한 문장. 에이전트는 이 한 줄만 보고 고릅니다.\n"
-        "- 본문에는 결정된 규칙과 그 이유, 기각된 대안과 이유, 지켜야 할 제약을 명령문으로. 이번 토론의 날짜·사람·"
-        "진행 경과는 빼고, 다음에도 쓸 수 있는 것만. 합의되지 않은 쟁점은 '확인할 것' 으로만 적으세요.\n"
-        "- 없는 사실을 지어내지 마세요."
+        f"{SKILL_DRAFT_MARKER} Turn the rules settled in the debate below into a **skill** that an agent doing "
+        "the same kind of work next time will follow. A skill is a guide an agent loads and reads when the work "
+        "fits.\n\n"
+        f"[The debate's request]\n{_clip(request, 3000)}\n\n"
+        f"[Decision ledger]\n{_clip(ledger) or '(none)'}\n\n"
+        f"[Final conclusion]\n{_clip(conclusion)}\n\n"
+        f"[Example of the skill file format]\n{_example()}\n\n"
+        "Rules:\n"
+        "- Write exactly one SKILL.md like the example above: front matter (name and description between "
+        "`---` lines), then the body.\n"
+        "- name: lowercase English letters, digits and hyphens (e.g. `order-cache-rules`), at most 64 "
+        "characters.\n"
+        "- description: one sentence on **when to use this skill**. Agents choose by this line alone.\n"
+        "- Body: the decided rules and their reasons, the rejected alternatives and why, and the constraints to "
+        "keep, as imperatives. Leave out this debate's dates, people and progress; keep only what is reusable. "
+        "Write issues that were not agreed only as items to verify.\n"
+        "- Do not invent facts.\n"
+        "- Write the description and body in the language of the user's request."
     )
     return [{"role": "user", "content": content}]
 

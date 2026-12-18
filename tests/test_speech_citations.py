@@ -156,7 +156,7 @@ async def test_speakers_see_numbered_headers_that_stay_put_between_rounds():
     shared = len(first) - 1
     assert second[:shared] == first[:shared]
 
-    synthesis = next(m for a, m, _l in llm.sent if "최종 합의 보고서" in m[-1]["content"])
+    synthesis = next(m for a, m, _l in llm.sent if "final consensus report" in m[-1]["content"])
     assert f"### System Architect (Architecture) · S{architect_no}:" in synthesis[-1]["content"]
     assert memory.CITE_INSTRUCTION in synthesis[-1]["content"]
 

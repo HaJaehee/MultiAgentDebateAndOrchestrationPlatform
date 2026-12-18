@@ -57,7 +57,7 @@ def _issue_head(issue: str) -> str:
     tag = _ISSUE_TAG.match(text)
     body = text[tag.end():].strip() if tag else text
     clipped = body if len(body) <= ISSUE_HEAD_CHARS else body[:ISSUE_HEAD_CHARS]
-    return f"쟁점 [I-{tag.group(1)}] '{clipped}'" if tag else f"쟁점 '{clipped}'"
+    return f"issue [I-{tag.group(1)}] '{clipped}'" if tag else f"issue '{clipped}'"
 
 
 def _noul(resp: "DecisionResponse", qid: str) -> float:
@@ -500,8 +500,8 @@ class DecisionCaller:
             cand.key: DecisionQuestion(
                 type="noul",
                 instructions=(
-                    f"Round {round_num}/{max_rounds} 논의를 진전시키기 위해 "
-                    f"'{cand.name}' ({cand.role}) 전문가가 이번 라운드에 발언해야 합니까?"
+                    f"To move the Round {round_num}/{max_rounds} discussion forward, should the specialist "
+                    f"'{cand.name}' ({cand.role}) speak this round?"
                 ),
             )
             for cand in candidates
@@ -562,9 +562,10 @@ class DecisionCaller:
             f"conflict_{i}": DecisionQuestion(
                 type="noul",
                 instructions=(
-                    f"{_issue_head(issue)}에서 두 전문가가 서로 다른 안을 내놓고 각자 자신의 안을 고수하고 있습니까? "
-                    "방향에는 합의하고 조건·세부 사항만 남았거나, 한 사람만 안을 제시했거나, 사용자·외부 팀의 확인을 기다리는 쟁점이면 "
-                    "아니오입니다."
+                    f"On {_issue_head(issue)}, have two specialists put forward different proposals, each holding "
+                    "to their own? The answer is no if they agree on the direction and only conditions or details "
+                    "remain, if only one person proposed something, or if the issue is waiting for the user or an "
+                    "outside team to confirm."
                 ),
             )
             for i, issue in enumerate(asked)
@@ -581,13 +582,13 @@ class DecisionCaller:
         follow_up: Dict[str, DecisionQuestion] = {
             "settles": DecisionQuestion(
                 type="noul",
-                instructions=f"{head}에 대해 별도 서브 토론 없이 본 토론의 다음 차례 발언에서 해결될 가능성이 높습니까?",
+                instructions=f"Is {head} likely to be resolved in the main debate's next speeches, without a separate sub-debate?",
             ),
         }
         for cand in candidates:
             follow_up[f"party_{cand.key}"] = DecisionQuestion(
                 type="noul",
-                instructions=f"{head}에서 서로 맞선 안 가운데 하나를 '{cand.name}' ({cand.role}) 전문가가 제시했거나 지지하고 있습니까?",
+                instructions=f"On {head}, did the specialist '{cand.name}' ({cand.role}) propose or back one of the competing proposals?",
             )
         second = await self.evaluate(cfg, state_text, follow_up, agent=orchestrator)
         settles_prob = _noul(second, "settles")

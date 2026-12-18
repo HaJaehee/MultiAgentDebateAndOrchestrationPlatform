@@ -26,7 +26,7 @@ FILES = {
     "src/AGENTS.md": "# src 규칙\n\n- 함수 이름은 snake_case 로 씁니다.\n",
     "notes.txt": "배포 창은 화요일 14시입니다.\n담당자는 운영팀입니다.\n",
 }
-HELPER_MARKERS = ("[결정 장부 갱신]", "[서브 토론 판단]", "{\"tasks\": [{\"agent\"")
+HELPER_MARKERS = ("[Update the decision ledger]", "[Sub-debate decision]", "{\"tasks\": [{\"agent\"")
 
 
 def _speeches(outcome):

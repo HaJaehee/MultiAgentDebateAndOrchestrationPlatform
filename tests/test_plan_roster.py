@@ -9,7 +9,8 @@ import pytest
 
 from app.agents.pool import AgentPool
 from app.config import AgentConfig, SequentialThinkingConfig
-from app.orchestration.artifacts import format_roster
+from app.config.schema.decision import DecisionLLMConfig
+from app.orchestration.artifacts import ROSTER_SYSTEM1_LABEL, ROSTER_SYSTEM1_NOTE, format_roster
 from tests.fake_llm import FakeLLMCaller
 from tests.test_resilience import _engine, _make_session
 
@@ -57,6 +58,29 @@ def test_roster_for_json_calls_carries_the_agent_key():
     )
 
 
+def test_system1_specialists_are_listed_as_judge_only_with_reassignment_note():
+    """System 1 전문가에게 설치·실행·파일 작성을 맡기던 일(2026-12-19): 도구 대신 판단 전용이라고 적습니다."""
+    diagnostician = AgentConfig(
+        name="Root-Cause Diagnostician", role="Diagnosis", model="fake/model",
+        allowed_mcp_servers=["sandbox"],
+        decision_llm=DecisionLLMConfig(enabled=True, backend="jev"),
+    )
+    agents = AgentPool({"diag": diagnostician, "critic": AgentConfig(name="Quality Critic", role="Review", model="fake/model")})
+    roster = format_roster([agents.get("diag"), agents.get("critic")], with_keys=True)
+    lines = roster.splitlines()
+
+    assert lines[0] == f"- diag: Root-Cause Diagnostician (Diagnosis){ROSTER_SYSTEM1_LABEL}"
+    assert "sandbox" not in roster, "System 1 전문가는 도구를 부르지 못합니다"
+    assert lines[1] == "- critic: Quality Critic (Review) · 도구: 없음", "System 2 전문가 표기는 그대로입니다"
+    assert lines[-1] == ROSTER_SYSTEM1_NOTE
+    assert "Reassign" in ROSTER_SYSTEM1_NOTE
+
+
+def test_roster_without_system1_has_no_system1_note():
+    pool = _pool_with_tools()
+    assert ROSTER_SYSTEM1_NOTE not in format_roster([pool.get("coder"), pool.get("critic")])
+
+
 def test_roster_never_includes_system_prompts():
     agent = AgentConfig(name="A", role="R", model="fake/model", system_prompt="아주 긴 페르소나 지침")
     roster = format_roster(AgentPool({"a": agent}).list_all())
@@ -71,13 +95,13 @@ async def test_the_first_turn_plan_names_the_sessions_specialists():
     await _engine(llm_caller=caller).run_turn(session_id=sid, user_prompt="캐시를 설계해 주세요.")
 
     plan = caller.orchestrator_prompts[0]
-    assert "[이번 토론 참여 전문가]" in plan
+    assert "[Specialists in this debate]" in plan
     for line in ("- System Architect (Architecture)", "- Senior Engineer (Implementation)",
                  "- Quality Critic (Review)"):
         assert line in plan
     assert "Master Orchestrator" not in plan, "오케스트레이터 자신은 일을 받는 쪽이 아닙니다"
     assert "(Architect, Coder, Critic)" not in plan
-    assert "목록의 이름 그대로" in plan
+    assert "exact name on the list" in plan
 
 
 @pytest.mark.asyncio
@@ -91,6 +115,6 @@ async def test_later_turn_plans_also_get_the_roster():
     await engine.run_turn(session_id=sid, user_prompt="보안을 보완해 주세요.")
 
     plan = caller.orchestrator_prompts[0]
-    assert "[이전 대화 맥락]" in plan
-    assert "[이번 토론 참여 전문가]" in plan
+    assert "[Earlier conversation]" in plan
+    assert "[Specialists in this debate]" in plan
     assert "- Quality Critic (Review)" in plan

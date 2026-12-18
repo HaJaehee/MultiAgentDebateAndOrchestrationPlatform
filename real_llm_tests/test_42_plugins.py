@@ -42,7 +42,7 @@ def test_adr042_a_strategy_plugin_drives_the_rounds(mado, plugged):
     second = [m.sender_key for m in speeches if m.round_number == 2]
     mado.check("ADR-042", "2라운드의 발언 순서가 1라운드의 역순 (플러그인이 정한 규칙)",
                len(first) == 2 and second == list(reversed(first)), f"1R {first} · 2R {second}")
-    requests = [r for r in outcome.requests if r.agent in ("rt_plugin_user", "critic") and "[결정 장부 갱신]" not in r.last_user()]
+    requests = [r for r in outcome.requests if r.agent in ("rt_plugin_user", "critic") and "[Update the decision ledger]" not in r.last_user()]
     proposals = [r for r in requests if "[제안]" in r.last_user()]
     votes = [r for r in requests if "[투표]" in r.last_user()]
     mado.check("ADR-042", "1라운드에는 플러그인의 [제안] 지시가, 2라운드에는 [투표] 지시가 실림",
@@ -53,8 +53,8 @@ def test_adr042_a_strategy_plugin_drives_the_rounds(mado, plugged):
 @pytest.mark.adr(42)
 def test_adr042_host_tool_plugins_are_offered_only_where_enabled_and_gated(mado, plugged):
     outcome = plugged["outcome"]
-    user = [r for r in outcome.requests_by("rt_plugin_user") if "[결정 장부 갱신]" not in r.last_user()]
-    critic = [r for r in outcome.requests_by("critic") if "[결정 장부 갱신]" not in r.last_user()]
+    user = [r for r in outcome.requests_by("rt_plugin_user") if "[Update the decision ledger]" not in r.last_user()]
+    critic = [r for r in outcome.requests_by("critic") if "[Update the decision ledger]" not in r.last_user()]
     mado.check("ADR-042", "켠 에이전트의 요청에 `glossary__lookup` 이 전체 이름으로 실림",
                bool(user) and "glossary__lookup" in user[0].tool_names, user[0].tool_names if user else None)
     mado.check("ADR-042", "켜지 않은 에이전트(critic)의 요청에는 플러그인 도구가 없음",

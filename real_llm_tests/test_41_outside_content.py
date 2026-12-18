@@ -22,7 +22,7 @@ def _kind(message) -> str:
 
 
 def _speech_requests(outcome, agent):
-    return [r for r in outcome.requests_by(agent) if "[결정 장부 갱신]" not in r.last_user()]
+    return [r for r in outcome.requests_by(agent) if "[Update the decision ledger]" not in r.last_user()]
 
 
 def _tool_messages(request):
