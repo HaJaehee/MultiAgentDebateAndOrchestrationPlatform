@@ -414,7 +414,7 @@ Besides `tests/test_layering.py` (§1–§3, §6):
 [tests/test_public_surface.py](file:///d:/MultiAgentDebateOrchestration/tests/test_public_surface.py) pins what code
 outside this repository relies on. The MADOWarGame driver (`wargame/driver/mado_bridge.py`, `fake_brain.py`,
 `mado_host.py`, `whatif.py`, and its tests `test_mado_profile.py`, `test_precheck.py`) uses MADO without changing it.
-Last checked against MADOWarGame commit `d6bb4bd`.
+Last checked against MADOWarGame commit `26ece8a`.
 
 | What the driver relies on | Where in MADO |
 | :--- | :--- |
@@ -428,7 +428,7 @@ Last checked against MADOWarGame commit `d6bb4bd`.
 | The staff's scale question: `DecisionCaller().evaluate`, `DecisionQuestion`, `DecisionResponse` | `agents/llm/decision.py` |
 | Branch games: `fork_session(db, session_id, turn_id)`, `compare_url` | `services/session_fork.py`, `common/routes.py` |
 | Starting MADO: `app.main.server` and its lifespan, `start()` with `--config --host --port --no-reload`; the event name `message_added` | `main.py`, `common/events.py` |
-| **Text and screen shape**: the synthesis prompt contains "final consensus report" (the fake LLM recognises the synthesis step by it; it was "최종 합의 보고서" before 2026-12-19, and the driver's `fake_brain.py` must follow); the selected sidebar card is a `ui.card` with `border-indigo-400` around a `ui.label` holding the title (`HostedMado._follow` clicks it, and stops following without an error if it is not found) | `phases/synthesis.py`, `ui/components/sidebar.py` |
+| **Text and screen shape**: the synthesis prompt contains "final consensus report" (the fake LLM recognises the synthesis step by it; it was "최종 합의 보고서" before 2026-12-19; the driver's `fake_brain.py` follows it since `26ece8a`); the selected sidebar card is a `ui.card` with `border-indigo-400` around a `ui.label` holding the title (`HostedMado._follow` clicks it, and stops following without an error if it is not found) | `phases/synthesis.py`, `ui/components/sidebar.py` |
 
 A module in this table moves only together with a patch to the driver, tested against the driver's own tests (§5.1).
 
