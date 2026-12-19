@@ -102,7 +102,7 @@ def _open_ledger(issue: str = "캐시 세대 토큰 무효화 불일치") -> str
     )
 
 
-def _make_pool(*, custom_diag_key: str = "diagnostician") -> AgentPool:
+def _make_pool(*, custom_diag_key: str = "diagnostician", diag_system1: bool = False) -> AgentPool:
     return AgentPool({
         "orchestrator": AgentConfig(
             name="Master Orchestrator",
@@ -149,6 +149,7 @@ def _make_pool(*, custom_diag_key: str = "diagnostician") -> AgentPool:
             debate_priority=50,
             debate_stance="diagnostician",
             allowed_mcp_servers=["filesystem", "sandbox", "git"],
+            decision_llm={"enabled": diag_system1, "backend": "jev", "api_key": "jev-key"},
         ),
     })
 
@@ -444,6 +445,35 @@ async def test_diagnostician_stamps_warning_when_unverified_or_without_exec_tool
 
     assert diagnostic_loop.UNVERIFIED_DIAGNOSTIC_TAG in msg_retry.content
     assert diagnostic_loop.UNVERIFIED_DIAGNOSTIC_TAG in msg_no_tool.content
+
+
+@pytest.mark.asyncio
+async def test_system1_diagnostician_gets_no_retry_and_no_unverified_warning(caller_tools):
+    # System 1 전문가는 도구 없이 고정 세 질문에만 답하므로, 실행 증거를 요구하는 재시도도 미검증 경고도 모순입니다.
+    caller = _DiagGateCaller(mcp_schemas=[EXEC_SCHEMA], run_exec_on_attempt=None)
+    db_url = "sqlite+aiosqlite:///:memory:"
+    await init_db(db_url)
+    sid = f"diag-system1-{uuid.uuid4().hex[:8]}"
+    async with get_session_factory(db_url)() as db:
+        db.add(SessionModel(
+            id=sid,
+            title="System 1 진단",
+            strategy="sequential_debate",
+            max_rounds=1,
+            active_agents=["orchestrator", "critic", "diagnostician"],
+        ))
+        await db.commit()
+
+    await OrchestratorEngine(agent_pool=_make_pool(diag_system1=True), llm_caller=caller).run_turn(
+        session_id=sid, user_prompt="진단해 줘",
+    )
+    assert caller.diag_attempts == 1
+
+    async with get_session_factory(db_url)() as db:
+        msg = (await db.execute(
+            select(MessageModel).where(MessageModel.session_id == sid, MessageModel.sender_key == "diagnostician")
+        )).scalar_one()
+    assert diagnostic_loop.UNVERIFIED_DIAGNOSTIC_TAG not in msg.content
 
 
 @pytest.mark.asyncio

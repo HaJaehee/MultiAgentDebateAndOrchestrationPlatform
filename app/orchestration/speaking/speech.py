@@ -811,9 +811,12 @@ class SpeechRunner:
         검증 여부는 `turn_meta`에 기록하지 않습니다. 발언을 재실행하면 행의 `turn_meta`는 유지된 채 버전만
         변경되므로(ADR-036), 시도 이력은 매번 해당 버전의 실제 실행 기록에서 다시 집계합니다 (`diagnostic_loop.collect_round_attempts`).
         """
+        # System 1 전문가는 도구 없이 고정 세 질문에만 답하므로 실행 증거를 낼 수 없습니다. 미검증 경고는
+        # 할 수 없는 일을 하지 않았다고 탓하는 모순이 되므로 붙이지 않습니다.
         if (
             speech.kind != turns.KIND_SPEECH
             or speech.agent.debate_stance != diagnostic_loop.DIAGNOSTICIAN_STANCE
+            or (speech.agent.decision_llm.enabled and speech.agent.key != ORCHESTRATOR_KEY)
         ):
             return content, tool_logs
 

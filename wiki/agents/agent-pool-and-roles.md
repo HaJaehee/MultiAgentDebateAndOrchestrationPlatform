@@ -146,7 +146,7 @@ graph LR
 - **Default Temperature**: `0.1` · **Model Env**: `${DIAGNOSTICIAN_MODEL}` (recommended to differ from `coder`/`critic` to avoid shared model bias)
 - **Responsibilities**:
   - Converts critic hypotheses into **execution-grounded evidence**: minimal reproduction scripts, compiler/sandbox tracebacks, and exact `file:line` / symbol root-cause locations.
-  - Enforced by `SpeechRunner._enforce_diagnostic_evidence`: if execution tools are available and skipped, 1 verification retry is issued; unverified speeches are explicitly badged with `[실행 검증 미수행]`.
+  - Enforced by `SpeechRunner._enforce_diagnostic_evidence`: if execution tools are available and skipped, 1 verification retry is issued; unverified speeches are explicitly badged with `[실행 검증 미수행]`. A System 1 diagnostician is exempt from both: it answers the three fixed questions without tools, so it cannot run anything, and the badge would blame it for that.
   - Pairs with `[시도·검증 이력]` accumulation and the external stagnation observer (`app/orchestration/diagnostic_loop.py`) to break symptom-patching loops ([ADR-049](../../lectures/05-adr/ADR-049-execution-grounded-diagnostician-and-stagnation-observer.md)).
 
 ---
