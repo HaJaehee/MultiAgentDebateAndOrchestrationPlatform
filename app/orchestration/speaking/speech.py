@@ -789,7 +789,7 @@ class SpeechRunner:
     def _execution_tools_for(self, agent: Agent, state: DebateState) -> Tuple[List[str], List[str]]:
         """이번 발언에서 호출 가능한 실행 도구 이름 목록과, 먼저 로드해야 하는 지연 로딩 도구 목록 (실행 증거 판정용)."""
         # System 1 결정 LLM으로 응답하는 전문가는 도구 호출 없이 한 번에 응답합니다 (`LLMCaller.call_agent`).
-        if agent.decision_llm.enabled and agent.key != ORCHESTRATOR_KEY:
+        if agent.speaks_with_system1:
             return [], []
         shelf = self.ctx.tool_shelf(agent, state)
         if shelf is None:
@@ -816,7 +816,7 @@ class SpeechRunner:
         if (
             speech.kind != turns.KIND_SPEECH
             or speech.agent.debate_stance != diagnostic_loop.DIAGNOSTICIAN_STANCE
-            or (speech.agent.decision_llm.enabled and speech.agent.key != ORCHESTRATOR_KEY)
+            or speech.agent.speaks_with_system1
         ):
             return content, tool_logs
 

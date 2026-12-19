@@ -204,6 +204,14 @@ class Agent(BaseModel):
         return bool(self.decision_llm.enabled)
 
     @property
+    def speaks_with_system1(self) -> bool:
+        """전문가가 System 1 으로 발언하는지 여부. 도구 없이 고정 세 질문에만 답하며 글을 쓰지 않습니다.
+
+        오케스트레이터는 System 1 을 진행 판단에만 쓰고 발언은 System 2 로 하므로 제외합니다.
+        """
+        return bool(self.decision_llm.enabled) and self.key != ORCHESTRATOR_KEY
+
+    @property
     def display_model(self) -> str:
         """카드 및 폴백 안내에 표시할 활성 모델 식별자."""
         if self.decision_llm.enabled and self.key != ORCHESTRATOR_KEY:

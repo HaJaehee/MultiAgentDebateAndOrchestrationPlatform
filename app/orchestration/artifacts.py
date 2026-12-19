@@ -12,7 +12,6 @@ from app.agents.base import Agent
 from app.agents.media import MODALITY_LABELS
 from app.agents.llm.reasoning import NATIVE_REASONING_HEADER, strip_reasoning_trace
 from app.agents.skills import visible_skill_names
-from app.common.names import ORCHESTRATOR_KEY
 from app.mermaid.lint import diagram_kind, STYLE_LINE_RE
 
 # 코드 펜스를 여는 줄. 줄 머리(들여쓰기 허용)의 ``` 또는 ~~~ 세 개 이상, 언어, 그리고
@@ -331,7 +330,7 @@ def format_roster(
     modal = False
     system1 = False
     for agent in agents:
-        if agent.decision_llm.enabled and agent.key != ORCHESTRATOR_KEY:
+        if agent.speaks_with_system1:
             system1 = True
             head = f"{agent.key}: {agent.name}" if with_keys else agent.name
             lines.append(f"- {head} ({agent.role}){ROSTER_SYSTEM1_LABEL}")

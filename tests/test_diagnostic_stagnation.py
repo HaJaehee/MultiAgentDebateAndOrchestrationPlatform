@@ -348,6 +348,27 @@ class _DiagGateCaller(FakeLLMCaller):
         )
 
 
+def test_system1_specialists_get_no_stance_instruction_but_keep_their_speaking_slot():
+    # System 1 은 도구 없이 고정 세 질문에만 답합니다. "직접 실행하라" 같은 입장 지시는 판정 맥락에 할 수 없는 요구만 섞습니다.
+    pool = _make_pool(diag_system1=True)
+    active = pool.list_all()
+    state = DebateState(session_id="s1", user_prompt="버그 수정", strategy="adversarial_debate", max_rounds=3)
+    state.current_round = 1
+
+    adv = AdversarialDebateStrategy()
+    speakers, problem = speakers_for_round(adv, active, 1, state)
+    assert not problem
+    assert [a.key for a in speakers] == ["architect", "critic", "coder", "diagnostician"], "발언 순서는 입장대로입니다"
+    assert instruction_for_turn(adv, speakers[3], speakers, 3, state) == ""
+    assert "[디베이트·비판]" in instruction_for_turn(adv, speakers[1], speakers, 1, state), "System 2 는 그대로입니다"
+
+    seq = SequentialDebateStrategy()
+    seq_speakers, _ = speakers_for_round(seq, active, 1, state)
+    diag_inst = instruction_for_turn(seq, seq_speakers[3], seq_speakers, 3, state)
+    assert "[순차 토론]" in diag_inst
+    assert "[진단·재현 지침]" not in diag_inst and "직접 수정하지 마세요" not in diag_inst
+
+
 @pytest.mark.asyncio
 async def test_diagnostician_opinion_triggers_one_execution_retry_and_verifies(caller_tools):
     caller = _DiagGateCaller(mcp_schemas=[EXEC_SCHEMA], run_exec_on_attempt=2)

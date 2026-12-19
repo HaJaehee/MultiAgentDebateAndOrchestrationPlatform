@@ -40,7 +40,6 @@ from app.agents.media import (
     fit_attachments, materialize_attachments, note_sent, with_attachments, without_attachments,
 )
 from app.agents.llm.tool_loading import plan_shelf
-from app.common.names import ORCHESTRATOR_KEY
 from app.mcp.manager import MCPManager
 from app.mcp.pool import get_runtime_pool
 
@@ -333,7 +332,7 @@ class LLMCaller(RequestBuilderMixin, AnswerRecoveryMixin, ToolCallMixin, ToolLoo
         # System 1 결정 LLM(Jev / Laya 등) 옵션이 켜진 전문가 에이전트는 도구 루프 없이
         # `/v1/systemone` 단일 패스 평가로 구조화된 판정 발언을 생성합니다.
         # (오케스트레이터의 계획·합성·장부 산문 호출은 System 2 생성형 LLM을 유지합니다.)
-        if agent.decision_llm.enabled and agent.key != ORCHESTRATOR_KEY:
+        if agent.speaks_with_system1:
             return await self._call_decision_specialist_once(
                 agent, messages, custom_instructions,
                 on_chunk=options.on_chunk, on_context_trim=options.on_context_trim,

@@ -487,7 +487,15 @@ def speakers_for_round(
 def instruction_for_turn(
     strategy: BaseDebateStrategy, agent: Agent, speakers: List[Agent], index: int, state: DebateState,
 ) -> str:
-    """해당 발언 차례의 지침을 생성합니다. 전략 실행 중 예외가 발생하거나 비정상 값이 반환되면 지침 없이 진행합니다."""
+    """해당 발언 차례의 지침을 생성합니다. 전략 실행 중 예외가 발생하거나 비정상 값이 반환되면 지침 없이 진행합니다.
+
+    System 1 전문가는 입장(`debate_stance`)별 지시를 받지 않습니다. 진단자의 "샌드박스를 직접 실행하라",
+    제안자의 "구체적인 안을 내라" 같은 지시는 도구 없이 고정 세 질문에만 답하는 모델이 따를 수 없고,
+    판정 맥락에 할 수 없는 요구만 섞습니다. 입장이 없는(neutral) 에이전트로 보고 지침을 만듭니다.
+    발언 순서는 입장대로 둡니다 (`get_speakers_for_round` 는 이 함수를 거치지 않습니다).
+    """
+    if agent.speaks_with_system1 and agent.debate_stance != "neutral":
+        agent = agent.model_copy(update={"debate_stance": "neutral"})
     try:
         text = strategy.turn_instruction(agent, speakers, index, state)
     except Exception as exc:  # noqa: BLE001 - 지침 한 줄 때문에 발언을 막지 않습니다
