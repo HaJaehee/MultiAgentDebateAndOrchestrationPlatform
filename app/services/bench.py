@@ -309,7 +309,7 @@ class DryRunCaller(LLMCaller):
         if memory.LEDGER_PROMPT_MARKER in last:
             text = ("## 요구사항·제약\n- 요청을 따른다\n\n## 결정 사항\n- 드라이런 결정\n\n## 기각된 대안\n- 없음\n\n"
                     "## 미해결 쟁점\n- 없음\n\n## 담당·다음 할 일\n- 없음")
-        elif "최종 합의 보고서" in last:
+        elif "final consensus report" in last:
             text = "## 최종 합의 결론\n\n드라이런 결론입니다.\n\n```mermaid\nflowchart LR\n  A[요청] --> B[결론]\n```"
         else:
             text = f"### {agent.name} 의견\n\n드라이런 발언입니다."
