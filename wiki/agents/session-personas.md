@@ -77,7 +77,7 @@ bring it back, because the snapshot held no model, endpoint, or credentials to r
 ### 6.1. What is frozen
 
 `session_agents.config_snapshot` (JSON, nullable) now holds the **entire `AgentConfig`** at lock
-time: model, endpoint, API key, sampling values, tool and skill permissions, sequential-thinking settings, card
+time: model, endpoint, sampling values, tool and skill permissions, sequential-thinking settings, card
 colour and icon, and the persona merged in. From that moment the conversation does not consult
 `conf.json` at all. The two appearance values are additionally written to the `card_color` and
 `icon_path` columns, so a card can be drawn without unpacking the snapshot.
@@ -86,7 +86,8 @@ colour and icon, and the persona merged in. From that moment the conversation do
 | :--- | :--- | :--- |
 | Add an agent | unaffected — shown unchecked, joins only if the user checks it | enabled by default |
 | Delete or disable an agent | **unaffected** — it keeps speaking with its frozen configuration | drops out of the pool |
-| Change model / endpoint / key | unaffected | applies immediately |
+| Change model / endpoint | unaffected | applies immediately |
+| Change an API key (`conf.json` or `.env`) | **affected** — keys are looked up at run time (§6.4) | applies immediately |
 | Change card colour / icon | unaffected — past turns keep the colours they were recorded with | applies immediately |
 | Change `allowed_mcp_servers` / `allowed_skills` | unaffected | applies immediately |
 | Enable/disable an MCP **server** | **affected** | affected |
@@ -113,16 +114,24 @@ instead: orchestrator first, then `conf.json` order, then conversation-only agen
 
 ### 6.3. Re-syncing (the escape hatch)
 
-Making the snapshot authoritative has a cost: rotate an API key or move the gateway, and old
-conversations keep hammering a dead endpoint. The **설정 갱신** button, shown on locked sessions,
+Making the snapshot authoritative has a cost: move the gateway, and old conversations keep
+hammering a dead endpoint. (A rotated key needs no re-sync; keys are not in the snapshot, §6.4.) The **설정 갱신** button, shown on locked sessions,
 calls [`resync_agent_configs()`](file:///d:/MultiAgentDebateOrchestration/app/agents/personas.py), which
 rewrites the snapshots from the current `conf.json` **without touching the personas** — the speakers
 in the transcript stay who they were. Agents no longer present in `conf.json` are left alone.
 
 ### 6.4. Credentials in the database
 
-The snapshot contains API keys, and `multiagent.db` is plaintext SQLite — check file permissions when
-deploying. `GET /api/sessions/{session_id}/personas` returns only `AgentPersona` (name, role, system
+The snapshot holds **no API keys**: `config_snapshot_of()` writes `api_key` and `decision_llm.api_key`
+as `null`, because `multiagent.db` is plaintext SQLite and gets backed up and handed around. When a
+conversation is reopened, `agent_from_snapshot()` looks the key up in the current pool
+(`conf.json` + `.env`): first the agent with the same key, then any other configured agent (disabled ones
+included), but only one using the **same endpoint** — provider prefix (or `provider`) and `api_base` for
+System 2, backend and `api_base` for System 1. A key for another server is never borrowed, since sending
+it there would leak it. With no match the key stays empty: LiteLLM then reads the provider's default
+variable (`OPENAI_API_KEY`, …) and the decision caller reads `<BACKEND>_API_KEY`. A key still present in
+a snapshot written before this change is ignored. A rotated key therefore reaches every conversation
+without a re-sync. `GET /api/sessions/{session_id}/personas` returns only `AgentPersona` (name, role, system
 prompt) and never exposes the snapshot; a test asserts it.
 
 `config_snapshot` is `NULL` for conversations locked before the column existed. Those keep following

@@ -16,9 +16,14 @@
    바뀌었더라도 세션은 잠글 때의 페르소나를 유지합니다.
 
 **시작한 대화는 자기완결적입니다.** 잠그는 시점에 인격(이름·역할·시스템 프롬프트)만이
-아니라 `AgentConfig` 전체 — 모델·엔드포인트·API 키·샘플링 값·도구 권한·단계적 사고까지 —
+아니라 `AgentConfig` 전체 — 모델·엔드포인트·샘플링 값·도구 권한·단계적 사고까지 —
 를 `session_agents.config_snapshot` 에 고정합니다. 그 뒤 `conf.json` 에서 그 에이전트를
 지우거나, 끄거나, 모델을 바꿔도 이 대화는 잠글 때의 구성 그대로 이어집니다.
+
+**API 키는 예외입니다.** 스냅샷에 넣지 않습니다 — DB 파일을 백업하거나 건네면 키가 함께
+나가기 때문입니다. 대화를 다시 열 때마다 지금 설정(`conf.json` + `.env`)에서 같은 엔드포인트를
+쓰는 에이전트의 키를 찾아 씁니다 (`_runtime_api_key`). System 1 키(`decision_llm.api_key`)도
+넣지 않으며, 비어 있으면 결정 모델 호출이 `.env` 의 `<백엔드>_API_KEY` 를 씁니다.
 
 그래서 편집 화면의 잠금 규칙과 실행이 같은 말을 합니다 — "이미 시작한 대화에는 영향이
 없다" 가 인격뿐 아니라 구성 전체에 대해 참입니다.
@@ -287,11 +292,70 @@ def config_snapshot_of(agent: Agent) -> Dict[str, Any]:
     config = AgentConfig.model_validate(
         {field: getattr(agent, field) for field in AgentConfig.model_fields}
     )
-    return config.model_dump(mode="json")
+    snapshot = config.model_dump(mode="json")
+    # 키는 DB 에 남기지 않습니다. 되살릴 때 지금 설정에서 다시 찾습니다 (`agent_from_snapshot`).
+    snapshot["api_key"] = None
+    if isinstance(snapshot.get("decision_llm"), dict):
+        snapshot["decision_llm"]["api_key"] = None
+    return snapshot
 
 
-def agent_from_snapshot(agent_key: str, snapshot: Any) -> Optional[Agent]:
+def _endpoint_of(agent: Any) -> tuple:
+    """키가 통하는 범위를 가르는 값: Provider(모델 접두어 또는 `provider`)와 엔드포인트 주소."""
+    model = str(getattr(agent, "model", "") or "")
+    provider = (getattr(agent, "provider", None) or (model.split("/", 1)[0] if "/" in model else "")).lower()
+    base = str(getattr(agent, "api_base", None) or "").strip().rstrip("/").lower()
+    return provider, base
+
+
+def _runtime_api_key(agent: Agent, pool: Optional[AgentPool]) -> Optional[str]:
+    """스냅샷 에이전트가 쓸 키를 지금 설정에서 찾습니다.
+
+    같은 키의 에이전트가 같은 엔드포인트를 쓰면 그 키, 아니면 같은 엔드포인트를 쓰는 다른
+    에이전트(꺼진 것 포함)의 키입니다. 엔드포인트가 다르면 키를 가져오지 않습니다 — 다른 서버용
+    키를 보내면 키가 새어 나갑니다. 찾지 못하면 None 이고, 그때는 Provider 기본 환경 변수
+    (`OPENAI_API_KEY` 등)를 LiteLLM 이 읽습니다.
+    """
+    if pool is None:
+        return None
+    want = _endpoint_of(agent)
+    same_key = pool.agent_configs.get(agent.key)
+    candidates = ([same_key] if same_key is not None else []) + [
+        cfg for key, cfg in pool.agent_configs.items() if key != agent.key
+    ]
+    for cfg in candidates:
+        if _endpoint_of(cfg) == want and cfg.api_key and str(cfg.api_key).strip():
+            return cfg.api_key
+    return None
+
+
+def _decision_endpoint_of(decision: Any) -> tuple:
+    return (str(decision.backend or "").lower(), str(decision.api_base or "").rstrip("/").lower())
+
+
+def _runtime_decision_key(agent: Agent, pool: Optional[AgentPool]) -> Optional[str]:
+    """System 1 키도 같은 규칙입니다: 같은 백엔드·주소를 쓰는 지금 설정의 `decision_llm.api_key`.
+
+    없으면 None 이고, 결정 모델 호출이 `.env` 의 `<백엔드>_API_KEY` 를 읽습니다.
+    """
+    if pool is None:
+        return None
+    want = _decision_endpoint_of(agent.decision_llm)
+    same_key = pool.agent_configs.get(agent.key)
+    candidates = ([same_key] if same_key is not None else []) + [
+        cfg for key, cfg in pool.agent_configs.items() if key != agent.key
+    ]
+    for cfg in candidates:
+        decision = cfg.decision_llm
+        if _decision_endpoint_of(decision) == want and decision.api_key and decision.api_key.strip():
+            return decision.api_key
+    return None
+
+
+def agent_from_snapshot(agent_key: str, snapshot: Any, pool: Optional[AgentPool] = None) -> Optional[Agent]:
     """스냅샷에서 에이전트를 복원합니다. 읽을 수 없으면 None.
+
+    API 키는 스냅샷에 적힌 값이 있어도 쓰지 않고 지금 설정에서 찾습니다 (`_runtime_api_key`).
 
     스냅샷이 깨졌다고 대화를 못 열게 하지는 않습니다. 부르는 쪽이 살아 있는 풀로
     물러섭니다.
@@ -299,10 +363,12 @@ def agent_from_snapshot(agent_key: str, snapshot: Any) -> Optional[Agent]:
     if not isinstance(snapshot, dict) or not snapshot:
         return None
     try:
-        return Agent.from_config(agent_key, AgentConfig.model_validate(snapshot))
+        agent = Agent.from_config(agent_key, AgentConfig.model_validate(snapshot))
     except Exception as exc:  # noqa: BLE001 - 깨진 스냅샷으로 대화를 막지 않습니다
         logger.warning(f"Could not restore agent '{agent_key}' from its snapshot: {exc}")
         return None
+    decision = agent.decision_llm.model_copy(update={"api_key": _runtime_decision_key(agent, pool)})
+    return agent.model_copy(update={"api_key": _runtime_api_key(agent, pool), "decision_llm": decision})
 
 
 async def frozen_agents(
@@ -321,7 +387,7 @@ async def frozen_agents(
     """
     agents: List[Agent] = []
     for row in await _stored_rows(db, session_id):
-        agent = agent_from_snapshot(row.agent_key, row.config_snapshot)
+        agent = agent_from_snapshot(row.agent_key, row.config_snapshot, pool)
         if agent is None:
             live = pool.get(row.agent_key)
             if live is None:
@@ -355,10 +421,11 @@ async def resync_agent_configs(
     """잠긴 대화의 구성 스냅샷을 지금 conf.json 값으로 다시 고정합니다.
 
     인격(이름·역할·시스템 프롬프트)은 건드리지 않습니다. 바뀌는 것은 모델·
-    엔드포인트·키·도구처럼 운영에 속하는 값뿐입니다.
+    엔드포인트·도구처럼 운영에 속하는 값뿐입니다. API 키는 스냅샷에 없고 늘 실행할 때
+    가져오므로, 키만 바뀐 경우에는 이 함수가 필요 없습니다.
 
-    스냅샷이 없으면 옛 대화를 이어갈 수 없게 되는 상황 — 게이트웨이 주소가
-    바뀌었거나 API 키가 만료된 경우 — 을 위한 탈출구입니다. 지금 conf.json 에
+    스냅샷 그대로는 옛 대화를 이어갈 수 없게 되는 상황 — 게이트웨이 주소가
+    바뀐 경우 — 을 위한 탈출구입니다. 지금 conf.json 에
     없는 에이전트는 그대로 둡니다. 이 대화에서만 살아 있는 에이전트를 지우는 것이
     이 함수의 일은 아닙니다.
 

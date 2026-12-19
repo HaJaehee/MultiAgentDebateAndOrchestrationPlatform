@@ -1,7 +1,8 @@
 """시작한 대화는 자기완결적이다.
 
-첫 유저 메시지와 함께 인격만이 아니라 `AgentConfig` 전체 — 모델·엔드포인트·API 키·
+첫 유저 메시지와 함께 인격만이 아니라 `AgentConfig` 전체 — 모델·엔드포인트·
 샘플링 값·도구 권한·단계적 사고 — 가 `session_agents.config_snapshot` 에 고정됩니다.
+API 키만은 DB 에 넣지 않고, 대화를 열 때마다 지금 설정에서 같은 엔드포인트의 키를 찾아 씁니다.
 그 뒤 `conf.json` 에서 그 에이전트를 지우든, 끄든, 모델을 바꾸든 이 대화는 잠글 때의
 구성 그대로 이어집니다.
 
@@ -101,14 +102,73 @@ async def _turn_agents(factory, sid: str, pool: AgentPool):
 
 
 def test_a_snapshot_round_trips_through_json():
-    agent = _pool().get("critic")
-    restored = agent_from_snapshot("critic", config_snapshot_of(agent))
+    pool = _pool()
+    agent = pool.get("critic")
+    restored = agent_from_snapshot("critic", config_snapshot_of(agent), pool)
 
     assert restored is not None
     for field in ("name", "role", "model", "api_base", "api_key", "temperature",
                   "max_tokens", "allowed_mcp_servers", "system_prompt"):
         assert getattr(restored, field) == getattr(agent, field), field
     assert restored.sequential_thinking == agent.sequential_thinking
+
+
+def test_a_snapshot_never_holds_an_api_key():
+    """DB 파일을 백업하거나 건네도 키가 따라가지 않습니다. System 1 키도 마찬가지입니다."""
+    agent = _pool(critic=AgentConfig(
+        name="Critic", role="Reviewer", model="openai/gpt-4o",
+        api_base="https://gateway.old/v1", api_key="sk-old-key",
+        decision_llm={"enabled": True, "backend": "jev", "api_key": "jev-secret"},
+    )).get("critic")
+    snapshot = config_snapshot_of(agent)
+
+    assert snapshot["api_key"] is None
+    assert snapshot["decision_llm"]["api_key"] is None
+    assert "sk-old-key" not in str(snapshot) and "jev-secret" not in str(snapshot)
+
+
+def test_the_system1_key_is_also_found_at_runtime():
+    pool = _pool(critic=AgentConfig(
+        name="Critic", role="Reviewer", model="openai/gpt-4o",
+        decision_llm={"enabled": True, "backend": "jev", "api_key": "jev-secret"},
+    ))
+    snapshot = config_snapshot_of(pool.get("critic"))
+
+    assert agent_from_snapshot("critic", snapshot, pool).decision_llm.api_key == "jev-secret"
+    laya = _pool(critic=AgentConfig(
+        name="Critic", role="Reviewer", model="openai/gpt-4o",
+        decision_llm={"enabled": True, "backend": "laya", "api_key": "laya-secret"},
+    ))
+    assert agent_from_snapshot("critic", snapshot, laya).decision_llm.api_key is None, "다른 백엔드 키는 쓰지 않습니다"
+
+
+def test_a_key_written_into_an_old_snapshot_is_ignored():
+    """예전에 저장된 키가 남아 있어도 쓰지 않고 지금 설정의 키를 씁니다."""
+    pool = _pool()
+    snapshot = config_snapshot_of(pool.get("critic"))
+    snapshot["api_key"] = "sk-leaked-long-ago"
+
+    assert agent_from_snapshot("critic", snapshot, pool).api_key == "sk-old-key"
+    assert agent_from_snapshot("critic", snapshot).api_key is None
+
+
+def test_the_runtime_key_comes_only_from_the_same_endpoint():
+    """다른 서버용 키를 보내면 키가 새어 나갑니다. 같은 엔드포인트를 쓰는 에이전트의 키만 가져옵니다."""
+    snapshot = config_snapshot_of(_pool().get("critic"))
+    elsewhere = _pool(critic=AgentConfig(
+        name="Critic", role="Reviewer", model="openai/gpt-4o",
+        api_base="https://gateway.new/v1", api_key="sk-new-key",
+    ))
+    assert agent_from_snapshot("critic", snapshot, elsewhere).api_key is None
+
+    shared = AgentPool({
+        "orchestrator": AgentConfig(name="O", role="M", model="openai/gpt-4o"),
+        "reviewer": AgentConfig(
+            name="Reviewer", role="R", model="openai/gpt-4o-mini",
+            api_base="https://gateway.old/v1/", api_key="sk-shared-key",
+        ),
+    })
+    assert agent_from_snapshot("critic", snapshot, shared).api_key == "sk-shared-key"
 
 
 def test_a_broken_snapshot_does_not_raise():
@@ -122,7 +182,7 @@ def test_a_broken_snapshot_does_not_raise():
 
 
 @pytest.mark.asyncio
-async def test_locking_stores_the_whole_config_including_the_key(db_factory):
+async def test_locking_stores_the_whole_config_except_the_key(db_factory):
     sid = await _new_session(db_factory)
     await _lock(db_factory, sid, _pool())
 
@@ -137,7 +197,8 @@ async def test_locking_stores_the_whole_config_including_the_key(db_factory):
     snapshot = row.config_snapshot
     assert snapshot["model"] == "openai/gpt-4o"
     assert snapshot["api_base"] == "https://gateway.old/v1"
-    assert snapshot["api_key"] == "sk-old-key", "키도 기억합니다"
+    assert snapshot["api_key"] is None, "키는 DB 에 남기지 않습니다"
+    assert "sk-old-key" not in str(snapshot)
     assert snapshot["temperature"] == 0.3
     assert snapshot["allowed_mcp_servers"] == ["sandbox", "git"]
 
@@ -159,7 +220,7 @@ async def test_changing_the_conf_file_does_not_reach_a_started_conversation(db_f
     critic = agents["critic"]
     assert critic.model == "openai/gpt-4o"
     assert critic.api_base == "https://gateway.old/v1"
-    assert critic.api_key == "sk-old-key"
+    assert critic.api_key is None, "옛 엔드포인트를 쓰는 키가 지금 설정에 없으면 키 없이 갑니다"
     assert critic.temperature == 0.3
     assert critic.max_tokens == 2048
     assert critic.allowed_mcp_servers == ["sandbox", "git"]
@@ -181,7 +242,24 @@ async def test_a_deleted_agent_keeps_speaking_in_a_started_conversation(db_facto
 
     assert keys == ["orchestrator", "critic"], "지운 에이전트가 이 대화에서는 계속 발언합니다"
     assert agents[1].model == "openai/gpt-4o"
-    assert agents[1].api_key == "sk-old-key"
+    assert agents[1].api_key is None, "같은 엔드포인트를 쓰는 에이전트가 남아 있지 않습니다"
+
+
+@pytest.mark.asyncio
+async def test_a_rotated_key_reaches_a_started_conversation(db_factory):
+    """키는 실행할 때 가져오므로, .env 에서 키를 바꾸면 옛 대화도 새 키를 씁니다 (resync 없이)."""
+    sid = await _new_session(db_factory)
+    await _lock(db_factory, sid, _pool())
+
+    rotated = _pool(critic=AgentConfig(
+        name="Critic", role="Reviewer", model="openai/gpt-4o",
+        api_base="https://gateway.old/v1", api_key="sk-rotated-key",
+        temperature=0.9, system_prompt="다른 지시.",
+    ))
+    critic = {a.key: a for a in await _turn_agents(db_factory, sid, rotated)}["critic"]
+
+    assert critic.api_key == "sk-rotated-key"
+    assert critic.temperature == 0.3, "키 말고는 잠글 때 구성 그대로입니다"
 
 
 @pytest.mark.asyncio
@@ -345,7 +423,7 @@ async def test_resync_leaves_agents_that_no_longer_exist_alone(db_factory):
 
     assert updated == ["orchestrator"]
     agents = {a.key: a for a in await _turn_agents(db_factory, sid, only_orchestrator)}
-    assert agents["critic"].api_key == "sk-old-key", "그대로 남습니다"
+    assert agents["critic"].model == "openai/gpt-4o", "그대로 남습니다"
 
 
 @pytest.mark.asyncio
