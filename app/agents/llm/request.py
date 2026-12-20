@@ -45,7 +45,9 @@ class RequestBuilderMixin:
         parts = [agent.system_prompt]
 
         st = agent.sequential_thinking
-        if st.enabled and st.mode in ("prompt", "mcp"):
+        # System 1 전문가는 글을 쓰지 않고 고정 세 질문에만 답합니다. "Thought 1..N · ## 최종 결론" 같은 작성 규칙은
+        # 판정 모델의 입력에 잡음일 뿐입니다.
+        if st.enabled and st.mode in ("prompt", "mcp") and not agent.speaks_with_system1:
             parts.append(st.render_prompt())
             if st.mode == "mcp":
                 parts.append(

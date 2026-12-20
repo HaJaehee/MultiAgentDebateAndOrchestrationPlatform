@@ -70,6 +70,50 @@ def _clip(text: str, limit: int) -> str:
     return text if len(text) <= limit else text[:limit] + "…"
 
 
+_SANDBOX_SECTION_RE = re.compile(r"^--- (stdout|stderr|artifacts|last expression) ---$", re.MULTILINE)
+_SANDBOX_VERDICT_RE = re.compile(r"\A\s*execution_status:\s*([A-Z_]+)")
+
+
+def _output_snippet(output: str, limit: int = OUTPUT_CHARS) -> str:
+    """기록에 남길 도구 출력 발췌.
+
+    대부분의 도구는 앞부분이 결과입니다 (파일 내용, 목록). 샌드박스 실행 출력은 다릅니다 — 판정 머리말
+    ("execution_status: RAN_UNVERIFIED … NOT proof the task succeeded")과 네임스페이스 안내가 앞을 차지하고,
+    실제 결과(pytest 의 `53 passed` 같은 요약)는 stdout 의 **끝**에 있습니다. 앞 200자만 남기면 머리말만 남아,
+    통과한 실행이 다른 에이전트에게 "증거 아님"으로만 읽혔습니다 (2026-12-20, 세션 2fcc25cf 의 System 1 판정).
+    그래서 샌드박스 형식이면 판정과 stdout(없으면 stderr)의 끝부분을 남깁니다.
+    """
+    match = _SANDBOX_VERDICT_RE.match(output or "")
+    if not match:
+        return _clip(output, limit)
+    sections: Dict[str, str] = {}
+    marks = list(_SANDBOX_SECTION_RE.finditer(output))
+    for i, mark in enumerate(marks):
+        end = marks[i + 1].start() if i + 1 < len(marks) else len(output)
+        sections[mark.group(1)] = output[mark.end():end].strip()
+    stdout = sections.get("stdout", "")
+    if stdout.startswith("(nothing was printed"):
+        stdout = ""
+    name, body = ("stdout", stdout) if stdout else ("stderr", sections.get("stderr", ""))
+    head = f"execution_status: {match.group(1)}"
+    if not body:
+        return head
+    body = " ".join(body.split())
+    room = max(limit - len(head) - len(name) - 6, 40)
+    tail = body if len(body) <= room else "…" + body[-room:]
+    return f"{head} · {name}: {tail}"
+
+
+def _kept_calls(calls: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """기록에 펼쳐 보일 호출. 많으면 앞 2건(무엇을 살폈나)과 마지막 것들(마지막 상태)을 남깁니다.
+
+    예전에는 앞 8건만 남겨, 긴 발언의 마지막 검증 실행(최종 테스트 통과)이 "외 N건"으로 사라졌습니다.
+    """
+    if len(calls) <= MAX_TOOLS_SHOWN:
+        return calls
+    return calls[:2] + calls[-(MAX_TOOLS_SHOWN - 2):]
+
+
 def _args_text(arguments: Any) -> str:
     try:
         return json.dumps(arguments if arguments is not None else {}, ensure_ascii=False)
@@ -102,7 +146,7 @@ def observed_meta(
             "name": name,
             "args": _clip(_args_text(log.get("arguments")), ARGS_CHARS),
             "status": str(log.get("status") or "success"),
-            "output": _clip(str(log.get("output") or ""), OUTPUT_CHARS),
+            "output": _output_snippet(str(log.get("output") or "")),
             **({"outside": True} if log.get("outside") else {}),
         })
     attachments = [
@@ -117,7 +161,7 @@ def observed_meta(
     if attachments:
         meta["attachments"] = attachments
     if calls or had_tools:
-        meta["tools"] = calls[:MAX_TOOLS_SHOWN]
+        meta["tools"] = _kept_calls(calls)
         if len(calls) > MAX_TOOLS_SHOWN:
             meta["more_tools"] = len(calls) - MAX_TOOLS_SHOWN
     return meta

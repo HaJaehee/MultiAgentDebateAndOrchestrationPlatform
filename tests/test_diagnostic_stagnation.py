@@ -1107,3 +1107,24 @@ def test_roster_preview_and_stance_labels_include_diagnostician():
 
     roster_adv = RosterState(agent_pool=_make_pool(), strategy_name="adversarial_debate")
     assert [a.key for a in roster_adv.speaking_order()] == ["architect", "critic", "coder", "diagnostician"]
+
+
+def test_a_successful_run_is_summarized_by_its_result_not_its_first_line():
+    """테스트 실행의 이력 요약은 준비 출력(`cwd: …`)이 아니라 pytest 요약 줄입니다 (2026-12-20)."""
+    output = (
+        "execution_status: RAN_UNVERIFIED\nNOT proof\n\n--- stdout ---\ncwd: /work\nrc: 0\n"
+        "........ [100%]\n============ 53 passed, 1 warning in 0.41s ============\n\n--- artifacts ---\n(none)"
+    )
+    obs = diagnostic_loop.parse_execution_call({"tool_name": "sandbox__execute_python_code", "output": output})
+    assert not obs.failed
+    assert obs.summary.endswith("— 53 passed, 1 warning in 0.41s")
+    plain = "execution_status: RAN_UNVERIFIED\nx\n\n--- stdout ---\nfirst\nlast line\n"
+    assert diagnostic_loop.parse_execution_call({"tool_name": "sandbox__execute_python_code", "output": plain}).summary.endswith("— last line")
+
+
+def test_system1_reports_are_not_collected_as_diagnostic_notes():
+    report = "### [Root-Cause Diagnostician] System 1 결정 모델 평가 (`JEV · jev`)\n\n## 요지\n판정 결과: 미충족"
+    scan = diagnostic_loop._RoundScan(attempt=diagnostic_loop.RoundAttempt(round_number=1))
+    msg = DebateMessage(sender_key="diag", sender_name="Diag", sender_role="r", content=report, round_number=1)
+    scan.add(msg, {"diag": diagnostic_loop.DIAGNOSTICIAN_STANCE})
+    assert scan.attempt.diagnostic_notes == []

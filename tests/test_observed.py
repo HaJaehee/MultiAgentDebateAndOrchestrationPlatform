@@ -306,3 +306,36 @@ def test_the_roster_names_the_tools_inside_each_server_and_the_inputs():
     assert format_roster([agent], tools_of=lambda _a: None).splitlines()[0].startswith(
         "- Architect (Design) · 도구: probe, filesystem, down"
     ), "도구 목록을 조회할 수 없으면 서버 이름만 표기합니다"
+
+
+SANDBOX_OUTPUT = (
+    "execution_status: RAN_UNVERIFIED\n"
+    "The interpreter finished without raising. That is NOT proof the task succeeded -- this sandbox cannot check your intent.\n\n"
+    "active_namespace: ns-1\n(namespace bound to this conversation automatically)\n\n"
+    "--- stdout ---\ncwd: /work\nrc: 0\n" + "." * 53 + " [100%]\n53 passed in 0.41s\n\n"
+    "--- artifacts ---\n(no new files created in the workspace)\n\n"
+    "next_action: Read the output"
+)
+
+
+def test_a_sandbox_run_is_recorded_by_its_verdict_and_the_end_of_its_output():
+    """샌드박스 머리말은 건너뛰고 결과(stdout 끝)를 남깁니다 — 2026-12-20 System 1 판정 재현."""
+    meta = observed.observed_meta(_tooled(), [{**LOOKUP, "output": SANDBOX_OUTPUT}], [])
+    out = meta["tools"][0]["output"]
+    assert out.startswith("execution_status: RAN_UNVERIFIED · stdout:")
+    assert out.endswith("53 passed in 0.41s") and "NOT proof" not in out
+    assert len(out) <= observed.OUTPUT_CHARS
+
+
+def test_a_sandbox_run_that_printed_nothing_shows_its_stderr():
+    output = "execution_status: FAILED\nboom\n\n--- stderr ---\nZeroDivisionError: division by zero\n\n--- stdout ---\n(nothing was printed -- only what you print() comes back)"
+    meta = observed.observed_meta(_tooled(), [{**LOOKUP, "output": output}], [])
+    assert meta["tools"][0]["output"] == "execution_status: FAILED · stderr: ZeroDivisionError: division by zero"
+
+
+def test_many_calls_keep_the_first_and_the_latest():
+    logs = [{**LOOKUP, "arguments": {"name": f"n{i}"}} for i in range(observed.MAX_TOOLS_SHOWN + 5)]
+    meta = observed.observed_meta(_tooled(), logs, [])
+    names = [json.loads(c["args"])["name"] for c in meta["tools"]]
+    last = observed.MAX_TOOLS_SHOWN + 4
+    assert names[:2] == ["n0", "n1"] and names[-1] == f"n{last}"

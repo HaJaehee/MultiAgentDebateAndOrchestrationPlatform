@@ -282,32 +282,105 @@ def _normalize_response(
     )
 
 
+# 전문가 System 1 판정 발언의 머리줄 제목 (`evaluate_specialist_turn`). 기록에서 판정 발언을 알아보는 데도 씁니다.
+SPECIALIST_REPORT_TITLE = "System 1 결정 모델 평가"
+SYSTEM1_LEDGER_HEADER = (
+    "[Session Decision Ledger — as of the end of the previous round]: the orchestrator's summary of "
+    "decisions and open issues. Speeches after this block are newer; where they show an issue was "
+    "resolved, the newer speech wins."
+)
+
+
+def is_system1_report(text: str) -> bool:
+    """전문가 System 1 판정 발언인지. 기록의 발언은 `[발언자]:` 머리줄 다음 줄이 판정 제목입니다."""
+    for line in (text or "").splitlines()[:3]:
+        if line.startswith("### [") and SPECIALIST_REPORT_TITLE in line:
+            return True
+    return False
+
+
+def system1_view(messages: Sequence[Mapping[str, Any]], ledger: str) -> List[Dict[str, Any]]:
+    """System 1 전문가에게 보낼 기록: 이전 System 1 판정 발언을 빼고, 장부는 목표 메시지 바로 뒤에 둡니다.
+
+    System 2 발언자에게는 장부를 마지막 지시 앞에 둡니다 (`place_ledger_last`). 단일 패스 판정 모델은 입력의
+    끝쪽을 "지금 상태"로 읽어, 라운드 끝에 쓴 장부가 그 뒤에 나온 발언(예: 구현 완료·테스트 통과)을 덮었습니다.
+    이전 System 1 판정은 다음 판정의 근거가 아니라 닻이 되어 같은 값을 되풀이하게 했습니다. 2026-12-20 세션
+    2fcc25cf 재현에서 둘을 바꾸자 같은 기록의 판정이 23% → 69% 로 실제 상태에 맞게 움직였습니다.
+    """
+    out = [dict(m) for m in messages if not is_system1_report(str(m.get("content") or ""))]
+    if not ledger or not ledger.strip():
+        return out
+    block = {"role": "user", "content": f"{SYSTEM1_LEDGER_HEADER}\n{ledger.strip()}"}
+    at = 1 if len(out) > 1 else 0
+    return out[:at] + [block] + out[at:]
+
+
+STATE_OMISSION_MARK = "...(older discussion omitted)..."
+# 앞쪽 고정 블록(시스템·목표·계획·장부)이 넘을 수 없는 몫. 나머지는 이번 차례 지시와 최근 발언에 돌아갑니다.
+STATE_HEAD_SHARE = 0.45
+
+
+def _message_text(msg: Mapping[str, Any]) -> str:
+    role = str(msg.get("role") or "user").upper()
+    content = msg.get("content")
+    if isinstance(content, str):
+        text = content.strip()
+    elif isinstance(content, list):
+        chunks = [
+            str(block.get("text") or "")
+            for block in content
+            if isinstance(block, Mapping) and block.get("type") == "text"
+        ]
+        text = "\n".join(c for c in chunks if c.strip()).strip()
+    else:
+        text = str(content or "").strip()
+    return f"[{role}]\n{text}" if text else ""
+
+
 def _compile_messages_to_state(messages: Sequence[Mapping[str, Any]], max_chars: int = MAX_DECISION_STATE_CHARS) -> str:
-    """OpenAI 형식의 메시지 배열을 System 1 `state` 단일 텍스트로 직렬화합니다."""
-    parts: List[str] = []
-    for msg in messages:
-        role = str(msg.get("role") or "user").upper()
-        content = msg.get("content")
-        if isinstance(content, str):
-            text = content.strip()
-        elif isinstance(content, list):
-            chunks = [
-                str(block.get("text") or "")
-                for block in content
-                if isinstance(block, Mapping) and block.get("type") == "text"
-            ]
-            text = "\n".join(c for c in chunks if c.strip()).strip()
-        else:
-            text = str(content or "").strip()
-        if text:
-            parts.append(f"[{role}]\n{text}")
+    """OpenAI 형식의 메시지 배열을 System 1 `state` 단일 텍스트로 직렬화합니다.
+
+    넘치면 메시지 단위로 고릅니다: 앞의 시스템·목표 메시지와 그 뒤의 장부(합쳐 최대 `STATE_HEAD_SHARE`)와 마지막 메시지
+    (장부·이번 차례 지시)는 반드시 싣고, 그 사이는 **최근 발언부터** 채웁니다. 예전에는 이어 붙인 글을
+    앞 절반·뒤 절반으로 잘라, 오래된 발언 하나(도구 호출 마크업이 본문으로 샌 11.8k자 코드)가 앞 절반을
+    다 차지하고 바로 앞 라운드의 발언들이 빠졌습니다 (2026-12-20, 세션 2fcc25cf). 판정은 지금 상태에 대한
+    것이므로 최근 기록이 우선입니다.
+    """
+    parts = [p for p in (_message_text(m) for m in messages) if p]
     joined = "\n\n".join(parts)
     if len(joined) <= max_chars:
         return joined
-    # 앞쪽 시스템·목표 블록과 뒤쪽 최신 지시 블록을 모두 보존합니다.
-    head_budget = max_chars // 2
-    tail_budget = max_chars - head_budget - 40
-    return f"{joined[:head_budget]}\n\n...(중간 맥락 생략)...\n\n{joined[-tail_budget:]}"
+    if len(parts) < 3:
+        half = max_chars // 2
+        return f"{joined[:half]}\n\n{STATE_OMISSION_MARK}\n\n{joined[-(max_chars - half - 40):]}"
+
+    head_count = 2 if len(parts) > 3 else 1
+    # `system1_view` 가 목표 뒤에 둔 장부도 머리에 넣어, 최근 발언으로 채우다 밀려나지 않게 합니다.
+    if len(parts) > head_count + 2 and SYSTEM1_LEDGER_HEADER[:30] in parts[head_count]:
+        head_count += 1
+    head = "\n\n".join(parts[:head_count])
+    head_cap = int(max_chars * STATE_HEAD_SHARE)
+    if len(head) > head_cap:
+        head = head[:head_cap] + "…"
+    last = parts[-1]
+    room = max_chars - len(head) - len(STATE_OMISSION_MARK) - 8
+    if len(last) > room:
+        # 마지막 메시지만으로 넘치면 그 끝(이번 차례 지시)을 남깁니다.
+        return f"{head}\n\n{STATE_OMISSION_MARK}\n\n…{last[-(room - 1):]}"
+    room -= len(last) + 2
+    kept: List[str] = []
+    for part in reversed(parts[head_count:-1]):
+        if len(part) + 2 <= room:
+            kept.append(part)
+            room -= len(part) + 2
+            continue
+        if room > 400:
+            kept.append("…" + part[-(room - 3):])
+        break
+    kept.reverse()
+    omitted = len(kept) < len(parts) - head_count - 1 or (kept and kept[0].startswith("…"))
+    middle = ([STATE_OMISSION_MARK] if omitted else []) + kept
+    return "\n\n".join([head, *middle, last])
 
 
 class DecisionCaller:
@@ -688,7 +761,7 @@ class DecisionCaller:
         conf_suffix = f" ({' · '.join(conf_parts)})" if conf_parts else ""
 
         lines = [
-            f"### [{agent.name}] System 1 결정 모델 평가 (`{cfg.backend.upper()} · {resp.model}`)",
+            f"### [{agent.name}] {SPECIALIST_REPORT_TITLE} (`{cfg.backend.upper()} · {resp.model}`)",
             "",
             f"- **타당성 판정**: **{verdict_badge}** — 충족 확률 `{prob:.1%}` (임계 기준 `{cfg.threshold:.0%}`)",
             f"- **품질 척도 점수**: **{raw_score:.2f} / {max_idx:.1f}** — *{quality_label}*{conf_suffix}",

@@ -22,7 +22,7 @@ import litellm
 from app.agents.llm import fallback as llm_fallback, usage as llm_usage
 from app.agents.base import Agent
 from app.agents.llm.connection import SERVER_ERROR, classify, connection_id
-from app.agents.llm.decision import DecisionCaller
+from app.agents.llm.decision import DecisionCaller, system1_view
 from app.agents.host_tools import host_tools_for
 from app.agents.llm.context import context_budget, fit_context_window, merge_consecutive_roles, place_ledger_last
 from app.agents.llm.fingerprint import request_fingerprint
@@ -436,14 +436,16 @@ class LLMCaller(RequestBuilderMixin, AnswerRecoveryMixin, ToolCallMixin, ToolLoo
                     agent, custom_instructions, [], project_instructions,
                 )}
             ]
-            prompt = place_ledger_last(messages, ledger)
-            formatted_messages.extend(prompt)
+            # 장부를 맨 끝이 아니라 목표 바로 뒤에, 이전 System 1 판정은 빼고 싣습니다 (`decision.system1_view`).
+            formatted_messages.extend(system1_view(messages, ledger))
             formatted_messages, trimmed = fit_context_window(
                 agent, formatted_messages, None, tools=[],
             )
             if trimmed and on_context_trim:
                 on_context_trim(trimmed)
-            formatted_messages = merge_consecutive_roles(formatted_messages)
+            # 역할을 합치지 않습니다 — 합치기는 채팅 API 의 user/assistant 교대 규칙 때문인데, System 1 은
+            # 메시지를 한 글(`state`)로 받습니다. 발언 단위가 남아야 넘칠 때 최근 발언부터 고를 수 있습니다
+            # (`decision._compile_messages_to_state`).
 
         if not agent.decision_llm.is_live:
             cfg = agent.decision_llm

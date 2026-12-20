@@ -29,6 +29,7 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 from app.agents.llm.tools import is_file_writing_call
+from app.agents.llm.decision import is_system1_report
 from app.agents.llm.reasoning import strip_reasoning_trace
 from app.agents.llm.tool_loading import LOAD_TOOLS_TOOL
 from app.mcp.policy import EXEC, KNOWN_TOOLS, tool_outcome
@@ -253,6 +254,26 @@ def _primary_file_key(locations: Sequence[str]) -> str:
     return ""
 
 
+_PYTEST_SUMMARY_RE = re.compile(r"\b\d+ (?:passed|failed|errors?)\b")
+
+
+def _stdout_result_line(output: str) -> str:
+    """성공한 실행의 한 줄 요약: pytest 요약 줄이 있으면 그것, 없으면 stdout 의 마지막 의미 있는 줄.
+
+    예전에는 첫 줄을 썼습니다. 테스트 실행 스크립트는 대개 `cwd: …` 같은 준비 출력이 앞에 오고
+    결과(`53 passed in 0.41s`)는 끝에 오므로, 이력에는 작업 폴더 경로만 남았습니다 (2026-12-20).
+    """
+    stdout_part = output.split("--- stdout ---", 1)[1].split("--- artifacts ---", 1)[0] if "--- stdout ---" in output else output
+    lines = [
+        ln.strip() for ln in stdout_part.splitlines()
+        if ln.strip()
+        and "(nothing was printed" not in ln
+        and not ln.startswith(("execution_status:", "active_namespace:", "next_action:"))
+    ]
+    summary = next((ln for ln in reversed(lines) if _PYTEST_SUMMARY_RE.search(ln)), "")
+    return summary.strip("= ") if summary else (lines[-1] if lines else "")
+
+
 def parse_execution_call(call: Mapping[str, Any]) -> ExecutionObservation:
     """실행 도구 호출 하나를 분석해 실패 여부, 원인 위치, 정규화 시그니처를 산출합니다."""
     tool_name = str(call.get("tool_name") or call.get("name") or "")
@@ -314,18 +335,8 @@ def parse_execution_call(call: Mapping[str, Any]) -> ExecutionObservation:
         detail = (error_line or verdict)[:140]
         summary = f"`{short_tool}` → 실패 [{verdict}]: {detail}{loc_text}"
     else:
-        # stdout 한 줄 요약
-        stdout_part = output.split("--- stdout ---", 1)[1].split("--- artifacts ---", 1)[0] if "--- stdout ---" in output else output
-        first_out = next(
-            (
-                ln.strip() for ln in stdout_part.splitlines()
-                if ln.strip()
-                and "(nothing was printed" not in ln
-                and not ln.startswith(("execution_status:", "active_namespace:", "next_action:"))
-            ),
-            "",
-        )
-        tail = f" — {first_out[:100]}" if first_out else ""
+        result_line = _stdout_result_line(output)
+        tail = f" — {result_line[:100]}" if result_line else ""
         summary = f"`{short_tool}` → 정상 실행 [{verdict}]{tail}"
 
     return ExecutionObservation(
@@ -450,7 +461,8 @@ class _RoundScan:
         for obs in speech_obs:
             attempt.verifications.append((speaker, is_diag, obs))
 
-        if is_diag:
+        # System 1 전문가의 판정 발언은 진단 노트가 아닙니다. 이력에 다시 실으면 다음 판정의 닻이 됩니다.
+        if is_diag and not is_system1_report(str(field_of(msg, "content") or "")):
             # 검증 여부는 해당 발언 버전의 실제 도구 실행 기록으로만 판정합니다 — 재실행하더라도 기록이 왜곡되지 않습니다.
             note = _short_diagnostic_note(str(field_of(msg, "content") or ""))
             if note:

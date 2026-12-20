@@ -59,7 +59,7 @@ COMPLEX: Dict[str, int] = {
     "app/mermaid/lint.py:lint_mermaid": 30,
     "app/orchestration/memory/conversation.py:ConversationMemory.update_ledger": 22,
     "app/orchestration/diagnostic_loop.py:observe_stagnation": 23,
-    "app/orchestration/diagnostic_loop.py:parse_execution_call": 39,
+    "app/orchestration/diagnostic_loop.py:parse_execution_call": 35,
     "app/orchestration/graphs/graph_run.py:GraphRunTracker.view": 38,
     "app/orchestration/observed.py:footer": 24,
     "app/orchestration/observed.py:observed_meta": 24,

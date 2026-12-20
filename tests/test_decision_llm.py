@@ -878,3 +878,42 @@ async def test_agent_pool_ui_switches_models_and_respects_lock(
         loader._config = None  # noqa: SLF001
         loader._config_path = None  # noqa: SLF001
         pool_module._agent_pool = None  # noqa: SLF001
+
+
+# ===================================================================== 전문가 System 1 입력 구성 (2026-12-20)
+
+def test_system1_view_drops_earlier_verdicts_and_puts_the_ledger_after_the_goal():
+    from app.agents.llm.decision import SYSTEM1_LEDGER_HEADER, system1_view
+
+    verdict = "[신속 판단 (판단) · S6]:\n### [신속 판단] System 1 결정 모델 평가 (`JEV · jev`)\n- 충족 확률 11%"
+    messages = [
+        {"role": "user", "content": "[User Goal / Current Request]:\n목표"},
+        {"role": "user", "content": verdict},
+        {"role": "user", "content": "[Coder · S7]:\n53 passed"},
+        {"role": "user", "content": "이번 차례 지시"},
+    ]
+    view = system1_view(messages, "## 미해결 쟁점\n- [I-1] 구현물 없음")
+    assert [m["content"].split("\n", 1)[0] for m in view] == [
+        "[User Goal / Current Request]:", SYSTEM1_LEDGER_HEADER, "[Coder · S7]:", "이번 차례 지시",
+    ]
+    assert system1_view(messages, "") == [messages[0], messages[2], messages[3]]
+
+
+def test_an_overlong_state_keeps_goal_ledger_and_latest_speeches_not_old_ones():
+    from app.agents.llm.decision import STATE_OMISSION_MARK, SYSTEM1_LEDGER_HEADER, _compile_messages_to_state
+
+    messages = [
+        {"role": "system", "content": "persona"},
+        {"role": "user", "content": "GOAL " * 200},
+        {"role": "user", "content": f"{SYSTEM1_LEDGER_HEADER}\nLEDGER"},
+        {"role": "user", "content": "OLD-JUNK " + "x" * 6000},
+        {"role": "user", "content": "MIDDLE " + "y" * 2000},
+        {"role": "user", "content": "LATEST 53 passed"},
+        {"role": "user", "content": "TURN INSTRUCTION"},
+    ]
+    state = _compile_messages_to_state(messages, max_chars=5000)
+    assert len(state) <= 5000
+    for kept in ("persona", "GOAL", "LEDGER", "LATEST 53 passed", "TURN INSTRUCTION", STATE_OMISSION_MARK):
+        assert kept in state
+    assert "OLD-JUNK" not in state
+    assert state.index("LEDGER") < state.index("LATEST") < state.index("TURN INSTRUCTION")
