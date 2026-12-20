@@ -34,6 +34,7 @@ from app.agents.llm.recovery import (
     MAX_LEAKED_TOOL_CALL_RETRIES,
     REASONING_CARRY_CHARS,
     find_leaked_tool_call,
+    salvage_leaked_tool_calls,
 )
 from app.agents.llm.caller import LLMCaller
 from app.agents.llm.reasoning import NATIVE_REASONING_HEADER
@@ -565,6 +566,7 @@ def test_tool_definitions_are_counted_without_a_tokenizer(no_tokenizer):
     ("앞말<｜tool▁calls▁begin｜><｜tool▁call▁begin｜>function", "앞말"),
     ("분석합니다.\n<|start|>assistant<|channel|>commentary to=functions.read_file <|message|>{}",
      "분석합니다.\n"),
+    ("파일을 씁니다.\n<｜｜DSML｜｜ calls>\n<｜｜DSML｜｜ invoke name=\"x\">", "파일을 씁니다.\n"),
 ])
 def test_leaked_markers_are_found_at_their_start(text, kept):
     at = find_leaked_tool_call(text)
@@ -649,3 +651,62 @@ async def test_a_leak_in_the_wrap_up_answer_is_removed_and_explained():
 
     assert "<tool_call>" not in content
     assert "마무리합니다." in content and LEAKED_TOOL_CALL_FOOTER in content
+
+
+# DeepSeek V3.2 가 서버 파서를 거치지 않고 본문에 쓴 호출 (번들 DB 에서 본 모양 그대로).
+DSML_LEAK = (
+    "파일 두 개를 씁니다.\n"
+    "<｜｜DSML｜｜ calls>\n"
+    "<｜｜DSML｜｜ invoke name=\"srv__tool_0\">\n"
+    "<｜｜DSML｜｜ parameter name=\"path\" string=\"true\">a.py</｜｜DSML｜｜ parameter>\n"
+    "<｜｜DSML｜｜ parameter name=\"content\" string=\"true\">def f():\n    return \"<x>\"\n</｜｜DSML｜｜ parameter>\n"
+    "</｜｜DSML｜｜ invoke>\n"
+    "<｜｜DSML｜｜ invoke name=\"srv__tool_1\">\n"
+    "<｜｜DSML｜｜ parameter name=\"edits\" string=\"false\">[{\"oldText\": \"a\", \"newText\": \"b\"}]</｜｜DSML｜｜ parameter>\n"
+    "</｜｜DSML｜｜ invoke>\n"
+    "</｜｜DSML｜｜ calls>"
+)
+
+
+def test_a_complete_dsml_call_is_read_back_into_tool_calls():
+    kept, calls = salvage_leaked_tool_calls(DSML_LEAK, _tools(2))
+
+    assert kept == "파일 두 개를 씁니다."
+    assert [c["function"]["name"] for c in calls] == ["srv__tool_0", "srv__tool_1"]
+    assert json.loads(calls[0]["function"]["arguments"]) == {
+        "path": "a.py", "content": 'def f():\n    return "<x>"\n'}
+    assert json.loads(calls[1]["function"]["arguments"]) == {
+        "edits": [{"oldText": "a", "newText": "b"}]}
+    assert all(c["id"] for c in calls)
+
+
+@pytest.mark.parametrize("text", [
+    DSML_LEAK[: DSML_LEAK.index("</｜｜DSML｜｜ invoke>")],          # 한도에 걸려 잘림
+    DSML_LEAK.replace("srv__tool_1", "srv__unoffered"),                  # 내놓지 않은 도구
+    DSML_LEAK.replace("[{\"oldText\"", "[{oldText"),                    # 읽을 수 없는 JSON 인자
+])
+def test_a_dsml_call_that_cannot_be_run_whole_is_not_salvaged(text):
+    assert find_leaked_tool_call(text) is not None
+    assert salvage_leaked_tool_calls(text, _tools(2)) is None
+
+
+@pytest.mark.asyncio
+async def test_a_leaked_dsml_call_is_run_and_its_markup_leaves_the_speech():
+    sent, fake = _script([
+        (_msg(DSML_LEAK), "stop"),
+        (_msg("다 썼습니다."), "stop"),
+    ])
+    mcp = _Tools(_tools(2))
+    mcp.execute_tool = AsyncMock(return_value=("ok", "success"))
+
+    with patch("litellm.acompletion", side_effect=fake):
+        content, logs = await LLMCaller(mcp_manager=mcp).call_agent(
+            _agent(), [{"role": "user", "content": "써줘"}])
+
+    assert [call.args[0] for call in mcp.execute_tool.await_args_list] == ["srv__tool_0", "srv__tool_1"]
+    assert "DSML" not in content and content == "파일 두 개를 씁니다.\n\n다 썼습니다."
+    assert len(sent) == 2, "온전한 호출은 다시 부르게 하지 않고 실행합니다"
+    turn = next(m for m in sent[1]["messages"] if m.get("tool_calls"))
+    assert turn["role"] == "assistant" and turn["content"] == "파일 두 개를 씁니다."
+    assert [c["function"]["name"] for c in turn["tool_calls"]] == ["srv__tool_0", "srv__tool_1"]
+    assert "DSML" not in json.dumps(sent[1]["messages"], ensure_ascii=False)

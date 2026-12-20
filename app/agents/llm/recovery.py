@@ -4,8 +4,10 @@
 `AnswerRecoveryMixin` 은 `LLMCaller`(app/agents/llm/caller.py) 의 일부입니다.
 """
 
+import json
 import logging
 import re
+import uuid
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from app.agents.base import Agent
@@ -84,9 +86,28 @@ LEAKED_TOOL_CALL_MARKERS = (
     re.compile(r"<function=[\w.\-]+>\s*\{"),         # Llama 3.x 사용자 정의 함수 형식
     re.compile(r"<｜tool▁calls▁begin｜>"),            # DeepSeek V3 · R1
     re.compile(r"to=functions\.[\w.\-]+"),           # gpt-oss (harmony)
+    re.compile(r"<[｜|]{1,2}DSML[｜|]{1,2}\s*(?:function_)?calls>"),  # DeepSeek V3.2 (DSML)
 )
 
 _FENCED_BLOCK = re.compile(r"```.*?(?:```|\Z)", re.DOTALL)
+
+# DeepSeek V3.2 의 DSML 호출 형식. 서버가 이 형식을 모르면 호출이 본문으로 그대로 옵니다 —
+# 번들 DB 에서 다섯 번 보았고, 다섯 번 모두 **끝까지 온전히 쓰인** 호출이었습니다. 다시 부르라고
+# 해도 같은 서버는 또 본문으로 내보내므로, 온전한 것은 우리가 읽어 그대로 실행합니다
+# (`salvage_leaked_tool_calls`). 막대는 전각(｜)이 하나나 둘, 태그 이름 앞에 빈칸이 끼기도 합니다.
+_DSML_OPEN = r"<[｜|]{1,2}DSML[｜|]{1,2}\s*"
+_DSML_CLOSE = r"</[｜|]{1,2}DSML[｜|]{1,2}\s*"
+_DSML_BLOCK = re.compile(
+    _DSML_OPEN + r"(?:function_)?calls>(.*?)" + _DSML_CLOSE + r"(?:function_)?calls>", re.DOTALL
+)
+_DSML_INVOKE = re.compile(
+    _DSML_OPEN + r'invoke\s+name="([^"]+)"\s*>(.*?)' + _DSML_CLOSE + r"invoke>", re.DOTALL
+)
+_DSML_PARAMETER = re.compile(
+    _DSML_OPEN + r'parameter\s+name="([^"]+)"(?:\s+string="(true|false)")?\s*>(.*?)'
+    + _DSML_CLOSE + r"parameter>",
+    re.DOTALL,
+)
 
 # 새어 나온 호출을 모델에게 알리고 다시 부르게 하는 횟수. 같은 일이 되풀이되면 서버
 # 파서와 모델 형식이 맞지 않는 것이라, 무한히 다시 시켜도 소용이 없습니다.
@@ -137,6 +158,75 @@ def find_leaked_tool_call(text: str) -> Optional[int]:
     line_start = text.rfind("\n", 0, earliest) + 1
     special = text.find("<|", line_start, earliest)
     return special if special != -1 else earliest
+
+def _dsml_invocations(body: str) -> Optional[List[Tuple[str, Dict[str, Any]]]]:
+    """DSML 호출 블록 안의 `(도구 이름, 인자)` 목록. 하나라도 못 읽으면 None."""
+    invocations: List[Tuple[str, Dict[str, Any]]] = []
+    position = 0
+    for invoke in _DSML_INVOKE.finditer(body):
+        if body[position:invoke.start()].strip():
+            return None                          # 호출 사이에 읽지 못한 조각이 있습니다
+        position = invoke.end()
+        arguments: Dict[str, Any] = {}
+        inner_position = 0
+        inner = invoke.group(2)
+        for parameter in _DSML_PARAMETER.finditer(inner):
+            if inner[inner_position:parameter.start()].strip():
+                return None
+            inner_position = parameter.end()
+            name, is_string, value = parameter.group(1), parameter.group(2), parameter.group(3)
+            if is_string == "false":
+                try:
+                    arguments[name] = json.loads(value)
+                except ValueError:
+                    return None
+            else:
+                arguments[name] = value
+        if inner[inner_position:].strip():
+            return None
+        invocations.append((invoke.group(1), arguments))
+    if not invocations or body[position:].strip():
+        return None
+    return invocations
+
+def salvage_leaked_tool_calls(
+    text: str, tools: Optional[List[Dict[str, Any]]],
+) -> Optional[Tuple[str, List[Dict[str, Any]]]]:
+    """본문으로 새어 나온 **온전한** DSML 호출을 정식 tool_calls 로 되살립니다.
+
+    돌려주는 것은 `(호출 표식을 뺀 본문, tool_calls)` 입니다. 되살리지 못하면 None 이고, 그때는
+    예전처럼 모델에게 다시 부르게 합니다 (`_handle_leaked_tool_call`). 되살리는 조건은 셋입니다.
+
+    * 호출 블록이 닫혀 있습니다. 응답 한도에 걸려 잘린 호출을 실행하면 안 됩니다.
+    * 블록 안의 모든 호출과 인자를 읽었습니다. 일부만 실행하지 않습니다.
+    * 부른 도구가 모두 이번 발언에 내놓은 것입니다. 내놓지 않은 도구는 실행할 수 없습니다.
+    """
+    leak_at = find_leaked_tool_call(text)
+    if leak_at is None:
+        return None
+    block = _DSML_BLOCK.search(text, leak_at)
+    if block is None or text[leak_at:block.start()].strip():
+        return None
+    invocations = _dsml_invocations(block.group(1))
+    if invocations is None:
+        return None
+    offered = {
+        str((tool.get("function") or {}).get("name") or "") for tool in (tools or [])
+    }
+    if any(name not in offered for name, _arguments in invocations):
+        return None
+    if find_leaked_tool_call(text[block.end():]) is not None:
+        return None                              # 뒤에 또 다른 표식이 있으면 섞어 읽지 않습니다
+    kept = "\n\n".join(part for part in (text[:leak_at].strip(), text[block.end():].strip()) if part)
+    calls = [
+        {
+            "id": f"call_{uuid.uuid4().hex[:12]}",
+            "type": "function",
+            "function": {"name": name, "arguments": json.dumps(arguments, ensure_ascii=False)},
+        }
+        for name, arguments in invocations
+    ]
+    return kept, calls
 
 def leaked_tool_call_notice(
     max_tokens: str, finish_reason: str, tools: Optional[List[Dict[str, Any]]] = None,

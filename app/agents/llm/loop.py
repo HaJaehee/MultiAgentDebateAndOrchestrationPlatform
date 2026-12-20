@@ -39,6 +39,7 @@ from app.agents.llm.recovery import (
     MAX_LEAKED_TOOL_CALL_RETRIES,
     find_leaked_tool_call,
     leaked_tool_call_notice,
+    salvage_leaked_tool_calls,
 )
 from app.agents.llm.tools import memory_search_tool, memory_write_tool
 from app.agents.llm.types import BudgetArbiter, ContextArbiter, SpeechCheckpoint, SpeechOptions
@@ -297,6 +298,28 @@ class ToolLoop:
         return budget > 0 and estimate_tokens(self.agent.model, self.messages) > budget
 
 
+class _SalvagedMessage:
+    """본문에서 되살린 호출을 단 응답. 본문은 표식을 뺀 글이고, 나머지는 원래 응답을 따릅니다.
+
+    `_assistant_turn` 이 이것을 대화에 되돌려 넣습니다. 원래 응답을 그대로 넣으면 호출 표식이
+    본문에 남아, 다음 판의 모델이 그것을 보고 또 본문에 표식을 씁니다.
+    """
+
+    def __init__(self, message: Any, content: str, tool_calls: List[Dict[str, Any]]) -> None:
+        self._message = message
+        self.content = content or None
+        self.tool_calls = tool_calls
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._message, name)
+
+    def model_dump(self) -> Dict[str, Any]:
+        original = self._message
+        turn = original.model_dump() if hasattr(original, "model_dump") else dict(original or {})
+        turn.update({"role": "assistant", "content": self.content, "tool_calls": self.tool_calls})
+        return turn
+
+
 class ToolLoopMixin:
     """도구 루프. `LLMCaller` 의 일부입니다."""
 
@@ -379,6 +402,10 @@ class ToolLoopMixin:
                     loop.segments.append(segment.strip())
 
                 tool_calls = getattr(message, "tool_calls", None)
+                if not tool_calls and loop.tools:
+                    salvaged = self._salvage_leaked_calls(loop, message, segment)
+                    if salvaged is not None:
+                        message, tool_calls = salvaged
                 if not tool_calls:
                     answer = await self._settle_answer(loop, message, finish_reason, segment)
                     if answer is None:
@@ -578,6 +605,28 @@ class ToolLoopMixin:
             tools=tools,
         )
         return loop.answer()
+
+    @staticmethod
+    def _salvage_leaked_calls(
+        loop: ToolLoop, message: Any, segment: str
+    ) -> Optional[Tuple[Any, List[Dict[str, Any]]]]:
+        """본문으로 새어 나온 온전한 호출을 되살립니다 (`salvage_leaked_tool_calls`).
+
+        되살렸으면 `(표식을 뺀 발언, tool_calls)` 를 돌려주고, 이 판의 글도 표식 앞까지로 바꿉니다.
+        """
+        salvaged = salvage_leaked_tool_calls(segment, loop.tools)
+        if salvaged is None:
+            return None
+        kept, tool_calls = salvaged
+        if segment.strip():
+            loop.segments.pop()          # 방금 넣은 이 판의 글을 표식 뺀 글로 바꿉니다
+        if kept:
+            loop.segments.append(kept)
+        logger.warning(
+            f"Tool call(s) leaked into the text of {loop.agent.name}'s response; read them from "
+            f"the text and running them: {', '.join(c['function']['name'] for c in tool_calls)}"
+        )
+        return _SalvagedMessage(message, kept, tool_calls), tool_calls
 
     def _handle_leaked_tool_call(
         self, loop: ToolLoop, message: Any, finish_reason: str, segment: str, leak_at: int
