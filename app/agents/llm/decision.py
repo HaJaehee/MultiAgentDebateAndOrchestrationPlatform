@@ -299,18 +299,110 @@ def is_system1_report(text: str) -> bool:
     return False
 
 
-def system1_view(messages: Sequence[Mapping[str, Any]], ledger: str) -> List[Dict[str, Any]]:
-    """System 1 전문가에게 보낼 기록: 이전 System 1 판정 발언을 빼고, 장부는 목표 메시지 바로 뒤에 둡니다.
+# 전문가 판정의 고정 문항 라벨 (`evaluate_specialist_turn`). 판정 메아리를 알아보는 데도 씁니다 (`is_verdict_echo`).
+SPECIALIST_QUALITY_RUBRIC = (
+    "치명적 결함·재설계 필요",
+    "보완 필요·위험 존재",
+    "대체로 타당·부분 개선",
+    "우수·즉시 채택 가능",
+)
+# 선택지 키는 간결한 영문 식별자로 전송하고 화면에는 한국어 설명을 표시합니다. Jev 공식 예시와 동일한
+# 방식이며, 응답의 `choice`·`probabilities`는 해당 영문 키로 반환됩니다.
+SPECIALIST_ACTION_CHOICES: Dict[str, str] = {
+    "approve": "승인 및 합의 진행",
+    "revise": "구체적 보완 후 진행",
+    "reexamine": "핵심 쟁점 재검토 필요",
+    "alternative": "대안 설계 채택 권고",
+}
+SPECIALIST_VERDICT_BADGES = ("충족 (승인)", "미충족 (보완·재검토 필요)")
+
+_VERDICT_LABELS = (
+    *SPECIALIST_QUALITY_RUBRIC, *SPECIALIST_ACTION_CHOICES.values(), *SPECIALIST_VERDICT_BADGES,
+    "충족 확률", "품질 척도",
+)
+# `1.43/3`, `2.00 / 3.0` — 판정 보고의 척도 점수 모양.
+_VERDICT_SCORE = re.compile(r"(?<![\d.])\d\.\d{1,2}\s*/\s*3(?:\.0)?(?![\d.])")
+# 판정 에이전트를 이름 없이 가리키는 말.
+_JUDGE_REFERENCES = ("System 1", "판단 에이전트", "판정 에이전트", "판정 모델", "결정 모델")
+_VERDICT_WORDS = re.compile(r"판정|판단|승인|점수|확률|권고|평가|척도|재검토")
+_REPORT_NAME = re.compile(r"^### \[(.+?)\] " + re.escape(SPECIALIST_REPORT_TITLE))
+
+
+def is_verdict_echo(line: str, judge_names: Sequence[str] = ()) -> bool:
+    """System 1 판정을 옮겨 적은 줄인지: 판정 라벨·척도 점수가 있거나, 판정 에이전트를 가리키며 판정을 말하는 줄.
+
+    판정 에이전트 이름(예: "신속 판단 도우미")과 그 뒤 괄호 속 역할 설명에 판정 낱말이 들어 있을 수 있어, 가리키는
+    말을 지운 나머지에서 찾습니다.
+    """
+    if any(label in line for label in _VERDICT_LABELS) or _VERDICT_SCORE.search(line):
+        return True
+    rest, named = line, False
+    for name in (n for n in judge_names if len(n) >= 2):
+        rest, count = re.subn(re.escape(name) + r"\s*(?:\([^)]*\))?", " ", rest)
+        named = named or count > 0
+    for ref in _JUDGE_REFERENCES:
+        if ref in rest:
+            rest, named = rest.replace(ref, " "), True
+    return named and bool(_VERDICT_WORDS.search(rest))
+
+
+# `[시도·검증 이력]` 의 "남은 쟁점" 처럼 한 줄에 `; ` 로 이어 붙인 항목. 메아리 항목만 빼고 나머지는 남깁니다.
+_JOINED_ITEMS = "; "
+
+
+def drop_verdict_echo(text: str, judge_names: Sequence[str] = ()) -> str:
+    """`is_verdict_echo` 인 줄을 뺀 글. `; ` 로 이어 붙인 줄은 메아리 항목만 뺍니다."""
+    kept: List[str] = []
+    for line in text.splitlines():
+        if not is_verdict_echo(line, judge_names):
+            kept.append(line)
+            continue
+        items = line.split(_JOINED_ITEMS)
+        if len(items) > 1:
+            rest = [item for item in items if not is_verdict_echo(item, judge_names)]
+            if rest:
+                kept.append(_JOINED_ITEMS.join(rest))
+    return "\n".join(kept)
+
+
+def _is_user_words(text: str) -> bool:
+    return text.lstrip().startswith(("[User]", "[User Goal"))
+
+
+def system1_view(
+    messages: Sequence[Mapping[str, Any]], ledger: str, judge_name: str = "",
+) -> List[Dict[str, Any]]:
+    """System 1 전문가에게 보낼 기록: 이전 System 1 판정을 빼고, 장부는 목표 메시지 바로 뒤에 둡니다.
 
     System 2 발언자에게는 장부를 마지막 지시 앞에 둡니다 (`place_ledger_last`). 단일 패스 판정 모델은 입력의
     끝쪽을 "지금 상태"로 읽어, 라운드 끝에 쓴 장부가 그 뒤에 나온 발언(예: 구현 완료·테스트 통과)을 덮었습니다.
     이전 System 1 판정은 다음 판정의 근거가 아니라 닻이 되어 같은 값을 되풀이하게 했습니다. 2026-12-20 세션
     2fcc25cf 재현에서 둘을 바꾸자 같은 기록의 판정이 23% → 69% 로 실제 상태에 맞게 움직였습니다.
+
+    판정 발언을 빼도 오케스트레이터가 장부·발언·`[시도·검증 이력]` 에 판정을 옮겨 적으면 같은 닻이 됩니다
+    ("두 판단 에이전트 모두 1.43/3·52%", 빼자 40% → 52%). 그래서 유저 발언과 시스템 메시지를 뺀 모든 글에서
+    판정을 옮겨 적은 줄(`is_verdict_echo`)도 뺍니다. 판정 에이전트 이름은 빼는 판정 발언과 `judge_name` 에서 얻습니다.
     """
-    out = [dict(m) for m in messages if not is_system1_report(str(m.get("content") or ""))]
-    if not ledger or not ledger.strip():
+    names = {judge_name} if judge_name else set()
+    kept: List[Mapping[str, Any]] = []
+    for m in messages:
+        text = str(m.get("content") or "")
+        if is_system1_report(text):
+            names.update(match.group(1) for match in map(_REPORT_NAME.match, text.splitlines()[:3]) if match)
+            continue
+        kept.append(m)
+    judges = sorted(names)
+    out: List[Dict[str, Any]] = []
+    for m in kept:
+        m = dict(m)
+        content = m.get("content")
+        if m.get("role") != "system" and isinstance(content, str) and not _is_user_words(content):
+            m["content"] = drop_verdict_echo(content, judges)
+        out.append(m)
+    ledger = drop_verdict_echo(ledger or "", judges).strip()
+    if not ledger:
         return out
-    block = {"role": "user", "content": f"{SYSTEM1_LEDGER_HEADER}\n{ledger.strip()}"}
+    block = {"role": "user", "content": f"{SYSTEM1_LEDGER_HEADER}\n{ledger}"}
     at = 1 if len(out) > 1 else 0
     return out[:at] + [block] + out[at:]
 
@@ -699,20 +791,8 @@ class DecisionCaller:
         state_text = _compile_messages_to_state(formatted_messages)
         role_context = f"{agent.name} ({agent.role})"
 
-        quality_rubric = (
-            "치명적 결함·재설계 필요",
-            "보완 필요·위험 존재",
-            "대체로 타당·부분 개선",
-            "우수·즉시 채택 가능",
-        )
-        # 선택지 키는 간결한 영문 식별자로 전송하고 화면에는 한국어 설명을 표시합니다. Jev 공식 예시와 동일한
-        # 방식이며, 응답의 `choice`·`probabilities`는 해당 영문 키로 반환됩니다.
-        action_choices: Dict[str, str] = {
-            "approve": "승인 및 합의 진행",
-            "revise": "구체적 보완 후 진행",
-            "reexamine": "핵심 쟁점 재검토 필요",
-            "alternative": "대안 설계 채택 권고",
-        }
+        quality_rubric = SPECIALIST_QUALITY_RUBRIC
+        action_choices = SPECIALIST_ACTION_CHOICES
         questions: Dict[str, DecisionQuestion] = {
             "approval": DecisionQuestion(
                 type="noul",
@@ -741,7 +821,7 @@ class DecisionCaller:
 
         prob = app_ans.noul if (app_ans and app_ans.noul is not None) else 0.0
         passed = prob >= cfg.threshold
-        verdict_badge = "충족 (승인)" if passed else "미충족 (보완·재검토 필요)"
+        verdict_badge = SPECIALIST_VERDICT_BADGES[0] if passed else SPECIALIST_VERDICT_BADGES[1]
 
         max_idx = len(quality_rubric) - 1
         raw_score = qual_ans.score if (qual_ans and qual_ans.score is not None) else (prob * max_idx)

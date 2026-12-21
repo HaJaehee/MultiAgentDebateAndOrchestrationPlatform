@@ -899,6 +899,48 @@ def test_system1_view_drops_earlier_verdicts_and_puts_the_ledger_after_the_goal(
     assert system1_view(messages, "") == [messages[0], messages[2], messages[3]]
 
 
+def test_system1_view_drops_lines_that_restate_earlier_verdicts_but_keeps_real_issues():
+    """2026-12-20: 판정 발언을 빼도 오케스트레이터가 장부·이력에 판정을 옮겨 적어 다음 판정의 닻이 되었습니다."""
+    from app.agents.llm.decision import SYSTEM1_LEDGER_HEADER, system1_view
+
+    verdict = "[신속 판단 도우미 (판단) · S6]:\n### [신속 판단 도우미] System 1 결정 모델 평가 (`JEV · jev`)\n- 충족 확률 49%"
+    ledger = (
+        "## 결정 사항\n"
+        "- `rolling.py` 작성 — 24 passed\n"
+        "- 2라운드 진행: 두 판단 에이전트 모두 \"보완 필요·위험 존재\"(1.43/3, 1.64/3)\n"
+        "- 2라운드는 수정 0건 종료 — 판단 에이전트가 항목별 지적 없이 판정만 제시했기 때문.\n"
+        "## 미해결 쟁점\n"
+        "- [I-1] literal `python -m pytest -q` 미실행\n"
+        "- [I-3] 신속 판단 도우미 승인 미달"
+    )
+    history = (
+        "[Debate Progress]: Round 2 of 2.\n"
+        "이제 신속 판단 도우미(빠르게 1차 판단하는 에이전트)님의 차례입니다.\n"
+        "[시도·검증 이력]\n"
+        "  - 남은 쟁점: [I-1] literal 명령 미실행; [I-3] 판단 에이전트 2곳 모두 1.43/3·1.64/3 — 승인 미달"
+    )
+    user = "[User]:\n판단 에이전트 점수가 낮으면 다시 해 주세요"
+    messages = [
+        {"role": "user", "content": "[User Goal / Current Request]:\n목표"},
+        {"role": "user", "content": verdict},
+        {"role": "user", "content": user},
+        {"role": "user", "content": "[Coder · S7]:\n신속 판단 도우미 판정에 따라 고쳤습니다\n24 passed"},
+        {"role": "user", "content": history},
+    ]
+    view = system1_view(messages, ledger, "Root-Cause Diagnostician")
+    ledger_view, *_ = (m["content"] for m in view if m["content"].startswith(SYSTEM1_LEDGER_HEADER))
+    assert "24 passed" in ledger_view and "[I-1]" in ledger_view
+    assert "1.43" not in ledger_view and "수정 0건" not in ledger_view and "[I-3]" not in ledger_view
+    assert view[2]["content"] == user  # 유저 발언은 그대로
+    assert view[3]["content"] == "[Coder · S7]:\n24 passed"
+    assert view[4]["content"].splitlines() == [
+        "[Debate Progress]: Round 2 of 2.",
+        "이제 신속 판단 도우미(빠르게 1차 판단하는 에이전트)님의 차례입니다.",
+        "[시도·검증 이력]",
+        "  - 남은 쟁점: [I-1] literal 명령 미실행",
+    ]
+
+
 def test_an_overlong_state_keeps_goal_ledger_and_latest_speeches_not_old_ones():
     from app.agents.llm.decision import STATE_OMISSION_MARK, SYSTEM1_LEDGER_HEADER, _compile_messages_to_state
 

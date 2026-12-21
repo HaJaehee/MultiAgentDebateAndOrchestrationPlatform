@@ -436,8 +436,9 @@ class LLMCaller(RequestBuilderMixin, AnswerRecoveryMixin, ToolCallMixin, ToolLoo
                     agent, custom_instructions, [], project_instructions,
                 )}
             ]
-            # 장부를 맨 끝이 아니라 목표 바로 뒤에, 이전 System 1 판정은 빼고 싣습니다 (`decision.system1_view`).
-            formatted_messages.extend(system1_view(messages, ledger))
+            # 장부를 맨 끝이 아니라 목표 바로 뒤에, 이전 System 1 판정과 그것을 옮겨 적은 줄은 빼고 싣습니다
+            # (`decision.system1_view`).
+            formatted_messages.extend(system1_view(messages, ledger, agent.name))
             formatted_messages, trimmed = fit_context_window(
                 agent, formatted_messages, None, tools=[],
             )

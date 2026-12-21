@@ -480,6 +480,10 @@ def ledger_prompt(
         + reopen_rule +
         "- When a decision conflicts with what the user said, follow the user. Something only proposed and "
         f"not agreed is not a decision but an item in {LEDGER_SECTIONS[3]}. Do not invent facts.\n"
+        "- System 1 decision model verdicts (approval probability, quality score, recommended action) grade "
+        "the debate; they are not part of it. Never record them, their numbers, or a summary of them as a "
+        f"decision, rejection or issue, nor as the reason for one. An issue goes in {LEDGER_SECTIONS[3]} only "
+        "as the concrete problem itself, stated as fact.\n"
         "- Keep file paths, functions, interface names and numbers exactly as written.\n"
         f"- At most {max_chars} characters in total. If it may run over, shorten {LEDGER_SECTIONS[2]} first, "
         f"and never drop an unresolved issue for length. With no preamble or explanation, write the five "
