@@ -938,7 +938,7 @@ model of the cache's prefix rules. Change the prompt assembly and it fails if a 
 
 ## 8. Checking a Model Before It Joins a Debate (ADR-054)
 
-[app/agents/models/check.py](file:///d:/MultiAgentDebateOrchestration/app/agents/models/check.py) ·
+[app/agents/models/check.py](file:///d:/MultiAgentDebateOrchestration/app/agents/models/check.py) (the run of one check, records, the board) with its parts `check_profile` (grades and result shapes), `check_wire` (sending requests, reading responses), `check_probes` (the checks themselves) and `check_apply` (writing a suggestion into conf.json) ·
 [app/services/modelcheck.py](file:///d:/MultiAgentDebateOrchestration/app/services/modelcheck.py). The connection status dialog
 ([UI Components §1.3.8](../ui/components.md#138-model-connection-status)) says whether a model answers. Sections 2
 and 5 of this page are a list of things that went wrong with models that *did* answer: tool calls leaking into the

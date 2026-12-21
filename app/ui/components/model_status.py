@@ -16,7 +16,7 @@
 점검 결과와 권장 설정을 행 아래에 펼칩니다. 요청이 여러 건 발생하므로 방문자 화면에는 표시하지 않으며,
 한 번에 하나의 연결만 점검합니다.
 
-설정 키가 연결된 권고 옆에는 `적용` 버튼이 표시됩니다(ADR-056, `model_check.apply_suggestion`). conf.json을
+설정 키가 연결된 권고 옆에는 `적용` 버튼이 표시됩니다(ADR-056, `check_apply.apply_suggestion`). conf.json을
 수정하는 작업이므로 **서버 PC에서 연 화면에만** 활성화됩니다(`can_apply`, 전역 도구 규칙 편집과 동일한 기준).
 누르면 변경된 내역을 알리고, 바꿀 항목이 없으면 그 사실을 안내합니다. 점검 결과 자체는 유지되므로
 `다시 점검`으로 반영 여부를 다시 확인할 수 있습니다.
@@ -28,7 +28,8 @@ from typing import Any, Callable, Dict, List, Optional
 
 from nicegui import ui
 
-from app.agents.models.check import APPLICABLE_SETTINGS, apply_suggestion, get_model_check_board
+from app.agents.models.check import get_model_check_board
+from app.agents.models.check_apply import APPLICABLE_SETTINGS, apply_suggestion
 from app.agents.models.status import CACHE_SECONDS, ModelRow, describe_row, get_model_status_board, summarize
 from app.agents.llm.connection import CHECKING, OK
 

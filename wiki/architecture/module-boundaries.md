@@ -424,7 +424,7 @@ Last checked against MADOWarGame commit `26ece8a`.
 | Config: `get_config(reload, config_path)`, `RootConfig` (`app`, `agents`, `tool_security.mode`, `tool_loading.enabled`), `AgentConfig.enabled`·`decision_llm`, `DecisionLLMConfig` (`enabled`, `is_live`, `backend`), the connection fields of `config_snapshot_of` | `config/`, `agents/personas.py` |
 | Rows it writes or reads directly: `SessionModel`, `SessionAgentModel`, `MessageModel`, `TurnModel` columns, `TURN_COMPLETED`; strategy names `sequential_debate`, `graph_debate` | `database/models.py`, `orchestration/strategies.py` |
 | Graph files it writes into `graphs_dir()`, and the behaviour they depend on: `parse_graph`, `validate_graph`, `GraphScheduler`, `GraphRunner.heading_to_end` (ADR-048) | `common/graph_store.py` (folder only), `orchestration/graphs/graph.py`, `orchestration/graphs/graph_files.py` (reading), `phases/graph.py` |
-| Connection check (ADR-054): `targets_for_agents`, `check_target`, `format_profile`, `save_profile`, `ModelProfile`, `CheckResult` | `agents/models/check.py` |
+| Connection check (ADR-054): `targets_for_agents`, `check_target`, `format_profile`, `save_profile`, `ModelProfile`, `CheckResult` | `agents/models/check.py` (the result names are defined in `check_profile.py` and re-exported here) |
 | The staff's scale question: `DecisionCaller().evaluate`, `DecisionQuestion`, `DecisionResponse` | `agents/llm/decision.py` |
 | Branch games: `fork_session(db, session_id, turn_id)`, `compare_url` | `services/session_fork.py`, `common/routes.py` |
 | Starting MADO: `app.main.server` and its lifespan, `start()` with `--config --host --port --no-reload`; the event name `message_added` | `main.py`, `common/events.py` |

@@ -414,7 +414,7 @@ LLM call failed for System Architect
 
 연결 상태 확인은 모델이 **현재 응답하는지**만 점검합니다. 응답하는 모델이 도구를 정상적으로 호출할 수 있는지,
 출력 한도에서 잘렸을 때 잘림 여부를 보고하는지는 별개의 문제이며, 지금까지는 실제 토론이 실패한 뒤에야 확인할 수 있었습니다.
-`app/agents/models/check.py`는 단일 연결에 가벼운 요청 8건을 보내 이를 사전에 점검합니다. 폐쇄망에 새 모델을 반입한 날 한 번 실행해 두면 됩니다.
+`app/agents/models/check.py`는 단일 연결에 가벼운 요청 8건을 보내 이를 사전에 점검합니다(점검 항목은 `check_probes.py`, 권장 설정 반영은 `check_apply.py`). 폐쇄망에 새 모델을 반입한 날 한 번 실행해 두면 됩니다.
 
 ```bash
 python -m app.services.modelcheck                  # conf.json의 모든 연결 점검

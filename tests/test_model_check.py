@@ -21,6 +21,7 @@ import httpx
 import pytest
 
 from app.agents.models import check as mc
+from app.agents.models import check_apply, check_probes, check_profile, check_wire
 from app.agents.models import status as ms
 from app.agents.llm.gate import LLMGate
 from app.agents.llm.tool_loading import LOAD_TOOLS_TOOL
@@ -68,7 +69,7 @@ class _FakeServer(BaseHTTPRequestHandler):
             if body["tools"][0]["function"]["name"] == LOAD_TOOLS_TOOL:
                 return "catalog"
             return "tools"
-        if body.get("max_tokens") == mc.LENGTH_PROBE_TOKENS:
+        if body.get("max_tokens") == check_wire.LENGTH_PROBE_TOKENS:
             return "length"
         if messages and isinstance(messages[-1].get("content"), list):
             return "image"
@@ -109,21 +110,21 @@ class _FakeServer(BaseHTTPRequestHandler):
             if model == "talker":
                 return 200, _reply("A7은 아마 좌표일 것입니다.")
             if model == "thinks-then-calls":
-                return 200, _reply(tool_calls=_call(mc.PROBE_TOOL_NAME, json.dumps({"code": mc.PROBE_CODE})),
+                return 200, _reply(tool_calls=_call(check_probes.PROBE_TOOL_NAME, json.dumps({"code": check_probes.PROBE_CODE})),
                                    reasoning="코드를 찾아야 한다")
             if model == "broken-args":
-                return 200, _reply(tool_calls=_call(mc.PROBE_TOOL_NAME, '{"code": "A7'))
-            return 200, _reply(tool_calls=_call(mc.PROBE_TOOL_NAME, json.dumps({"code": mc.PROBE_CODE})))
+                return 200, _reply(tool_calls=_call(check_probes.PROBE_TOOL_NAME, '{"code": "A7'))
+            return 200, _reply(tool_calls=_call(check_probes.PROBE_TOOL_NAME, json.dumps({"code": check_probes.PROBE_CODE})))
         if kind == "tool_result":
             if model == "ignores-none":
-                return 200, _reply(tool_calls=_call(mc.PROBE_TOOL_NAME, json.dumps({"code": mc.PROBE_CODE})))
-            return 200, _reply(f"{mc.PROBE_CODE} 의 뜻은 {mc.PROBE_MEANING} 입니다.")
+                return 200, _reply(tool_calls=_call(check_probes.PROBE_TOOL_NAME, json.dumps({"code": check_probes.PROBE_CODE})))
+            return 200, _reply(f"{check_probes.PROBE_CODE} 의 뜻은 {check_probes.PROBE_MEANING} 입니다.")
         if kind == "catalog":
             if model == "no-catalog":
                 return 200, _reply("그런 도구는 없습니다.")
             if model == "direct-caller":
-                return 200, _reply(tool_calls=_call(mc.PROBE_TOOL_NAME, json.dumps({"code": mc.PROBE_CODE})))
-            return 200, _reply(tool_calls=_call(LOAD_TOOLS_TOOL, json.dumps({"names": [mc.PROBE_TOOL_NAME]})))
+                return 200, _reply(tool_calls=_call(check_probes.PROBE_TOOL_NAME, json.dumps({"code": check_probes.PROBE_CODE})))
+            return 200, _reply(tool_calls=_call(LOAD_TOOLS_TOOL, json.dumps({"names": [check_probes.PROBE_TOOL_NAME]})))
         if kind == "image":
             return 200, _reply("I cannot see any image." if model == "blind-quiet" else "Red")
         raise AssertionError(kind)
@@ -192,7 +193,7 @@ def server():
 @pytest.fixture
 def gate(monkeypatch) -> LLMGate:
     gate = LLMGate(0)
-    monkeypatch.setattr(mc, "get_llm_gate", lambda: gate)
+    monkeypatch.setattr(check_wire, "get_llm_gate", lambda: gate)
     return gate
 
 
@@ -247,7 +248,7 @@ async def test_requests_are_few_small_and_never_retried(server, gate):
     assert [entry["kind"] for entry in posts] == [
         "answer", "stream", "length", "roles", "tools", "tool_result", "catalog", "image",
     ]
-    assert all(entry["body"]["max_tokens"] <= mc.ANSWER_TOKENS for entry in posts)
+    assert all(entry["body"]["max_tokens"] <= check_wire.ANSWER_TOKENS for entry in posts)
     assert not any("temperature" in entry["body"] for entry in posts), "모델마다 지원 여부가 다른 파라미터는 보내지 않습니다"
     assert [entry["path"] for entry in _FakeServer.seen if "path" in entry] == ["/v1/models"]
 
@@ -286,7 +287,7 @@ async def test_the_catalog_request_uses_the_real_catalog_tool_and_guidance(serve
     await run(server)
     body = next(entry["body"] for entry in _FakeServer.seen if entry.get("kind") == "catalog")
     (tool,) = body["tools"]
-    assert tool["function"]["name"] == LOAD_TOOLS_TOOL and mc.PROBE_TOOL_NAME in tool["function"]["description"]
+    assert tool["function"]["name"] == LOAD_TOOLS_TOOL and check_probes.PROBE_TOOL_NAME in tool["function"]["description"]
     assert body["messages"][0]["role"] == "system" and LOAD_TOOLS_TOOL in body["messages"][0]["content"]
 
 
@@ -296,20 +297,20 @@ async def test_the_catalog_request_uses_the_real_catalog_tool_and_guidance(serve
 @pytest.mark.asyncio
 @pytest.mark.parametrize("model, key, outcome, word", [
     ("leaky", "tools", mc.FAIL, "본문 텍스트로"),
-    ("talker", "tools", mc.WARN, "호출하지 않고"),
-    ("broken-args", "tools", mc.WARN, "JSON 형식이 아닙니다"),
-    ("thinker", "reasoning", mc.WARN, "한도"),
-    ("trapped", "reasoning", mc.WARN, "추론 필드(reasoning_content"),
-    ("inline-think", "reasoning", mc.WARN, "<think>"),
-    ("quiet-cut", "length", mc.WARN, "finish_reason='stop'"),
-    ("strict-roles", "roles", mc.INFO, "병합해 전송하므로"),
-    ("no-none", "tool_result", mc.WARN, "tool_choice='none'을 지원하지 않습니다"),
+    ("talker", "tools", check_profile.WARN, "호출하지 않고"),
+    ("broken-args", "tools", check_profile.WARN, "JSON 형식이 아닙니다"),
+    ("thinker", "reasoning", check_profile.WARN, "한도"),
+    ("trapped", "reasoning", check_profile.WARN, "추론 필드(reasoning_content"),
+    ("inline-think", "reasoning", check_profile.WARN, "<think>"),
+    ("quiet-cut", "length", check_profile.WARN, "finish_reason='stop'"),
+    ("strict-roles", "roles", check_profile.INFO, "병합해 전송하므로"),
+    ("no-none", "tool_result", check_profile.WARN, "tool_choice='none'을 지원하지 않습니다"),
     ("no-history", "tool_result", mc.FAIL, "도구 결과가 포함된 대화를 처리하지 못합니다"),
-    ("ignores-none", "tool_result", mc.WARN, "다시 호출했습니다"),
-    ("no-catalog", "catalog", mc.WARN, "불러오지 않았습니다"),
-    ("blind", "image", mc.INFO, "처리하지 못합니다"),
-    ("blind-quiet", "image", mc.INFO, "인식하지 못했습니다"),
-    ("no-stream", "stream", mc.WARN, "스트리밍 요청이 실패"),
+    ("ignores-none", "tool_result", check_profile.WARN, "다시 호출했습니다"),
+    ("no-catalog", "catalog", check_profile.WARN, "불러오지 않았습니다"),
+    ("blind", "image", check_profile.INFO, "처리하지 못합니다"),
+    ("blind-quiet", "image", check_profile.INFO, "인식하지 못했습니다"),
+    ("no-stream", "stream", check_profile.WARN, "스트리밍 요청이 실패"),
 ])
 async def test_each_quirk_shows_up_in_its_own_check(server, gate, model, key, outcome, word):
     profile = await run(server, model)
@@ -338,9 +339,9 @@ async def test_calling_a_listed_tool_directly_also_counts(server, gate):
 @pytest.mark.asyncio
 async def test_suggestions_name_the_setting_to_change(server, gate):
     thinker = by_key(await run(server, "thinker"))["reasoning"].suggestions[0]
-    assert (thinker.setting, thinker.value) == (mc.SET_MAX_TOKENS, mc.RECOMMENDED_REASONING_MAX_TOKENS)
+    assert (thinker.setting, thinker.value) == (check_profile.SET_MAX_TOKENS, check_profile.RECOMMENDED_REASONING_MAX_TOKENS)
     catalog = by_key(await run(server, "no-catalog"))["catalog"].suggestions[0]
-    assert (catalog.setting, catalog.value) == (mc.SET_TOOL_LOADING, False)
+    assert (catalog.setting, catalog.value) == (check_profile.SET_TOOL_LOADING, False)
     leaky = by_key(await run(server, "leaky"))["tools"].suggestions[0]
     assert leaky.setting == "" and "tool-call-parser" in leaky.text, "서버 측 설정은 conf.json으로 수정할 수 없습니다"
 
@@ -360,8 +361,8 @@ async def test_an_agent_that_takes_images_turns_a_blind_model_into_a_warning(ser
         "coder": {"name": "Coder", "role": "Code", "allowed_modalities": ["image"]},
     }
     result = by_key(await run(server, "blind", agents))["image"]
-    assert result.outcome == mc.WARN
-    assert (result.suggestions[0].setting, result.suggestions[0].value) == (mc.SET_DROP_IMAGE, False)
+    assert result.outcome == check_profile.WARN
+    assert (result.suggestions[0].setting, result.suggestions[0].value) == (check_profile.SET_DROP_IMAGE, False)
     assert "Coder" in result.suggestions[0].text
 
 
@@ -379,7 +380,7 @@ async def test_a_connection_without_info_is_not_called(gate, monkeypatch):
     async def boom(**kwargs):
         raise AssertionError("부르면 안 됩니다")
 
-    monkeypatch.setattr(mc.llm_module.litellm, "acompletion", boom)
+    monkeypatch.setattr(check_wire.llm_module.litellm, "acompletion", boom)
     config = RootConfig.model_validate({"llm": {}, "agents": {"orchestrator": {"name": "O", "role": "M"}}})
     (target,) = ms.collect_targets(config)
     profile = await mc.check_target(target, config)
@@ -391,7 +392,7 @@ async def test_a_crashing_check_does_not_stop_the_rest(server, gate, monkeypatch
     async def explode(asker):
         raise RuntimeError("bug in the check")
 
-    monkeypatch.setattr(mc, "_check_roles", explode)
+    monkeypatch.setattr(check_probes, "check_roles", explode)
     results = (await run(server)).results
     assert [r.key for r in results].count("error") == 1 and results[-1].key == "window"
 
@@ -408,7 +409,7 @@ async def test_a_window_smaller_than_the_setting_fails_and_says_who(server, gate
     result = by_key(await run(server, "small-window", agents))["window"]
     assert result.outcome == mc.FAIL and "32,768" in result.summary
     assert "Coder(128,000)" in result.summary and "Orchestrator" not in result.summary
-    assert (result.suggestions[0].setting, result.suggestions[0].value) == (mc.SET_MAX_CONTEXT_WINDOW, 32768)
+    assert (result.suggestions[0].setting, result.suggestions[0].value) == (check_profile.SET_MAX_CONTEXT_WINDOW, 32768)
 
 
 @pytest.mark.asyncio
@@ -491,7 +492,7 @@ async def test_missing_or_odd_decision_answers_fail_on_their_own_line(gate):
 @pytest.mark.asyncio
 async def test_a_choice_without_probabilities_is_a_warning(gate):
     answers = {**GOOD_S1, "choice": {"type": "choice", "choice": "go"}}
-    assert by_key(await mc.check_target(_s1_target(), http_transport=_s1_transport(answers)))["s1_choice"].outcome == mc.WARN
+    assert by_key(await mc.check_target(_s1_target(), http_transport=_s1_transport(answers)))["s1_choice"].outcome == check_profile.WARN
 
 
 @pytest.mark.asyncio
@@ -708,7 +709,7 @@ def test_applying_a_window_suggestion_lowers_only_the_agents_that_are_over(serve
     })
     config = _reload(path)
     target = ms.collect_targets(config)[0]
-    changed = mc.apply_suggestion(target.id, mc.SET_MAX_CONTEXT_WINDOW, 32768, config, config_path=path)
+    changed = check_apply.apply_suggestion(target.id, check_profile.SET_MAX_CONTEXT_WINDOW, 32768, config, config_path=path)
     assert changed == ["Coder: max_context_window 128,000 → 32,768"]
 
     raw = json.loads(path.read_text(encoding="utf-8"))
@@ -717,7 +718,7 @@ def test_applying_a_window_suggestion_lowers_only_the_agents_that_are_over(serve
     assert raw["agents"]["other"]["max_context_window"] == 200000, "다른 연결의 에이전트는 건드리지 않습니다"
     assert raw["llm"]["api_key"] == "${TEST_LLM_KEY:-sk-from-env}" and raw["// llm"] == "전역 연결", "참조와 주석은 그대로"
     assert _reload(path).agents["coder"].max_context_window == 32768
-    assert mc.apply_suggestion(target.id, mc.SET_MAX_CONTEXT_WINDOW, 32768, _reload(path), config_path=path) == []
+    assert check_apply.apply_suggestion(target.id, check_profile.SET_MAX_CONTEXT_WINDOW, 32768, _reload(path), config_path=path) == []
 
 
 def test_applying_the_other_suggestions(server, tmp_path, restore_config):
@@ -728,32 +729,32 @@ def test_applying_the_other_suggestions(server, tmp_path, restore_config):
     config = _reload(path)
     target = ms.collect_targets(config)[0]
 
-    assert mc.apply_suggestion(target.id, mc.SET_MAX_TOKENS, 8192, config, config_path=path) == [
+    assert check_apply.apply_suggestion(target.id, check_profile.SET_MAX_TOKENS, 8192, config, config_path=path) == [
         "Coder: max_tokens 2,000 → 8,192",
     ], "이미 넉넉한 에이전트는 낮추지 않습니다"
     config = _reload(path)
     target = ms.collect_targets(config)[0]
-    assert mc.apply_suggestion(target.id, mc.SET_DROP_IMAGE, False, config, config_path=path) == [
+    assert check_apply.apply_suggestion(target.id, check_profile.SET_DROP_IMAGE, False, config, config_path=path) == [
         "Coder: 입력 모달리티에서 image 제외",
     ]
     config = _reload(path)
     assert config.agents["coder"].allowed_modalities == ["document"] and config.agents["coder"].max_tokens == 8192
 
     assert config.tool_loading.enabled is True
-    assert mc.apply_suggestion("any", mc.SET_TOOL_LOADING, False, config, config_path=path) == [
+    assert check_apply.apply_suggestion("any", check_profile.SET_TOOL_LOADING, False, config, config_path=path) == [
         "tool_loading.enabled → false (전역: 모든 에이전트)",
     ]
     assert _reload(path).tool_loading.enabled is False
-    assert mc.apply_suggestion("any", mc.SET_TOOL_LOADING, False, _reload(path), config_path=path) == []
+    assert check_apply.apply_suggestion("any", check_profile.SET_TOOL_LOADING, False, _reload(path), config_path=path) == []
 
 
 def test_applying_refuses_what_it_does_not_know(server, tmp_path, restore_config):
     path = _conf_file(tmp_path, server, {"orchestrator": {"name": "Orchestrator", "role": "M"}})
     config = _reload(path)
     with pytest.raises(ValueError, match="적용할 수 없는 설정"):
-        mc.apply_suggestion("x", "api_key", "sk-evil", config, config_path=path)
+        check_apply.apply_suggestion("x", "api_key", "sk-evil", config, config_path=path)
     with pytest.raises(ValueError, match="해당 연결을 찾을 수 없습니다"):
-        mc.apply_suggestion("no-such-connection", mc.SET_MAX_TOKENS, 8192, config, config_path=path)
+        check_apply.apply_suggestion("no-such-connection", check_profile.SET_MAX_TOKENS, 8192, config, config_path=path)
     assert "sk-evil" not in path.read_text(encoding="utf-8")
 
 
@@ -781,4 +782,4 @@ async def test_the_apply_button_is_only_on_suggestions_that_name_a_setting_and_o
     for listener in buttons(allowed)[0]._event_listeners.values():  # noqa: SLF001
         if listener.type == "click":
             listener.handler(None)
-    assert pressed == [(catalog["target_id"], {"text": pressed[0][1]["text"], "setting": mc.SET_TOOL_LOADING, "value": False})]
+    assert pressed == [(catalog["target_id"], {"text": pressed[0][1]["text"], "setting": check_profile.SET_TOOL_LOADING, "value": False})]
