@@ -4,7 +4,7 @@
 사용자에게 확인하거나 답변을 마무리합니다. 엔드포인트에 연결할 수 없으면 `LLMUnavailableError`를 발생시키며,
 임의의 대체 응답을 만들어 내지 않습니다.
 
-세부 책임은 인접 모듈로 분리되어 있습니다: 도구 루프(`llm_loop`), 요청 조립(`llm_request`), 추론 과정(`reasoning`),
+세부 책임은 인접 모듈로 분리되어 있습니다: 도구 루프(`loop`·`loop_state`·`loop_tools`), 요청 조립(`llm_request`), 추론 과정(`reasoning`),
 컨텍스트 창 조절(`llm_context`), 예산 한도 안내(`llm_budget`), 도구 이름·파일 작성 지침(`llm_tools`), 요청 지문(`llm_fingerprint`),
 응답 복구(`llm_recovery`), 도구 호출 처리(`llm_tool_calls`), 예외·콜백 타입(`llm_types`), 전역 모델 폴백(`llm_fallback`),
 서버 전체 동시 요청 제어(`llm_gate`), 토큰·시간 계측(`llm_usage`), 도구 스키마 지연 로딩(`tool_loading`).
@@ -28,6 +28,7 @@ from app.agents.llm.context import context_budget, fit_context_window, merge_con
 from app.agents.llm.fingerprint import request_fingerprint
 from app.agents.llm.gate import get_connection_gates, get_llm_gate
 from app.agents.llm.loop import ToolLoopMixin
+from app.agents.llm.loop_tools import ToolRoundMixin
 from app.agents.llm.prompt_cache import mark_goal
 from app.agents.llm.recovery import AnswerRecoveryMixin
 from app.agents.llm.request import RequestBuilderMixin
@@ -79,7 +80,7 @@ _SPEECH_PROGRESS: "contextvars.ContextVar[Optional[_SpeechProgress]]" = contextv
 )
 
 
-class LLMCaller(RequestBuilderMixin, AnswerRecoveryMixin, ToolCallMixin, ToolLoopMixin):
+class LLMCaller(RequestBuilderMixin, AnswerRecoveryMixin, ToolCallMixin, ToolLoopMixin, ToolRoundMixin):
     """Executes LLM completions with an MCP tool-calling loop.
 
     호출에 실패하면 `LLMUnavailableError`를 발생시킵니다. 임의의 대체 응답을 만들어 내지 않습니다.
@@ -90,7 +91,7 @@ class LLMCaller(RequestBuilderMixin, AnswerRecoveryMixin, ToolCallMixin, ToolLoo
     답을 받는 자리로, 시험 대역·벤치의 드라이런·외부 구동기(MADOWarGame)가 실제 LLM 대신 답을 만들 때 씁니다.
     덮어쓴 메서드가 조각을 화면에 흘려보낼 때는 `emit_chunk` 를 부릅니다. 대기열, 사용량 계측, 도구 루프, 폴백,
     기록은 이 메서드 바깥에서 그대로 돌기 때문에 덮어써도 실제 경로를 탑니다. 그 밖의 메서드와 믹스인
-    (`request`·`recovery`·`tool_calls`·`loop`)은 내부 구현이라 덮어쓰거나 직접 부르지 않습니다.
+    (`request`·`recovery`·`tool_calls`·`loop`·`loop_tools`)은 내부 구현이라 덮어쓰거나 직접 부르지 않습니다.
     두 이름과 인자는 `tests/test_public_surface.py` 가 지킵니다.
     """
 

@@ -9,7 +9,8 @@ cut — and how the turn is picked up again. Design records: [ADR-024](../../lec
 Code: [app/orchestration/turns.py](file:///d:/MultiAgentDebateOrchestration/app/orchestration/turns.py) (records,
 detection, pure reconstruction), `OrchestratorEngine.resume_turn` in
 [app/orchestration/engine.py](file:///d:/MultiAgentDebateOrchestration/app/orchestration/engine.py), the
-checkpointing tool loop in [app/agents/llm/loop.py](file:///d:/MultiAgentDebateOrchestration/app/agents/llm/loop.py),
+checkpointing tool loop in [app/agents/llm/loop.py](file:///d:/MultiAgentDebateOrchestration/app/agents/llm/loop.py) and its state in
+[app/agents/llm/loop_state.py](file:///d:/MultiAgentDebateOrchestration/app/agents/llm/loop_state.py),
 [app/agents/llm/write_probe.py](file:///d:/MultiAgentDebateOrchestration/app/agents/llm/write_probe.py) and
 [app/orchestration/kernel_replay.py](file:///d:/MultiAgentDebateOrchestration/app/orchestration/kernel_replay.py).
 

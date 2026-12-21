@@ -287,7 +287,7 @@ app/
 | 사용자 승인 대기 상태 정의 | `orchestration/run/turn_run.py`의 `waiting_requests`, `events.py`의 `WAITING_EVENTS`, 알림 메시지는 `ui/attention.py` |
 | LLM 호출 파라미터 | `agents/llm_request.py` (`build_completion_kwargs`) |
 | Claude 프롬프트 캐시 마커 위치 정의 | `agents/llm_prompt_cache.py` |
-| 도구 루프 | `agents/llm_loop.py` (`_run_litellm_loop` 와 단계 함수) · 도구 호출 한 번은 `agents/llm_tool_calls.py` |
+| 도구 루프 | `agents/llm/loop.py` (`_run_litellm_loop` 와 단계 함수) · 상태·초안 형식은 `agents/llm/loop_state.py` · 도구를 부른 판은 `agents/llm/loop_tools.py` · 도구 호출 한 번은 `agents/llm_tool_calls.py` |
 | MCP 서버 다루는 방식 | `mcp/manager.py` · 작업 공간별 런타임은 `mcp/pool.py` |
 | 도구 보안 규칙 | 문법은 `tool_rules.py`, 판정은 `mcp/policy.py` |
 | 발언 카드 모양 | `ui/components/chat_feed/cards.py` |

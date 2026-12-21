@@ -19,7 +19,7 @@ from app.workdir import checkpoint as workspace_checkpoint
 
 from app.agents.consultation import consultation_scope
 from app.agents.llm.caller import LLMCaller
-from app.agents.llm.loop import SPEECH_STATE_VERSION
+from app.agents.llm.loop_state import SPEECH_STATE_VERSION
 from app.agents.llm.gate import LLM_HOLDER
 from app.agents.llm.usage import Usage, measuring
 from app.agents.pool import AgentPool, get_agent_pool

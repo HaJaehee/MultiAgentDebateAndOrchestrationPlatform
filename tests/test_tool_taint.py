@@ -23,7 +23,7 @@ import app.orchestration.gates.tool_gate as gate_module
 from app.agents.base import Agent
 from app.agents.consultation import CONSULT_AGENT_TOOL, consultation_scope
 from app.agents.llm.caller import LLMCaller
-from app.agents.llm.loop import ToolLoop
+from app.agents.llm.loop_state import ToolLoop
 from app.agents.media import TOOL_MEDIA_HEADER
 from app.agents.llm.tool_compaction import compacted_output
 from app.config import RootConfig

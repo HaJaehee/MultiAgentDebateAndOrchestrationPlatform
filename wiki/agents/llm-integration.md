@@ -59,7 +59,7 @@ sequenceDiagram
 ```
 
 The loop lives in [app/agents/llm/loop.py](file:///d:/MultiAgentDebateOrchestration/app/agents/llm/loop.py) as `ToolLoopMixin`, part of
-`LLMCaller`. Everything it carries from round to round — the messages as sent, the call limit, the
+`LLMCaller`; a round that calls tools is `ToolRoundMixin` in [loop_tools.py](file:///d:/MultiAgentDebateOrchestration/app/agents/llm/loop_tools.py), and the state below is in [loop_state.py](file:///d:/MultiAgentDebateOrchestration/app/agents/llm/loop_state.py). Everything it carries from round to round — the messages as sent, the call limit, the
 effective context window, the text segments so far, the tool logs, leak retries — is one `ToolLoop` object.
 The same object is what each checkpoint saves (`snapshot`) and what a resumed speech restores (`restore`),
 so the two cannot drift apart. One round is a fixed sequence of steps:

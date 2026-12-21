@@ -47,7 +47,7 @@ from app.database.models import (
     TurnModel,
     utc_now,
 )
-from app.agents.llm.loop import SPEECH_STATE_VERSION
+from app.agents.llm.loop_state import SPEECH_STATE_VERSION
 from app.agents.llm.usage import Usage
 from app.mcp.manager import compose_scope
 from app.mcp.policy import EARLIER_RESULTS_SOURCE, wrap_untrusted

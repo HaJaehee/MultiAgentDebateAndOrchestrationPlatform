@@ -25,7 +25,7 @@ import app.agents.llm.caller as llm_module
 from app.agents.llm import usage as llm_usage
 from app.agents.base import Agent
 from app.agents.llm.caller import LLMCaller
-from app.agents.llm.loop import (
+from app.agents.llm.loop_state import (
     RESUMED_SPEECH_NOTICE,
     SPEECH_STATE_VERSION,
     UNKNOWN_TOOL_RESULT,

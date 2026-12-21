@@ -78,7 +78,7 @@ behaves as before.
 
 `MCPClientConnection._extract_result()` separates text from `ImageContent`, `AudioContent` and blob resources, so base64
 never reaches the tool text, the feed or the database. The result is a `ToolOutput`: a `str` subclass carrying `.media`,
-which keeps the `(text, status)` contract everywhere else. `ToolLoopMixin._take_tool_media()` then decides per agent:
+which keeps the `(text, status)` contract everywhere else. `ToolRoundMixin._take_tool_media()` then decides per agent:
 
 | The agent… | The file | The tool text says |
 | :--- | :--- | :--- |

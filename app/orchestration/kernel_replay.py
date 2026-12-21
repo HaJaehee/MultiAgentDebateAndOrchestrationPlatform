@@ -43,7 +43,7 @@ logger = logging.getLogger(__name__)
 # 오류 사유 표시 최대 문자 수.
 REASON_CHARS = 200
 
-# 초안에서 이어 가는 발언에게 커널 상태를 알리는 말 (`ToolLoopMixin._close_cut_speech`).
+# 초안에서 이어 가는 발언에게 커널 상태를 알리는 말 (`loop_state.close_cut_speech`).
 KERNEL_LOST_NOTE = (
     "[커널] 서버가 다시 시작되어 샌드박스 커널의 변수와 임포트가 사라졌습니다. 앞서 만든 변수가 필요하면 다시 "
     "만드세요. 작업 공간의 파일은 그대로입니다."
