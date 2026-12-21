@@ -37,8 +37,10 @@ from app.agents.models import check_probes, check_wire
 # 바깥(MADOWarGame 사전 점검, `services/modelcheck`)이 이 모듈로 쓰는 표면입니다 (`tests/test_public_surface.py`).
 from app.agents.models.check_profile import (  # noqa: F401 - 공개 표면
     FAIL,
+    INFO,
     OK,
     SKIP,
+    WARN,
     SYSTEM1,
     SYSTEM2,
     AgentUse,

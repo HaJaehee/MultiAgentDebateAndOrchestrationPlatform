@@ -241,7 +241,8 @@ async def test_model_check_surface():
     assert _params(mc.check_target)[:2] == ["target", "config"]
     assert inspect.signature(mc.check_target).parameters["timeout_seconds"].kind is inspect.Parameter.KEYWORD_ONLY
     assert _params(mc.save_profile) == ["profile"]
-    assert mc.OK and mc.SYSTEM2
+    # 사전 점검은 다섯 등급을 모두 씁니다 (MADOWarGame `tests/test_precheck.py` 가 WARN 으로 결과를 꾸밉니다).
+    assert len({mc.OK, mc.INFO, mc.WARN, mc.FAIL, mc.SKIP}) == 5 and mc.SYSTEM2
 
     # 그쪽 시험이 만드는 모양 그대로: 결과는 네 개 위치 인자, 프로필은 엔드포인트 없이.
     result = mc.CheckResult("answer", "answer", mc.OK, "answer ok")
