@@ -5,388 +5,29 @@ LLM 이 응답하지 못하거나 발언이 오류로 끊기면, 대신 지어�
 """
 
 import asyncio
-import json
 import logging
-import uuid
 from contextlib import nullcontext
 from datetime import datetime
 from typing import Any, Callable, Coroutine, Dict, List, Optional, Tuple
 
-from sqlalchemy import delete, update
-
 from app.agents.llm import fallback as llm_fallback, usage as llm_usage
-from app.agents.ask_user import QUESTION_WAIT_SECONDS, Asker, asking
 from app.agents.base import Agent
 from app.agents.llm.types import LLMUnavailableError
 from app.agents.media import attachments_for, recording_sent
 from app.agents.skills import with_designated_skills
-from app.config import TOOL_ITERATION_CEILING
 from app.common.names import ORCHESTRATOR_KEY
-from app.database.models import MessageModel, SpeechDraftModel, ToolCallRecordModel, utc_now
+from app.database.models import utc_now
 from app.common.events import EventCallback, EventType
-from app.orchestration import diagnostic_loop, observed, session_title, turns
-from app.orchestration.speaking import speech_comments
+from app.orchestration import session_title, turns
+from app.orchestration.speaking import speech_asks, speech_comments, speech_evidence
 from app.orchestration.context import EngineContext
-from app.orchestration.gates.control import TurnControl, asks_human
+from app.orchestration.gates.control import TurnControl
 from app.orchestration.recording import TurnRecorder
-from app.orchestration.speaking.speech_retry import PROMPT_TAIL, SpeechRevision
+from app.orchestration.speaking.speech_live import LiveSpeech
+from app.orchestration.speaking.speech_retry import SpeechRevision
 from app.orchestration.state import DebateMessage, DebateState
 
 logger = logging.getLogger(__name__)
-
-
-# 스트리밍 조각 이벤트를 모아 보내는 간격(초).
-STREAM_EVENT_INTERVAL = 0.1
-
-
-class _ChunkStream:
-    """흘러나오는 조각을 모았다가 `STREAM_EVENT_INTERVAL` 마다 한 통으로 보냅니다.
-
-    "다음 조각이 올 때 간격이 지났으면 보낸다" 로 하면 안 됩니다. 모델이 한 줄
-    쓰고 30초 걸리는 도구를 부르면, 그 한 줄은 다음 조각이 올 때까지 30초 동안
-    화면에 나오지 않습니다. 그래서 첫 조각이 쌓이는 순간 짧은 예약을 걸어, 뒤에
-    무엇이 오든 오지 않든 그 간격 안에 내보냅니다.
-    """
-
-    def __init__(self, msg_id: str, on_event: Optional[EventCallback], prior_text: str) -> None:
-        self.msg_id = msg_id
-        self.on_event = on_event
-        # 화면에 흘러간 글 전부 (끊기기 전에 흘렀던 글 포함). 확정본이 비었거나 발언이 실패하면 이것을 남깁니다.
-        self.streamed: List[str] = [f"{prior_text}\n\n"] if prior_text else []
-        self._pending: List[str] = []
-        self._task: Optional[asyncio.Task] = None
-        self._lock = asyncio.Lock()
-
-    @property
-    def text(self) -> str:
-        return "".join(self.streamed)
-
-    async def on_chunk(self, delta: str) -> None:
-        self.streamed.append(delta)
-        if not self.on_event:
-            return
-        self._pending.append(delta)
-        if self._task is None or self._task.done():
-            self._task = asyncio.create_task(self._flush_later())
-
-    async def _flush(self) -> None:
-        # 순서를 지키려고 한 번에 하나만 내보냅니다. 모은 것을 꺼내는 데에는
-        # await 가 없어, 꺼낸 뒤에 들어온 조각은 다음 통에 실립니다.
-        async with self._lock:
-            if not self._pending or not self.on_event:
-                return
-            delta = "".join(self._pending)
-            self._pending.clear()
-            await self.on_event({
-                "type": EventType.MESSAGE_STREAM_CHUNK,
-                "message_id": self.msg_id,
-                "delta": delta,
-            })
-
-    async def _flush_later(self) -> None:
-        await asyncio.sleep(STREAM_EVENT_INTERVAL)
-        await self._flush()
-
-    def cancel(self) -> None:
-        # 기다리지 않고 취소만 합니다. 예약은 sleep 에서 멈춰 있거나 아직 시작하지
-        # 않았으므로, 취소하면 내보내기 전에 끝납니다.
-        if self._task is not None and not self._task.done():
-            self._task.cancel()
-
-    async def drain(self) -> None:
-        """남은 조각을 지금 내보냅니다. 발언을 확정하기 전에 반드시 부릅니다.
-
-        예약을 남겨 두면 `message_added` 로 발언이 확정된 **뒤에** 조각이 한 통 더
-        도착하고, 러너의 스냅샷은 그것을 확정본 끝에 한 번 더 붙입니다.
-        """
-        self.cancel()
-        await self._flush()
-
-
-class _Speech:
-    """발언 하나가 진행되는 동안의 상태와, 도구 루프에 넘기는 콜백들 (`SpeechRunner.speak`)."""
-
-    def __init__(
-        self,
-        recorder: TurnRecorder,
-        *,
-        db,
-        db_lock: Optional[asyncio.Lock],
-        state: DebateState,
-        agent: Agent,
-        kind: str,
-        round_number: int,
-        msg_type: str,
-        graph_node_id: Optional[str],
-        graph_port: Optional[str],
-        on_event: Optional[EventCallback],
-        draft: Optional[Dict[str, Any]],
-        revision: Optional[SpeechRevision] = None,
-        speech_no: Optional[int] = None,
-    ) -> None:
-        self.recorder = recorder
-        self.db, self.db_lock, self.state, self.agent = db, db_lock, state, agent
-        self.kind, self.round_number, self.msg_type = kind, round_number, msg_type
-        self.graph_node_id, self.graph_port = graph_node_id, graph_port
-        self.on_event = on_event
-        self.draft_state: Optional[Dict[str, Any]] = draft["state"] if draft else None
-        # 끝난 발언을 다시 실행하는 중이면 그 발언의 자리입니다 (ADR-036). 새 행을 넣지 않고 그 행을 고칩니다.
-        self.revision = revision
-        self.id = revision.message_id if revision else (draft["id"] if draft else str(uuid.uuid4()))
-        # 발언 번호 (ADR-052). `SpeechRunner.speak`에서 확정합니다.
-        self.speech_no = speech_no
-        extra_meta = (
-            {"stance": agent.debate_stance}
-            if kind == turns.KIND_SPEECH and agent.debate_stance != "neutral"
-            else {}
-        )
-        self.turn_meta: Dict[str, Any] = (
-            dict(revision.turn_meta) if revision else turns.meta(kind, **extra_meta)
-        )
-        # 이 발언에 실린 인라인 코멘트. 발언이 기록되는 커밋에서 전달됨으로 적습니다.
-        self.comment_ids: List[str] = []
-        # 벽시계 시작 시각. `created_at` 과 따로 둡니다 — 그쪽은 발언이 끝난 뒤에
-        # 들어가는 정렬 키라서, 병렬 라운드에서는 실제 시각이 아닙니다.
-        self.started_at = (draft.get("started_at") if draft else None) or utc_now()
-        # 중단 후 재개된 발언의 시작 시각에는 중단되어 있던 유휴 시간이 포함되므로, 사용량 분석 시 소요 시간은 재개 시점부터 측정합니다 (ADR-048).
-        self.resumed_at = utc_now() if draft else None
-        # 끊기기 전에 이미 화면에 흘렀던 글과, 이미 기록된 도구 호출.
-        self.prior_text = "\n\n".join((self.draft_state or {}).get("segments") or [])
-        self.prior_record_ids: List[str] = list((self.draft_state or {}).get("tool_record_ids") or [])
-        self.stream = _ChunkStream(self.id, on_event, self.prior_text)
-
-        # 이 발언이 실행한 도구. 실행하는 **즉시** 발언 id 를 비운 채 기록하고
-        # (`TurnRecorder.record_tool_call`), 발언이 기록될 때 같은 커밋에서 이 발언에 잇습니다.
-        # 예전에는 모아 두었다가 발언 행과 함께 넣었는데, 발언이 끝나기 전에 서버가
-        # 내려가면 이미 실행된 도구(승인받은 파일 쓰기 포함)의 기록이 통째로 사라졌습니다
-        # (ADR-024). 발언 id 를 비워 두는 것은, 아직 없는 발언을 가리키는 행을 만들지
-        # 않기 위해서입니다 (SQLite 가 외래키를 검사하지 않아 통과할 뿐입니다).
-        self.executed_tools: List[Dict[str, Any]] = []
-        # 즉시 기록에 성공한 호출 (`id(call_log)` -> 기록 id). 실패한 것은 예전처럼 발언과 함께 넣습니다.
-        self.recorded_tools: Dict[int, str] = {}
-        # 이 발언에서 컨텍스트 한도로 생략된 수. 예전에는 logger 에만 남아,
-        # 토론 기록이 사라지는 것을 보고 있는 사람이 알 방법이 없었습니다.
-        self.trimmed: List[int] = []
-        # 이 에이전트의 연결이 실패해 전역 기본 모델이 대신 답하게 됐다는 알림 (`llm.fallback`, ADR-030).
-        self.fallback_notices: List[Any] = []
-        # 도구 루프가 한 판을 마칠 때마다 이어 갈 수 있는 상태를 초안으로 남깁니다 (ADR-025).
-        # 도구를 부르지 않는 발언은 한 번도 불리지 않으므로 초안이 생기지 않습니다.
-        self.draft_saved = draft is not None
-        # 개별 발언의 소모 토큰 및 호출 소요 시간 (`llm_usage`). 다이어그램 보정 등 후처리 호출도 해당 발언 통계에 포함됩니다.
-        # 중단된 발언을 재개하는 경우 재개 이후 호출분만 측정합니다 (이전 사용량은 턴 누적 합계에 보존됨).
-        self.usage = llm_usage.Usage()
-        # 해당 발언 요청에 포함되어 전달된 첨부 파일 목록 (`media.recording_sent`). 다른 에이전트에게 전달될 앱 기록의 기초 데이터가 됩니다.
-        self.sent_attachments: List[Dict[str, Any]] = []
-
-    def start_event(self) -> Dict[str, Any]:
-        return {
-            "type": EventType.MESSAGE_STREAM_START,
-            "message": {
-                "id": self.id,
-                "sender_key": self.agent.key,
-                "sender_name": self.agent.name,
-                "sender_role": self.agent.role,
-                "content": f"{self.prior_text}\n\n" if self.prior_text else "",
-                "round_number": self.round_number,
-                "msg_type": self.msg_type,
-                "started_at": self.started_at,
-                # 라운드 묶음 식별 키 (턴 ID, 라운드 번호). 첫 번째 스트리밍 청크 수신 전에 카드가 속할 라운드 묶음을 지정합니다.
-                "turn_id": self.state.turn_id,
-                "speech_no": self.speech_no,
-                "graph_node_id": self.graph_node_id,
-                "graph_port": self.graph_port,
-                "turn_meta": self.turn_meta,
-            },
-        }
-
-    # ------------------------------------------------------------ 도구 루프에 넘기는 콜백
-
-    def remember_prompt(self, prompt_messages: List[Dict[str, Any]]) -> None:
-        """이번 차례의 지시를 기록에 남깁니다. 이 발언만 다시 실행할 때 같은 지시로 답하게 합니다 (ADR-036)."""
-        last = prompt_messages[-1].get("content") if prompt_messages else None
-        if self.kind == turns.KIND_SPEECH and self.revision is None and isinstance(last, str):
-            self.turn_meta = {**self.turn_meta, PROMPT_TAIL: last}
-
-    async def on_tool_call(self, call_log: Dict[str, Any]) -> None:
-        self.executed_tools.append(call_log)
-        record_id = await self.recorder.record_tool_call(self.db, self.state, self.agent, call_log, self.db_lock)
-        if record_id:
-            self.recorded_tools[id(call_log)] = record_id
-        if self.on_event:
-            await self.on_event({
-                "type": EventType.TOOL_EXECUTED,
-                # 스트리밍 중인 발언에 도구 카드를 즉시 붙이고, 진행 도중에 연결된 화면도 스냅샷에서 해당 도구 호출을 확인할 수 있도록 발언 ID를 함께 전달합니다.
-                "message_id": self.id,
-                "agent_key": self.agent.key,
-                "agent_name": self.agent.name,
-                "tool_call": call_log,
-            })
-
-    def on_context_trim(self, dropped: int) -> None:
-        self.state.context_dropped += dropped
-        self.trimmed.append(dropped)
-
-    async def on_fallback(self, notice: Any) -> None:
-        # 기본 모델을 부르기 전에 오므로, 흘러나오는 카드에 "누가 답하고 있는지" 를 먼저 붙입니다.
-        self.fallback_notices.append(notice)
-        if self.on_event:
-            await self.on_event({
-                "type": EventType.LLM_FALLBACK,
-                "message_id": self.id,
-                "agent_key": self.agent.key,
-                "agent_name": self.agent.name,
-                "llm_meta": notice.as_meta(),
-            })
-
-    async def checkpoint(self, loop_state: Dict[str, Any]) -> None:
-        payload = json.loads(json.dumps(
-            {**loop_state, "tool_record_ids": self.prior_record_ids + list(self.recorded_tools.values()),
-             # 사전에 예약된 발언 번호. 중단 후 이어가는 발언에서 동일한 번호를 유지합니다 (ADR-052).
-             turns.DRAFT_SPEECH_NO: self.speech_no},
-            ensure_ascii=False, default=str,
-        ))
-        db = self.db
-        async with (self.db_lock or nullcontext()):
-            try:
-                if self.draft_saved:
-                    await db.execute(
-                        update(SpeechDraftModel)
-                        .where(SpeechDraftModel.id == self.id)
-                        .values(state=payload, updated_at=utc_now())
-                    )
-                else:
-                    db.add(SpeechDraftModel(
-                        id=self.id, session_id=self.state.session_id, turn_id=self.state.turn_id,
-                        agent_key=self.agent.key, kind=self.kind, round_number=self.round_number,
-                        graph_node_id=self.graph_node_id, started_at=self.started_at, state=payload,
-                    ))
-                await db.commit()
-                self.draft_saved = True
-            except asyncio.CancelledError:
-                raise
-            except Exception as exc:  # noqa: BLE001 - 초안을 못 남겨도 발언은 계속됩니다
-                logger.warning(f"Could not save the draft of {self.agent.name}'s speech: {exc}")
-                try:
-                    await db.rollback()
-                except Exception:  # noqa: BLE001
-                    logger.debug("Rollback after a failed draft save also failed", exc_info=True)
-
-    # ------------------------------------------------------------ 기록
-
-    def mark_failed(self) -> None:
-        if self.agent.key not in self.state.failed_agent_keys:
-            self.state.failed_agent_keys.append(self.agent.key)
-
-    def fallback_meta(self, final_type: str) -> Optional[Dict[str, Any]]:
-        """기본 모델이 대신 답한 발언이면 그 사실을 기록에 남깁니다.
-
-        기본 모델까지 실패한 발언에는 남기지 않습니다 — 답한 모델이 없고, 두 이유는 실패 안내 본문에
-        적혀 있습니다.
-        """
-        if not self.fallback_notices or final_type == "error":
-            return None
-        if self.agent.key not in self.state.fallback_agent_keys:
-            self.state.fallback_agent_keys.append(self.agent.key)
-        return self.fallback_notices[-1].as_meta()
-
-    def llm_meta(
-        self, final_type: str, tool_logs: Optional[List[Dict[str, Any]]] = None,
-    ) -> Optional[Dict[str, Any]]:
-        """발언 기록의 `llm_meta`: 기본 모델의 대체 응답 여부, 해당 발언의 리소스 사용량, 앱이 확인한 도구 실행 내역 및 첨부 파일 목록.
-        모두 없으면 None을 반환합니다.
-
-        도구 및 첨부 파일 내역은 다른 에이전트에게 해당 발언을 전달할 때 `[앱 기록]` 블록으로 첨부됩니다 (`observed.peer_view`).
-        실패한 발언은 토론 컨텍스트에 포함되지 않으므로 기록을 남기지 않습니다.
-        """
-        meta = dict(self.fallback_meta(final_type) or {})
-        if not self.usage.empty:
-            meta["usage"] = self.usage.as_meta()
-            if self.resumed_at is not None:
-                meta["resumed_at"] = self.resumed_at.isoformat()
-        if final_type != "error":
-            seen = observed.observed_meta(
-                self.agent, tool_logs or self.executed_tools, self.sent_attachments,
-            )
-            if seen is not None:
-                meta[observed.OBSERVED_KEY] = seen
-        return meta or None
-
-    def message_rows(
-        self,
-        *,
-        content: str,
-        final_type: str,
-        finished_at: datetime,
-        created_at: Optional[datetime],
-        turn_started_at: Optional[datetime],
-        llm_meta: Optional[Dict[str, Any]],
-    ) -> List[Any]:
-        """발언 행과, 즉시 기록하지 못한 도구 행. 기록을 다시 시도할 때마다 새로 만듭니다.
-
-        다시 실행하는 발언은 행을 새로 넣지 않습니다 (`after_rows`). 실패한 시도는 지금 발언을 바꾸지 않으므로
-        그때의 도구 행은 발언에 잇지 않습니다.
-        """
-        rows: List[Any] = []
-        if self.revision is None:
-            rows.append(MessageModel(
-                id=self.id,
-                session_id=self.state.session_id,
-                sender_key=self.agent.key,
-                sender_name=self.agent.name,
-                sender_role=self.agent.role,
-                content=content,
-                round_number=self.round_number,
-                msg_type=final_type,
-                started_at=self.started_at,
-                finished_at=finished_at,
-                turn_started_at=turn_started_at,
-                graph_node_id=self.graph_node_id,
-                graph_port=self.graph_port,
-                turn_id=self.state.turn_id,
-                speech_no=self.speech_no,
-                turn_meta=self.turn_meta,
-                llm_meta=llm_meta,
-                **({"created_at": created_at} if created_at is not None else {}),
-            ))
-        tool_message_id = None if (self.revision is not None and final_type == "error") else self.id
-        for call_log in self.executed_tools:
-            if id(call_log) not in self.recorded_tools:
-                rows.append(self.recorder.tool_row(self.state, self.agent, call_log, message_id=tool_message_id))
-        return rows
-
-    def after_rows(
-        self,
-        *,
-        content: str,
-        final_type: str,
-        finished_at: datetime,
-        llm_meta: Optional[Dict[str, Any]],
-    ) -> Callable[[], Coroutine[Any, Any, None]]:
-        """발언 행과 같은 커밋에서 할 일: 먼저 기록해 둔 도구를 이 발언에 잇고, 실린 코멘트를 전달됨으로 적고, 초안을 지웁니다.
-
-        응답을 받지 못한 발언에 실렸던 코멘트는 전달된 것이 아닙니다. 다음 발언을 기다립니다.
-        """
-        linked = self.prior_record_ids + list(self.recorded_tools.values())
-        delivered = self.comment_ids if final_type != "error" else []
-
-        async def run() -> None:
-            if self.revision is not None:
-                await self.revision.apply(
-                    self.db, content=content, msg_type=final_type, started_at=self.started_at,
-                    finished_at=finished_at, llm_meta=llm_meta, tool_ids=linked,
-                )
-            elif linked:
-                await self.db.execute(
-                    update(ToolCallRecordModel)
-                    .where(ToolCallRecordModel.id.in_(linked))
-                    .values(message_id=self.id)
-                )
-            await speech_comments.mark_delivered(self.db, delivered, self.id)
-            # 발언이 기록되면 초안은 할 일을 마쳤습니다. 같은 커밋에서 지웁니다.
-            if self.draft_saved:
-                await self.db.execute(delete(SpeechDraftModel).where(SpeechDraftModel.id == self.id))
-
-        return run
 
 
 class SpeechRunner:
@@ -448,110 +89,6 @@ class SpeechRunner:
                 f"> (위 본문은 오류가 발생하기 전까지 수신된 내용입니다.)"
             )
         return notice
-
-    def make_budget_arbiter(
-        self,
-        control: Optional[TurnControl],
-        on_event: Optional[EventCallback],
-    ) -> Optional[Callable[[Dict[str, Any]], Coroutine[Any, Any, int]]]:
-        """도구 호출 상한에 닿았을 때 사람에게 물어보는 통로를 만듭니다.
-
-        `control` 이 없으면 (배치 실행, 테스트) None 을 돌려줍니다. 그러면
-        LLM 쪽은 아무도 묻지 않고 곧장 "도구 없이 마무리" 로 갑니다 — 물어볼
-        사람이 없는데 3분을 기다릴 이유가 없습니다.
-
-        상한은 `TOOL_ITERATION_CEILING` 을 넘길 수 없습니다. 확장은 폭주를
-        늦추는 것이지 푸는 것이 아닙니다.
-        """
-        if not asks_human(control):
-            return None
-
-        async def arbiter(info: Dict[str, Any]) -> int:
-            limit = int(info.get("limit", 0))
-            headroom = max(0, TOOL_ITERATION_CEILING - limit)
-
-            async def _open(request) -> None:
-                if on_event:
-                    await on_event({"type": EventType.TOOL_BUDGET_EXHAUSTED, **request.describe()})
-
-            request = await control.ask_tool_budget(
-                agent_key=str(info.get("agent_key", "")),
-                agent_name=str(info.get("agent_name", "")),
-                limit=limit,
-                used=int(info.get("used", 0)),
-                tool_calls=int(info.get("tool_calls", 0)),
-                max_extension=headroom,
-                on_open=_open,
-            )
-            if on_event:
-                await on_event({
-                    "type": EventType.TOOL_BUDGET_RESOLVED,
-                    "id": request.id,
-                    "agent_name": request.agent_name,
-                    "outcome": request.outcome,
-                    "granted": request.granted,
-                    "limit": limit + request.granted,
-                })
-            return request.granted
-
-        return arbiter
-
-    def make_context_arbiter(
-        self,
-        state: DebateState,
-        agent: Agent,
-        control: Optional[TurnControl],
-        on_event: Optional[EventCallback],
-    ) -> Optional[Callable[[Dict[str, Any]], Coroutine[Any, Any, Dict[str, Any]]]]:
-        """컨텍스트 창이 넘쳤을 때 사람에게 물어보는 통로를 만듭니다.
-
-        도구 예산 쪽과 두 가지가 다릅니다.
-
-        1. **턴에 한 번만 묻습니다.** 컨텍스트는 라운드가 쌓이면 거의 모든 발언이
-           같은 벽에 부딪힙니다. 발언마다 물으면 토론을 진행할 수 없으므로, 첫
-           답(`state.context_grant`)을 그 턴의 나머지에 그대로 씁니다.
-        2. **모델의 실제 한도를 넘겨 늘리지 않습니다.** `context_headroom()` 이
-           조회한 여유가 상한입니다. 넘겨 올리면 깔끔한 트림이 400 으로 바뀝니다.
-        """
-        if not asks_human(control):
-            return None
-
-        async def arbiter(info: Dict[str, Any]) -> Dict[str, Any]:
-            # 이미 이번 턴에 답을 받았으면 다시 묻지 않습니다.
-            if state.context_grant is not None:
-                return {"granted": state.context_grant, "wrap_up": False}
-
-            async def _open(request) -> None:
-                if on_event:
-                    await on_event({"type": EventType.CONTEXT_WINDOW_EXHAUSTED, **request.describe()})
-
-            request = await control.ask_context_window(
-                agent_key=str(info.get("agent_key", "")),
-                agent_name=str(info.get("agent_name", "")),
-                window=int(info.get("window", 0)),
-                used=int(info.get("used", 0)),
-                headroom=info.get("headroom"),
-                tool_calls=int(info.get("tool_calls", 0)),
-                on_open=_open,
-            )
-            state.context_grant = request.granted
-            if on_event:
-                await on_event({
-                    "type": EventType.CONTEXT_WINDOW_RESOLVED,
-                    "id": request.id,
-                    "agent_name": request.agent_name,
-                    "outcome": request.outcome,
-                    "granted": request.granted,
-                    "window": int(info.get("window", 0)) + request.granted,
-                })
-            # 시간이 지나 답을 못 받았으면 접지 않고 생략하며 진행합니다. 사람이
-            # 자리에 없다고 해서 토론을 접을 이유는 없습니다.
-            return {
-                "granted": request.granted,
-                "wrap_up": request.outcome == "wrap_up",
-            }
-
-        return arbiter
 
     async def speak(
         self,
@@ -622,7 +159,7 @@ class SpeechRunner:
         # 에 더하고, 첫 판 전에 불러 둡니다. 대화에 고정된 에이전트 설정은 그대로입니다.
         designated = list(state.skill_designations.get(agent.key) or [])
         agent = with_designated_skills(agent, designated)
-        speech = _Speech(
+        speech = LiveSpeech(
             self.recorder, db=db, db_lock=db_lock, state=state, agent=agent, kind=kind,
             round_number=round_number, msg_type=msg_type, graph_node_id=graph_node_id,
             graph_port=graph_port, on_event=on_event, draft=draft, revision=revision,
@@ -643,7 +180,7 @@ class SpeechRunner:
         await self._release_connection(db, db_lock)
         with (
             llm_usage.measuring(speech.usage),
-            self._asking(state, control, on_event),
+            speech_asks.asking_for(state, control, on_event),
             recording_sent(agent.key, speech.sent_attachments),
         ):
             content, tool_logs, final_type = await self._receive_speech(
@@ -701,7 +238,7 @@ class SpeechRunner:
             await turns.ensure_speech_counter(db, state)
         return turns.reserve_speech_no(state)
 
-    async def _title_new_session(self, speech: _Speech, content: str, final_type: str) -> None:
+    async def _title_new_session(self, speech: LiveSpeech, content: str, final_type: str) -> None:
         """새 대화의 첫 제목을 이 발언으로 정합니다. 계획 승인 카드와 그 알림보다 먼저 적습니다."""
         state = speech.state
         if final_type == "error" or speech.agent.key != ORCHESTRATOR_KEY or speech.revision is not None:
@@ -753,124 +290,9 @@ class SpeechRunner:
                 except Exception:  # noqa: BLE001
                     logger.debug("Rollback after a failed commit also failed", exc_info=True)
 
-    def _asking(self, state: DebateState, control: Optional[TurnControl], on_event: Optional[EventCallback]):
-        """해당 발언에 `ask__ask_user` 도구를 제공할지 결정합니다. 세션 설정에서 활성화되어 있고 대화형 모드(attended)일 때만 주입합니다 (`app/agents/ask_user.py`)."""
-        if not state.ask_user or not asks_human(control):
-            return nullcontext()
-        return asking(self.make_asker(control, on_event), state.questions_left)
-
-    @staticmethod
-    def make_asker(control: TurnControl, on_event: Optional[EventCallback]) -> Asker:
-        """에이전트의 확인 질문 카드를 피드에 띄우고 사용자 답변을 대기하는 핸들러를 생성합니다.
-
-        답변은 도구 실행 결과로 해당 에이전트에 반환되며, 동일한 내용이 개입 메모로 등록되어 후속 발언자들에게도
-        고정 기록으로 공유됩니다.
-        """
-        async def ask(agent: Agent, question: str, options: List[str]) -> Optional[str]:
-            async def _open(request) -> None:
-                if on_event:
-                    await on_event({"type": EventType.USER_QUESTION_REQUESTED, **request.describe()})
-
-            request = await control.ask_user_question(
-                agent_key=agent.key, agent_name=agent.name, question=question, options=options,
-                timeout=QUESTION_WAIT_SECONDS, on_open=_open,
-            )
-            if on_event:
-                await on_event({
-                    "type": EventType.USER_QUESTION_RESOLVED, "id": request.id, "agent_name": agent.name,
-                    "outcome": request.outcome, "answer": request.answer,
-                })
-            if request.answer:
-                control.add_note(f"[{agent.name} 의 질문에 대한 답]\n질문: {question}\n답: {request.answer}")
-            return request.answer or None
-
-        return ask
-
-    def _execution_tools_for(self, agent: Agent, state: DebateState) -> Tuple[List[str], List[str]]:
-        """이번 발언에서 호출 가능한 실행 도구 이름 목록과, 먼저 로드해야 하는 지연 로딩 도구 목록 (실행 증거 판정용)."""
-        # System 1 결정 LLM으로 응답하는 전문가는 도구 호출 없이 한 번에 응답합니다 (`LLMCaller.call_agent`).
-        if agent.speaks_with_system1:
-            return [], []
-        shelf = self.ctx.tool_shelf(agent, state)
-        if shelf is None:
-            return [], []
-        names = diagnostic_loop.available_execution_tools(shelf.reachable())
-        return names, [name for name in names if name in shelf.waiting]
-
-    async def _enforce_diagnostic_evidence(
-        self,
-        speech: _Speech,
-        prompt_messages: List[Dict[str, Any]],
-        custom_instructions: str,
-        control: Optional[TurnControl],
-        content: str,
-        tool_logs: List[Dict[str, Any]],
-    ) -> Tuple[str, List[Dict[str, Any]]]:
-        """`diagnostician` 발언에 실제 실행 도구 검증이 있는지 확인하고, 필요 시 1회 보완 실행 또는 미검증 경고를 남깁니다.
-
-        검증 여부는 `turn_meta`에 기록하지 않습니다. 발언을 재실행하면 행의 `turn_meta`는 유지된 채 버전만
-        변경되므로(ADR-036), 시도 이력은 매번 해당 버전의 실제 실행 기록에서 다시 집계합니다 (`diagnostic_loop.collect_round_attempts`).
-        """
-        # System 1 전문가는 도구 없이 고정 세 질문에만 답하므로 실행 증거를 낼 수 없습니다. 미검증 경고는
-        # 할 수 없는 일을 하지 않았다고 탓하는 모순이 되므로 붙이지 않습니다.
-        if (
-            speech.kind != turns.KIND_SPEECH
-            or speech.agent.debate_stance != diagnostic_loop.DIAGNOSTICIAN_STANCE
-            or speech.agent.speaks_with_system1
-        ):
-            return content, tool_logs
-
-        combined = list(tool_logs)
-        if diagnostic_loop.executed_verification_calls(combined or speech.executed_tools):
-            return content, combined
-
-        exec_tools, to_load = self._execution_tools_for(speech.agent, speech.state)
-        if (
-            exec_tools
-            and speech.draft_state is None
-            and not (control is not None and control.stop_requested)
-        ):
-            retry_messages = list(prompt_messages) + [
-                {"role": "assistant", "content": content or "(발언 없음)"},
-                {"role": "user", "content": diagnostic_loop.diagnostic_retry_prompt(exec_tools, to_load=to_load)},
-            ]
-            try:
-                with llm_fallback.listening(speech.on_fallback):
-                    retry_content, retry_logs = await self.ctx.llm_caller.call_agent(
-                        speech.agent,
-                        retry_messages,
-                        custom_instructions,
-                        project_instructions=speech.state.project_instructions,
-                        on_tool_call=speech.on_tool_call,
-                        on_chunk=None,
-                        session_id=speech.state.session_id,
-                        budget_arbiter=self.make_budget_arbiter(control, speech.on_event),
-                        context_arbiter=self.make_context_arbiter(
-                            speech.state, speech.agent, control, speech.on_event
-                        ),
-                        on_context_trim=speech.on_context_trim,
-                        mcp=self.ctx.mcp_for(speech.state),
-                        tool_gate=self.ctx.gate_for(speech.state),
-                        ledger=speech.state.prompt_ledger,
-                    )
-                combined.extend(retry_logs or [])
-                if retry_content and retry_content.strip():
-                    content = retry_content
-            except asyncio.CancelledError:
-                raise
-            except BaseException as exc:  # noqa: BLE001 - 재시도 실패로 초벌 진단 본문을 잃지 않습니다
-                logger.warning(
-                    f"Diagnostic verification retry failed for '{speech.agent.key}': "
-                    f"{type(exc).__name__}: {exc}"
-                )
-
-        if diagnostic_loop.executed_verification_calls(combined or speech.executed_tools):
-            return content, combined
-        return diagnostic_loop.stamp_unverified_diagnostic(content), combined
-
     async def _receive_speech(
         self,
-        speech: _Speech,
+        speech: LiveSpeech,
         prompt_messages: List[Dict[str, Any]],
         custom_instructions: str,
         designated: List[str],
@@ -882,19 +304,13 @@ class SpeechRunner:
         응답을 받지 못했거나 발언이 오류로 끊기면 실패 안내를 본문으로 돌려줍니다 (`"error"`).
         취소만은 그대로 올립니다.
         """
-        state, agent, on_event = speech.state, speech.agent, speech.on_event
+        state, agent = speech.state, speech.agent
         try:
             with llm_fallback.listening(speech.on_fallback):
                 content, tool_logs = await self.ctx.llm_caller.call_agent(
                     agent, prompt_messages, custom_instructions,
-                    project_instructions=state.project_instructions,
-                    on_tool_call=speech.on_tool_call, on_chunk=speech.stream.on_chunk,
-                    session_id=state.session_id,
-                    budget_arbiter=self.make_budget_arbiter(control, on_event),
-                    context_arbiter=self.make_context_arbiter(state, agent, control, on_event),
-                    on_context_trim=speech.on_context_trim,
-                    mcp=self.ctx.mcp_for(state), tool_gate=self.ctx.gate_for(state),
-                    ledger=state.prompt_ledger,
+                    on_chunk=speech.stream.on_chunk,
+                    **speech_asks.call_options(self.ctx, speech, control),
                     # 다시 실행하는 발언은 턴을 이어 가는 자리가 없으므로 초안을 남기지 않습니다.
                     checkpoint=speech.checkpoint if state.turn_id and speech.revision is None else None,
                     resume_state=speech.draft_state,
@@ -911,8 +327,8 @@ class SpeechRunner:
             # 본문을 놓친 경우에 실제로 그렇게 됩니다).
             if not content.strip():
                 content = speech.stream.text
-            content, tool_logs = await self._enforce_diagnostic_evidence(
-                speech, prompt_messages, custom_instructions, control, content, tool_logs,
+            content, tool_logs = await speech_evidence.enforce_diagnostic_evidence(
+                self.ctx, speech, prompt_messages, custom_instructions, control, content, tool_logs,
             )
             final_type = speech.msg_type
             if post_process is not None:
@@ -953,7 +369,7 @@ class SpeechRunner:
 
     async def _record_speech(
         self,
-        speech: _Speech,
+        speech: LiveSpeech,
         *,
         content: str,
         final_type: str,
@@ -990,7 +406,7 @@ class SpeechRunner:
 
     @staticmethod
     async def _publish_speech(
-        speech: _Speech,
+        speech: LiveSpeech,
         *,
         content: str,
         final_type: str,

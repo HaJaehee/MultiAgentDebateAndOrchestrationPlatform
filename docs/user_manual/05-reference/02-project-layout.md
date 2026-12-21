@@ -188,7 +188,11 @@ app/
 │   ├── phases/routing.py             128   지명·분배 응답 읽기
 │   ├── phases/synthesis.py           941   3단계: 합성, 다이어그램 수선, 산출물
 │   ├── speaking/                          발언 하나의 처리
-│   ├── speaking/speech.py           1026   SpeechRunner — 발언 받기·기록·확정 (조각 묶음·초안은 _ChunkStream·_Speech)
+│   ├── speaking/speech.py            445   SpeechRunner — 발언 받기·기록·확정
+│   ├── speaking/speech_live.py       310   LiveSpeech — 진행 중인 발언의 상태: 도구 기록·초안·기록할 행
+│   ├── speaking/speech_stream.py      74   ChunkStream — 스트리밍 조각 묶어 보내기
+│   ├── speaking/speech_asks.py       169   한도·확인 질문 통로, 발언 LLM 호출 설정(call_options)
+│   ├── speaking/speech_evidence.py    86   진단 전문가 실행 증거 확인·1회 보완 실행
 │   ├── speaking/speech_retry.py      350   완료된 단일 발언 재생성: 대상 선별, 리비전 이력 관리 및 타임라인 안내 (ADR-036)
 │   ├── speaking/speech_comments.py   153   문장 단위 인라인 코멘트 영속화 및 에이전트 프롬프트 주입 (ADR-036)
 │   ├── memory/                            대화 기억

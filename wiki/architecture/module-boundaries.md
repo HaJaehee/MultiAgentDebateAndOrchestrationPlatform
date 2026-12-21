@@ -119,7 +119,7 @@ The parts of a turn live in packages:
 | `graphs/` | `graph`, `graph_draft`, `graph_files`, `graph_run`, `workflow_builder` | Graph debate: the graph and its check, graph files, run state, the orchestrator's draft, designing a graph by conversation |
 | `memory/` | `context_memory`, `conversation`, `ledger_history`, `ledger_edit` | Conversation memory: pinned user record, decision ledger, summaries, speech context, ledger history and direct edits |
 | `gates/` | `control`, `plan_gate`, `tool_gate`, `tool_audit` | Where a person steps in: the control channel (stop, interjection, limit and approval waits), plan approval, tool security |
-| `speaking/` | `speech`, `speech_retry`, `speech_comments` | One speech: streaming, tool records, limit requests, commit; retrying a finished speech; inline comments |
+| `speaking/` | `speech`, `speech_live`, `speech_stream`, `speech_asks`, `speech_evidence`, `speech_retry`, `speech_comments` | One speech: its run and commit, its live state, chunk streaming, limit and question prompts with the shared LLM call settings, the diagnostician's evidence check; retrying a finished speech; inline comments |
 | `run/` | `runner`, `turn_run`, `worker`, `event_bus` | Running a turn in the background, its snapshot, the task workers and the event bus |
 
 The four part packages (`graphs`, `memory`, `gates`, `speaking`) may not import the engine, `phases/` or `run/`. `run/`
@@ -443,7 +443,6 @@ in the same commit, with the reason in the commit message.
 | File | Lines | Why it is still whole |
 | :--- | ---: | :--- |
 | `mcp/policy.py` | 1,063 | A pure judgement module: everything it decides on comes in as arguments. Only the rule grammar moved out (§4). |
-| `orchestration/speaking/speech.py` | 1,026 | `SpeechRunner`. Not yet reviewed for a split. |
 
 ### 7.3. Function complexity
 

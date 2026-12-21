@@ -184,7 +184,7 @@ ids, so pending ones reach the fork's next speech.
 | Eligibility, versions, model choice, prompt notice | [speech_retry.py](file:///d:/MultiAgentDebateOrchestration/app/orchestration/speaking/speech_retry.py) |
 | Rebuilding the moment, ledger correction | [phases/retry.py](file:///d:/MultiAgentDebateOrchestration/app/orchestration/phases/retry.py) |
 | Runtime lifetime | `OrchestratorEngine._revising_speech` |
-| Writing a revision, delivering comments | `_Speech.after_rows`, `SpeechRunner.speak` |
+| Writing a revision, delivering comments | `LiveSpeech.after_rows`, `SpeechRunner.speak` |
 | Comment rules | [speech_comments.py](file:///d:/MultiAgentDebateOrchestration/app/orchestration/speaking/speech_comments.py) |
 | Dialogs and selection script | [chat_feed/speech_actions.py](file:///d:/MultiAgentDebateOrchestration/app/ui/components/chat_feed/speech_actions.py) |
 | Card controls | [chat_feed/cards.py](file:///d:/MultiAgentDebateOrchestration/app/ui/components/chat_feed/cards.py) |

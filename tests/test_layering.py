@@ -85,7 +85,7 @@ RULES: Tuple[Tuple[str, Tuple[str, ...]], ...] = (
     ("app.orchestration.phases", ("app.orchestration.engine", "app.orchestration.run.runner")),
     ("app.orchestration.context", ("app.orchestration.engine", "app.orchestration.phases")),
     ("app.orchestration.recording", ("app.orchestration.engine", "app.orchestration.phases",
-                                     "app.orchestration.speaking.speech", "app.orchestration.memory.conversation")),
+                                     "app.orchestration.speaking", "app.orchestration.memory.conversation")),
     ("app.orchestration.speaking.speech", ("app.orchestration.engine", "app.orchestration.phases")),
     ("app.orchestration.memory.conversation", ("app.orchestration.engine", "app.orchestration.phases")),
     ("app.orchestration.turn_setup", ("app.orchestration.engine", "app.orchestration.phases")),

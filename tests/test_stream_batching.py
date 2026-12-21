@@ -14,7 +14,7 @@ from types import SimpleNamespace
 
 import pytest
 
-import app.orchestration.speaking.speech as speech
+import app.orchestration.speaking.speech_stream as speech_stream
 from app.agents.base import Agent
 from app.agents.llm.types import LLMUnavailableError
 from app.orchestration.engine import OrchestratorEngine
@@ -118,7 +118,7 @@ def _agent():
 
 async def _speak(call_agent, monkeypatch, interval=0.05):
     """`call_agent` 를 갈아 끼운 엔진으로 발언 하나를 돌리고 이벤트를 돌려줍니다."""
-    monkeypatch.setattr(speech, "STREAM_EVENT_INTERVAL", interval)
+    monkeypatch.setattr(speech_stream, "STREAM_EVENT_INTERVAL", interval)
     engine = OrchestratorEngine(llm_caller=SimpleNamespace(call_agent=call_agent))
     events = []
 
@@ -169,7 +169,7 @@ async def test_text_before_a_slow_tool_is_shown_during_the_wait(monkeypatch):
 
     events_ref = []
 
-    monkeypatch.setattr(speech, "STREAM_EVENT_INTERVAL", 0.05)
+    monkeypatch.setattr(speech_stream, "STREAM_EVENT_INTERVAL", 0.05)
     engine = OrchestratorEngine(llm_caller=SimpleNamespace(call_agent=call_agent))
 
     async def on_event(event):

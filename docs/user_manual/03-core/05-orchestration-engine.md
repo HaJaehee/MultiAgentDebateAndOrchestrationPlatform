@@ -198,7 +198,7 @@ class TurnControl:
 LLM 도구 루프 (호출 상한 도달)
    │  budget_arbiter(info) 호출
    ▼
-_make_budget_arbiter()  ──▶ on_event: tool_budget_exhausted ──▶ UI 화면 (결정 안내 줄 표시)
+budget_arbiter()       ──▶ on_event: tool_budget_exhausted ──▶ UI 화면 (결정 안내 줄 표시)
    │                                                                │
    │  control.ask_tool_budget(timeout=180s)                         │
    ▼                                                                ▼
