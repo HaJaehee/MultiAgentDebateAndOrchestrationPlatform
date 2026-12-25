@@ -142,6 +142,8 @@ class ToolRoundMixin:
             if gate is not None and not gate.allowed:
                 output, status = gate.output, gate.status or "denied"
             else:
+                # 판정을 통과해 이제 실행합니다. 승인을 기다리는 시간은 `tool_approval_requested` 가 이미 알립니다.
+                await self._notify_tool_call(agent, loop.on_tool_start, {"tool_name": fn_name})
                 await self._note_write_start(loop, fn_name, fn_args, call_id)
                 before_write = await self._read_before_write(loop, fn_name, fn_args)
                 if reread_of_compacted(loop.messages, fn_name, fn_args):

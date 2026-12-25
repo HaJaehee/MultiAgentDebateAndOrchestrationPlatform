@@ -128,6 +128,17 @@ class LiveSpeech:
         if self.kind == turns.KIND_SPEECH and self.revision is None and isinstance(last, str):
             self.turn_meta = {**self.turn_meta, PROMPT_TAIL: last}
 
+    async def on_tool_start(self, call: Dict[str, Any]) -> None:
+        """도구가 실행에 들어갔음을 화면에만 알립니다. 기록은 끝났을 때 한 번만 남깁니다 (`on_tool_call`)."""
+        if self.on_event:
+            await self.on_event({
+                "type": EventType.TOOL_STARTED,
+                "message_id": self.id,
+                "agent_key": self.agent.key,
+                "agent_name": self.agent.name,
+                "tool_name": call.get("tool_name", ""),
+            })
+
     async def on_tool_call(self, call_log: Dict[str, Any]) -> None:
         self.executed_tools.append(call_log)
         record_id = await self.recorder.record_tool_call(self.db, self.state, self.agent, call_log, self.db_lock)

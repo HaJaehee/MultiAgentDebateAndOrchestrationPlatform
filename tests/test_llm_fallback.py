@@ -453,6 +453,43 @@ async def test_what_the_first_attempt_already_announced_is_not_announced_twice(s
 
 
 @pytest.mark.asyncio
+async def test_a_tool_start_the_first_attempt_announced_is_not_announced_twice(setup):
+    """시작과 끝은 짝으로 건너뜁니다. 한쪽만 건너뛰면 화면에 끝나지 않는 도구나 시작 없는 도구가 남습니다."""
+    critic = agent_of(setup["config"], "critic")
+    skill, read = {"tool_name": "skills__load_skill"}, {"tool_name": "filesystem__read_file"}
+    seen: List[str] = []
+
+    def attempt(tools, answer):
+        async def step(kwargs):
+            for tool in tools:
+                await kwargs["on_tool_start"](dict(tool))
+                await kwargs["on_tool_call"]({**tool, "status": "success"})
+            return answer
+        return step
+
+    async def on_start(call):
+        seen.append(f"start {call['tool_name']}")
+
+    async def on_end(call_log):
+        seen.append(f"end {call_log['tool_name']}")
+
+    listeners = {"on_tool_start": on_start, "on_tool_call": on_end}
+    caller = Scripted({"openai/critic-only": attempt([skill, skill], connection_error()),
+                       "openai/shared": attempt([skill, skill, read], "ok")})
+    result, notices = await call(caller, critic, **listeners)
+    assert result == ("ok", []) and len(notices) == 1
+    assert seen == ["start skills__load_skill", "end skills__load_skill"] * 2 + [
+        "start filesystem__read_file", "end filesystem__read_file"]
+
+    # 직전에 실패한 연결이라 첫 시도를 건너뛴 발언은 아직 아무것도 알리지 않았으므로 전부 알립니다.
+    seen.clear()
+    caller.calls.clear()
+    result, _ = await call(caller, critic, **listeners)
+    assert result == ("ok", []) and caller.calls == ["openai/shared"]
+    assert len(seen) == 6 and seen[0] == "start skills__load_skill"
+
+
+@pytest.mark.asyncio
 async def test_a_listener_that_breaks_does_not_cost_the_speech(setup):
     caller = Scripted({"openai/critic-only": coded_error(401), "openai/shared": "ok"})
 

@@ -127,6 +127,7 @@ class FakeLLMCaller:
         preload_skills: Any = (),
         attachments: Any = (),
         project_instructions: str = "",
+        on_tool_start: Optional[Callable[[Dict[str, Any]], Any]] = None,
     ) -> Tuple[str, List[Dict[str, Any]]]:
         self.calls.append(agent.key)
         # 이 발언이 시스템 프롬프트에 실을 작업 공간 AGENTS.md 블록 (ADR-064).
@@ -161,6 +162,8 @@ class FakeLLMCaller:
         tool_logs: List[Dict[str, Any]] = []
         for spec in self.tool_calls.get(agent.key, []):
             call_log = dict(spec)
+            if on_tool_start and call_log.get("status") != "denied":
+                await on_tool_start({"tool_name": call_log.get("tool_name", "")})
             tool_logs.append(call_log)
             if on_tool_call:
                 if asyncio.iscoroutinefunction(on_tool_call):

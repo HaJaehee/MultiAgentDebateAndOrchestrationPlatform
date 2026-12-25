@@ -150,7 +150,8 @@ formatted = merge_consecutive_roles(formatted)        # 2. 동일 역할 메시�
 │              │                              │
 │              └─ tool_calls 있음             │
 │                   │                         │
-│                   ├─ MCPManager.execute_tool()  (병렬 실행)
+│                   ├─ 보안 판정 통과 → on_tool_start 콜백 (실행 시작 알림)
+│                   ├─ MCPManager.execute_tool()  (하나씩 차례로 실행)
 │                   ├─ 실행 결과를 messages에 추가 │
 │                   └─ on_tool_call 콜백 호출 → UI 렌더링
 └─────────────────────────────────────────────┘

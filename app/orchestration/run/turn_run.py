@@ -185,6 +185,9 @@ class TurnRun:
         self.messages: List[Dict[str, Any]] = []
         self._message_index: Dict[str, int] = {}
         self.streaming_ids: Set[str] = set()
+        # 지금 실행 중인 도구 (발언 id → `TOOL_STARTED` 의 내용). 한 발언의 도구는 하나씩 차례로 실행되므로 발언마다 많아야
+        # 하나입니다. 도구가 끝나거나, 발언이 확정되거나, 턴이 끝나면 걷습니다 — 취소된 발언은 앞의 둘을 보내지 않습니다.
+        self.running_tools: Dict[str, Dict[str, Any]] = {}
         self.artifacts: List[Dict[str, Any]] = []
 
         self.task: Optional[asyncio.Task] = None
@@ -423,8 +426,14 @@ class TurnRun:
         if idx is not None:
             self.messages[idx]["content"] += event.get("delta", "")
 
+    @_reduces(EventType.TOOL_STARTED)
+    def _on_tool_started(self, event: Event) -> None:
+        if event.get("message_id"):
+            self.running_tools[event["message_id"]] = _payload(event)
+
     @_reduces(EventType.TOOL_EXECUTED)
     def _on_tool_executed(self, event: Event) -> None:
+        self.running_tools.pop(event.get("message_id", ""), None)
         # 스트리밍 중인 발언의 도구 호출 기록 (ADR-066). 진행 도중에 연결된 화면에서도 완료된 도구 카드와 변경 내역을 표시할 수 있게 합니다.
         # 발언이 완료되면 확정 메시지(`MESSAGE_ADDED`)로 통째로 교체됩니다.
         idx = self._message_index.get(event.get("message_id", ""))
@@ -447,6 +456,7 @@ class TurnRun:
         if msg_id:
             self._upsert(msg)
             self.streaming_ids.discard(msg_id)
+            self.running_tools.pop(msg_id, None)
 
     @_reduces(EventType.STOP_REQUESTED)
     def _on_stop_requested(self, event: Event) -> None:
@@ -702,6 +712,7 @@ class TurnRun:
     def _on_turn_completed(self, event: Event) -> None:
         self.busy = False
         self.streaming_ids.clear()
+        self.running_tools.clear()
         self.waiting.clear()
         failed = event.get("failed_agents") or []
         fallback = event.get("fallback_agents") or []
@@ -764,6 +775,7 @@ class TurnRun:
             "round_info": self.round_info,
             "messages": [dict(m) for m in self.messages],
             "streaming_ids": set(self.streaming_ids),
+            "running_tools": [dict(t) for t in self.running_tools.values()],
             "artifacts": [dict(a) for a in self.artifacts],
             "stop_requested": self.control.stop_requested,
             "pending_notes": len(self.control.pending_notes),

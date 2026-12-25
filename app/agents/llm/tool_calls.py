@@ -213,6 +213,7 @@ class ToolCallMixin:
         tools: List[Dict[str, Any]],
         *,
         on_tool_call: Optional[Callable[[Dict[str, Any]], Any]],
+        on_tool_start: Optional[Callable[[Dict[str, Any]], Any]] = None,
         session_id: Optional[str],
         mcp: Optional[MCPManager],
     ) -> bool:
@@ -248,6 +249,7 @@ class ToolCallMixin:
             ],
         })
         for _name, args, call_id in calls:
+            await self._notify_tool_call(agent, on_tool_start, {"tool_name": LOAD_SKILL_TOOL})
             output, status = await self._execute_tool_safely(
                 agent, LOAD_SKILL_TOOL, args, session_id, mcp, tools=tools,
             )
@@ -276,7 +278,7 @@ class ToolCallMixin:
         on_tool_call: Optional[Callable[[Dict[str, Any]], Any]],
         call_log: Dict[str, Any],
     ) -> None:
-        """도구 실행을 화면·기록 쪽에 알립니다. 알리다 실패해도 발언은 계속됩니다.
+        """도구의 시작(`on_tool_start`)이나 끝(`on_tool_call`)을 화면·기록 쪽에 알립니다. 알리다 실패해도 발언은 계속됩니다.
 
         콜백은 UI 이벤트를 타고 나갑니다. 브라우저가 닫혔거나 큐가 막혔을 때
         여기서 올라온 예외가 발언을 끝내면, 실제로 실행된 도구의 관측을 잃습니다.

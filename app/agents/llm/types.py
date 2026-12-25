@@ -88,3 +88,4 @@ class SpeechOptions:
     preload_skills: Sequence[str] = ()
     attachments: Sequence[Dict[str, Any]] = ()
     project_instructions: str = ""
+    on_tool_start: Optional[Callable[[Dict[str, Any]], Any]] = None

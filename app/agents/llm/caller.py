@@ -123,6 +123,7 @@ class LLMCaller(RequestBuilderMixin, AnswerRecoveryMixin, ToolCallMixin, ToolLoo
         preload_skills: Sequence[str] = (),
         attachments: Sequence[Dict[str, Any]] = (),
         project_instructions: str = "",
+        on_tool_start: Optional[Callable[[Dict[str, Any]], Any]] = None,
     ) -> Tuple[str, List[Dict[str, Any]]]:
         """
         Executes a turn for the given agent.
@@ -134,6 +135,10 @@ class LLMCaller(RequestBuilderMixin, AnswerRecoveryMixin, ToolCallMixin, ToolLoo
         `preload_skills`는 사용자가 이 에이전트에게 지정한 스킬입니다(입력창의 `@전문가 @스킬`).
         첫 LLM 호출 전에 호스트가 `load_skill`을 대신 호출해 결과를 넣어 둡니다(`_preload_skills`).
         이어 가는 발언에서는 이미 메시지에 포함되어 있으므로 다시 호출하지 않습니다.
+
+        `on_tool_call`은 도구 하나가 끝났을 때 그 기록(`call_log`)을, `on_tool_start`는 도구가 보안 판정을 통과해
+        실행에 들어갈 때 `{"tool_name": ...}`을 받습니다. 거부된 호출과 이름을 못 읽은 호출은 실행되지 않으므로
+        시작 없이 끝만 옵니다. 한 발언의 도구는 하나씩 차례로 실행되므로, 도중에 취소되지 않으면 시작 다음에는 같은 도구의 끝이 옵니다.
 
         `checkpoint`는 도구 루프가 한 라운드를 마칠 때마다(도구를 호출한 직후, 도구 결과를 받을 때마다)
         재개 가능한 상태를 전달받는 콜백입니다(ADR-025). `resume_state`는 그렇게 저장한 상태로,
@@ -178,16 +183,21 @@ class LLMCaller(RequestBuilderMixin, AnswerRecoveryMixin, ToolCallMixin, ToolLoo
             on_context_trim=on_context_trim, mcp=mcp, ledger=ledger, tool_gate=tool_gate,
             checkpoint=checkpoint, resume_state=resume_state, preload_skills=preload_skills,
             attachments=attachments, project_instructions=project_instructions,
+            on_tool_start=on_tool_start,
         )
 
         async def run(
             target: Agent,
             tool_call_callback: Optional[Callable[[Dict[str, Any]], Any]],
             trim_callback: Optional[Callable[[int], Any]],
+            tool_start_callback: Optional[Callable[[Dict[str, Any]], Any]] = on_tool_start,
         ) -> Tuple[str, List[Dict[str, Any]]]:
             return await self._call_agent_once(
                 target, messages, custom_instructions,
-                options=replace(options, on_tool_call=tool_call_callback, on_context_trim=trim_callback),
+                options=replace(
+                    options, on_tool_call=tool_call_callback, on_context_trim=trim_callback,
+                    on_tool_start=tool_start_callback,
+                ),
             )
 
         route = llm_fallback.route_for(agent)
@@ -202,7 +212,7 @@ class LLMCaller(RequestBuilderMixin, AnswerRecoveryMixin, ToolCallMixin, ToolLoo
             if known is not None:
                 # 직전에 실패한 연결입니다. 발언마다 타임아웃을 다시 겪지 않고 즉시 폴백 연결로 전환합니다.
                 return await self._answer_on_fallback(
-                    route, run, on_tool_call, on_context_trim, state=known, skipped=True,
+                    route, run, on_tool_call, on_context_trim, on_tool_start, state=known, skipped=True,
                 )
 
         # 첫 시도가 실패하면 처음부터 다시 호출합니다. 중복 알림을 막기 위해 사전 로드된 지정 스킬 호출 건수를
@@ -240,7 +250,7 @@ class LLMCaller(RequestBuilderMixin, AnswerRecoveryMixin, ToolCallMixin, ToolLoo
             _SPEECH_PROGRESS.reset(token)
 
         return await self._answer_on_fallback(
-            route, run, on_tool_call, on_context_trim,
+            route, run, on_tool_call, on_context_trim, on_tool_start,
             state=state, skipped=False, primary_error=primary_error, already_announced=announced,
         )
 
@@ -250,6 +260,7 @@ class LLMCaller(RequestBuilderMixin, AnswerRecoveryMixin, ToolCallMixin, ToolLoo
         run: Callable[..., Awaitable[Tuple[str, List[Dict[str, Any]]]]],
         on_tool_call: Optional[Callable[[Dict[str, Any]], Any]],
         on_context_trim: Optional[Callable[[int], Any]],
+        on_tool_start: Optional[Callable[[Dict[str, Any]], Any]],
         *,
         state: str,
         skipped: bool,
@@ -275,6 +286,11 @@ class LLMCaller(RequestBuilderMixin, AnswerRecoveryMixin, ToolCallMixin, ToolLoo
                 remaining -= 1
                 return
             await self._notify_tool_call(agent, on_tool_call, call_log)
+
+        async def tool_start_once(call: Dict[str, Any]) -> None:
+            # 끝을 알리지 않을 호출은 시작도 알리지 않습니다. 남은 건수는 그 호출이 끝날 때 줄입니다.
+            if remaining <= 0:
+                await self._notify_tool_call(agent, on_tool_start, call)
 
         last_error: Optional[LLMUnavailableError] = None
         for candidate in route.candidates:
@@ -303,7 +319,7 @@ class LLMCaller(RequestBuilderMixin, AnswerRecoveryMixin, ToolCallMixin, ToolLoo
             progress = _SpeechProgress(can_switch=not route.is_last(candidate))
             token = _SPEECH_PROGRESS.set(progress)
             try:
-                return await run(substitute, tool_call_once, on_context_trim)
+                return await run(substitute, tool_call_once, on_context_trim, tool_start_once)
             except LLMUnavailableError as exc:
                 last_error = exc
                 reasons.append(f"{candidate.title} `{substitute.model}`로도 응답을 받지 못했습니다: {exc.reason}")

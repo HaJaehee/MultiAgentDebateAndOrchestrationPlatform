@@ -118,6 +118,7 @@ class ToolLoopMixin:
         consulting = current_consultation_scope()
         loop = ToolLoop(
             agent=agent, tools=tools, on_chunk=options.on_chunk, on_tool_call=options.on_tool_call,
+            on_tool_start=options.on_tool_start,
             on_context_trim=options.on_context_trim, session_id=options.session_id, mcp=options.mcp,
             tool_gate=options.tool_gate, checkpoint=options.checkpoint, turn_anchor=turn_anchor, shelf=shelf,
             messages=list(messages), limit=max_tool_iterations or agent.max_tool_iterations,
@@ -135,7 +136,8 @@ class ToolLoopMixin:
         if options.resume_state is None and options.preload_skills:
             if await self._preload_skills(
                 agent, options.preload_skills, loop.messages, loop.tool_logs, tools,
-                on_tool_call=options.on_tool_call, session_id=options.session_id, mcp=options.mcp,
+                on_tool_call=options.on_tool_call, on_tool_start=options.on_tool_start,
+                session_id=options.session_id, mcp=options.mcp,
             ):
                 await self._save_loop_progress(loop)
 

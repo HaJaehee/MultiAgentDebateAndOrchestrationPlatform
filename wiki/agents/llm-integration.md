@@ -83,6 +83,9 @@ so the two cannot drift apart. One round is a fixed sequence of steps:
    Cancelling a speech during assembly returns at once; the thread finishes and its result is dropped.
    Usage is recorded back on the loop as before. Tests: `tests/test_llm_offload.py`.
 3. **Tool Execution Streaming**: As each tool executes, the `on_tool_call` asynchronous callback dispatches events to the UI, rendering an accordion widget in the chat feed before the agent's text response finishes generating.
+   `on_tool_start` is called just before a tool runs, after the security check and any approval (`tool_started`). It only notifies:
+   nothing is recorded, a failing callback is logged and the tool still runs, and the draft format is unchanged. When the
+   fallback model repeats preloaded skills, their starts are skipped together with their ends. Tests: `tests/test_tool_started.py`.
 4. **Nothing in the loop may end the turn** (v0.5.0). Malformed `tool_calls` are absorbed by
    [`_parse_tool_call()`](file:///d:/MultiAgentDebateOrchestration/app/agents/llm/tool_calls.py) — object or dict
    shape, broken argument JSON, and a missing `tool_call_id` (which would make the *next*

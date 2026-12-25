@@ -108,7 +108,7 @@ class _SelectingLLM(FakeLLMCaller):
                          budget_arbiter=None,
                          context_arbiter=None, on_context_trim=None, mcp=None, ledger="", tool_gate=None,
                          checkpoint=None, resume_state=None, preload_skills=(), attachments=(),
-                         project_instructions=""):
+                         project_instructions="", on_tool_start=None):
         if self._is_selection(messages):
             self.selector_agents.append(agent)
             self.calls.append(f"{agent.key}:select")

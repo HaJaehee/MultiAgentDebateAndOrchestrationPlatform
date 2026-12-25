@@ -249,7 +249,7 @@ def _msg(content="", tool_calls=None):
     )
 
 
-async def _speak(agent: Agent, preload):
+async def _speak(agent: Agent, preload, on_tool_start=None):
     sent = []
 
     async def fake_acompletion(**kwargs):
@@ -262,7 +262,7 @@ async def _speak(agent: Agent, preload):
     with patch("litellm.acompletion", side_effect=fake_acompletion):
         text, tool_logs = await LLMCaller(mcp_manager=_NoTools()).call_agent(
             agent, [{"role": "user", "content": "구조도를 그려 주세요"}],
-            on_tool_call=logs.append, preload_skills=preload,
+            on_tool_call=logs.append, preload_skills=preload, on_tool_start=on_tool_start,
         )
     return text, tool_logs, logs, sent
 
@@ -289,6 +289,18 @@ async def test_a_designated_skill_is_loaded_before_the_first_request(skill_root)
     assert offered_skills(sent[0]["tools"]) == ["mermaid-diagrams"], "모델도 다시 부를 수 있습니다"
     assert tool_logs[0]["tool_name"] == LOAD_SKILL_TOOL and tool_logs[0]["status"] == "success"
     assert logs == tool_logs, "화면에 도구 카드로 남습니다"
+
+
+@pytest.mark.asyncio
+async def test_a_designated_skill_announces_its_start(skill_root):
+    _write_skill(skill_root.root, "mermaid-diagrams", "본문")
+    _write_skill(skill_root.root, "csv-profile", "본문")
+    names = ["mermaid-diagrams", "csv-profile"]
+    starts = []
+
+    _, tool_logs, _, _ = await _speak(with_designated_skills(_agent(), names), names, on_tool_start=starts.append)
+
+    assert starts == [{"tool_name": LOAD_SKILL_TOOL}] * 2 and len(tool_logs) == 2
 
 
 @pytest.mark.asyncio

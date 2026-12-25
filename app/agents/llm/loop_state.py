@@ -100,6 +100,7 @@ class ToolLoop:
     tools: List[Dict[str, Any]]
     on_chunk: Optional[Callable[[str], Any]] = None
     on_tool_call: Optional[Callable[[Dict[str, Any]], Any]] = None
+    on_tool_start: Optional[Callable[[Dict[str, Any]], Any]] = None
     on_context_trim: Optional[Callable[[int], Any]] = None
     session_id: Optional[str] = None
     mcp: Optional[MCPManager] = None

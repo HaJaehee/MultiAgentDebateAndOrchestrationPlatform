@@ -37,6 +37,7 @@ class EventType(StrEnum):
     SPEECH_REVISED = "speech_revised"  # 단일 발언 재실행 또는 이전 버전 복원 발생 (ADR-036)
     SPEECH_COMMENTS_DELIVERED = "speech_comments_delivered"  # 대상 에이전트의 발언에 인라인 코멘트 주입 완료 (ADR-036)
     LLM_FALLBACK = "llm_fallback"
+    TOOL_STARTED = "tool_started"  # 도구가 보안 판정을 통과해 실행에 들어감. 거부되었거나 이름을 못 읽은 호출은 보내지 않습니다
     TOOL_EXECUTED = "tool_executed"
     PEER_CONSULTATION_STARTED = "peer_consultation_started"
     PEER_CONSULTATION_FINISHED = "peer_consultation_finished"

@@ -107,7 +107,7 @@ async def test_tools_that_ran_before_a_failure_are_kept():
                              budget_arbiter=None,
                              context_arbiter=None, on_context_trim=None, mcp=None, ledger="", tool_gate=None,
                              checkpoint=None, resume_state=None, preload_skills=(), attachments=(),
-                         project_instructions=""):
+                         project_instructions="", on_tool_start=None):
             if agent.key == "coder":
                 if on_tool_call:
                     await on_tool_call(dict(GIT_STATUS))

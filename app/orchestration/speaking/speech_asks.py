@@ -159,6 +159,7 @@ def call_options(ctx: EngineContext, speech: LiveSpeech, control: Optional[TurnC
     return {
         "project_instructions": state.project_instructions,
         "on_tool_call": speech.on_tool_call,
+        "on_tool_start": speech.on_tool_start,
         "session_id": state.session_id,
         "budget_arbiter": budget_arbiter(control, on_event),
         "context_arbiter": context_arbiter(state, speech.agent, control, on_event),
