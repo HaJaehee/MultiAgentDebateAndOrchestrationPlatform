@@ -42,6 +42,14 @@ def mobile_url(session_id: str = "") -> str:
     """휴대폰 화면 URL. 대화 ID 를 주면 그 대화를, 없으면 대화 목록을 엽니다."""
     return f"{MOBILE_PAGE}/{session_id}" if session_id else MOBILE_PAGE
 
+# 3D 토론장 경로 (`app/ui/stage/page.py`). `/stage` 는 대화 목록, `/stage/{session_id}` 는 대화 하나입니다.
+STAGE_PAGE = "/stage"
+
+
+def stage_url(session_id: str = "") -> str:
+    """3D 토론장 URL. 대화 ID 를 주면 그 대화를, 없으면 대화 목록을 엽니다."""
+    return f"{STAGE_PAGE}/{session_id}" if session_id else STAGE_PAGE
+
 # 에이전트 라이브러리 관리 페이지 경로 (`app/ui/library_page.py`).
 LIBRARY_PAGE = "/agent-library"
 

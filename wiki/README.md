@@ -45,7 +45,7 @@ wiki/
 │   └── artifact-generation.md             # Markdown reports, Mermaid diagrams & diagram self-repair
 ├── ui/
 │   ├── nicegui-fastapi.md                 # NiceGUI + FastAPI reactive SPA architecture, routes & themes
-│   ├── components.md                      # Sidebar, Roster Control, Appearance Editor, Chat Feed, Artifact Viewer & Personas UI
+│   ├── components.md                      # Sidebar, Roster Control, Appearance Editor, Chat Feed, Artifact Viewer, Personas UI, side windows & 3D stage
 │   ├── beginner-pages.md                  # /trial/easy for non-engineers: think → act → observe, building an agent by interview
 │   └── mobile.md                          # /mobile for phones: conversation list, live feed, artifacts; Tailscale, proxy guard
 └── operations/

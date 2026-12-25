@@ -41,7 +41,7 @@ from app.database.search import SearchResults, search_sessions
 from app.database.session import get_session_factory
 from app.orchestration.graphs.graph_files import graph_agent_keys
 from app.orchestration.memory import ledger_history
-from app.orchestration.strategies import get_strategy
+from app.orchestration.strategies import get_strategy, order_by_priority
 from app.orchestration.turns import EARLY_END_CONVERGED, KIND_EARLY_END, closing_message, kind_of, usage_by_session
 from app.services.feed_messages import load_feed_messages
 from app.services.new_session import EXPERT, add_new_session
@@ -254,10 +254,10 @@ async def load_session_export(db, session_id: str) -> Optional[SessionExport]:
 # ---------------------------------------------------------------- 참여 인원
 
 
-def active_agent_count(
-    session: SessionModel, graph_keys: Optional[Dict[str, List[str]]] = None
-) -> int:
-    """세션 카드의 'N Agents' — 해당 대화에 실제 참여하는 에이전트 수를 계산합니다.
+def participant_keys(
+    session: SessionModel, graph_keys: Optional[Dict[str, List[str]]] = None, card_order: Sequence[str] = ()
+) -> List[str]:
+    """해당 대화에 실제 참여하는 에이전트의 키.
 
     그래프 토론의 경우 로스터 체크박스가 아닌 **그래프에 배치된 에이전트**가 실제 참여자입니다
     (엔진의 `run_turn` 및 로스터 카드의 활성 표시와 동일한 기준). 그래프 기반 대화에서
@@ -266,18 +266,34 @@ def active_agent_count(
 
     `graph_keys` 는 세션 목록 렌더링 중 조회한 그래프 정보를 캐싱하는 딕셔너리입니다. 동일한
     그래프를 참조하는 대화가 여러 개 있더라도 파일 I/O 는 1회만 발생합니다.
+
+    `card_order` 는 카드 순서(`order_by_priority`)로 늘어놓은 키이고, 주면 결과도 그 순서입니다. **누구인지**까지
+    쓰려면 반드시 주어야 합니다. 체크된 전문가가 여럿인 단일 에이전트 채팅에서 엔진은 카드 순서의 맨 앞 한 명을
+    고르기 때문입니다 (`chat_partner`). 수만 셀 때는 필요 없습니다.
     """
+    rank = {key: i for i, key in enumerate(card_order)}
+
+    def ordered(keys: Iterable[str]) -> List[str]:
+        return sorted(keys, key=lambda k: rank.get(k, len(rank)))
+
     strategy = get_strategy(session.strategy)
     if not strategy.uses_orchestrator:
         # 단일 에이전트 채팅은 오케스트레이터를 쓰지 않고 전문가 한 명만 답합니다 (ADR-067).
-        return min(1, len([k for k in session.active_agents or [] if k != ORCHESTRATOR_KEY]))
+        return ordered(k for k in session.active_agents or [] if k != ORCHESTRATOR_KEY)[:1]
     if not strategy.uses_graph_file:
-        return len(session.active_agents or [])
+        return ordered(session.active_agents or [])
     graph_id = (session.graph_id or "").strip()
     cache = graph_keys if graph_keys is not None else {}
     if graph_id not in cache:
         cache[graph_id] = graph_agent_keys(graph_id)
-    return len({ORCHESTRATOR_KEY, *cache[graph_id]})
+    return ordered(dict.fromkeys([ORCHESTRATOR_KEY, *cache[graph_id]]))
+
+
+def active_agent_count(
+    session: SessionModel, graph_keys: Optional[Dict[str, List[str]]] = None
+) -> int:
+    """세션 카드의 'N Agents'. 세는 규칙은 `participant_keys` 입니다."""
+    return len(participant_keys(session, graph_keys))
 
 
 # ---------------------------------------------------------------- 대화 설정
@@ -462,11 +478,16 @@ async def _artifacts(db, sid: str) -> List[Dict[str, Any]]:
 
 @dataclass(frozen=True)
 class SessionHeader:
-    """곁창(발언 모아 보기·파일 변경 내역·휴대폰)이 머리에 그리는 것: 제목, 카드 스타일을 정할 참가자, 그래프 정의."""
+    """곁창(발언 모아 보기·파일 변경 내역·휴대폰·3D 토론장)이 머리에 그리는 것: 제목, 카드 스타일을 정할 에이전트, 그래프 정의.
+
+    `agents` 에는 이 대화가 잠길 때 고정된 에이전트가 모두 들어 있습니다. 그중 실제로 참여하는 에이전트의 키는
+    `participants` 입니다 (`participant_keys`).
+    """
 
     title: str
     agents: List[Any]
     graph_spec: Optional[Dict[str, Any]]
+    participants: List[str]
 
 
 async def read_session_header(db, session_id: str, pool: Any) -> Optional[SessionHeader]:
@@ -475,7 +496,8 @@ async def read_session_header(db, session_id: str, pool: Any) -> Optional[Sessio
     if session is None:
         return None
     agents = await session_roster_agents(db, session, pool)
-    return SessionHeader(session.title or "", agents, session.graph_snapshot or None)
+    participants = participant_keys(session, card_order=[a.key for a in order_by_priority(agents)])
+    return SessionHeader(session.title or "", agents, session.graph_snapshot or None, participants)
 
 
 async def session_titles(db, session_ids: Iterable[str]) -> Dict[str, str]:

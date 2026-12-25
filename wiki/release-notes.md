@@ -8,6 +8,9 @@ changed*, not a second copy of the documentation.
 
 Models picked from lists instead of typed: System 1 and System 2 backends and models chosen from live or built-in lists, well-known providers offered before their key exists, keys saved only as `${VAR}` references, and `.env` read again without a restart.
 
+**A debate can be watched as a 3D stage.** `/stage` lists recent conversations and `/stage/{id}` seats the agents on a half circle: whoever speaks is lit and shows the last lines in a bubble, parallel speakers light up together, and clicking an agent opens its full speeches, live. A window opened midway shows the same scene as one open from the start. Read-only, and no existing screen changed or links to it yet. It uses the three.js that ships with NiceGUI, so there is nothing to install and nothing is fetched from the internet; a browser without WebGL gets a link to the focus window instead. Checked in Chrome with a scripted LLM, five and nine agents, 390 to 1600 px wide.
+→ [UI Components §1.10](ui/components.md) · `tests/test_stage.py`
+
 **The engine announces when a tool starts, not only when it ends.** A new `tool_started` event goes out once a call has passed the security check and is about to run, and the run snapshot lists the tools still running (`running_tools`), so a page that attaches midway knows too. It also reaches `GET /api/sessions/{id}/events`. No existing screen changes; nothing extra is recorded, and the requests sent to the model are the same.
 → [Engine Lifecycle §3](orchestration/engine-lifecycle.md)
 

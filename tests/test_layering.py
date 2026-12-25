@@ -44,8 +44,8 @@ EXPERT_UI = (
     "app.ui.components.code_compare", "app.ui.components.usage_chart",
     "app.ui.components.graph_builder_dialog", "app.ui.focus", "app.ui.mobile", "app.ui.changes",
     "app.ui.components.agent_library", "app.ui.library_page",
-    # 발언 모아 보기·파일 변경 내역·휴대폰 대화 화면의 공통 골격.
-    "app.ui.side_window",
+    # 발언 모아 보기·파일 변경 내역·휴대폰 대화 화면·3D 토론장의 공통 골격.
+    "app.ui.side_window", "app.ui.stage",
 )
 SHARED_UI = (
     "app.ui.shared", "app.ui.run_binding", "app.ui.attention", "app.ui.components.chat_feed",

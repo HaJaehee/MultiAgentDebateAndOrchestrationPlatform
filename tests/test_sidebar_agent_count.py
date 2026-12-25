@@ -18,10 +18,11 @@ from app.agents.pool import AgentPool
 from app.config import AgentConfig
 from app.database.models import SessionModel
 from app.orchestration.graphs.graph import graph_from_card_order
+from app.orchestration.strategies import chat_partner, order_by_priority
 from app.services import roster_reads
 from app.ui.components.roster.control import AgentRosterControl
 from app.services import session_records
-from app.services.session_records import active_agent_count
+from app.services.session_records import active_agent_count, participant_keys
 
 FIVE = ["orchestrator", "architect", "coder", "critic", "researcher"]
 
@@ -85,6 +86,32 @@ def test_sessions_sharing_a_graph_read_the_file_once(graphs, monkeypatch):
 
     assert counts == [3, 3, 3, 3]
     assert reads == ["pair"]
+
+
+# ------------------------------------------------------------------ 누가 참여하는가 (3D 토론장의 자리)
+
+def test_participants_are_the_agents_left_on_in_card_order():
+    session = SessionModel(strategy="sequential_debate", active_agents=["orchestrator", "coder", "architect"])
+    assert participant_keys(session) == ["orchestrator", "coder", "architect"]
+    assert participant_keys(session, card_order=FIVE) == ["orchestrator", "architect", "coder"]
+
+
+def test_graph_participants_are_the_orchestrator_and_the_agents_on_the_graph(graphs):
+    keys = participant_keys(graph_session("pair"))
+    assert keys[0] == "orchestrator" and sorted(keys) == ["architect", "coder", "orchestrator"]
+
+
+def test_the_participant_of_a_single_agent_chat_is_the_one_the_engine_lets_answer():
+    """여럿이 체크된 채 전략을 바꾼 대화. 저장된 순서가 카드 순서와 달라도 엔진이 고르는 사람이어야 합니다."""
+    pool = AgentPool({
+        key: AgentConfig(name=key.title(), role=key, model="openai/gpt-4o-mini", api_key="sk-test", debate_priority=priority)
+        for key, priority in (("orchestrator", 0), ("coder", 30), ("critic", 10))
+    })
+    session = SessionModel(strategy="single_agent_chat", active_agents=["orchestrator", "coder", "critic"])
+    card_order = [agent.key for agent in order_by_priority(pool.list_all())]
+
+    assert participant_keys(session, card_order=card_order) == [chat_partner(pool.list_all()).key] == ["critic"]
+    assert active_agent_count(session) == 1
 
 
 # ------------------------------------------------------------------ 로스터 뱃지

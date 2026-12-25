@@ -1225,3 +1225,28 @@ separate window, one entry per write tool call, so a person can watch where an a
 - **Not included**: streaming a write while the model is still producing it, whole-file view, more context.
 - Tested in `tests/test_write_diff.py`; the window and the live tool cards were checked with a scripted LLM writing
   through the real filesystem MCP server in the built-in browser.
+
+### 1.10. 3D Stage ([app/ui/stage/page.py](file:///d:/MultiAgentDebateOrchestration/app/ui/stage/page.py)) (v2.3)
+
+`/stage/<session id>` draws a conversation as agents seated on a half circle facing the viewer; `/stage` lists recent
+conversations to pick from. It is one more read-only window on the shared skeleton of §1.8. No existing screen links to it.
+
+- **What is shown**: the speaker is lit and has a bubble with the last three lines of the speech; parallel speakers are
+  lit together. A finished speech keeps a faint bubble until the next one starts, and a failed one is marked `실패`.
+  Code blocks appear in a bubble only as `[코드]` / `[다이어그램]`.
+- **Full text**: clicking a figure, or its name tag (a real button, so the keyboard works too), opens a panel with that agent's
+  speeches, live. The panel is the focus window's `CardTimeline` and `FocusFilter`; clicking the agent again closes it.
+- **Who is seated**: `SessionHeader.participants` (`participant_keys`, the same rule as the `N Agents` count), plus anyone
+  who has spoken. The person and system notes take no seat. The orchestrator sits in the middle.
+- **Structure**: [state.py](file:///d:/MultiAgentDebateOrchestration/app/ui/stage/state.py) turns records and events into one scene (`StageState.view()`) without
+  touching the UI; [stage.js](file:///d:/MultiAgentDebateOrchestration/app/ui/stage/stage.js) only moves toward the scene it was last given. The page compares
+  scenes every 0.25 s and sends one only if it changed. A scene is the current state, not a list of events, so the
+  browser never has a backlog to catch up with, and a window opened midway gets the same scene as one open from the start.
+- **three.js** comes from the bundle NiceGUI ships for `ui.scene` (`nicegui-scene`). Nothing is installed or
+  downloaded, but the bundle follows NiceGUI's version; `tests/test_stage.py` fails if its location or exports change.
+- **Cost**: nothing is rendered while nobody speaks and nothing moves, and about 30 frames a second otherwise. With five agents at
+  1400×800 a frame took 3.2 ms on an RTX 2070 SUPER and about 40 ms (16 frames a second) with software rendering.
+  Without WebGL the page says so and links to the focus window. `prefers-reduced-motion` stops the movement.
+- **Not included**: tools, peer consultation, citations, the decision ledger, waiting marks, replay.
+- Tested in `tests/test_stage.py`; drawing, clicks, the panel and label overlap were checked in Chrome with a scripted LLM
+  (five and nine agents, sequential and parallel, 390 to 1600 px wide).
