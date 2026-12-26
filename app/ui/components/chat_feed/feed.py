@@ -27,6 +27,9 @@ from app.ui.components.chat_feed.common import (
     INTERJECT_PLACEHOLDER,
     STREAM_RENDER_INTERVAL,
     SUBMIT_KEY_EVENT,
+    STAGE_BUTTON_ICON,
+    STAGE_BUTTON_LABEL,
+    STAGE_BUTTON_TOOLTIP,
     MentionProvider,
     apply_speech_event,
     PlanApprovalHandler,
@@ -66,9 +69,10 @@ class FeedActions:
     on_interject: Optional[Callable[[str], Coroutine[None, None, None]]] = None
     on_stop: Optional[Callable[[], Coroutine[None, None, None]]] = None
     on_abort: Optional[Callable[[], Coroutine[None, None, None]]] = None
-    # 상태 막대의 '발언 모아 보기' 와 '파일 변경 내역' 버튼. 받은 화면(전문가 화면)만 그 버튼을 둡니다.
+    # 상태 막대의 '발언 모아 보기', '파일 변경 내역', '3D 토론장' 버튼. 받은 화면(전문가 화면)만 그 버튼을 둡니다.
     on_open_focus_picker: Optional[Callable[[], Any]] = None
     on_open_changes: Optional[Callable[[], Any]] = None
+    on_open_stage: Optional[Callable[[], Any]] = None
     # 답을 기다리는 줄 (`DecisionBar`, `UnfinishedTurnBar`)
     on_decision: Optional[Callable[[int, str], Coroutine[None, None, None]]] = None
     on_resume_turn: Optional[Callable[[str, str], Coroutine[None, None, None]]] = None
@@ -115,6 +119,7 @@ class ChatFeed:
         self.actions = actions
         self.focus_button: Optional[ui.button] = None
         self.changes_button: Optional[ui.button] = None
+        self.stage_button: Optional[ui.button] = None
         self.status_bar: Optional[ui.row] = None
         self.status_label: Optional[ui.label] = None
         self.status_spinner: Optional[ui.spinner] = None
@@ -203,7 +208,7 @@ class ChatFeed:
             # 1. Status Indicator Bar
             with ui.column().classes("w-full gap-1 flex-shrink-0"):
                 with ui.row().classes(
-                    "w-full items-center justify-between px-3 py-1.5 bg-slate-900/90 border border-slate-800 rounded-lg text-xs"
+                    "@container w-full items-center justify-between px-3 py-1.5 bg-slate-900/90 border border-slate-800 rounded-lg text-xs"
                 ) as self.status_bar:
                     with ui.row().classes("items-center gap-2 min-w-0"):
                         self.status_spinner = ui.spinner("dots", size="sm", color="indigo-4")
@@ -213,7 +218,8 @@ class ChatFeed:
                         # 타임라인이 아무리 길어져도 여기서 초가 올라갑니다.
                         self.elapsed_badge = ui.badge("", color="indigo-9").props("dense text-[12px]")
                         self.elapsed_badge.set_visibility(False)
-                    with ui.row().classes("items-center gap-2 flex-shrink-0"):
+                    # 토론 중에는 정지·긴급 종료까지 놓입니다. 좁으면 잘리지 않고 다음 줄로 넘깁니다.
+                    with ui.row().classes("items-center gap-x-1.5 gap-y-1 flex-shrink-0 max-w-full"):
                         if self.actions.on_open_focus_picker is not None:
                             self.focus_button = (
                                 ui.button(FOCUS_BUTTON_LABEL, icon=FOCUS_BUTTON_ICON, on_click=self.actions.on_open_focus_picker)
@@ -226,6 +232,14 @@ class ChatFeed:
                                 .props("flat dense no-caps color=teal-4 size=12px")
                                 .tooltip(CHANGES_BUTTON_TOOLTIP)
                             )
+                        if self.actions.on_open_stage is not None:
+                            # 막대가 좁으면 아이콘만 남깁니다.
+                            with (
+                                ui.button(icon=STAGE_BUTTON_ICON, on_click=self.actions.on_open_stage)
+                                .props(f'flat dense no-caps color=amber-4 size=12px aria-label="{STAGE_BUTTON_LABEL}"')
+                                .tooltip(STAGE_BUTTON_TOOLTIP)
+                            ) as self.stage_button:
+                                ui.label(STAGE_BUTTON_LABEL).classes("ml-1 @max-[600px]:hidden")
                         self.timeline.build_status_buttons()
                         self.stop_button = (
                             ui.button("정지", icon="stop_circle", on_click=self._handle_stop)

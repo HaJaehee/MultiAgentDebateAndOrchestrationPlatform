@@ -138,6 +138,10 @@ CHANGES_BUTTON_ICON = "difference"
 CHANGES_BUTTON_TOOLTIP = (
     "에이전트가 쓰기 도구로 수정한 파일의 변경 내역을 호출별로 새 브라우저 창에서 확인합니다 (진행 중이면 실시간으로 따라갑니다)"
 )
+# '3D 토론장' 버튼. 피드 상태 막대에만 놓입니다.
+STAGE_BUTTON_LABEL = "3D 토론장"
+STAGE_BUTTON_ICON = "groups"
+STAGE_BUTTON_TOOLTIP = "에이전트들이 토론하는 모습을 새 브라우저 창에서 3D 로 봅니다 (끝난 토론은 시간 막대로 다시 볼 수 있습니다)"
 
 
 # ---------------------------------------------------------------- 라운드 묶음 (전문가 화면, docs/feature_ui_upgrade.md P3)

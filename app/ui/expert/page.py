@@ -50,6 +50,7 @@ from app.ui.focus.page import open_focus_window
 from app.ui.mention_input import MENTION_JS
 from app.ui.mermaid_export import MERMAID_EXPORT_JS, MERMAID_IMAGE_JS
 from app.ui.run_binding import RunBinding
+from app.ui.stage.page import open_stage_window
 from app.ui.shared.turn_controls import is_server_pc_viewer
 from app.common.routes import MOBILE_PAGE
 from app.ui.theme import CUSTOM_CSS, FAVICON_SVG
@@ -138,6 +139,7 @@ class ExpertPage:
                 on_focus_agent=lambda key: open_focus_window(self.current_session_id, [key]),
                 on_open_focus_picker=self.roster_control.open_focus_picker,
                 on_open_changes=lambda: open_changes_window(self.current_session_id, []),
+                on_open_stage=lambda: open_stage_window(self.current_session_id),
                 on_open_change=lambda key, message_id, n: open_changes_window(
                     self.current_session_id, [key], f"{message_id}:{n}",
                 ),

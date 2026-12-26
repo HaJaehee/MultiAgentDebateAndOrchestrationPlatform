@@ -1230,7 +1230,8 @@ separate window, one entry per write tool call, so a person can watch where an a
 
 `/stage/<session id>` draws a conversation as agents seated on a half circle facing the viewer; `/stage` lists recent
 conversations to pick from. A graph debate is drawn on a floor shaped like its graph instead. It is one more read-only window on the
-shared skeleton of §1.8. No existing screen links to it.
+shared skeleton of §1.8, opened with `3D 토론장` in the feed status bar of the expert page (`open_stage_window`); the trial and easy
+screens have no such button, because they do not pass `FeedActions.on_open_stage`.
 
 - **What is shown**: the speaker is lit and has a bubble with the last three lines of the speech; parallel speakers are
   lit together. A finished speech keeps a faint bubble until the next one starts, and a failed one is marked `실패`.

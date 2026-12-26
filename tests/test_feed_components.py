@@ -490,11 +490,11 @@ def test_the_plan_card_rejects_through_the_feeds_abort_dialog():
     assert feed.abort_dialog.value is True
 
 
-def test_the_status_bar_offers_focus_and_changes_only_when_the_screen_gives_them():
-    """'발언 모아 보기' 와 '파일 변경 내역' 은 여는 콜백을 받은 화면(전문가 화면)의 상태 막대에만 놓입니다."""
+def test_the_status_bar_offers_side_windows_only_when_the_screen_gives_them():
+    """'발언 모아 보기', '파일 변경 내역', '3D 토론장' 은 여는 콜백을 받은 화면(전문가 화면)의 상태 막대에만 놓입니다."""
     plain = ChatFeed(FeedActions(_noop))
     plain.build_ui()
-    assert plain.focus_button is None and plain.changes_button is None
+    assert plain.focus_button is None and plain.changes_button is None and plain.stage_button is None
 
     opened = []
     feed = ChatFeed(
@@ -502,15 +502,18 @@ def test_the_status_bar_offers_focus_and_changes_only_when_the_screen_gives_them
             _noop,
             on_open_focus_picker=lambda: opened.append("focus"),
             on_open_changes=lambda: opened.append("changes"),
+            on_open_stage=lambda: opened.append("stage"),
         ),
     )
     feed.build_ui()
     bar = feed.timeline.scroll.follow_button.parent_slot.parent
     assert feed.focus_button.text == "발언 모아 보기" and feed.focus_button.parent_slot.parent is bar
     assert feed.changes_button.text == "파일 변경 내역" and feed.changes_button.parent_slot.parent is bar
+    assert feed.stage_button.props["aria-label"] == "3D 토론장" and feed.stage_button.parent_slot.parent is bar
     _click(feed.focus_button)
     _click(feed.changes_button)
-    assert opened == ["focus", "changes"]
+    _click(feed.stage_button)
+    assert opened == ["focus", "changes", "stage"]
 
 
 def test_plan_bars_take_the_colours_the_timeline_knows():

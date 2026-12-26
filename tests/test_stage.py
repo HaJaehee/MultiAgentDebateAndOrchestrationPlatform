@@ -594,6 +594,21 @@ def test_nicegui_still_ships_the_three_js_bundle_the_stage_imports():
     assert not missing, f"NiceGUI 의 three.js 묶음에 없습니다: {missing}"
 
 
+@pytest.mark.asyncio
+async def test_the_open_button_opens_one_window_per_session(monkeypatch):
+    opened, notices = [], []
+
+    async def fake_window(*args):
+        opened.append(args)
+
+    monkeypatch.setattr(stage_page, "open_side_window", fake_window)
+    monkeypatch.setattr(stage_page.ui, "notify", lambda text, **_kw: notices.append(text))
+    await stage_page.open_stage_window(None)
+    assert not opened and notices == ["먼저 대화를 시작하거나 선택하십시오."]
+    await stage_page.open_stage_window("s1")
+    assert [args[:2] for args in opened] == [("/stage/s1", "mado-stage-s1")]
+
+
 def test_the_stage_loads_nothing_from_the_internet():
     for path in STAGE_JS.parent.glob("*"):
         if path.is_file():
