@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime
 from types import SimpleNamespace
-from typing import Any, Dict, List, Mapping, Optional, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from sqlalchemy import select
 
@@ -25,7 +25,8 @@ from app.database.models import (
     TurnModel,
 )
 from app.orchestration.memory.ledger_history import KIND_RETRY
-from app.orchestration.strategies import get_strategy, order_by_priority
+from app.orchestration import turns
+from app.orchestration.strategies import get_strategy, order_by_priority, resolve_strategy_name
 from app.services.feed_messages import load_feed_messages
 from app.services.session_records import is_handed_over, participant_keys
 
@@ -58,6 +59,7 @@ class TurnRecording:
     ended: datetime
     strategy: str
     participants: List[str]
+    # 이 턴이 따라간 그래프. 그래프로 진행하지 않았거나, 턴의 그래프를 적기 전의 기록이면 None 입니다.
     graph_spec: Optional[Dict[str, Any]]
     # 이 턴이 시작되기 전의 발언과 이 턴의 발언. 이 턴의 발언에는 모두 시작·종료 시각이 있습니다.
     earlier: List[Dict[str, Any]]
@@ -72,7 +74,7 @@ class TurnRecording:
 
 async def replayable_turns(db, session_id: str) -> List[ReplayTurn]:
     """끝난 턴 가운데 발언 시각이 남아 있는 것, 오래된 순서대로."""
-    turns = (await db.execute(
+    rows = (await db.execute(
         select(TurnModel.id, TurnModel.status).where(TurnModel.session_id == session_id).order_by(TurnModel.started_at)
     )).all()
     spoken = set((await db.scalars(
@@ -91,9 +93,23 @@ async def replayable_turns(db, session_id: str) -> List[ReplayTurn]:
         requests.setdefault(turn_id, content or "")
     return [
         ReplayTurn(turn_id, number, " ".join(requests.get(turn_id, "").split()))
-        for number, (turn_id, status) in enumerate(turns, start=1)
+        for number, (turn_id, status) in enumerate(rows, start=1)
         if status != TURN_RUNNING and turn_id in spoken
     ]
+
+
+async def latest_turn_graph(db, session_id: str) -> Optional[Tuple[str, Dict[str, Any]]]:
+    """마지막 턴이 따라간 그래프: (턴 id, 그래프). 그래프로 진행하지 않았거나 아직 그리지 않았으면 None."""
+    turn = await db.scalar(
+        select(TurnModel).where(TurnModel.session_id == session_id).order_by(TurnModel.started_at.desc()).limit(1)
+    )
+    if turn is None:
+        return None
+    notes = (await db.scalars(
+        select(MessageModel).where(MessageModel.turn_id == turn.id).order_by(MessageModel.created_at)
+    )).all() if _strategy_of(turn).draws_graph else []
+    graph = _graph_of(turn, notes)
+    return (turn.id, graph) if graph else None
 
 
 async def read_turn_recording(db, session_id: str, turn_id: str, pool: Any) -> Optional[TurnRecording]:
@@ -114,16 +130,30 @@ async def read_turn_recording(db, session_id: str, turn_id: str, pool: Any) -> O
     ends = [msg["finished_at"] for msg in messages] + [at for at, _text in ledgers]
     if turn.status == TURN_COMPLETED and turn.finished_at is not None:
         ends.append(as_utc(turn.finished_at))
+    # 그래프 파일은 그 뒤에 바뀌었을 수 있으므로, 참가자도 이 턴의 그래프에서 셉니다.
+    graph = _graph_of(turn, messages)
+    on_graph = {(seated.graph_id or "").strip(): [n["agent"] for n in graph["nodes"] if n.get("agent")]} if graph else None
     baseline = before
     if not before and ledgers and await is_handed_over(db, session_id):
         # 물려받은 장부의 내용은 남아 있지 않습니다. 물려받은 쟁점을 새 쟁점이라고 하지 않도록 첫 갱신과 견줍니다.
         baseline = ledgers[0][1]
     return TurnRecording(
         started=started, ended=max(ends), strategy=seated.strategy or "",
-        participants=participant_keys(seated, card_order=[a.key for a in order_by_priority(agents)]),
-        graph_spec=(session.graph_snapshot or None) if get_strategy(seated.strategy).uses_graph_file else None,
-        earlier=earlier, messages=messages, tools=tools, ledger=before, ledger_before=baseline, ledgers=ledgers,
+        participants=participant_keys(seated, on_graph, card_order=[a.key for a in order_by_priority(agents)]),
+        graph_spec=graph, earlier=earlier, messages=messages, tools=tools, ledger=before, ledger_before=baseline, ledgers=ledgers,
     )
+
+
+def _strategy_of(turn: TurnModel) -> Any:
+    return get_strategy(resolve_strategy_name((turn.config or {}).get("strategy")))
+
+
+def _graph_of(turn: TurnModel, messages: Sequence[Any]) -> Optional[Dict[str, Any]]:
+    """이 턴의 그래프. 오케스트레이터가 그리는 전략이면 이 턴의 기록(`messages`)에, 아니면 턴의 구성에 있습니다."""
+    strategy = _strategy_of(turn)
+    if not strategy.runs_graph:
+        return None
+    return turns.drawn_graph(messages) if strategy.draws_graph else (turn.config or {}).get("graph")
 
 
 def _seated(session: SessionModel, turn: TurnModel) -> SimpleNamespace:

@@ -1,7 +1,7 @@
 """3D 토론장 — `/stage` (대화 목록)와 `/stage/{session_id}` (대화 하나).
 
-에이전트들이 반원으로 앉아 토론하는 모습을 보여 주는 읽기 전용 화면입니다. 누가 말하고, 어떤 도구를 쓰고, 누구에게
-묻거나 누구를 인용하고, 사람의 답을 기다리는지가 보입니다. 에이전트를 누르면 옆에 그 에이전트의 발언 전문이 열립니다.
+에이전트들이 토론하는 모습을 보여 주는 읽기 전용 화면입니다. 누가 말하고, 어떤 도구를 쓰고, 누구에게 묻거나 누구를
+인용하고, 사람의 답을 기다리는지가 보입니다. 보통은 반원으로 앉고, 그래프로 진행하는 토론은 그래프 모양의 무대에 섭니다. 에이전트를 누르면 옆에 그 에이전트의 발언 전문이 열립니다.
 메시지 입력·정지·승인은 메인 화면에서만 합니다. 끝난 턴은 시간 막대로 다시 볼 수 있습니다 (`replay.py`, `replay_bar.py`).
 
 * 진행 중인 실행에 붙고 다음 턴을 알아채는 골격은 다른 곁창과 같은 `LiveSessionWindow` 입니다.
@@ -13,7 +13,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 from nicegui import ui
 
@@ -22,7 +22,7 @@ from app.agents.pool import get_agent_pool
 from app.common.about import APP_SHORT_NAME
 from app.common.events import Event, EventType
 from app.common.routes import STAGE_PAGE, focus_url, stage_url
-from app.orchestration.graphs.graph_run import node_labels
+from app.orchestration.graphs.graph_run import GraphRunTracker, node_labels
 from app.orchestration.run.turn_run import TurnRun
 from app.services.headless import list_sessions
 from app.services.session_records import LedgerSpan
@@ -40,6 +40,7 @@ from app.ui.side_window import (
     not_found_notice,
 )
 from app.ui.stage.canvas import StageCanvas
+from app.ui.stage.floor import graph_progress
 from app.ui.stage.replay import Replay
 from app.ui.stage.replay_bar import ReplayBar
 from app.ui.stage.seats import Actor
@@ -119,6 +120,8 @@ class StagePage(LiveSessionWindow):
         self.panel_title: Optional[ui.label] = None
         self._shown: Dict[str, Any] = {}
         self.turns = TurnRecords()
+        # 마지막 턴이 따라간 그래프: (턴 id, 그래프).
+        self.turn_graph: Optional[Tuple[str, Dict[str, Any]]] = None
         self.bar = ReplayBar(on_move=self.paint, on_leave=self.leave_replay)
         self._replayed: Optional[ReplayTurn] = None
         # 다시 보는 동안 발언 전문에 그려 둔 발언의 id. 새 발언이 시작될 때만 다시 그립니다.
@@ -203,6 +206,7 @@ class StagePage(LiveSessionWindow):
         self.strategy = head.strategy
         self.ledger = await self.sessions.ledger(self.session_id)
         self._graph_spec = head.graph_spec
+        self.turn_graph = await self.turns.latest_graph(self.session_id)
         self.timeline.set_agent_styles(head.agents)
         return True
 
@@ -219,11 +223,18 @@ class StagePage(LiveSessionWindow):
         self.run = run
         self.state.load(
             self._actors(), self.participants,
-            messages, streaming, strategy=self.strategy, graph=self._graph_spec, ledger=self.ledger.saved,
+            messages, streaming, strategy=self.strategy, graph=self._progress(messages), ledger=self.ledger.saved,
             ledger_before=self.ledger.saved if run is not None else self.ledger.before_last_turn,
         )
         self._render_panel(messages, streaming)
         self.paint()
+
+    def _progress(self, messages: Sequence[Dict[str, Any]] = ()) -> Optional[GraphRunTracker]:
+        """마지막 턴의 그래프가 어디까지 실행됐는지. 진행 중인 턴은 그래프가 시작된 뒤로는 실행기의 것을 봅니다."""
+        if self.turn_graph is None:
+            return None
+        turn_id, spec = self.turn_graph
+        return graph_progress(spec, [msg for msg in messages if msg.get("turn_id") == turn_id])
 
     def _actors(self) -> List[Actor]:
         return [Actor(a.key, a.name, a.badge_color, a.debate_stance) for a in self.agents]
@@ -326,6 +337,10 @@ class StagePage(LiveSessionWindow):
         if self.bar.replay is not None:
             return
         self.show_progress(event)
+        if event.get("type") == EventType.TURN_OPENED:
+            # 창이 턴보다 먼저 붙었으면 아직 지난 턴의 그래프를 보고 있습니다.
+            self.turn_graph = await self.turns.latest_graph(self.session_id)
+            self.state.follow_graph(self._progress())
         self.state.apply(event)
         if self.selected:
             apply_feed_event(self.timeline, event, accepted=self.focus.accepts(event))

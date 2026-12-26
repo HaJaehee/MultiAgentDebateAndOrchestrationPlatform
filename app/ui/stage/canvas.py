@@ -30,9 +30,29 @@ STAGE_CSS = """
 .stage-tag[aria-pressed="true"] em { color: #475569; }
 .stage-tag em.is-waiting, .stage-tag[aria-pressed="true"] em.is-waiting { padding: 1px 6px; border-radius: 999px;
              color: #451a03; background: #fbbf24; }
+.stage-tag small { display: block; font-size: 11px; line-height: 1.45; text-align: center; color: #94a3b8; }
+.stage-tag small[hidden], .stage-pad[hidden] { display: none; }
+.stage-tag:has(small:not([hidden])) { border-radius: 10px; }
+.stage-tag small.is-running { color: #fcd34d; }
+.stage-tag small.is-done { color: #6ee7b7; }
+.stage-tag small.is-error { color: #fca5a5; }
+.stage-tag[aria-pressed="true"] small { color: #475569; }
 .stage-link { position: absolute; top: 0; left: 0; padding: 0 7px; border-radius: 999px; white-space: nowrap; font-size: 11px;
               line-height: 1.6; color: #0f172a; background: #94a3b8; will-change: transform; }
 .stage-link.is-consult { background: #38bdf8; }
+.stage-pad, .stage-branch { position: absolute; top: 0; left: 0; white-space: nowrap; will-change: transform; }
+.stage-pad { translate: -50% -50%; padding: 1px 7px; border-radius: 6px; text-align: center; font-size: 11px; line-height: 1.45;
+             color: #94a3b8; background: rgba(11,18,32,.72); }
+.stage-pad em { display: block; font-style: normal; color: #cbd5e1; }
+.stage-pad em[hidden] { display: none; }
+.stage-pad.is-running { color: #fde68a; }
+.stage-pad.is-running em { color: #fde68a; }
+.stage-pad.is-done { color: #a7f3d0; }
+.stage-pad.is-error { color: #fca5a5; }
+.stage-branch { translate: -50% -50%; padding: 0 6px; border-radius: 999px; font-size: 11px; line-height: 1.5; color: #94a3b8;
+                background: #1e293b; }
+.stage-branch.is-taken { color: #0f172a; background: #a5b4fc; }
+.stage-branch.is-active { color: #0f172a; background: #fbbf24; }
 .stage-bubble { width: 250px; padding: 7px 11px 8px; border-radius: 12px; color: #cbd5e1; opacity: .5;
                 background: rgba(15,23,42,.92); border: 1px solid #334155; border-left: 3px solid var(--actor); }
 .stage-bubble[hidden] { display: none; }
@@ -65,6 +85,12 @@ STAGE_CSS = """
 .stage-board li.is-closed span { text-decoration: line-through; color: #64748b; }
 .stage-board li.is-closed em { color: #64748b; }
 .stage-board li.is-closed small { color: #6ee7b7; }
+/* 그래프 무대는 좁은 화면에서 사람들이 다닥다닥 섭니다. 긴 이름은 줄이고(발판 이름과 색으로 알아봅니다) 전체 이름은 말풍선에 둡니다. */
+@container (max-width: 700px) {
+  .stage-tag:has(small:not([hidden])) { padding: 1px 6px; font-size: 11px; }
+  .stage-tag:has(small:not([hidden])) > span { display: block; max-width: 72px; overflow: hidden; text-overflow: ellipsis; }
+  .stage-pad, .stage-branch { padding: 0 4px; font-size: 10px; }
+}
 /* 발언 전문을 연 휴대폰처럼 높이가 모자라면 장부는 개수만 남기고 조작 안내를 숨깁니다. */
 @container (max-height: 460px) { .stage-board { height: 36px; } .stage-board ul, .stage-hint { display: none; } }
 .stage-failed { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;

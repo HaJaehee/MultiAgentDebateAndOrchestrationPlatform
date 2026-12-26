@@ -23,9 +23,11 @@ from app.agents.catalog import tool_label
 from app.agents.consultation import CONSULT_AGENT_TOOL
 from app.common.events import TURN_END_EVENTS, Event, EventType
 from app.common.timestamps import speech_timing
+from app.orchestration.graphs.graph_run import GraphRunTracker
 from app.orchestration.memory.ledger_history import summarize
 from app.orchestration.run.turn_run import TurnRun
 from app.ui.math_markdown import REF_LINK
+from app.ui.stage.floor import floor_of
 from app.ui.stage.seats import Actor, arrange
 
 # 말풍선에 보내는 글자 수. 화면은 이 가운데 마지막 세 줄만 보여 줍니다 (`canvas.py` 의 `.stage-bubble-text`).
@@ -81,11 +83,15 @@ class Activity:
     waiting: Mapping[str, str] = field(default_factory=dict)
     # 이번 턴에 갱신된 결정 장부. None 이면 아직 갱신되지 않았습니다.
     ledger: Optional[str] = None
+    # 그래프로 진행하는 턴이 어디까지 왔는지. None 이면 기록에서 읽은 것(`StageState.load`)을 씁니다.
+    graph: Optional[GraphRunTracker] = None
 
     @classmethod
     def of(cls, run: Optional[TurnRun]) -> "Activity":
+        graph = run.graph if run is not None and run.graph is not None and run.graph.spec else None
         if run is None or run.status != "running":
-            return cls()
+            # 턴이 끝나고 기록을 다시 읽기까지, 사람들이 턴을 시작할 때의 자리로 돌아가지 않게 합니다.
+            return cls(graph=graph)
         waiting: Dict[str, str] = {}
         for request in run.waiting_requests():
             waiting.setdefault(request.agent_key, request.kind)
@@ -96,6 +102,7 @@ class Activity:
             ],
             waiting=waiting,
             ledger=run.decision_ledger,
+            graph=graph,
         )
 
 
@@ -221,7 +228,7 @@ class StageState:
         self._known: Dict[str, Actor] = {}
         self._cast: Dict[str, Actor] = {}
         self._strategy = ""
-        self._graph: Optional[Mapping[str, Any]] = None
+        self._graph: Optional[GraphRunTracker] = None
         self._ledger_before = self._ledger = ""
         # 스트리밍 중인 발언 (발언 id → 발언). 병렬 발언이면 여럿입니다.
         self._live: Dict[str, _Speech] = {}
@@ -240,14 +247,14 @@ class StageState:
         streaming: Set[str],
         *,
         strategy: str = "",
-        graph: Optional[Mapping[str, Any]] = None,
+        graph: Optional[GraphRunTracker] = None,
         ledger: str = "",
         ledger_before: str = "",
     ) -> None:
         """기록에서 장면을 새로 만듭니다.
 
-        `streaming` 은 지금 스트리밍 중인 발언 id, `ledger` 는 대화에 저장된 장부, `ledger_before` 는 보여 줄 턴을
-        시작할 때의 장부입니다.
+        `streaming` 은 지금 스트리밍 중인 발언 id, `graph` 는 보여 줄 턴이 그래프로 진행했으면 그 진행 상황, `ledger` 는
+        대화에 저장된 장부, `ledger_before` 는 보여 줄 턴을 시작할 때의 장부입니다.
         """
         self._known = {actor.key: actor for actor in agents}
         self._cast = {key: self._known[key] for key in participants if key in self._known}
@@ -268,6 +275,10 @@ class StageState:
                 finished.append(msg)
         for msg in still_shown(finished, live):
             self._done[msg["sender_key"]] = _Speech(msg)
+
+    def follow_graph(self, graph: Optional[GraphRunTracker]) -> None:
+        """보여 줄 턴이 바뀌어 그래프만 새로 정합니다."""
+        self._graph = graph
 
     def apply(self, event: Event) -> None:
         """이벤트 하나를 장면에 반영합니다. 모르는 이벤트는 지나칩니다."""
@@ -334,8 +345,13 @@ class StageState:
         for _caller, target, name in now.consultations:
             if target and target not in cast:
                 cast[target] = self._actor_for(target, name)
+        graph, floor = now.graph or self._graph, None
+        if graph is not None and graph.spec:
+            seats, floor = floor_of(graph.spec).show(list(cast.values()), graph, speaking)
+        else:
+            seats = arrange(list(cast.values()), self._strategy)
         actors = []
-        for seat in arrange(list(cast.values()), self._strategy, self._graph):
+        for seat in seats:
             key = seat.actor.key
             mid, speech = speaking.get(key) or ("", self._done.get(key))
             actors.append({
@@ -349,6 +365,7 @@ class StageState:
             })
         return {
             "actors": actors,
+            "floor": floor,
             "links": self._links(cast, now),
             "board": ledger_board(self._ledger_before, self._ledger if now.ledger is None else now.ledger),
             "selected": selected,
@@ -366,6 +383,6 @@ class StageState:
                 if cited and cited != speech.key:
                     links.setdefault(("cite", speech.key, cited), []).append(ref)
         return [
-            {"kind": kind, "from": source, "to": target, "label": " ".join(labels)}
+            {"kind": kind, "from": source, "to": target, "label": " ".join(dict.fromkeys(labels))}
             for (kind, source, target), labels in links.items()
         ]

@@ -13,7 +13,7 @@
 UI 를 모르는 순수 코드입니다 — 러너도 import 하고, 테스트는 LLM 없이 돕니다.
 """
 
-from typing import Any, Dict, Iterable, List, Mapping, Optional
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
 
 from app.common.events import TURN_END_EVENTS, EventType
 from app.orchestration.record_fields import field_of
@@ -158,6 +158,10 @@ class GraphRunTracker:
         return changed
 
     # ------------------------------------------------------------ 읽기
+
+    def outputs(self) -> List[Tuple[str, int]]:
+        """노드가 낸 출력, 기록 순서대로 (노드 id, 단계). 스트리밍 중인 발언도 셉니다."""
+        return [(r["node"], r["step"]) for r in self._records.values() if r["port"]]
 
     def view(self) -> Dict[str, Any]:
         """캔버스에 넘기는 그림 (`graph_canvas.js` 의 `setRun`).

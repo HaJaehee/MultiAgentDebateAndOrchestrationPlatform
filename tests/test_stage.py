@@ -30,7 +30,7 @@ from app.services.session_records import LedgerSpan, read_ledger_span, read_sess
 from app.ui.stage import page as stage_page
 from app.ui.stage.canvas import THREE_DIST, StageCanvas
 from app.ui.stage.page import StagePage, build_stage_list
-from app.ui.stage.seats import SEAT_GAP, Actor, arrange, flow_order, seat_order, seat_positions
+from app.ui.stage.seats import SEAT_GAP, Actor, arrange, seat_order, seat_positions
 from app.ui.stage.state import BOARD_ROWS, BUBBLE_CHARS, WAITING_LABELS, Activity, StageState, bubble_text, ledger_board, tool_kind
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -261,22 +261,6 @@ def test_without_two_sides_everyone_faces_the_viewer(strategy, stances):
     assert all(s.side == "" and s.look[1] > 0 for s in seats)
 
 
-def test_a_graph_debate_seats_agents_along_the_flow():
-    def node(node_id, agent=None, kind="agent"):
-        return {"id": node_id, "type": kind, **({"agent": agent} if agent else {})}
-
-    graph = {
-        "nodes": [node("n3", "critic"), node("n1", "coder"), node("lost", "late"), node("s", kind="start"),
-                  node("n2", "architect"), node("g", kind="gate"), node("n4", "coder")],
-        "edges": [{"from": [a, "out"], "to": [b, "in"]} for a, b in
-                  [("s", "n1"), ("n1", "n2"), ("n2", "g"), ("g", "n3"), ("g", "n1"), ("n3", "n4"), ("n4", "gone")]],
-    }
-    assert flow_order(graph) == ["coder", "architect", "critic", "late"], "되돌아가는 선이 있어도 끝납니다"
-    actors = [Actor(k, k, "#222222") for k in ("orchestrator", "architect", "critic", "coder", "late")]
-    assert [s.actor.key for s in arrange(actors, "graph_debate", graph)] == ["coder", "architect", "orchestrator", "critic", "late"]
-    assert [s.actor.key for s in arrange(actors, "graph_debate", None)][0] == "architect", "그래프가 없으면 받은 순서"
-
-
 # ---------------------------------------------------------------- 도구
 
 
@@ -369,6 +353,9 @@ def test_citations_link_the_speaker_to_whoever_is_cited():
         {"kind": "cite", "from": "coder", "to": "architect", "label": "S2"},
         {"kind": "cite", "from": "coder", "to": "orchestrator", "label": "S3"},
     ]
+    state.apply({"type": EventType.MESSAGE_STREAM_START, "message": _msg("m4", "coder", "[S2]", speech_no=5)})
+    assert [link["label"] for link in state.view()["links"]] == ["S2", "S3"], "두 노드를 동시에 맡은 에이전트가 같은 발언을 인용해도 한 번만 적습니다"
+    state.apply(_added("m4", "coder", "끝", speech_no=5))
     state.apply(_chunk("m3", " 이어지는 말" * 40))
     assert state.view()["links"] == [], "말풍선에서 지나간 인용은 선도 걷습니다"
     state.apply(_chunk("m3", " [S3]"))

@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
@@ -32,9 +33,13 @@ from app.database.models import (
 )
 from app.database.session import get_session_factory, init_db
 from app.orchestration import turns
+from app.orchestration.graphs import graph_draft, graph_files
+from app.orchestration.graphs.graph import parse_graph
 from app.orchestration.run.runner import DebateRunner
+from app.orchestration.strategies import get_strategy
 from app.services.session_fork import fork_session
 from app.services.turn_recording import ToolRun, TurnRecording, read_turn_recording, replayable_turns
+from app.services.turn_records import TurnRecords
 from app.ui.feed_messages import merge_live_messages
 from app.ui.stage.page import StagePage
 from app.ui.stage.replay import HOLD, IDLE_SHOWN, PlaybackAxis, Player, Replay, clock_text
@@ -42,6 +47,8 @@ from app.ui.stage.replay_bar import strip_html
 from app.ui.stage.seats import Actor
 from app.ui.stage.state import WAITING_LABELS, Activity, StageState
 from tests.fake_llm import FakeLLMCaller
+from tests.test_adaptive_graph import drawn
+from tests.test_graph_debate import example, graphs  # noqa: F401
 from tests.test_resilience import _engine, _make_session
 
 T0 = datetime(2026, 1, 1, tzinfo=timezone.utc)
@@ -366,10 +373,17 @@ async def test_a_forked_conversation_can_be_replayed_too(sid, tmp_path):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("strategy", ["sequential_debate", "adversarial_debate"])
-async def test_the_replay_shows_what_was_seen_live(strategy):
+@pytest.mark.parametrize("strategy", ["sequential_debate", "adversarial_debate", "graph_debate", "adaptive_graph"])
+async def test_the_replay_shows_what_was_seen_live(strategy, graphs):  # noqa: F811
     """발언 도중 여러 때에 그때 들어온 창의 장면을 적어 두고, 끝난 뒤 같은 시각의 다시 보기와 견줍니다."""
-    sid = await _make_session(strategy=strategy)
+    on_graph = get_strategy(strategy).runs_graph
+    if strategy == "graph_debate":
+        graph_files.save_graph(parse_graph(example()))
+    sid = await _make_session(strategy=strategy, max_rounds=3 if on_graph else 1)
+    async with get_session_factory()() as db:
+        (await db.get(SessionModel, sid)).graph_id = "review-loop" if strategy == "graph_debate" else ""
+        await db.commit()
+    gates = ['{"decision": "no", "reason": "인증 누락"}', '{"decision": "yes", "reason": "해결됨"}']
     seen: List[tuple] = []
     runner: DebateRunner
 
@@ -385,13 +399,25 @@ async def test_the_replay_shows_what_was_seen_live(strategy):
         page = StagePage.__new__(StagePage)
         page.agents = agents
         messages, streaming = merge_live_messages([], run.snapshot())
+        page.turn_graph = await TurnRecords().latest_graph(sid)
         state = StageState()
-        state.load(StagePage._actors(page), participants, messages, streaming, strategy=strategy)  # noqa: SLF001
+        state.load(
+            StagePage._actors(page), participants, messages, streaming, strategy=strategy,  # noqa: SLF001
+            graph=StagePage._progress(page, messages),  # noqa: SLF001
+        )
         seen.append((now, without_live_text(state.view(now=Activity.of(run)))))
         await asyncio.sleep(0.05)
 
     class Acting(FakeLLMCaller):
+        def _reply_for(self, agent, messages):
+            last = messages[-1]["content"]
+            if graph_draft.DRAFT_PROMPT_MARKER in last:
+                return json.dumps(drawn(), ensure_ascii=False)
+            return gates.pop(0) if last.startswith("[Gate]") else super()._reply_for(agent, messages)
+
         async def call_agent(self, agent, messages, *args, on_tool_start=None, on_tool_call=None, on_chunk=None, **kw):
+            if messages[-1]["content"].startswith("[Gate]"):
+                await look()
             text, logs = await super().call_agent(agent, messages, *args, on_chunk=on_chunk, **kw)
             if on_tool_start is None:
                 return text, logs
@@ -418,6 +444,8 @@ async def test_the_replay_shows_what_was_seen_live(strategy):
         recording = await read_turn_recording(db, sid, turn.id, engine.agent_pool)
     replay = Replay(recording, [Actor(a.key, a.name, a.badge_color, a.debate_stance) for a in agents])
     assert len(seen) >= 12 and any(a["tool"] and a["tool"]["running"] for _, view in seen for a in view["actors"])
+    judged = {(p["note"], p["state"]) for _, view in seen for p in (view["floor"] or {"pads": []})["pads"] if p["id"] == "gate"}
+    assert {("진행 중", "running"), ("아니오", "done"), ("진행 중 · 2회차", "running")} <= judged or not on_graph
     for now, view in seen:
         position = replay._axis.position((now - recording.started).total_seconds())  # noqa: SLF001
         assert without_live_text(replay.view(position)) == view, now

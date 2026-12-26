@@ -21,6 +21,10 @@ const CLICK_SLOP = 5;
 const GAP = 8;
 // 이름표 한 줄의 높이(px, 사이 간격 포함).
 const TAG_HEIGHT = 28;
+// 두 줄짜리 이름표(그래프 무대)와 머리 사이의 간격(px).
+const TAG_GAP = 4;
+// 그래프 무대에서 맨 뒷사람의 머리 위로 비워 두는 높이(px): 이름표와 말풍선 한 줄.
+const HEADROOM = 150;
 // 말풍선에 보이는 줄 수. 여럿이 함께 말해 자리가 모자라면 한 줄까지 줄입니다.
 const LINES = 3;
 // 위로 올릴 자리가 없는 말풍선을 옆으로 옮겨 보는 거리(px). 가까운 곳부터 봅니다.
@@ -31,6 +35,14 @@ const LINKS = {
   consult: { color: "#38bdf8", radius: 0.035, height: 1.3 },
   cite: { color: "#94a3b8", radius: 0.016, height: 0.85 },
 };
+
+// 그래프 무대: 발판의 크기, 상태마다의 테두리 색과 선의 색. 실행 중인 것만 빛과 같은 색을 씁니다.
+const PAD = 0.8;
+const PADS = { idle: "#475569", running: "#fbbf24", done: "#34d399", error: "#f87171" };
+const PATHS = { idle: ["#64748b", 0.3], taken: ["#a5b4fc", 0.75], active: ["#fbbf24", 1] };
+// 걷는 속도(초당 거리)와 걸리는 시간의 한계(초). 멀리 가더라도 말을 시작하고 곧 도착하게 합니다.
+const WALK_SPEED = 3;
+const WALK_TIME = [0.4, 1.2];
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(Math.max(lo, hi), v));
 const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -72,6 +84,17 @@ function element(tag, className, parent) {
   return e;
 }
 
+// 바닥에 긋는 선. 가운데가 직선에서 bend 만큼 벗어납니다 (`floor.py` 의 `curve` 와 같은 식).
+function floorCurve(from, to, bend, y = 0) {
+  const [x1, z1] = from, [x2, z2] = to;
+  const k = (bend * 2) / (Math.hypot(x2 - x1, z2 - z1) || 1);
+  return new THREE.QuadraticBezierCurve3(
+    new THREE.Vector3(x1, y, z1),
+    new THREE.Vector3((x1 + x2) / 2 - (z2 - z1) * k, y, (z1 + z2) / 2 + (x2 - x1) * k),
+    new THREE.Vector3(x2, y, z2),
+  );
+}
+
 // 쓰고 있는 도구를 나타내는 물체 (`state.py` 의 `tool_kind`).
 const PROPS = {
   file: (g) => {
@@ -104,6 +127,7 @@ class Figure {
     this.group = new THREE.Group();
     this.group.position.copy(this.home);
     this.group.userData.key = actor.key;
+    this.group.rotation.y = this.heading(actor.look[0] - actor.x, actor.look[1] - actor.z);
     scene.add(this.group);
     this.person = new THREE.Group();
     this.group.add(this.person);
@@ -140,6 +164,7 @@ class Figure {
     this.name = element("span", "", this.tag);
     this.side = element("em", "", this.tag);
     this.wait = element("em", "is-waiting", this.tag);
+    this.spot = element("small", "", this.tag);
     this.bubble = element("div", "stage-bubble", overlay);
     this.title = element("b", "", this.bubble);
     this.text = element("div", "stage-bubble-text", this.bubble);
@@ -154,8 +179,8 @@ class Figure {
     this.speaking = actor.speaking;
     this.selected = selected;
     this.waiting = Boolean(actor.waiting);
-    this.home.set(actor.x, 0, actor.z);
     this.look.set(actor.look[0], 0, actor.look[1]);
+    if (this.home.x !== actor.x || this.home.z !== actor.z) this.leave(actor);
     this.hold(actor.tool);
     this.skin.color.set(color);
     this.skin.emissive.set(color);
@@ -180,13 +205,50 @@ class Figure {
     this.note.hidden = !actor.tool;
     this.note.textContent = actor.tool?.text || "";
     this.note.classList.toggle("is-running", Boolean(actor.tool?.running));
+  }
+
+  // 서 있는 발판의 이름과 상태를 이름표 둘째 줄에 적습니다. 발판이 없으면 한 줄입니다.
+  stand(pad) {
+    this.spot.hidden = !pad;
+    this.spot.textContent = pad ? [pad.label, pad.note].filter(Boolean).join(" · ") : "";
+    this.spot.className = pad ? `is-${pad.state}` : "";
     this.measure();
+  }
+
+  heading(x, z) {
+    return Math.atan2(x, z);
+  }
+
+  // 새 자리로 걷기 시작합니다. 멀리 갈 때는 사이에 선 사람을 피해 카메라 쪽으로 돌아갑니다.
+  leave(to) {
+    const at = this.group.position;
+    this.home.set(to.x, 0, to.z);
+    const distance = at.distanceTo(this.home);
+    const around = distance > 3.2 ? Math.sign(to.x - at.x || 1) * 0.9 : 0;
+    this.route = floorCurve([at.x, at.z], [to.x, to.z], around);
+    this.walkTime = clamp(distance / WALK_SPEED, ...WALK_TIME);
+    this.walked = 0;
+  }
+
+  // 걷는 동안에는 가는 쪽을, 도착하면 볼 곳을 향해 돌아섭니다.
+  walk(dt, calm) {
+    const at = this.group.position;
+    this.walked = calm ? 1 : this.walked + dt / (this.walkTime || 1);
+    if (this.route && this.walked >= 1) {
+      this.route = null;
+      at.copy(this.home);
+    }
+    if (this.route) at.copy(this.route.getPoint(this.walked));
+    const toward = this.route ? this.route.getTangent(this.walked) : this.look.clone().sub(at);
+    const turn = this.heading(toward.x, toward.z) - this.group.rotation.y;
+    this.group.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * (calm ? 1 : 1 - Math.exp(-dt * 10));
   }
 
   // 배치할 때마다 재면 브라우저가 매 프레임 레이아웃을 다시 계산하므로, 글이나 줄 수가 바뀔 때만 잽니다.
   measure() {
     this.text.classList.toggle("is-cut", this.words.offsetHeight > this.text.clientHeight);
     this.tagWidth = this.tag.offsetWidth;
+    this.tagHeight = this.tag.offsetHeight;
     this.bubbleWidth = this.bubble.offsetWidth;
     this.bubbleHeight = this.bubble.offsetHeight;
   }
@@ -205,8 +267,7 @@ class Figure {
 
   step(dt, time, calm) {
     const k = calm ? 1 : 1 - Math.exp(-dt * 7);
-    this.group.position.lerp(this.home, k);
-    this.group.lookAt(this.look);
+    this.walk(dt, calm);
     this.raised += ((this.waiting ? 1 : 0) - this.raised) * k;
     this.arm.visible = this.raised > 0.02;
     this.arm.rotation.z = Math.PI - (Math.PI - 0.18) * this.raised;
@@ -219,7 +280,8 @@ class Figure {
     this.pool.material.opacity = 0.5 * this.lit;
     this.beam.material.opacity = 0.22 * this.lit;
     this.beam.visible = this.pool.visible = this.lit > 0.01;
-    this.person.position.y = calm ? 0 : Math.abs(Math.sin(time * 3 + this.phase)) * 0.05 * this.lit;
+    const hop = this.route ? Math.abs(Math.sin(time * 9)) * 0.07 : Math.abs(Math.sin(time * 3 + this.phase)) * 0.05 * this.lit;
+    this.person.position.y = calm ? 0 : hop;
   }
 
   dispose() {
@@ -281,6 +343,96 @@ class Link {
   }
 }
 
+// 그래프의 노드 하나: 바닥의 발판과 그 이름, 상태.
+class Pad {
+  constructor(pad, parent, overlay) {
+    this.at = new THREE.Vector3(pad.x, 0, pad.z);
+    this.group = new THREE.Group();
+    this.group.position.copy(this.at);
+    parent.add(this.group);
+    this.disc = mesh(this.group, new THREE.CircleGeometry(PAD, 48), solid("#1e293b"), 0, 0.006, 0);
+    this.disc.receiveShadow = true;
+    this.edge = mesh(this.group, new THREE.RingGeometry(PAD, PAD + 0.07, 64), glow(PADS.idle), 0, 0.01, 0);
+    this.disc.rotation.x = this.edge.rotation.x = -Math.PI / 2;
+    this.tag = element("div", "stage-pad", overlay);
+    this.name = element("span", "", this.tag);
+    this.note = element("em", "", this.tag);
+  }
+
+  update(pad) {
+    this.running = pad.state === "running";
+    this.disc.material.color.set("#1e293b").lerp(new THREE.Color(pad.color || "#64748b"), pad.state === "idle" ? 0.12 : 0.35);
+    this.edge.material.color.set(PADS[pad.state]);
+    this.tag.className = `stage-pad is-${pad.state}`;
+    this.name.textContent = pad.label;
+    this.note.textContent = pad.note;
+    this.note.hidden = !pad.note;
+  }
+
+  step(time, calm) {
+    const beat = this.running && !calm ? 0.5 + 0.5 * Math.sin(time * 4) : 1;
+    this.edge.material.opacity = 0.55 + 0.45 * beat;
+    this.edge.scale.setScalar(this.running ? 1.04 + 0.05 * beat : 1);
+  }
+}
+
+// 두 발판을 잇는 선. 지금 실행 중인 노드로 들어간 선에는 빛이 흐릅니다. 판정에서 나가는 선에는 예·아니오를 적습니다.
+class Path {
+  constructor(edge, parent, overlay) {
+    const whole = floorCurve(edge.from, edge.to, edge.bend, 0.03);
+    const inside = whole.getPoints(80).filter((p) => p.distanceTo(whole.v0) > PAD + 0.12 && p.distanceTo(whole.v2) > PAD + 0.34);
+    this.curve = new THREE.CatmullRomCurve3(inside);
+    this.paint = glow("#ffffff");
+    this.group = new THREE.Group();
+    parent.add(this.group);
+    mesh(this.group, new THREE.TubeGeometry(this.curve, 40, 0.035, 6), this.paint, 0, 0, 0);
+    const tip = this.curve.getPoint(1), along = this.curve.getTangent(1);
+    const arrow = mesh(this.group, new THREE.ConeGeometry(0.13, 0.3, 12), this.paint, tip.x + along.x * 0.12, tip.y, tip.z + along.z * 0.12);
+    arrow.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), along);
+    this.pulse = mesh(this.group, new THREE.SphereGeometry(0.1, 16, 12), glow("#fef3c7"), 0, 0, 0);
+    this.tag = edge.label ? element("div", "stage-branch", overlay) : null;
+    if (this.tag) this.tag.textContent = edge.label;
+  }
+
+  update(edge) {
+    this.flows = edge.state === "active";
+    const [color, opacity] = PATHS[edge.state];
+    this.paint.color.set(color);
+    this.paint.opacity = opacity;
+    if (this.tag) this.tag.className = `stage-branch is-${edge.state}`;
+  }
+
+  step(time, calm) {
+    this.pulse.material.opacity = this.flows && !calm ? 1 : 0;
+    if (this.flows) this.pulse.position.copy(this.curve.getPoint((time * 0.8) % 1));
+  }
+}
+
+// 그래프 무대의 바닥. 그래프가 바뀌면 통째로 새로 만들고, 상태만 바뀌면 색과 글만 바꿉니다.
+class Ground {
+  constructor(floor, scene, overlay) {
+    this.group = new THREE.Group();
+    scene.add(this.group);
+    this.pads = floor.pads.map((pad) => new Pad(pad, this.group, overlay));
+    this.paths = floor.edges.map((edge) => new Path(edge, this.group, overlay));
+  }
+
+  update(floor) {
+    this.pads.forEach((pad, i) => pad.update(floor.pads[i]));
+    this.paths.forEach((path, i) => path.update(floor.edges[i]));
+    this.busy = this.pads.some((pad) => pad.running);
+  }
+
+  step(time, calm) {
+    for (const part of [...this.pads, ...this.paths]) part.step(time, calm);
+  }
+
+  dispose() {
+    dispose(this.group);
+    for (const part of [...this.pads, ...this.paths]) part.tag?.remove();
+  }
+}
+
 class Stage {
   constructor(root, canvas, overlay, foot, pick) {
     this.root = root;
@@ -297,7 +449,7 @@ class Stage {
     this.renderer.shadowMap.enabled = true;
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(BACKGROUND);
-    this.camera = new THREE.PerspectiveCamera(26, 1, 0.1, 300);
+    this.camera = new THREE.PerspectiveCamera(26, 1, 0.5, 300);
     this.scene.add(new THREE.HemisphereLight("#dbe4ff", "#1e293b", 1.5));
     this.sun = new THREE.DirectionalLight("#ffffff", 1.6);
     this.sun.castShadow = true;
@@ -309,7 +461,7 @@ class Stage {
 
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.enableDamping = true;
-    this.controls.enablePan = false;
+    this.controls.screenSpacePanning = false;
     this.controls.maxPolarAngle = Math.PI * 0.48;
     this.controls.addEventListener("change", () => this.wake());
 
@@ -359,6 +511,7 @@ class Stage {
     const speakers = view.actors.filter((a) => a.speaking).map((a) => a.key).join();
     if (speakers !== this.speakers) this.setLines(LINES);
     this.speakers = speakers;
+    this.lay(view.floor);
     const keys = new Set(view.actors.map((a) => a.key));
     for (const [key, figure] of this.figures) {
       if (!keys.has(key)) { figure.dispose(); this.figures.delete(key); }
@@ -370,16 +523,33 @@ class Stage {
         this.figures.set(actor.key, figure);
       }
       figure.update(actor, actor.key === view.selected);
+      figure.stand(view.floor?.pads.find((pad) => pad.x === actor.x && pad.z === actor.z));
     }
+    // 누가 서 있는 발판의 이름은 그 사람의 이름표에 있습니다.
+    this.ground?.pads.forEach((pad) => { pad.tag.hidden = view.actors.some((a) => a.x === pad.at.x && a.z === pad.at.z); });
     this.connect(view.links);
-    const seats = view.actors.map((a) => [a.key, a.x, a.z]).join();
-    if (seats !== this.seats) {
-      this.seats = seats;
+    // 발판 사이를 걷는 것만으로는 바닥과 카메라가 달라지지 않습니다.
+    const spots = [...new Set([...(view.floor?.pads || []), ...view.actors].map((s) => `${s.x},${s.z}`))].sort();
+    if (spots.join(" ") !== this.spots?.join(" ")) {
+      this.spots = spots;
       this.arrange();
     }
     // 글이 늘어난 말풍선을 다음 프레임까지 두면 그동안 옆 말풍선을 덮습니다.
     if (this.width) this.placeLabels();
     this.wake();
+  }
+
+  // 그래프 무대를 깔거나 걷습니다. 넓은 그래프는 다 보이게 물러나면 작아지므로, 다가가서 옮겨 볼 수 있게 합니다.
+  lay(floor) {
+    const shape = floor ? JSON.stringify([floor.pads.map((p) => [p.id, p.x, p.z]), floor.edges.map((e) => [e.id, e.from, e.to])]) : "";
+    if (shape !== this.shape) {
+      this.shape = shape;
+      this.ground?.dispose();
+      this.ground = floor ? new Ground(floor, this.scene, this.overlay) : null;
+      this.controls.enablePan = Boolean(floor);
+      this.moved = false;
+    }
+    this.ground?.update(floor);
   }
 
   // 줄인 줄 수는 말하는 사람이 바뀌거나 화면 크기가 바뀔 때까지 둡니다. 글이 늘 때마다 되돌리면 말풍선이 출렁입니다.
@@ -416,9 +586,9 @@ class Stage {
 
   // 자리가 바뀌면 바닥과 빛과 카메라를 맞춥니다.
   arrange() {
-    const homes = [...this.figures.values()].map((f) => f.home);
-    const reach = Math.max(2.5, ...homes.map((p) => Math.abs(p.x)));
-    const depth = Math.min(0, ...homes.map((p) => p.z));
+    this.homes = this.spots.map((spot) => new THREE.Vector3(+spot.split(",")[0], 0, +spot.split(",")[1]));
+    const depth = Math.min(0, ...this.homes.map((p) => p.z));
+    const reach = Math.max(2.5, -depth / 2, ...this.homes.map((p) => Math.abs(p.x)));
     this.center = new THREE.Vector3(0, 1.05, depth / 2);
     this.floor.scale.setScalar(reach + 2.2);
     this.floor.position.z = depth / 2;
@@ -451,7 +621,8 @@ class Stage {
     const box = board.getBoundingClientRect();
     const top = box.top - this.root.getBoundingClientRect().top;
     // 이름표 줄이 판 위에 놓일 만큼 더 비웁니다. 좁은 화면에서는 이름표가 여러 줄로 내려갑니다.
-    const tags = TAG_HEIGHT * (this.width < 700 ? 3.5 : 1.8);
+    // 그래프 무대의 이름표는 머리 위에 있어 발판이 들어갈 만큼이면 됩니다.
+    const tags = TAG_HEIGHT * (this.ground ? 0.6 : this.width < 700 ? 3.5 : 1.8);
     // 카메라는 화면 가운데를 봅니다. 한계가 가운데까지 올라오면 아무리 물러나도 발이 들어오지 않으므로 그 아래로 둡니다.
     return { half: (box.width + 120) / this.width, top: Math.min(-0.35, 1 - (2 * (top - tags)) / this.height) };
   }
@@ -464,24 +635,37 @@ class Stage {
     this.controls.enableDamping = false;
     this.controls.update();
     this.controls.enableDamping = true;
-    const points = [...this.figures.values()].flatMap(({ home: p }) => [
+    const points = this.homes.flatMap((p) => [
       new THREE.Vector3(p.x - 0.9, 0, p.z + 0.6), new THREE.Vector3(p.x + 0.9, 0, p.z + 0.6),
       new THREE.Vector3(p.x, HEAD_TOP, p.z),
     ]);
-    const direction = new THREE.Vector3(0, 0.3, 1).normalize();
+    points.push(...(this.ground?.paths || []).map((path) => path.curve.getPoint(0.5)));
+    // 그래프 무대는 앞줄이 뒷줄을 가리지 않고 바닥의 선이 보이도록 더 위에서 봅니다.
+    const direction = new THREE.Vector3(0, this.ground ? 0.55 : 0.3, 1).normalize();
     const board = this.covered();
+    this.camera.clearViewOffset();
     for (let distance = 6; distance < 200; distance *= 1.03) {
       this.camera.position.copy(this.center).addScaledVector(direction, distance);
       this.camera.lookAt(this.center);
       this.camera.updateMatrixWorld();
-      const inside = points.every((p) => {
-        const q = p.clone().project(this.camera);
-        return Math.abs(q.x) < 0.96 && q.y > Math.max(-0.8, Math.abs(q.x) < board.half ? board.top : -1) && q.y < 0.5;
-      });
-      if (inside) break;
+      const seen = points.map((p) => p.clone().project(this.camera));
+      if (this.ground ? this.raise(seen, board.top) : seen.every((q) => (
+        Math.abs(q.x) < 0.96 && q.y > Math.max(-0.8, Math.abs(q.x) < board.half ? board.top : -1) && q.y < 0.5
+      ))) break;
     }
     this.controls.target.copy(this.center);
     this.controls.update();
+  }
+
+  // 넓고 깊은 그래프가 작아지지 않게, 그림을 통째로 위아래로 옮겨 장부 판과 이름표 사이의 빈 곳에 맞춥니다. 들어가면 true.
+  raise(seen, floor) {
+    const ys = seen.map((q) => q.y);
+    const low = Math.max(-0.86, floor), high = 1 - (2 * HEADROOM) / this.height;
+    const bottom = Math.min(...ys), top = Math.max(...ys);
+    if (seen.some((q) => Math.abs(q.x) > 0.96) || top - bottom > Math.max(0.3, high - low)) return false;
+    const up = (low + high) / 2 - (bottom + top) / 2;
+    this.camera.setViewOffset(this.width, this.height, 0, (up * this.height) / 2, this.width, this.height);
+    return true;
   }
 
   wake() {
@@ -490,55 +674,70 @@ class Stage {
 
   tick(now) {
     this.controls.update();
-    const speaking = [...this.figures.values()].some((f) => f.speaking);
+    const busy = this.ground?.busy || [...this.figures.values()].some((f) => f.speaking);
     const calm = still();
-    if (!this.width || (now > this.awakeUntil && (calm || !speaking))) return;
+    if (!this.width || (now > this.awakeUntil && (calm || !busy))) return;
     if (now - this.last < FRAME_MS) return;
     const dt = Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
     for (const f of this.figures.values()) f.step(dt, now / 1000, calm);
     for (const [id, link] of this.links) if (!link.step(dt, now / 1000, calm)) this.unlink(id);
+    this.ground?.step(now / 1000, calm);
     this.renderer.render(this.scene, this.camera);
     this.placeLabels();
     this.frames = (this.frames || 0) + 1;
   }
 
-  // 이름표는 발밑에, 말풍선은 머리 위에 둡니다. 이름표끼리 겹치면 아래로 내리고, 말풍선이 다른 말풍선이나 옆 사람의
-  // 얼굴과 겹치면 위로 올리고, 위에 자리가 없으면 옆으로 옮기고, 그래도 없으면 말풍선의 줄 수를 줄입니다.
+  // 이름표는 발밑에(그래프 무대에서는 머리 위에), 말풍선은 머리 위에 둡니다. 이름표끼리 겹치면 바깥으로 밉니다.
+  // 말풍선이 다른 말풍선이나 옆 사람의 얼굴과 겹치면 위로 올리고, 위에 자리가 없으면 옆으로 옮기고, 그래도 없으면
+  // 말풍선의 줄 수를 줄입니다.
   placeLabels() {
     const project = (p) => {
       p.project(this.camera);
       return [((p.x + 1) / 2) * this.width, ((1 - p.y) / 2) * this.height];
     };
     const toScreen = (f, y, dz) => project(f.group.position.clone().add(new THREE.Vector3(0, y, dz)));
+    const put = (tag, x, y) => { tag.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`; };
     for (const link of this.links.values()) {
       const [x, y] = project(link.curve.getPoint(0.5));
       link.label.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px) translate(-50%, -50%)`;
     }
+    for (const pad of this.ground?.pads || []) put(pad.tag, ...project(pad.at.clone()));
+    for (const path of this.ground?.paths || []) {
+      if (path.tag) put(path.tag, ...project(path.curve.getPoint(0.45)));
+    }
+    const above = Boolean(this.ground);
     const taken = [];
     const talkers = [];
     const tags = [];
     for (const f of this.figures.values()) {
-      const w = f.tagWidth;
-      tags.push([f, clamp(toScreen(f, 0, 0)[0] - w / 2, 2, this.width - w - 2), toScreen(f, 0, 0.8)[1]]);
       const [headX, headTop] = toScreen(f, HEAD_TOP, 0);
       const chin = toScreen(f, HEAD_TOP - 0.6, 0)[1];
       const half = (chin - headTop) / 2;
       taken.push({ owner: f, left: headX - half, right: headX + half, top: headTop, bottom: chin });
-      // 손을 들고 있으면 말풍선을 손 위로 올립니다.
-      if (f.hasBubble) talkers.push([f, headX, f.raised > 0.02 ? toScreen(f, HEAD_TOP + 0.32 * f.raised, 0)[1] : headTop]);
+      // 손을 들고 있으면 말풍선(그래프 무대에서는 이름표도)을 손 위로 올립니다.
+      const over = f.raised > 0.02 ? toScreen(f, HEAD_TOP + 0.32 * f.raised, 0)[1] : headTop;
+      const left = clamp(headX - f.tagWidth / 2, 2, this.width - f.tagWidth - 2);
+      tags.push([f, left, above ? over - f.tagHeight - TAG_GAP : toScreen(f, 0, 0.8)[1]]);
+      if (f.hasBubble) talkers.push([f, headX, over]);
     }
-    tags.sort((a, b) => a[2] - b[2]);
+    // 앞사람의 이름표부터 놓습니다. 위로 미는 그래프 무대에서는 아래쪽이, 아래로 미는 반원에서는 위쪽이 먼저입니다.
+    tags.sort((a, b) => (above ? b[2] - a[2] : a[2] - b[2]));
     const lines = [];
     for (const [f, left, y] of tags) {
-      const right = left + f.tagWidth;
+      const right = left + f.tagWidth, height = above ? f.tagHeight + 2 : TAG_HEIGHT;
       let top = y;
       let hit;
-      while ((hit = lines.find((r) => left < r.right && right > r.left && top < r.bottom && top + TAG_HEIGHT > r.top))) {
-        top = hit.bottom;
+      while ((hit = lines.find((r) => left < r.right && right > r.left && top < r.bottom && top + height > r.top))) {
+        top = above ? hit.top - height : hit.bottom;
       }
-      lines.push({ left, right, top, bottom: top + TAG_HEIGHT });
-      f.tag.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
+      const box = { owner: f, left, right, top, bottom: top + height };
+      lines.push(box);
+      put(f.tag, left, top);
+      if (!above) continue;
+      taken.push(box);
+      const talker = talkers.find((t) => t[0] === f);
+      if (talker) talker[2] = top;
     }
     while (!this.placeBubbles(talkers, [...taken]) && this.lines > 1) this.setLines(this.lines - 1);
   }
@@ -578,6 +777,7 @@ class Stage {
   }
 
   dispose() {
+    this.ground?.dispose();
     this.renderer.setAnimationLoop(null);
     this.observer.disconnect();
     this.controls.dispose();
@@ -606,11 +806,14 @@ export default {
             </li>
           </ul>
         </section>
-        <p class="stage-hint">에이전트를 누르면 발언 전문이 열립니다 · 끌면 시점 회전, 빈 곳을 두 번 누르면 처음 시점</p>
+        <p class="stage-hint">에이전트를 누르면 발언 전문이 열립니다 · 끌면 시점 회전{{ graph ? panning : "" }}, 빈 곳을 두 번 누르면 처음 시점</p>
       </div>
     </div>`,
   props: { view: Object, fallback: String },
-  data: () => ({ failed: false, board: null }),
+  data: () => ({
+    failed: false, board: null, graph: false,
+    panning: window.matchMedia("(pointer: coarse)").matches ? ", 두 손가락으로 끌면 이동" : ", 오른쪽 버튼으로 끌면 이동",
+  }),
   mounted() {
     try {
       const { canvas, overlay, foot } = this.$refs;
@@ -628,6 +831,7 @@ export default {
   methods: {
     show(view) {
       this.board = view.board;
+      this.graph = Boolean(view.floor);
       this.stage?.show(view);
     },
   },

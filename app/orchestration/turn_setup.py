@@ -76,6 +76,9 @@ class TurnSetup:
             "sub_debates": self.sub_debates,
             "sub_debate_rounds": self.sub_debate_rounds,
             "graph_id": self.base_graph_id,
+            # 대화에는 마지막 턴의 그래프만 남으므로(`sessions.graph_snapshot`), 지난 턴을 다시 볼 때는 이것을 씁니다.
+            # 오케스트레이터가 그리는 그래프는 아직 없고, 그린 뒤 턴의 기록에 남습니다 (`turns.drawn_graph`).
+            "graph": self.graph_spec.dump() if self.graph_spec is not None else None,
             "project_instructions": self.project_instructions,
         }
 

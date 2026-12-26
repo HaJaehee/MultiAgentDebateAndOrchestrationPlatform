@@ -1229,7 +1229,8 @@ separate window, one entry per write tool call, so a person can watch where an a
 ### 1.10. 3D Stage ([app/ui/stage/page.py](file:///d:/MultiAgentDebateOrchestration/app/ui/stage/page.py)) (v2.3)
 
 `/stage/<session id>` draws a conversation as agents seated on a half circle facing the viewer; `/stage` lists recent
-conversations to pick from. It is one more read-only window on the shared skeleton of §1.8. No existing screen links to it.
+conversations to pick from. A graph debate is drawn on a floor shaped like its graph instead. It is one more read-only window on the
+shared skeleton of §1.8. No existing screen links to it.
 
 - **What is shown**: the speaker is lit and has a bubble with the last three lines of the speech; parallel speakers are
   lit together. A finished speech keeps a faint bubble until the next one starts, and a failed one is marked `실패`.
@@ -1243,8 +1244,18 @@ conversations to pick from. It is one more read-only window on the shared skelet
   It compares with the ledger at the start of the turn (`SessionRecords.ledger` → `LedgerSpan`), also after the turn has ended. After the
   first turn of a conversation continued from another one nothing is marked, because the inherited ledger is not kept.
 - **Seating** ([seats.py](file:///d:/MultiAgentDebateOrchestration/app/ui/stage/seats.py)): in an adversarial debate the proponents (left) and critics (right) face each other and name tags
-  carry the side; if one side is empty everyone faces the viewer, as the engine does not oppose them either. A graph debate seats agents
-  left to right in flow order from the start node, not at the editor's coordinates. Other strategies use card order.
+  carry the side; if one side is empty everyone faces the viewer, as the engine does not oppose them either. Other strategies use card order.
+- **Graph stage** ([floor.py](file:///d:/MultiAgentDebateOrchestration/app/ui/stage/floor.py)), for `graph_debate` and `adaptive_graph` once its graph is drawn: one pad per node.
+  - An agent walks to the pad of the node it runs and stays there until another node of its own runs. The orchestrator goes from start (plan) to
+    merge and gate, then to end (synthesis). Agents outside the graph stand in a row at the back.
+  - Pads and lines take their state from the same `GraphRunTracker` as the main screen's graph: running, done, failed, how often a node ran
+    (`2회차`), the gate's `예` / `아니오`. When a node runs again, only the line that led to it this time lights up (`_flow_state`).
+  - Pads keep the editor's order of columns and rows but are evenly spaced, because scaling the raw coordinates makes the people tiny on a widely
+    spread graph. Pads right behind each other are staggered. A line bends just enough to miss other pads; `curve` here and `floorCurve` in `stage.js` must stay the same formula.
+  - The camera looks from higher up, and the view can be moved (right-button drag, two fingers). Name tags sit above the heads with the node's name on a second line.
+  - Each turn is drawn with the graph it ran: `graph_debate` reads `turns.config.graph`, `adaptive_graph` the draft recorded in the feed
+    (`TurnRecords.latest_graph`). A `graph_debate` turn recorded before `config.graph` existed is shown on the half circle.
+  - An agent running two nodes at once lights both pads but stands on one of them.
 - **Full text**: clicking a figure, or its name tag (a real button, so the keyboard works too), opens a panel with that agent's
   speeches, live. The panel is the focus window's `CardTimeline` and `FocusFilter`; clicking the agent again closes it.
 - **Who is seated**: `SessionHeader.participants` (`participant_keys`, the same rule as the `N Agents` count), plus anyone
@@ -1275,8 +1286,9 @@ conversations to pick from. It is one more read-only window on the shared skelet
 - **Cost**: nothing is rendered while nobody speaks and nothing moves, and about 30 frames a second otherwise. With five agents at
   1400×800 a frame took 3.2 ms on an RTX 2070 SUPER and about 40 ms (16 frames a second) with software rendering.
   Without WebGL the page says so and links to the focus window. `prefers-reduced-motion` stops the movement.
-- **Not included**: the orchestrator stepping forward for the final synthesis, a stage laid out like the graph.
-- Tested in `tests/test_stage.py` and `tests/test_stage_replay.py`, which runs a scripted debate through the engine and compares scenes noted
+- **Not included**: the orchestrator stepping forward for the final synthesis on the half circle.
+- Tested in `tests/test_stage.py`, `tests/test_stage_floor.py` and `tests/test_stage_replay.py`, which runs a scripted debate through the engine and compares scenes noted
   live with the replay of the same moments. In Chrome 21 of 23 live scenes matched; one was a tool approval wait and one lasted 0.02 s. Drawing, clicks, the panel and label overlap were checked in Chrome with a scripted LLM
   (five and nine agents; sequential, parallel, adversarial and graph debates; 360 to 1600 px wide). The scripted LLM reported its tools,
-  consultations and approvals through the engine's own events; no real MCP tool or model was called.
+  consultations and approvals through the engine's own events; no real MCP tool or model was called. The graph stage was checked the same way
+  with a gate that says no and then yes, a 13-node graph, a drawn graph, a replay and 390 px, and its layout with 14 saved graphs.

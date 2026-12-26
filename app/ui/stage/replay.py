@@ -19,7 +19,9 @@ from app.agents.ask_user import is_ask_tool
 from app.agents.consultation import is_consultation_tool
 from app.common.timestamps import as_utc
 from app.orchestration import turns
+from app.orchestration.graphs.graph_run import OUTPUT_PORTS, GraphRunTracker
 from app.services.turn_recording import ToolRun, TurnRecording
+from app.ui.stage.floor import graph_progress
 from app.ui.stage.seats import Actor
 from app.ui.stage.state import Activity, StageState
 
@@ -122,6 +124,8 @@ class Replay:
         ]
         self._ledgers = [(self._since(at), text) for at, text in recording.ledgers]
         self._waits = self._plan_waits()
+        # 오케스트레이터가 그리는 그래프는 그린 뒤부터 보입니다.
+        self._graph_since = max((s.start for s in self._speeches if turns.kind_of(s.msg) == turns.KIND_GRAPH_DRAFT), default=0.0)
         self.total = max(0.0, self._since(recording.ended))
         self._axis = PlaybackAxis(self.total, self._busy())
         self.length = self._axis.length
@@ -227,7 +231,7 @@ class Replay:
         return [*self._recording.earlier, *(s.msg for s in self._speeches if s.start <= at)]
 
     def _state(self, at: float) -> StageState:
-        shown: List[Dict[str, Any]] = list(self._recording.earlier)
+        shown: List[Dict[str, Any]] = []
         live: Set[str] = set()
         for speech in self._speeches:
             if speech.start > at:
@@ -239,10 +243,21 @@ class Replay:
             shown.append(self._unfinished(speech, at))
         state = StageState()
         state.load(
-            self._agents.values(), self._recording.participants, shown, live, strategy=self._recording.strategy,
-            graph=self._recording.graph_spec, ledger=self._recording.ledger, ledger_before=self._recording.ledger_before,
+            self._agents.values(), self._recording.participants, [*self._recording.earlier, *shown], live,
+            strategy=self._recording.strategy, graph=self._graph(at, shown), ledger=self._recording.ledger,
+            ledger_before=self._recording.ledger_before,
         )
         return state
+
+    def _graph(self, at: float, shown: List[Dict[str, Any]]) -> Optional[GraphRunTracker]:
+        """그때까지의 그래프 실행. 기록의 `created_at` 은 노드가 실행된 단계의 시작 시각입니다."""
+        if self._recording.graph_spec is None or at < self._graph_since:
+            return None
+        running = [
+            s.msg["graph_node_id"] for s in self._speeches
+            if s.msg.get("graph_port") in OUTPUT_PORTS and self._since(s.msg["created_at"]) <= at < s.end
+        ]
+        return graph_progress(self._recording.graph_spec, shown, running)
 
     def _unfinished(self, speech: _Speech, at: float) -> Dict[str, Any]:
         """말하는 중인 발언. 실패는 끝나야 알 수 있고, 실패한 발언에 남은 글은 오류 안내라 보여 주지 않습니다."""

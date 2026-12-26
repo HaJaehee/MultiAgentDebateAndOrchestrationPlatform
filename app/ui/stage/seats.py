@@ -4,20 +4,19 @@
 
 * 디베이트: 제안자가 왼쪽, 비판자가 오른쪽에 앉아 서로를 봅니다. 한쪽 진영이 비면 엔진도 대립시키지 않으므로
   다른 전략처럼 앉습니다.
-* 그래프 토론: 그래프의 흐름 순서로 왼쪽부터 앉습니다.
 * 그 밖: 카드 순서로 앉습니다.
 
-오케스트레이터는 언제나 가운데입니다.
+오케스트레이터는 언제나 가운데입니다. 그래프로 진행하는 토론은 반원 대신 그래프 모양의 무대를 씁니다 (`floor.py`).
 """
 
 from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Iterable, List, Sequence, Tuple
 
 from app.common.names import ORCHESTRATOR_KEY
-from app.orchestration.strategies import AdversarialDebateStrategy, get_strategy
+from app.orchestration.strategies import AdversarialDebateStrategy
 from app.ui.components.roster.common import STANCE_LABELS
 
 # 옆 사람과의 거리와 반원의 최소 반지름 (장면의 길이 단위, 사람 키가 약 2).
@@ -51,21 +50,20 @@ class Seat:
     side: str = ""
 
 
-def arrange(actors: Sequence[Actor], strategy: str = "", graph: Optional[Mapping[str, Any]] = None) -> List[Seat]:
-    """왼쪽부터의 자리."""
+def arrange(actors: Sequence[Actor], strategy: str = "") -> List[Seat]:
+    """반원의 자리, 왼쪽부터."""
     by_key = {actor.key: actor for actor in actors}
     facing = is_facing_debate(actors, strategy)
-    if facing:
-        order = _debate_order(actors)
-    elif graph and get_strategy(strategy).uses_graph_file:
-        flow = {key: i for i, key in enumerate(flow_order(graph))}
-        order = seat_order(sorted(by_key, key=lambda k: flow.get(k, len(flow))))
-    else:
-        order = seat_order(list(by_key))
-    places = seat_positions(len(order))
-    ahead = max([2.5, *(abs(x) for x, _z in places)]) + 4
-    seats = [Seat(by_key[key], at, (round(at[0] * 0.35, 3), ahead)) for key, at in zip(order, places)]
+    order = _debate_order(actors) if facing else seat_order(list(by_key))
+    seats = facing_viewer(zip([by_key[key] for key in order], seat_positions(len(order))))
     return _face_each_other(seats) if facing else seats
+
+
+def facing_viewer(placed: Iterable[Tuple[Actor, Point]]) -> List[Seat]:
+    """모두 카메라 쪽을 봅니다. 옆에 있을수록 조금 안쪽으로 돌아섭니다."""
+    placed = list(placed)
+    ahead = max([2.5, *(abs(at[0]) for _actor, at in placed)]) + 4
+    return [Seat(actor, at, (round(at[0] * 0.35, 3), ahead)) for actor, at in placed]
 
 
 def is_facing_debate(actors: Sequence[Actor], strategy: str) -> bool:
@@ -97,20 +95,6 @@ def seat_positions(count: int) -> List[Point]:
             round(-radius * DEPTH_RATIO * math.cos(angle), 3),
         ))
     return seats
-
-
-def flow_order(graph: Mapping[str, Any]) -> List[str]:
-    """그래프에 놓인 에이전트를 시작 노드에서 가까운 순서로. 여러 노드를 맡은 에이전트는 처음 나오는 곳을 씁니다."""
-    nodes: Dict[str, Mapping[str, Any]] = {n["id"]: n for n in graph.get("nodes") or [] if n.get("id")}
-    following: Dict[str, List[str]] = {}
-    for edge in graph.get("edges") or []:
-        following.setdefault(edge["from"][0], []).append(edge["to"][0])
-    seen = [node_id for node_id, node in nodes.items() if node.get("type") == "start"]
-    for node_id in seen:  # 도는 동안 뒤에 붙는 노드까지 이어서 봅니다 (너비 우선).
-        seen.extend([n for n in dict.fromkeys(following.get(node_id, [])) if n in nodes and n not in seen])
-    # 시작에서 닿지 않는 노드도 빠뜨리지 않습니다.
-    seen.extend([node_id for node_id in nodes if node_id not in seen])
-    return list(dict.fromkeys(nodes[n]["agent"] for n in seen if nodes[n].get("agent")))
 
 
 def _debate_order(actors: Sequence[Actor]) -> List[str]:

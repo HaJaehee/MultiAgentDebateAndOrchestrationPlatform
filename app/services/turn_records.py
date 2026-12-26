@@ -19,7 +19,13 @@ from app.orchestration.turns import UnfinishedTurn, unfinished_turn
 from app.services.code_versions import CodeVersion
 from app.services.session_fork import ForkResult, fork_session, rate_turn
 from app.services.session_ops import TurnChanges, discard_turn, revert_turn_files, session_code_versions, turn_changes
-from app.services.turn_recording import ReplayTurn, TurnRecording, read_turn_recording, replayable_turns
+from app.services.turn_recording import (
+    ReplayTurn,
+    TurnRecording,
+    latest_turn_graph,
+    read_turn_recording,
+    replayable_turns,
+)
 from app.workdir.checkpoint import RevertResult
 
 
@@ -100,6 +106,11 @@ class TurnRecords:
         """끝난 턴 하나의 기록 (`turn_recording.read_turn_recording`). 다시 볼 수 없으면 None."""
         async with self._factory() as db:
             return await read_turn_recording(db, session_id, turn_id, pool)
+
+    async def latest_graph(self, session_id: str) -> Optional[Tuple[str, Dict[str, Any]]]:
+        """마지막 턴이 따라간 그래프: (턴 id, 그래프). 없으면 None (`turn_recording.latest_turn_graph`)."""
+        async with self._factory() as db:
+            return await latest_turn_graph(db, session_id)
 
     # ------------------------------------------------------------ 발언 고치기·코멘트
 
