@@ -159,9 +159,9 @@ class GraphRunTracker:
 
     # ------------------------------------------------------------ 읽기
 
-    def outputs(self) -> List[Tuple[str, int]]:
-        """노드가 낸 출력, 기록 순서대로 (노드 id, 단계). 스트리밍 중인 발언도 셉니다."""
-        return [(r["node"], r["step"]) for r in self._records.values() if r["port"]]
+    def outputs(self) -> List[Tuple[str, int, str]]:
+        """노드가 낸 출력, 기록 순서대로 (노드 id, 단계, 나간 포트). 스트리밍 중인 발언도 셉니다."""
+        return [(r["node"], r["step"], r["port"]) for r in self._records.values() if r["port"]]
 
     def view(self) -> Dict[str, Any]:
         """캔버스에 넘기는 그림 (`graph_canvas.js` 의 `setRun`).

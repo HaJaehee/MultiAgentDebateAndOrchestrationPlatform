@@ -6,6 +6,7 @@
 //
 // three.js 는 따로 싣지 않고 NiceGUI 의 `ui.scene` 묶음(nicegui-scene)을 씁니다. 폐쇄망에서도 받을 것이 없습니다.
 // 이름표와 말풍선은 캔버스 위에 얹은 HTML 입니다. 한글이 또렷하고, 이름표는 버튼이라 키보드로도 고를 수 있습니다.
+// 에이전트는 장난감 로봇이고, 모양과 동작을 모두 여기서 만듭니다. 따로 읽는 모델 파일은 없습니다.
 import { THREE, OrbitControls } from "nicegui-scene";
 
 const BACKGROUND = "#0b1220";
@@ -43,6 +44,20 @@ const PATHS = { idle: ["#64748b", 0.3], taken: ["#a5b4fc", 0.75], active: ["#fbb
 // 걷는 속도(초당 거리)와 걸리는 시간의 한계(초). 멀리 가더라도 말을 시작하고 곧 도착하게 합니다.
 const WALK_SPEED = 3;
 const WALK_TIME = [0.4, 1.2];
+
+// 로봇의 관절: 목의 높이, 어깨와 다리의 자리. 팔은 어깨에서 ARM 만큼 뻗습니다.
+const NECK = 1.06;
+const SHOULDER = [0.34, 0.93];
+const HIP = [0.16, 0.54];
+const ARM = 0.385;
+// 팔의 각도(라디안): 내려놓았을 때와 들었을 때. ARM_UP 은 짧은 팔의 손이 귀에 닿지 않는 가장 높은 각도라, 흔들 때는 그 아래로 내렸다 올립니다.
+const ARM_DOWN = 0.46;
+const ARM_UP = 2.42;
+// 사람을 기다릴 때 손을 흔드는 시간과, 판정한 뒤 끄덕이거나 젓는 시간(초). 흔든 손은 든 채로 멈춥니다.
+const WAVE_TIME = 2.4;
+const GESTURE_TIME = 1.5;
+// 눈을 깜박이는 간격과 감고 있는 시간(초).
+const BLINK = [4.3, 0.14];
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(Math.max(lo, hi), v));
 const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -113,13 +128,204 @@ const PROPS = {
   other: (g) => mesh(g, new THREE.OctahedronGeometry(0.25), solid("#c4b5fd"), 0, 0, 0),
 };
 
-// 에이전트 하나: 몸, 드는 손, 쓰는 도구, 바닥의 고리, 말할 때 켜지는 빛기둥, 이름표, 말풍선.
+// 모서리가 둥근 상자. 평평한 곳은 한 칸으로 두고 모서리만 잘게 나눕니다.
+function roundBox(width, height, depth, radius, corner = 3) {
+  const n = 2 * corner + 1;
+  const g = new THREE.BoxGeometry(1, 1, 1, n, n, n);
+  const { position, normal } = g.attributes;
+  const core = new THREE.Vector3(), out = new THREE.Vector3();
+  const bend = (t) => Math.sign(t) * Math.tan(((Math.abs(t) * n - 0.5) / corner) * (Math.PI / 4));
+  for (let i = 0; i < position.count; i++) {
+    out.fromBufferAttribute(position, i);
+    core.set(
+      Math.sign(out.x) * (width / 2 - radius), Math.sign(out.y) * (height / 2 - radius), Math.sign(out.z) * (depth / 2 - radius),
+    );
+    out.set(bend(out.x), bend(out.y), bend(out.z)).normalize();
+    normal.setXYZ(i, out.x, out.y, out.z);
+    core.addScaledVector(out, radius);
+    position.setXYZ(i, core.x, core.y, core.z);
+  }
+  return g;
+}
+
+const ball = (x, y = x, z = x) => new THREE.SphereGeometry(1, 18, 12).scale(x, y, z);
+const rod = (radius, length, sides = 20) => new THREE.CylinderGeometry(radius, radius, length, sides);
+
+// 모양들을 하나로 합칩니다. 따로 그리면 사람이 많을 때 그리기 호출이 수백 번이 됩니다. 색은 꼭짓점에 칠합니다.
+function fuse(pieces) {
+  const data = { position: [], normal: [], color: [] };
+  const index = [];
+  for (const [geometry, color = "#ffffff"] of pieces) {
+    const first = data.position.length / 3;
+    const { r, g, b } = new THREE.Color(color);
+    for (const i of geometry.index.array) index.push(first + i);
+    for (const name of ["position", "normal"]) for (const v of geometry.attributes[name].array) data[name].push(v);
+    for (let i = 0; i < geometry.attributes.position.count; i++) data.color.push(r, g, b);
+    geometry.dispose();
+  }
+  const fused = new THREE.BufferGeometry().setIndex(index);
+  for (const [name, values] of Object.entries(data)) fused.setAttribute(name, new THREE.Float32BufferAttribute(values, 3));
+  return fused;
+}
+
+const CREAM = "#fff3df", STEEL = "#9aa5b5", INK = "#161b26";
+
+// 로봇의 부위. 원점은 저마다의 관절입니다. skin 은 에이전트의 색을 입는 곳, trim 은 누구나 같은 색인 곳입니다.
+const PARTS = {
+  bodySkin: () => [[roundBox(0.62, 0.52, 0.44, 0.12).translate(0, 0.79, 0)]],
+  bodyTrim: () => [
+    [rod(0.13, 0.1).translate(0, 1.06, 0), STEEL],
+    [ball(0.095).translate(-SHOULDER[0], SHOULDER[1], 0), STEEL],
+    [ball(0.095).translate(SHOULDER[0], SHOULDER[1], 0), STEEL],
+    [rod(0.115, 0.03, 36).rotateX(Math.PI / 2).translate(0, 0.82, 0.225), CREAM],
+    [ball(0.06, 0.06, 0.03).translate(0, 0.82, 0.24), "#ff6b6b"],
+  ],
+  headSkin: () => [[roundBox(0.82, 0.64, 0.62, 0.17).translate(0, 1.4 - NECK, 0)]],
+  headTrim: () => [
+    [roundBox(0.64, 0.42, 0.08, 0.039).translate(0, 1.39 - NECK, 0.295), CREAM],
+    ...[-1, 1].flatMap((s) => [
+      [rod(0.1, 0.1, 6).rotateZ(Math.PI / 2).translate(s * 0.44, 1.4 - NECK, 0), CREAM],
+      [ball(0.042, 0.026, 0.012).translate(s * 0.235, 1.315 - NECK, 0.332), "#ff9e9e"],
+    ]),
+    [rod(0.022, 0.16, 12).translate(0, 1.79 - NECK, 0), STEEL],
+    [ball(0.075).translate(0, 1.89 - NECK, 0), "#ffcf4a"],
+  ],
+  eyes: () => [-1, 1].flatMap((s) => [
+    [ball(0.062, 0.075, 0.03).translate(s * 0.15, 0, 0), INK],
+    [new THREE.SphereGeometry(0.018, 10, 8).translate(s * 0.15 + 0.02, 0.03, 0.022), "#ffffff"],
+  ]),
+  smile: () => [[new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(
+    new THREE.Vector3(-0.055, 0.014, 0), new THREE.Vector3(0, -0.036, 0.006), new THREE.Vector3(0.055, 0.014, 0),
+  ), 10, 0.012, 6), INK]],
+  mouth: () => [[ball(0.052, 0.045, 0.014), INK]],
+  arm: () => [[new THREE.CapsuleGeometry(0.075, 0.18, 5, 16).translate(0, -0.165, 0), CREAM]],
+  hand: () => [[new THREE.TorusGeometry(0.085, 0.036, 10, 18, Math.PI * 1.5).rotateZ(-Math.PI / 4).translate(0, -ARM, 0)]],
+  legTrim: () => [[rod(0.085, 0.36).translate(0, -0.14, 0), CREAM]],
+  legSkin: () => [[roundBox(0.27, 0.24, 0.38, 0.09).translate(0, 0.13 - HIP[1], 0.03)]],
+};
+
+// 장난감처럼 반들거리는 재질. 주변이 비치는 효과는 그래픽 카드가 없으면 그리는 시간이 두 배가 되어 쓰지 않고, 대신 색을 밝힙니다.
+const SHEEN = 1.5;
+function gloss(look) {
+  return new THREE.MeshPhysicalMaterial({ roughness: 0.38, clearcoat: 1, clearcoatRoughness: 0.25, ...look });
+}
+
+// 로봇들이 함께 쓰는 것: 부위의 모양과, 누구나 같은 색인 재질.
+class Kit {
+  constructor() {
+    this.parts = Object.fromEntries(Object.entries(PARTS).map(([name, pieces]) => [name, fuse(pieces())]));
+    this.trim = gloss({ vertexColors: true, color: new THREE.Color().setScalar(SHEEN) });
+  }
+
+  dispose() {
+    Object.values(this.parts).forEach((g) => g.dispose());
+    this.trim.dispose();
+  }
+}
+
+// 자세를 이루는 값(라디안, 장면의 단위). 동작은 이 가운데 달라지는 것만 냅니다.
+const REST = { lift: 0, roll: 0, nod: 0, turn: 0, stride: 0, raise: ARM_DOWN, talk: 0 };
+// 동작마다 시작한 뒤 t 초에 취할 자세. live 는 토론이 움직이는 동안 1 입니다: 쉴 때는 가만히 섭니다.
+const MOTIONS = {
+  idle: (t, live) => ({ lift: 0.006 * live * Math.sin(t * 2), turn: 0.05 * live * Math.sin(t * 0.7) }),
+  talk: (t) => ({ lift: 0.02 * Math.abs(Math.sin(t * 3)), nod: 0.07 * Math.sin(t * 4.1), turn: 0.09 * Math.sin(t * 1.3), talk: Math.sin(t * 2.6) }),
+  walk: (t) => ({ lift: 0.05 * Math.abs(Math.sin(t * 13)), roll: 0.06 * Math.sin(t * 13), stride: 0.95 * Math.sin(t * 13) }),
+  wave: (t) => ({ raise: ARM_UP - (t < WAVE_TIME ? 0.3 * (1 - Math.cos(t * 9)) : 0), roll: 0.04 }),
+  yes: (t) => ({ nod: 0.42 * Math.max(0, Math.sin((t / GESTURE_TIME) * Math.PI * 4)) }),
+  no: (t) => ({ turn: 0.75 * Math.sin((t / GESTURE_TIME) * Math.PI * 4) }),
+};
+
+// 장난감 로봇 하나. 자세 사이는 부드럽게 이어 갑니다.
+class Robot {
+  constructor(kit, parent) {
+    this.skin = gloss({ color: DEFAULT_COLOR });
+    this.root = new THREE.Group();
+    parent.add(this.root);
+    const part = (group, name, material = kit.trim) => {
+      const m = mesh(group, kit.parts[name], material, 0, 0, 0);
+      m.castShadow = true;
+      m.raycast = noHit;
+      return m;
+    };
+    const joint = (x, y) => {
+      const group = new THREE.Group();
+      group.position.set(x, y, 0);
+      this.root.add(group);
+      return group;
+    };
+    part(this.root, "bodySkin", this.skin);
+    part(this.root, "bodyTrim");
+    this.head = joint(0, NECK);
+    part(this.head, "headSkin", this.skin);
+    part(this.head, "headTrim");
+    this.eyes = part(this.head, "eyes");
+    this.eyes.position.set(0, 1.42 - NECK, 0.335);
+    this.smile = part(this.head, "smile");
+    this.smile.position.set(0, 1.318 - NECK, 0.342);
+    this.mouth = part(this.head, "mouth");
+    this.mouth.position.set(0, 1.312 - NECK, 0.336);
+    [this.arms, this.legs] = [SHOULDER, HIP].map(([x, y]) => [-1, 1].map((side) => Object.assign(joint(side * x, y), { side })));
+    for (const arm of this.arms) {
+      part(arm, "arm");
+      part(arm, "hand", this.skin);
+    }
+    for (const leg of this.legs) {
+      part(leg, "legTrim");
+      part(leg, "legSkin", this.skin);
+    }
+    this.pose = { ...REST };
+    this.hand = -1;
+    this.open = 0;
+    this.time = 0;
+  }
+
+  // 동작의 처음부터 지난 시간이 정해진 길이를 넘었는지.
+  past(seconds) {
+    return this.time >= seconds;
+  }
+
+  // 움직임을 줄이는 설정(calm)에서는 동작 대신 자세만 바꿉니다: 든 손과 벌린 입.
+  step(dt, name, { calm, live, talking, blink, near }) {
+    if (name !== this.doing) this.time = 0;
+    // 옆을 보고 섰을 때 머리에 가리지 않게, 카메라에 가까운 쪽 손을 듭니다. 들고 있는 동안에는 바꾸지 않습니다.
+    if (name === "wave" && this.doing !== "wave") this.hand = near;
+    this.doing = name;
+    this.time += dt;
+    const want = { ...REST, ...(calm ? name === "wave" && MOTIONS.wave(WAVE_TIME) : MOTIONS[name](this.time, live ? 1 : 0)) };
+    const k = calm ? 1 : 1 - Math.exp(-dt * 16);
+    const { pose } = this;
+    for (const key of Object.keys(REST)) pose[key] += (want[key] - pose[key]) * k;
+
+    this.root.position.y = pose.lift;
+    this.root.rotation.z = pose.roll;
+    this.head.rotation.set(pose.nod, pose.turn, 0);
+    for (const arm of this.arms) {
+      const raise = arm.side === this.hand ? pose.raise : ARM_DOWN;
+      arm.rotation.set(-0.15 + arm.side * pose.stride * 0.6 - 0.35 * Math.max(0, arm.side * pose.talk), 0, arm.side * raise);
+    }
+    for (const leg of this.legs) leg.rotation.x = -leg.side * pose.stride * 0.6;
+
+    const t = this.time;
+    const open = !talking ? 0 : calm ? 0.7 : 0.55 + 0.45 * Math.sin(t * 15) * Math.sin(t * 6.1);
+    this.open += (open - this.open) * (calm ? 1 : 1 - Math.exp(-dt * 25));
+    this.mouth.visible = this.open > 0.12;
+    this.smile.visible = !this.mouth.visible;
+    this.mouth.scale.y = Math.max(0.12, this.open);
+    this.eyes.scale.y = blink ? 0.1 : 1;
+  }
+
+  dispose() {
+    this.root.removeFromParent();
+    this.skin.dispose();
+  }
+}
+
+// 에이전트 하나: 로봇, 쓰는 도구, 바닥의 고리, 말할 때 켜지는 빛기둥, 이름표, 말풍선.
 class Figure {
-  constructor(actor, scene, overlay, pick) {
+  constructor(actor, scene, overlay, kit, pick) {
     this.key = actor.key;
     this.lit = 0;
-    this.phase = Math.random() * Math.PI * 2;
-    this.raised = 0;
+    this.phase = Math.random() * BLINK[0];
     this.shift = 0;
     this.home = new THREE.Vector3(actor.x, 0, actor.z);
     this.look = new THREE.Vector3();
@@ -129,21 +335,12 @@ class Figure {
     this.group.userData.key = actor.key;
     this.group.rotation.y = this.heading(actor.look[0] - actor.x, actor.look[1] - actor.z);
     scene.add(this.group);
-    this.person = new THREE.Group();
-    this.group.add(this.person);
-    this.skin = solid(DEFAULT_COLOR);
-    mesh(this.person, new THREE.CapsuleGeometry(0.36, 0.72, 8, 24), this.skin, 0, 0.73, 0);
-    mesh(this.person, new THREE.SphereGeometry(0.27, 32, 24), solid("#f1f5f9"), 0, 1.61, 0);
-    mesh(this.person, new THREE.BoxGeometry(0.3, 0.09, 0.08), solid("#0f172a"), 0, 1.64, 0.23);
-    // 사람을 기다릴 때 드는 손. 어깨를 축으로 옆으로 돌려 올립니다.
-    this.arm = new THREE.Group();
-    this.arm.position.set(-0.33, 1.1, 0);
-    mesh(this.arm, new THREE.CapsuleGeometry(0.085, 0.8, 6, 12), this.skin, 0, 0.45, 0);
-    mesh(this.arm, new THREE.SphereGeometry(0.13, 20, 16), solid("#f1f5f9"), 0, 1, 0);
-    this.person.add(this.arm);
-    this.person.traverse((m) => { m.castShadow = true; });
+    this.robot = new Robot(kit, this.group);
+    this.skin = this.robot.skin;
+    // 클릭은 보이지 않는 상자가 받습니다. 손과 머리 사이의 틈을 눌러도 골라집니다.
+    mesh(this.group, new THREE.BoxGeometry(1.2, 1.95, 0.8), solid("#000000"), 0, 0.97, 0).visible = false;
     this.prop = new THREE.Group();
-    this.prop.position.set(0.72, 1.2, 0.3);
+    this.prop.position.set(0.78, 1.05, 0.7);
     this.group.add(this.prop);
 
     this.ring = mesh(this.group, new THREE.RingGeometry(0.55, 0.64, 48), glow(DEFAULT_COLOR), 0, 0.02, 0);
@@ -182,7 +379,7 @@ class Figure {
     this.look.set(actor.look[0], 0, actor.look[1]);
     if (this.home.x !== actor.x || this.home.z !== actor.z) this.leave(actor);
     this.hold(actor.tool);
-    this.skin.color.set(color);
+    this.skin.color.set(color).multiplyScalar(SHEEN);
     this.skin.emissive.set(color);
     this.ring.material.color.set(selected ? "#ffffff" : color);
 
@@ -205,6 +402,19 @@ class Figure {
     this.note.hidden = !actor.tool;
     this.note.textContent = actor.tool?.text || "";
     this.note.classList.toggle("is-running", Boolean(actor.tool?.running));
+  }
+
+  // 지금 할 동작. 판정한 뒤의 끄덕임은 걸어서 도착한 다음에 합니다.
+  motion() {
+    if (this.route) return "walk";
+    if (this.waiting) return "wave";
+    return this.gesture || (this.speaking ? "talk" : "idle");
+  }
+
+  // 동작이 끝나기 전에 그리기를 쉬지 않게 합니다.
+  get moving() {
+    const waving = this.waiting && !(this.robot.doing === "wave" && this.robot.past(WAVE_TIME));
+    return Boolean(this.route || this.gesture || waving);
   }
 
   // 서 있는 발판의 이름과 상태를 이름표 둘째 줄에 적습니다. 발판이 없으면 한 줄입니다.
@@ -265,26 +475,29 @@ class Figure {
     PROPS[kind](this.prop);
   }
 
-  step(dt, time, calm) {
+  step(dt, time, calm, live) {
     const k = calm ? 1 : 1 - Math.exp(-dt * 7);
     this.walk(dt, calm);
-    this.raised += ((this.waiting ? 1 : 0) - this.raised) * k;
-    this.arm.visible = this.raised > 0.02;
-    this.arm.rotation.z = Math.PI - (Math.PI - 0.18) * this.raised;
     this.prop.scale.setScalar(Math.max(0.001, this.prop.scale.x + (this.propSize - this.prop.scale.x) * k));
     this.prop.visible = this.prop.scale.x > 0.02;
     if (this.propTurns && !calm) this.prop.rotation.y = Math.sin(time * 2.2) * 0.7;
     this.lit += ((this.speaking ? 1 : 0) - this.lit) * k;
-    this.skin.emissiveIntensity = 0.35 * this.lit;
+    this.skin.emissiveIntensity = 0.18 * this.lit;
     this.ring.material.opacity = Math.max(0.3 + 0.7 * this.lit, this.selected ? 1 : 0);
     this.pool.material.opacity = 0.5 * this.lit;
     this.beam.material.opacity = 0.22 * this.lit;
     this.beam.visible = this.pool.visible = this.lit > 0.01;
-    const hop = this.route ? Math.abs(Math.sin(time * 9)) * 0.07 : Math.abs(Math.sin(time * 3 + this.phase)) * 0.05 * this.lit;
-    this.person.position.y = calm ? 0 : hop;
+    // 끄덕이다가 걷기 시작했으면 도착해서 되풀이하지 않습니다.
+    if (calm || (this.route && this.robot.doing === this.gesture)) this.gesture = "";
+    this.robot.step(dt, this.motion(), {
+      calm, live, talking: this.speaking && !this.waiting, near: Math.sin(this.group.rotation.y) < -0.5 ? 1 : -1,
+      blink: live && !calm && (time + this.phase) % BLINK[0] < BLINK[1],
+    });
+    if (this.gesture && this.robot.doing === this.gesture && this.robot.past(GESTURE_TIME)) this.gesture = "";
   }
 
   dispose() {
+    this.robot.dispose();
     dispose(this.group);
     this.tag.remove();
     this.bubble.remove();
@@ -459,6 +672,8 @@ class Stage {
     this.floor.rotation.x = -Math.PI / 2;
     this.floor.receiveShadow = true;
 
+    this.kit = new Kit();
+
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.enableDamping = true;
     this.controls.screenSpacePanning = false;
@@ -519,7 +734,7 @@ class Stage {
     for (const actor of view.actors) {
       let figure = this.figures.get(actor.key);
       if (!figure) {
-        figure = new Figure(actor, this.scene, this.overlay, this.pick);
+        figure = new Figure(actor, this.scene, this.overlay, this.kit, this.pick);
         this.figures.set(actor.key, figure);
       }
       figure.update(actor, actor.key === view.selected);
@@ -527,6 +742,13 @@ class Stage {
     }
     // 누가 서 있는 발판의 이름은 그 사람의 이름표에 있습니다.
     this.ground?.pads.forEach((pad) => { pad.tag.hidden = view.actors.some((a) => a.x === pad.at.x && a.z === pad.at.z); });
+    // 새 판정이 나오면 판정한 사람이 끄덕이거나 젓습니다. 화면을 열었을 때 이미 나와 있던 판정에는 하지 않습니다.
+    const verdict = view.floor?.verdict;
+    if (verdict && verdict.step > this.judged) {
+      const judge = this.figures.get(verdict.by);
+      if (judge) judge.gesture = verdict.port === "yes" ? "yes" : "no";
+    }
+    this.judged = verdict ? verdict.step : 0;
     this.connect(view.links);
     // 발판 사이를 걷는 것만으로는 바닥과 카메라가 달라지지 않습니다.
     const spots = [...new Set([...(view.floor?.pads || []), ...view.actors].map((s) => `${s.x},${s.z}`))].sort();
@@ -674,13 +896,15 @@ class Stage {
 
   tick(now) {
     this.controls.update();
-    const busy = this.ground?.busy || [...this.figures.values()].some((f) => f.speaking);
+    const busy = this.ground?.busy || [...this.figures.values()].some((f) => f.speaking || f.moving);
     const calm = still();
-    if (!this.width || (now > this.awakeUntil && (calm || !busy))) return;
+    // 움직임이 끝난 뒤에도 잠시 더 그립니다. 바로 쉬면 자세가 돌아오는 도중에 멈춥니다.
+    if (busy && !calm) this.wake();
+    if (!this.width || now > this.awakeUntil) return;
     if (now - this.last < FRAME_MS) return;
     const dt = Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
-    for (const f of this.figures.values()) f.step(dt, now / 1000, calm);
+    for (const f of this.figures.values()) f.step(dt, now / 1000, calm, busy);
     for (const [id, link] of this.links) if (!link.step(dt, now / 1000, calm)) this.unlink(id);
     this.ground?.step(now / 1000, calm);
     this.renderer.render(this.scene, this.camera);
@@ -712,14 +936,12 @@ class Stage {
     const tags = [];
     for (const f of this.figures.values()) {
       const [headX, headTop] = toScreen(f, HEAD_TOP, 0);
-      const chin = toScreen(f, HEAD_TOP - 0.6, 0)[1];
-      const half = (chin - headTop) / 2;
+      const chin = toScreen(f, NECK, 0)[1];
+      const half = (chin - headTop) * 0.55;
       taken.push({ owner: f, left: headX - half, right: headX + half, top: headTop, bottom: chin });
-      // 손을 들고 있으면 말풍선(그래프 무대에서는 이름표도)을 손 위로 올립니다.
-      const over = f.raised > 0.02 ? toScreen(f, HEAD_TOP + 0.32 * f.raised, 0)[1] : headTop;
       const left = clamp(headX - f.tagWidth / 2, 2, this.width - f.tagWidth - 2);
-      tags.push([f, left, above ? over - f.tagHeight - TAG_GAP : toScreen(f, 0, 0.8)[1]]);
-      if (f.hasBubble) talkers.push([f, headX, over]);
+      tags.push([f, left, above ? headTop - f.tagHeight - TAG_GAP : toScreen(f, 0, 0.8)[1]]);
+      if (f.hasBubble) talkers.push([f, headX, headTop]);
     }
     // 앞사람의 이름표부터 놓습니다. 위로 미는 그래프 무대에서는 아래쪽이, 아래로 미는 반원에서는 위쪽이 먼저입니다.
     tags.sort((a, b) => (above ? b[2] - a[2] : a[2] - b[2]));
@@ -783,6 +1005,7 @@ class Stage {
     this.controls.dispose();
     this.links.forEach((link) => link.dispose());
     this.figures.forEach((f) => f.dispose());
+    this.kit.dispose();
     this.renderer.dispose();
   }
 }

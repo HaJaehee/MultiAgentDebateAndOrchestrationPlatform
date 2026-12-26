@@ -78,13 +78,14 @@ class GraphFloor:
                 }
                 for edge in self._edges
             ],
+            "verdict": self._verdict(progress),
         }
 
     # ------------------------------------------------------------ 누가 어디에 서나
 
     def _standing(self, key: str, progress: GraphRunTracker, run: Mapping[str, Any]) -> Optional[GraphNode]:
         """이 에이전트가 설 발판. 그래프에서 맡은 노드가 없으면 None."""
-        done = [node_id for node_id, _step in reversed(progress.outputs())]
+        done = [node_id for node_id, _step, _port in reversed(progress.outputs())]
         recent = [self.nodes[node_id] for node_id in [*progress.running, *done] if node_id in self.nodes]
         if key != ORCHESTRATOR_KEY:
             return next((node for node in [*recent, *self._flow] if node.agent == key), None)
@@ -117,6 +118,12 @@ class GraphFloor:
             "note": _pad_note(node, now),
         }
 
+    def _verdict(self, progress: GraphRunTracker) -> Optional[Dict[str, Any]]:
+        """가장 최근의 판정 {누가, 몇 단계에서, yes/no}. 판정한 사람이 고개를 끄덕이거나 젓는 데 씁니다."""
+        gates = [(step, port) for node_id, step, port in progress.outputs()
+                 if node_id in self.nodes and self.nodes[node_id].type == "gate"]
+        return {"by": ORCHESTRATOR_KEY, "step": gates[-1][0], "port": gates[-1][1]} if gates else None
+
     @staticmethod
     def _flow_state(edge: GraphEdge, progress: GraphRunTracker, run: Mapping[str, Any]) -> str:
         """선의 상태. 되돌아온 노드가 다시 실행될 때는 이번에 흘러든 선만 켭니다 — 지난번 뒤로 출력을 낸 노드에서 온 선입니다."""
@@ -124,8 +131,8 @@ class GraphFloor:
         if state != "active":
             return state
         source, target = edge.source[0], edge.target[0]
-        before = max((s for node_id, s in progress.outputs() if node_id == target and s < progress.step), default=0)
-        latest = max((s for node_id, s in progress.outputs() if node_id == source), default=0)
+        before = max((s for node_id, s, _port in progress.outputs() if node_id == target and s < progress.step), default=0)
+        latest = max((s for node_id, s, _port in progress.outputs() if node_id == source), default=0)
         return "active" if latest >= before else "taken"
 
     def _bend_edges(self, backward: Collection[str]) -> Dict[str, float]:

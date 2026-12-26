@@ -1240,7 +1240,7 @@ screens have no such button, because they do not pass `FeedActions.on_open_stage
   bubble's last line names it (`실행 중 · 파일 읽기`). When it ends the line keeps its label, argument and result until the speech ends.
 - **Links**: a peer consultation is a thick line with light running from asker to answerer. An agent outside the debate takes a
   seat only while it is being consulted. `[S14]` in the visible part of a live bubble draws a thin line to whoever gave that speech.
-- **Waiting for a person**: the agent raises a hand and its name tag says what for (`도구 승인 대기`, `답변 대기`, …). Answers are given on the main screen.
+- **Waiting for a person**: the agent waves, then keeps the hand up, and its name tag says what for (`도구 승인 대기`, `답변 대기`, …). Answers are given on the main screen.
 - **Ledger board**: open issues with those opened or closed in this turn marked, and counts of decided and rejected items; at most four rows.
   It compares with the ledger at the start of the turn (`SessionRecords.ledger` → `LedgerSpan`), also after the turn has ended. After the
   first turn of a conversation continued from another one nothing is marked, because the inherited ledger is not kept.
@@ -1257,6 +1257,13 @@ screens have no such button, because they do not pass `FeedActions.on_open_stage
   - Each turn is drawn with the graph it ran: `graph_debate` reads `turns.config.graph`, `adaptive_graph` the draft recorded in the feed
     (`TurnRecords.latest_graph`). A `graph_debate` turn recorded before `config.graph` existed is shown on the half circle.
   - An agent running two nodes at once lights both pads but stands on one of them.
+- **Characters**: a toy robot in the agent's colour, shape and motions made entirely in `stage.js` (`PARTS`, `MOTIONS`, `Robot`); there is no model file.
+  - It walks between pads, moves its mouth and head while speaking, waves and then keeps the hand up while waiting for a person, and after a gate's
+    verdict the orchestrator nods or shakes its head. The hand nearer the camera is raised, so the head does not hide it. The arm keeps its length and goes as high as it can without touching the ear. Eyes blink only while something is going on.
+  - The face never changes with what is said, because no record says what an agent feels.
+  - Parts are merged per joint and shared by all robots, so one robot is 15 draw calls and about 4,000 triangles. Reflections of the surroundings
+    (an environment map) looked slightly glossier but took a frame from 72 to 149 ms without a GPU, and twelve robots crashed the tab, so there are none.
+  - Clicks are caught by an invisible box, so the gap between hand and head counts too.
 - **Full text**: clicking a figure, or its name tag (a real button, so the keyboard works too), opens a panel with that agent's
   speeches, live. The panel is the focus window's `CardTimeline` and `FocusFilter`; clicking the agent again closes it.
 - **Who is seated**: `SessionHeader.participants` (`participant_keys`, the same rule as the `N Agents` count), plus anyone
@@ -1284,10 +1291,10 @@ screens have no such button, because they do not pass `FeedActions.on_open_stage
 - **three.js** comes from the bundle NiceGUI ships for `ui.scene` (`nicegui-scene`). Nothing is installed or
   downloaded, but the bundle follows NiceGUI's version; `tests/test_stage.py` fails if its location or exports change.
 - **Crowding**: a bubble that would cover another bubble or a face moves up, then sideways, then all bubbles shrink to two lines and to one.
-- **Cost**: nothing is rendered while nobody speaks and nothing moves, and about 30 frames a second otherwise. With five agents at
-  1400×800 a frame took 3.2 ms on an RTX 2070 SUPER and about 40 ms (16 frames a second) with software rendering.
+- **Cost**: nothing is rendered while nobody speaks and nothing moves, and about 30 frames a second otherwise. With software rendering
+  (no GPU) at 1400×850 a frame took 55 ms with five robots and 67 ms with twelve (18 and 15 frames a second).
   Without WebGL the page says so and links to the focus window. `prefers-reduced-motion` stops the movement.
-- **Not included**: the orchestrator stepping forward for the final synthesis on the half circle.
+- **Not included**: the orchestrator stepping forward for the final synthesis on the half circle, a different model per agent.
 - Tested in `tests/test_stage.py`, `tests/test_stage_floor.py` and `tests/test_stage_replay.py`, which runs a scripted debate through the engine and compares scenes noted
   live with the replay of the same moments. In Chrome 21 of 23 live scenes matched; one was a tool approval wait and one lasted 0.02 s. Drawing, clicks, the panel and label overlap were checked in Chrome with a scripted LLM
   (five and nine agents; sequential, parallel, adversarial and graph debates; 360 to 1600 px wide). The scripted LLM reported its tools,

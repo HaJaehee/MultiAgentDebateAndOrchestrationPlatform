@@ -142,6 +142,15 @@ def test_the_orchestrator_walks_from_merge_to_gate_to_the_end():
     assert _show(example(), passed, speaking={"orchestrator"})[1]["end"]["state"] == "running"
 
 
+def test_the_latest_verdict_is_told_to_the_browser():
+    def verdict(*gates):
+        return _show(example(), [_said("gate", port, round_number=step, mid=f"g{step}") for step, port in gates])[2]["verdict"]
+
+    assert verdict() is None
+    assert verdict((4, "no")) == {"by": "orchestrator", "step": 4, "port": "no"}
+    assert verdict((4, "no"), (7, "yes")) == {"by": "orchestrator", "step": 7, "port": "yes"}
+
+
 def test_only_the_edge_that_was_followed_lights_up_when_a_node_runs_again():
     def into_impl(records, running) -> Dict[str, str]:
         floor = _show(example(), records, running)[2]
@@ -217,7 +226,7 @@ def test_the_scene_follows_the_run_and_keeps_it_until_the_records_are_read():
 
 def test_the_tracker_lists_outputs_in_the_order_they_were_recorded():
     tracker = GraphRunTracker.from_history(example(), [_said("design"), _said("impl"), _said("sec", None), _said("design", mid="x")])
-    assert tracker.outputs() == [("design", 1), ("impl", 1), ("design", 1)], "방문 상한 안내는 출력이 아닙니다"
+    assert tracker.outputs() == [("design", 1, "out"), ("impl", 1, "out"), ("design", 1, "out")], "방문 상한 안내는 출력이 아닙니다"
 
 
 # ---------------------------------------------------------------- 기록
