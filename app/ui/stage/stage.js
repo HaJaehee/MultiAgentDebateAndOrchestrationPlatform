@@ -36,6 +36,10 @@ const LINKS = {
   consult: { color: "#38bdf8", radius: 0.035, height: 1.3 },
   cite: { color: "#94a3b8", radius: 0.016, height: 0.85 },
 };
+// 자문과 인용의 표시(`자문`, `S14`)를 놓아 보는 자리. 선의 가운데(0.5)부터 양쪽 끝으로 번갈아 보고, 선 위에 빈 곳이
+// 없으면 위아래로 이만큼(px)씩 떨어져서 다시 봅니다.
+const LINK_SPOTS = [0.5, ...Array.from({ length: 10 }, (_, i) => 0.04 * (i + 1)).flatMap((d) => [0.5 - d, 0.5 + d])];
+const LINK_SHIFTS = [0, -14, 14, -28, 28, -42, 42, -56, 56];
 
 // 그래프 무대: 발판의 크기, 상태마다의 테두리 색과 선의 색. 실행 중인 것만 빛과 같은 색을 씁니다.
 const PAD = 0.8;
@@ -62,6 +66,11 @@ const BLINK = [4.3, 0.14];
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(Math.max(lo, hi), v));
 const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const noHit = () => {};
+// (x, y) 를 가운데에 둔 글상자가 차지하는 자리(px). 둘레를 2px 비웁니다.
+function around(x, y, { offsetWidth, offsetHeight }) {
+  const w = offsetWidth / 2 + 2, h = offsetHeight / 2 + 2;
+  return { x, y, left: x - w, right: x + w, top: y - h, bottom: y + h };
+}
 
 function mesh(parent, geometry, material, x, y, z) {
   const m = new THREE.Mesh(geometry, material);
@@ -519,6 +528,8 @@ class Link {
     this.pulse.visible = this.flows = link.kind === "consult";
     this.group.traverse((o) => { o.raycast = noHit; });
     this.label = element("div", `stage-link is-${link.kind}`, overlay);
+    // 비켜 갈 자리가 없을 때 이름표나 말풍선의 위가 아니라 뒤에 놓이게 합니다.
+    overlay.prepend(this.label);
     this.ends = [new THREE.Vector3(NaN), new THREE.Vector3(NaN)];
     this.bend();
   }
@@ -914,7 +925,7 @@ class Stage {
 
   // 이름표는 발밑에(그래프 무대에서는 머리 위에), 말풍선은 머리 위에 둡니다. 이름표끼리 겹치면 바깥으로 밉니다.
   // 말풍선이 다른 말풍선이나 옆 사람의 얼굴과 겹치면 위로 올리고, 위에 자리가 없으면 옆으로 옮기고, 그래도 없으면
-  // 말풍선의 줄 수를 줄입니다.
+  // 말풍선의 줄 수를 줄입니다. 자문과 인용의 표시는 마지막에, 남은 자리에 놓습니다.
   placeLabels() {
     const project = (p) => {
       p.project(this.camera);
@@ -922,14 +933,14 @@ class Stage {
     };
     const toScreen = (f, y, dz) => project(f.group.position.clone().add(new THREE.Vector3(0, y, dz)));
     const put = (tag, x, y) => { tag.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`; };
-    for (const link of this.links.values()) {
-      const [x, y] = project(link.curve.getPoint(0.5));
-      link.label.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px) translate(-50%, -50%)`;
-    }
-    for (const pad of this.ground?.pads || []) put(pad.tag, ...project(pad.at.clone()));
-    for (const path of this.ground?.paths || []) {
-      if (path.tag) put(path.tag, ...project(path.curve.getPoint(0.45)));
-    }
+    const pinned = [];
+    const pin = (tag, at) => {
+      const [x, y] = project(at);
+      put(tag, x, y);
+      if (this.links.size) pinned.push(around(x, y, tag));
+    };
+    for (const pad of this.ground?.pads || []) pin(pad.tag, pad.at.clone());
+    for (const path of this.ground?.paths || []) if (path.tag) pin(path.tag, path.curve.getPoint(0.45));
     const above = Boolean(this.ground);
     const taken = [];
     const talkers = [];
@@ -961,7 +972,32 @@ class Stage {
       const talker = talkers.find((t) => t[0] === f);
       if (talker) talker[2] = top;
     }
-    while (!this.placeBubbles(talkers, [...taken]) && this.lines > 1) this.setLines(this.lines - 1);
+    let filled = [...taken];
+    while (!this.placeBubbles(talkers, filled) && this.lines > 1) {
+      this.setLines(this.lines - 1);
+      filled = [...taken];
+    }
+    if (this.links.size) this.placeLinks(project, [...filled, ...lines, ...pinned]);
+  }
+
+  // 자문과 인용의 표시를 선을 따라 옮겨 이름표, 말풍선, 얼굴, 장부 판, 다른 표시를 피합니다. 근처에도 빈 곳이 없으면
+  // 가운데에 둡니다.
+  placeLinks(project, taken) {
+    const board = this.foot.querySelector(".stage-board")?.getBoundingClientRect();
+    const root = this.root.getBoundingClientRect();
+    if (board) taken.push({ left: board.left - root.left, right: board.right - root.left, top: board.top - root.top, bottom: board.bottom - root.top });
+    const free = (b) => b.left >= 0 && b.right <= this.width && b.top >= 0 && b.bottom <= this.height
+      && !taken.some((r) => b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top);
+    for (const { curve, label, wanted } of this.links.values()) {
+      // 사라지는 중인 표시는 그 자리에서 사라집니다. 새 표시의 자리를 막지 않습니다.
+      if (!wanted) continue;
+      const line = LINK_SPOTS.map((t) => project(curve.getPoint(t)));
+      let spot;
+      for (const dy of LINK_SHIFTS) if (!spot) spot = line.map(([x, y]) => around(x, y + dy, label)).find(free);
+      spot ||= around(...line[0], label);
+      taken.push(spot);
+      label.style.transform = `translate(${Math.round(spot.x)}px, ${Math.round(spot.y)}px) translate(-50%, -50%)`;
+    }
   }
 
   // 말하는 사람의 말풍선이 모두 자리를 찾았으면 true.
