@@ -28,6 +28,9 @@ logger = logging.getLogger(__name__)
 # 무한히 쌓이지는 않게 합니다. 넘치면 그 화면은 스냅샷으로 다시 맞춥니다.
 MAX_QUEUED_EVENTS = 2000
 
+# 자문의 시작과 끝을 잇는 값.
+_CONSULTATION_ID = ("caller_key", "target_key", "depth")
+
 Reducer = Callable[["TurnRun", Event], None]
 _REDUCERS: Dict[str, Reducer] = {}
 
@@ -58,6 +61,7 @@ class WaitingRequest:
     kind: str
     agent_name: str = ""
     tool_name: str = ""
+    agent_key: str = ""
 
 
 class WaitingCards:
@@ -141,6 +145,7 @@ def _waiting(kind: str, card: Dict[str, Any]) -> WaitingRequest:
         kind=kind,
         agent_name=str(card.get("agent_name") or ""),
         tool_name=str(card.get("tool_name") or "") if kind == "tool" else "",
+        agent_key=str(card.get("agent_key") or ""),
     )
 
 
@@ -188,6 +193,9 @@ class TurnRun:
         # 지금 실행 중인 도구 (발언 id → `TOOL_STARTED` 의 내용). 한 발언의 도구는 하나씩 차례로 실행되므로 발언마다 많아야
         # 하나입니다. 도구가 끝나거나, 발언이 확정되거나, 턴이 끝나면 걷습니다 — 취소된 발언은 앞의 둘을 보내지 않습니다.
         self.running_tools: Dict[str, Dict[str, Any]] = {}
+        # 지금 진행 중인 동료 자문 (`PEER_CONSULTATION_STARTED` 의 내용, 시작한 순서). 취소된 자문은 끝을 보내지 않으므로,
+        # 물은 에이전트의 발언이 확정되거나 턴이 끝날 때도 걷습니다.
+        self.consultations: List[Dict[str, Any]] = []
         self.artifacts: List[Dict[str, Any]] = []
 
         self.task: Optional[asyncio.Task] = None
@@ -442,6 +450,25 @@ class TurnRun:
             msg = self.messages[idx]
             msg["tool_calls"] = list(msg.get("tool_calls") or []) + [dict(call)]
 
+    @_reduces(EventType.PEER_CONSULTATION_STARTED)
+    def _on_consultation_started(self, event: Event) -> None:
+        self.consultations.append(_payload(event))
+
+    @_reduces(EventType.PEER_CONSULTATION_FINISHED)
+    def _on_consultation_finished(self, event: Event) -> None:
+        ended = tuple(event.get(name) for name in _CONSULTATION_ID)
+        for index, open_one in enumerate(self.consultations):
+            if tuple(open_one.get(name) for name in _CONSULTATION_ID) == ended:
+                del self.consultations[index]
+                return
+
+    def _drop_consultations(self, caller: str, depth: int = 1) -> None:
+        """`caller` 가 물은 자문과, 답하던 에이전트가 그 안에서 다시 물은 자문을 걷습니다."""
+        asked = [c for c in self.consultations if c.get("caller_key") == caller and c.get("depth") == depth]
+        self.consultations = [c for c in self.consultations if c not in asked]
+        for consultation in asked:
+            self._drop_consultations(consultation.get("target_key", ""), depth + 1)
+
     @_reduces(EventType.LLM_FALLBACK)
     def _on_llm_fallback(self, event: Event) -> None:
         # 흘러나오는 발언을 전역 기본 모델이 대신 쓰고 있습니다 (ADR-030). 도중에 붙는 화면도 알게 합니다.
@@ -457,6 +484,7 @@ class TurnRun:
             self._upsert(msg)
             self.streaming_ids.discard(msg_id)
             self.running_tools.pop(msg_id, None)
+            self._drop_consultations(msg.get("sender_key", ""))
 
     @_reduces(EventType.STOP_REQUESTED)
     def _on_stop_requested(self, event: Event) -> None:
@@ -713,6 +741,7 @@ class TurnRun:
         self.busy = False
         self.streaming_ids.clear()
         self.running_tools.clear()
+        self.consultations.clear()
         self.waiting.clear()
         failed = event.get("failed_agents") or []
         fallback = event.get("fallback_agents") or []
@@ -776,6 +805,7 @@ class TurnRun:
             "messages": [dict(m) for m in self.messages],
             "streaming_ids": set(self.streaming_ids),
             "running_tools": [dict(t) for t in self.running_tools.values()],
+            "consultations": [dict(c) for c in self.consultations],
             "artifacts": [dict(a) for a in self.artifacts],
             "stop_requested": self.control.stop_requested,
             "pending_notes": len(self.control.pending_notes),

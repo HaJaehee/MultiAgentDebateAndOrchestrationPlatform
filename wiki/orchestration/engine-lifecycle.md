@@ -122,8 +122,9 @@ string and goes out as JSON unchanged). Senders and receivers never spell an eve
 | `message_added` | `message` dictionary | Finalizes or appends color-coded message bubble to feed. |
 | `speech_revised` | `message_id`, `agent_name`, `ok`, `restored` | A single-speech run has a result: a new version, a failed attempt or a restored version. Toast ([Retrying One Speech](speech-revisions.md)). |
 | `speech_comments_delivered` | `ids`, `message_id`, `agent_name` | Inline comments went out with this speech; their lines on the cards change to `전달됨` ([Retrying One Speech §6](speech-revisions.md#6-inline-comments)). |
-| `tool_started` | `agent_key`, `agent_name`, `message_id`, `tool_name` | A tool passed the security check and is about to run. No screen draws it yet. A denied call and a call without a readable name never run, so they send only `tool_executed`; a cancelled speech may send only `tool_started`. A speech runs its tools one at a time, so at most one is open per `message_id`. Text chunks are batched every 0.1 s and may arrive after it: a chunk does not mean the tool ended. A consulted peer's tools are not reported, as with `tool_executed`. |
+| `tool_started` | `agent_key`, `agent_name`, `message_id`, `tool_name` | A tool passed the security check and is about to run. Drawn by the 3D stage ([UI Components §1.10](../ui/components.md)). A denied call and a call without a readable name never run, so they send only `tool_executed`; a cancelled speech may send only `tool_started`. A speech runs its tools one at a time, so at most one is open per `message_id`. Text chunks are batched every 0.1 s and may arrive after it: a chunk does not mean the tool ended. A consulted peer's tools are not reported, as with `tool_executed`. |
 | `tool_executed` | `agent_key`, `agent_name`, `message_id`, `tool_call` | Appends a collapsible accordion item showing input & output to the speech card while it streams; a write's `tool_call.file_change` carries its diff ([UI Components §1.9](../ui/components.md#19-changes-window-appuichangespagepy-v23-adr-066)). |
+| `peer_consultation_started` / `peer_consultation_finished` | `caller_key`, `caller_name`, `target_key`, `target_name`, `depth`; `question` at the start, `status` at the end | One agent asks another during its speech. A cancelled consultation may send no end, so the run also drops it, with any nested in it, when the caller's speech ends. |
 | `mermaid_repair_started` | `agent_name`, `broken`, `total`, `attempt`, `max_attempts` | Progress banner: a diagram failed the syntax check and is being redrawn. |
 | `mermaid_repair_finished` | `agent_name`, `resolved`, `attempts`, `remaining` | Positive toast when fixed; warning toast naming how many diagrams still fail. |
 | `artifacts_synthesized` | `artifacts` list (this turn only) | Appended to the Artifact Viewer's tabs (`add_artifacts`); earlier turns' tabs stay. |
@@ -157,7 +158,7 @@ one browser client, and that had two consequences:
 
 | | Purpose |
 | :--- | :--- |
-| **Canonical snapshot** | Every message emitted this turn, with live-updated content, plus `streaming_ids`, `running_tools` (the `tool_started` payloads still open), current artifacts, and the busy label. A page attaching mid-debate renders this. |
+| **Canonical snapshot** | Every message emitted this turn, with live-updated content, plus `streaming_ids`, `running_tools` (the `tool_started` payloads still open), `consultations` (those still open), current artifacts, and the busy label. A page attaching mid-debate renders this. |
 | **Subscriber queues** | One bounded `asyncio.Queue` per attached page. A page that goes away just loses its queue. A page that cannot keep up is dropped, not the run. |
 
 The runner never touches NiceGUI. The task is created with `asyncio.create_task`, which

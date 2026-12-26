@@ -207,6 +207,7 @@ class DebateRunner:
             run.busy = False
             run.streaming_ids.clear()
             run.running_tools.clear()
+            run.consultations.clear()
             run.waiting.clear_plan()
             if run.parked:
                 run.status_text = str(run.error or "")

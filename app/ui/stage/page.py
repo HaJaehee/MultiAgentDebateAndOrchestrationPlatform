@@ -1,7 +1,8 @@
 """3D 토론장 — `/stage` (대화 목록)와 `/stage/{session_id}` (대화 하나).
 
-에이전트들이 반원으로 앉아 토론하는 모습을 보여 주는 읽기 전용 화면입니다. 누가 말하고 있는지는 빛과 말풍선으로
-보이고, 에이전트를 누르면 옆에 그 에이전트의 발언 전문이 열립니다. 메시지 입력·정지·승인은 메인 화면에서만 합니다.
+에이전트들이 반원으로 앉아 토론하는 모습을 보여 주는 읽기 전용 화면입니다. 누가 말하고, 어떤 도구를 쓰고, 누구에게
+묻거나 누구를 인용하고, 사람의 답을 기다리는지가 보입니다. 에이전트를 누르면 옆에 그 에이전트의 발언 전문이 열립니다.
+메시지 입력·정지·승인은 메인 화면에서만 합니다.
 
 * 진행 중인 실행에 붙고 다음 턴을 알아채는 골격은 다른 곁창과 같은 `LiveSessionWindow` 입니다.
 * 장면은 `StageState` 가 만들고 `StageCanvas` 가 그립니다. 이벤트마다 보내지 않고 `STREAM_RENDER_INTERVAL` 마다
@@ -23,6 +24,7 @@ from app.common.routes import STAGE_PAGE, focus_url, stage_url
 from app.orchestration.graphs.graph_run import node_labels
 from app.orchestration.run.turn_run import TurnRun
 from app.services.headless import list_sessions
+from app.services.session_records import LedgerSpan
 from app.ui.components.chat_feed.cards import CardTimeline
 from app.ui.components.chat_feed.common import STREAM_RENDER_INTERVAL
 from app.ui.focus.filter import FocusFilter
@@ -35,7 +37,8 @@ from app.ui.side_window import (
     not_found_notice,
 )
 from app.ui.stage.canvas import StageCanvas
-from app.ui.stage.state import Actor, StageState
+from app.ui.stage.seats import Actor
+from app.ui.stage.state import Activity, StageState
 from app.ui.theme import FAVICON_SVG
 
 TITLE = "3D 토론장"
@@ -98,6 +101,10 @@ class StagePage(LiveSessionWindow):
         self.agents: List[Agent] = []
         self.participants: List[str] = []
         self.session_title = ""
+        self.strategy = ""
+        self.ledger = LedgerSpan()
+        # 진행 중인 턴. 도구·자문·대기·장부는 그릴 때마다 여기서 읽습니다.
+        self.run: Optional[TurnRun] = None
         # 발언 전문을 열어 둔 에이전트. 비어 있으면 패널을 닫습니다.
         self.selected = ""
         self.focus = FocusFilter([], with_requests=False)
@@ -175,6 +182,8 @@ class StagePage(LiveSessionWindow):
         self.session_title = head.title
         self.agents = head.agents
         self.participants = head.participants
+        self.strategy = head.strategy
+        self.ledger = await self.sessions.ledger(self.session_id)
         self._graph_spec = head.graph_spec
         self.timeline.set_agent_styles(head.agents)
         return True
@@ -187,11 +196,12 @@ class StagePage(LiveSessionWindow):
         await super().load()
 
     async def render(self, messages: List[Dict[str, Any]], streaming: Set[str], run: Optional[TurnRun]) -> None:
-        agents = {a.key: a for a in self.agents}
-        cast = [
-            Actor(key, agents[key].name, agents[key].badge_color) for key in self.participants if key in agents
-        ]
-        self.state.load(cast, messages, streaming)
+        self.run = run
+        self.state.load(
+            [Actor(a.key, a.name, a.badge_color, a.debate_stance) for a in self.agents], self.participants,
+            messages, streaming, strategy=self.strategy, graph=self._graph_spec, ledger=self.ledger.saved,
+            ledger_before=self.ledger.saved if run is not None else self.ledger.before_last_turn,
+        )
         self._render_panel(messages, streaming)
         self.paint()
 
@@ -233,7 +243,7 @@ class StagePage(LiveSessionWindow):
         if self.canvas is None or self.canvas.is_deleted:
             return
         self.timeline.flush_streams()
-        view = self.state.view(self.selected)
+        view = self.state.view(self.selected, Activity.of(self.run))
         if view != self._shown:
             self._shown = view
             self.canvas.show(view)

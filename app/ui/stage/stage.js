@@ -21,6 +21,16 @@ const CLICK_SLOP = 5;
 const GAP = 8;
 // 이름표 한 줄의 높이(px, 사이 간격 포함).
 const TAG_HEIGHT = 28;
+// 말풍선에 보이는 줄 수. 여럿이 함께 말해 자리가 모자라면 한 줄까지 줄입니다.
+const LINES = 3;
+// 위로 올릴 자리가 없는 말풍선을 옆으로 옮겨 보는 거리(px). 가까운 곳부터 봅니다.
+const SHIFTS = [0, -70, 70, -140, 140, -210, 210, -280, 280];
+
+// 자문은 굵은 선, 인용은 가는 선. 같은 두 사람을 잇더라도 겹치지 않게 높이를 달리합니다.
+const LINKS = {
+  consult: { color: "#38bdf8", radius: 0.035, height: 1.3 },
+  cite: { color: "#94a3b8", radius: 0.016, height: 0.85 },
+};
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(Math.max(lo, hi), v));
 const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -50,13 +60,46 @@ function shade(geometry, brightness) {
   return geometry;
 }
 
-// 에이전트 하나: 몸, 바닥의 고리, 말할 때 켜지는 빛기둥, 이름표, 말풍선.
+function dispose(object) {
+  object.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } });
+  object.removeFromParent();
+}
+
+function element(tag, className, parent) {
+  const e = document.createElement(tag);
+  if (className) e.className = className;
+  parent?.append(e);
+  return e;
+}
+
+// 쓰고 있는 도구를 나타내는 물체 (`state.py` 의 `tool_kind`).
+const PROPS = {
+  file: (g) => {
+    mesh(g, new THREE.BoxGeometry(0.36, 0.46, 0.03), solid("#f8fafc"), 0, 0, 0);
+    for (const y of [0.12, 0.02, -0.08]) mesh(g, new THREE.BoxGeometry(0.24, 0.025, 0.04), solid("#64748b"), 0, y, 0);
+  },
+  run: (g) => {
+    mesh(g, new THREE.BoxGeometry(0.54, 0.4, 0.05), solid("#334155"), 0, 0, 0);
+    mesh(g, new THREE.BoxGeometry(0.46, 0.32, 0.06), solid("#020617"), 0, 0, 0);
+    mesh(g, new THREE.BoxGeometry(0.2, 0.035, 0.07), new THREE.MeshBasicMaterial({ color: "#4ade80" }), -0.09, 0.07, 0);
+  },
+  web: (g) => {
+    mesh(g, new THREE.SphereGeometry(0.24, 14, 10), new THREE.MeshBasicMaterial({ color: "#38bdf8", wireframe: true }), 0, 0, 0);
+    mesh(g, new THREE.SphereGeometry(0.21, 20, 14), solid("#0c4a6e"), 0, 0, 0);
+  },
+  other: (g) => mesh(g, new THREE.OctahedronGeometry(0.25), solid("#c4b5fd"), 0, 0, 0),
+};
+
+// 에이전트 하나: 몸, 드는 손, 쓰는 도구, 바닥의 고리, 말할 때 켜지는 빛기둥, 이름표, 말풍선.
 class Figure {
   constructor(actor, scene, overlay, pick) {
     this.key = actor.key;
     this.lit = 0;
     this.phase = Math.random() * Math.PI * 2;
+    this.raised = 0;
+    this.shift = 0;
     this.home = new THREE.Vector3(actor.x, 0, actor.z);
+    this.look = new THREE.Vector3();
 
     this.group = new THREE.Group();
     this.group.position.copy(this.home);
@@ -68,7 +111,16 @@ class Figure {
     mesh(this.person, new THREE.CapsuleGeometry(0.36, 0.72, 8, 24), this.skin, 0, 0.73, 0);
     mesh(this.person, new THREE.SphereGeometry(0.27, 32, 24), solid("#f1f5f9"), 0, 1.61, 0);
     mesh(this.person, new THREE.BoxGeometry(0.3, 0.09, 0.08), solid("#0f172a"), 0, 1.64, 0.23);
-    this.person.children.forEach((m) => { m.castShadow = true; });
+    // 사람을 기다릴 때 드는 손. 어깨를 축으로 옆으로 돌려 올립니다.
+    this.arm = new THREE.Group();
+    this.arm.position.set(-0.33, 1.1, 0);
+    mesh(this.arm, new THREE.CapsuleGeometry(0.085, 0.8, 6, 12), this.skin, 0, 0.45, 0);
+    mesh(this.arm, new THREE.SphereGeometry(0.13, 20, 16), solid("#f1f5f9"), 0, 1, 0);
+    this.person.add(this.arm);
+    this.person.traverse((m) => { m.castShadow = true; });
+    this.prop = new THREE.Group();
+    this.prop.position.set(0.72, 1.2, 0.3);
+    this.group.add(this.prop);
 
     this.ring = mesh(this.group, new THREE.RingGeometry(0.55, 0.64, 48), glow(DEFAULT_COLOR), 0, 0.02, 0);
     const light = { vertexColors: true, blending: THREE.AdditiveBlending };
@@ -82,29 +134,38 @@ class Figure {
     );
     this.ring.raycast = this.pool.raycast = this.beam.raycast = noHit;
 
-    this.tag = document.createElement("button");
+    this.tag = element("button", "stage-tag", overlay);
     this.tag.type = "button";
-    this.tag.className = "stage-tag";
     this.tag.addEventListener("click", () => pick(this.key));
-    this.bubble = document.createElement("div");
-    this.bubble.className = "stage-bubble";
-    this.bubble.append(document.createElement("b"), document.createElement("div"));
-    this.bubble.lastChild.className = "stage-bubble-text";
-    this.bubble.lastChild.append(document.createElement("span"));
-    overlay.append(this.tag, this.bubble);
+    this.name = element("span", "", this.tag);
+    this.side = element("em", "", this.tag);
+    this.wait = element("em", "is-waiting", this.tag);
+    this.bubble = element("div", "stage-bubble", overlay);
+    this.title = element("b", "", this.bubble);
+    this.text = element("div", "stage-bubble-text", this.bubble);
+    this.words = element("span", "", this.text);
+    this.note = element("small", "", this.bubble);
     this.update(actor, false);
   }
 
   update(actor, selected) {
     const color = actor.color || DEFAULT_COLOR;
+    if (actor.speaking && !this.speaking) this.shift = 0;
     this.speaking = actor.speaking;
     this.selected = selected;
+    this.waiting = Boolean(actor.waiting);
     this.home.set(actor.x, 0, actor.z);
+    this.look.set(actor.look[0], 0, actor.look[1]);
+    this.hold(actor.tool);
     this.skin.color.set(color);
     this.skin.emissive.set(color);
     this.ring.material.color.set(selected ? "#ffffff" : color);
 
-    this.tag.textContent = actor.name;
+    this.name.textContent = actor.name;
+    this.side.textContent = actor.side;
+    this.side.hidden = !actor.side;
+    this.wait.textContent = actor.waiting;
+    this.wait.hidden = !actor.waiting;
     this.tag.style.setProperty("--actor", color);
     this.tag.setAttribute("aria-pressed", String(selected));
     this.tag.title = `${actor.name}의 발언 전문 보기`;
@@ -114,19 +175,44 @@ class Figure {
     this.bubble.style.setProperty("--actor", color);
     this.bubble.classList.toggle("is-live", actor.speaking);
     this.bubble.classList.toggle("is-failed", actor.failed);
-    this.bubble.firstChild.textContent = actor.failed ? `${actor.name} · 실패` : actor.name;
-    this.bubble.lastChild.firstChild.textContent = actor.text || "…";
-    const text = this.bubble.lastChild;
-    text.classList.toggle("is-cut", text.firstChild.offsetHeight > text.clientHeight);
-    // 배치할 때마다 재면 브라우저가 매 프레임 레이아웃을 다시 계산하므로, 글이 바뀔 때만 잽니다.
+    this.title.textContent = actor.failed ? `${actor.name} · 실패` : actor.name;
+    this.words.textContent = actor.text || "…";
+    this.note.hidden = !actor.tool;
+    this.note.textContent = actor.tool?.text || "";
+    this.note.classList.toggle("is-running", Boolean(actor.tool?.running));
+    this.measure();
+  }
+
+  // 배치할 때마다 재면 브라우저가 매 프레임 레이아웃을 다시 계산하므로, 글이나 줄 수가 바뀔 때만 잽니다.
+  measure() {
+    this.text.classList.toggle("is-cut", this.words.offsetHeight > this.text.clientHeight);
     this.tagWidth = this.tag.offsetWidth;
     this.bubbleWidth = this.bubble.offsetWidth;
     this.bubbleHeight = this.bubble.offsetHeight;
   }
 
+  // 도구 물체를 바꿉니다. 끝난 도구는 발언이 끝날 때까지 작게 남깁니다.
+  hold(tool) {
+    const kind = tool?.kind || "";
+    this.propSize = !kind ? 0 : tool.running ? 1 : 0.65;
+    this.propTurns = Boolean(tool?.running);
+    if (!kind || kind === this.propKind) return;
+    this.propKind = kind;
+    [...this.prop.children].forEach(dispose);
+    this.prop.scale.setScalar(0.001);
+    PROPS[kind](this.prop);
+  }
+
   step(dt, time, calm) {
     const k = calm ? 1 : 1 - Math.exp(-dt * 7);
     this.group.position.lerp(this.home, k);
+    this.group.lookAt(this.look);
+    this.raised += ((this.waiting ? 1 : 0) - this.raised) * k;
+    this.arm.visible = this.raised > 0.02;
+    this.arm.rotation.z = Math.PI - (Math.PI - 0.18) * this.raised;
+    this.prop.scale.setScalar(Math.max(0.001, this.prop.scale.x + (this.propSize - this.prop.scale.x) * k));
+    this.prop.visible = this.prop.scale.x > 0.02;
+    if (this.propTurns && !calm) this.prop.rotation.y = Math.sin(time * 2.2) * 0.7;
     this.lit += ((this.speaking ? 1 : 0) - this.lit) * k;
     this.skin.emissiveIntensity = 0.35 * this.lit;
     this.ring.material.opacity = Math.max(0.3 + 0.7 * this.lit, this.selected ? 1 : 0);
@@ -137,19 +223,72 @@ class Figure {
   }
 
   dispose() {
-    this.group.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } });
-    this.group.removeFromParent();
+    dispose(this.group);
     this.tag.remove();
     this.bubble.remove();
   }
 }
 
+// 두 사람을 잇는 선: 자문(묻는 쪽에서 답하는 쪽으로 빛이 흐릅니다)과 인용.
+class Link {
+  constructor(link, from, to, scene, overlay) {
+    this.from = from;
+    this.to = to;
+    this.wanted = true;
+    this.shown = 0;
+    this.style = LINKS[link.kind];
+    this.group = new THREE.Group();
+    scene.add(this.group);
+    this.line = mesh(this.group, new THREE.BufferGeometry(), glow(this.style.color), 0, 0, 0);
+    this.pulse = mesh(this.group, new THREE.SphereGeometry(0.09, 16, 12), glow("#e0f2fe"), 0, 0, 0);
+    this.pulse.visible = this.flows = link.kind === "consult";
+    this.group.traverse((o) => { o.raycast = noHit; });
+    this.label = element("div", `stage-link is-${link.kind}`, overlay);
+    this.ends = [new THREE.Vector3(NaN), new THREE.Vector3(NaN)];
+    this.bend();
+  }
+
+  // 다른 사람을 가리지 않도록 반원의 빈 안쪽으로 휘어 지나갑니다.
+  bend() {
+    const [a, b] = [this.from, this.to].map((f) => f.group.position);
+    if (this.ends[0].equals(a) && this.ends[1].equals(b)) return;
+    this.ends[0].copy(a);
+    this.ends[1].copy(b);
+    // 몸 앞에서 시작해 몸 앞에서 끝납니다. 가운데에서 이으면 옆 사람과의 짧은 선이 몸에 묻힙니다.
+    const [start, end] = [a, b].map((p) => new THREE.Vector3(p.x, this.style.height, p.z + 0.42));
+    const middle = start.clone().lerp(end, 0.5);
+    middle.x *= 0.6;
+    middle.z += 0.9 + start.distanceTo(end) * 0.18;
+    this.curve = new THREE.QuadraticBezierCurve3(start, middle, end);
+    this.line.geometry.dispose();
+    this.line.geometry = new THREE.TubeGeometry(this.curve, 40, this.style.radius, 8);
+  }
+
+  // 다 사라졌으면 false 를 돌려줍니다.
+  step(dt, time, calm) {
+    this.shown += ((this.wanted ? 1 : 0) - this.shown) * (calm ? 1 : 1 - Math.exp(-dt * 6));
+    this.bend();
+    this.line.material.opacity = 0.85 * this.shown;
+    this.pulse.material.opacity = calm ? 0 : this.shown;
+    if (this.flows) this.pulse.position.copy(this.curve.getPoint((time * 0.7) % 1));
+    this.label.style.opacity = this.shown;
+    return this.wanted || this.shown > 0.02;
+  }
+
+  dispose() {
+    dispose(this.group);
+    this.label.remove();
+  }
+}
+
 class Stage {
-  constructor(root, canvas, overlay, pick) {
+  constructor(root, canvas, overlay, foot, pick) {
     this.root = root;
     this.overlay = overlay;
+    this.foot = foot;
     this.pick = pick;
     this.figures = new Map();
+    this.links = new Map();
     this.moved = false;
     this.last = 0;
 
@@ -178,6 +317,8 @@ class Stage {
     canvas.addEventListener("webglcontextrestored", () => this.wake());
     this.observer = new ResizeObserver(() => this.resize());
     this.observer.observe(root);
+    // 장부 판이 생기거나 사라지면 사람들이 가려지지 않게 다시 맞춥니다.
+    this.observer.observe(foot);
     this.renderer.setAnimationLoop((now) => this.tick(now));
   }
 
@@ -215,7 +356,9 @@ class Stage {
   }
 
   show(view) {
-    const seats = [...this.figures.keys()].join();
+    const speakers = view.actors.filter((a) => a.speaking).map((a) => a.key).join();
+    if (speakers !== this.speakers) this.setLines(LINES);
+    this.speakers = speakers;
     const keys = new Set(view.actors.map((a) => a.key));
     for (const [key, figure] of this.figures) {
       if (!keys.has(key)) { figure.dispose(); this.figures.delete(key); }
@@ -228,11 +371,50 @@ class Stage {
       }
       figure.update(actor, actor.key === view.selected);
     }
-    if ([...this.figures.keys()].join() !== seats) this.arrange();
+    this.connect(view.links);
+    const seats = view.actors.map((a) => [a.key, a.x, a.z]).join();
+    if (seats !== this.seats) {
+      this.seats = seats;
+      this.arrange();
+    }
+    // 글이 늘어난 말풍선을 다음 프레임까지 두면 그동안 옆 말풍선을 덮습니다.
+    if (this.width) this.placeLabels();
     this.wake();
   }
 
-  // 사람 수가 바뀌면 바닥과 빛을 맞추고, 모두 카메라 앞쪽을 보게 합니다.
+  // 줄인 줄 수는 말하는 사람이 바뀌거나 화면 크기가 바뀔 때까지 둡니다. 글이 늘 때마다 되돌리면 말풍선이 출렁입니다.
+  setLines(lines) {
+    if (lines === this.lines) return;
+    this.lines = lines;
+    this.overlay.style.setProperty("--lines", lines);
+    this.figures.forEach((f) => f.measure());
+  }
+
+  connect(links) {
+    this.links.forEach((link) => { link.wanted = false; });
+    for (const item of links) {
+      const id = `${item.kind}:${item.from}:${item.to}`;
+      const from = this.figures.get(item.from), to = this.figures.get(item.to);
+      let link = this.links.get(id);
+      if (!link) {
+        link = new Link(item, from, to, this.scene, this.overlay);
+        this.links.set(id, link);
+      }
+      link.wanted = true;
+      link.label.textContent = item.label;
+    }
+    // 자리를 떠난 사람과 이어진 선은 서서히 지울 끝점이 없습니다.
+    for (const [id, link] of this.links) {
+      if (this.figures.get(link.from.key) !== link.from || this.figures.get(link.to.key) !== link.to) this.unlink(id);
+    }
+  }
+
+  unlink(id) {
+    this.links.get(id).dispose();
+    this.links.delete(id);
+  }
+
+  // 자리가 바뀌면 바닥과 빛과 카메라를 맞춥니다.
   arrange() {
     const homes = [...this.figures.values()].map((f) => f.home);
     const reach = Math.max(2.5, ...homes.map((p) => Math.abs(p.x)));
@@ -246,7 +428,6 @@ class Stage {
     cam.left = cam.bottom = -reach - 2;
     cam.right = cam.top = reach + 2;
     cam.updateProjectionMatrix();
-    for (const f of this.figures.values()) f.group.lookAt(f.home.x * 0.35, 0, reach + 4);
     this.frame();
   }
 
@@ -259,7 +440,20 @@ class Stage {
     this.renderer.setSize(w, h);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    this.setLines(LINES);
     this.frame();
+  }
+
+  // 장부 판이 가리는 범위 (화면 좌표 -1~1): 가운데에서 좌우로 얼마까지, 아래에서 어디까지.
+  covered() {
+    const board = this.foot.querySelector(".stage-board");
+    if (!board) return { half: 0, top: -1 };
+    const box = board.getBoundingClientRect();
+    const top = box.top - this.root.getBoundingClientRect().top;
+    // 이름표 줄이 판 위에 놓일 만큼 더 비웁니다. 좁은 화면에서는 이름표가 여러 줄로 내려갑니다.
+    const tags = TAG_HEIGHT * (this.width < 700 ? 3.5 : 1.8);
+    // 카메라는 화면 가운데를 봅니다. 한계가 가운데까지 올라오면 아무리 물러나도 발이 들어오지 않으므로 그 아래로 둡니다.
+    return { half: (box.width + 120) / this.width, top: Math.min(-0.35, 1 - (2 * (top - tags)) / this.height) };
   }
 
   // 모두가 화면에 들어올 때까지 카메라를 물립니다. 위쪽은 말풍선 자리로 비워 둡니다. 사용자가 시점을 옮겼으면 그대로 둡니다.
@@ -275,13 +469,14 @@ class Stage {
       new THREE.Vector3(p.x, HEAD_TOP, p.z),
     ]);
     const direction = new THREE.Vector3(0, 0.3, 1).normalize();
+    const board = this.covered();
     for (let distance = 6; distance < 200; distance *= 1.03) {
       this.camera.position.copy(this.center).addScaledVector(direction, distance);
       this.camera.lookAt(this.center);
       this.camera.updateMatrixWorld();
       const inside = points.every((p) => {
         const q = p.clone().project(this.camera);
-        return Math.abs(q.x) < 0.96 && q.y > -0.8 && q.y < 0.5;
+        return Math.abs(q.x) < 0.96 && q.y > Math.max(-0.8, Math.abs(q.x) < board.half ? board.top : -1) && q.y < 0.5;
       });
       if (inside) break;
     }
@@ -302,21 +497,24 @@ class Stage {
     const dt = Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
     for (const f of this.figures.values()) f.step(dt, now / 1000, calm);
+    for (const [id, link] of this.links) if (!link.step(dt, now / 1000, calm)) this.unlink(id);
     this.renderer.render(this.scene, this.camera);
     this.placeLabels();
     this.frames = (this.frames || 0) + 1;
   }
 
   // 이름표는 발밑에, 말풍선은 머리 위에 둡니다. 이름표끼리 겹치면 아래로 내리고, 말풍선이 다른 말풍선이나 옆 사람의
-  // 얼굴과 겹치면 위로 올립니다.
+  // 얼굴과 겹치면 위로 올리고, 위에 자리가 없으면 옆으로 옮기고, 그래도 없으면 말풍선의 줄 수를 줄입니다.
   placeLabels() {
-    const toScreen = (f, y, dz) => {
-      const p = f.group.position.clone();
-      p.y = y;
-      p.z += dz;
+    const project = (p) => {
       p.project(this.camera);
       return [((p.x + 1) / 2) * this.width, ((1 - p.y) / 2) * this.height];
     };
+    const toScreen = (f, y, dz) => project(f.group.position.clone().add(new THREE.Vector3(0, y, dz)));
+    for (const link of this.links.values()) {
+      const [x, y] = project(link.curve.getPoint(0.5));
+      link.label.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px) translate(-50%, -50%)`;
+    }
     const taken = [];
     const talkers = [];
     const tags = [];
@@ -327,7 +525,8 @@ class Stage {
       const chin = toScreen(f, HEAD_TOP - 0.6, 0)[1];
       const half = (chin - headTop) / 2;
       taken.push({ owner: f, left: headX - half, right: headX + half, top: headTop, bottom: chin });
-      if (f.hasBubble) talkers.push([f, headX, headTop]);
+      // 손을 들고 있으면 말풍선을 손 위로 올립니다.
+      if (f.hasBubble) talkers.push([f, headX, f.raised > 0.02 ? toScreen(f, HEAD_TOP + 0.32 * f.raised, 0)[1] : headTop]);
     }
     tags.sort((a, b) => a[2] - b[2]);
     const lines = [];
@@ -341,30 +540,48 @@ class Stage {
       lines.push({ left, right, top, bottom: top + TAG_HEIGHT });
       f.tag.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
     }
+    while (!this.placeBubbles(talkers, [...taken]) && this.lines > 1) this.setLines(this.lines - 1);
+  }
+
+  // 말하는 사람의 말풍선이 모두 자리를 찾았으면 true.
+  placeBubbles(talkers, taken) {
+    let roomy = true;
     talkers.sort((a, b) => b[0].speaking - a[0].speaking || a[1] - b[1]);
     for (const [f, x, y] of talkers) {
       const w = f.bubbleWidth, h = f.bubbleHeight;
-      const left = clamp(x - w / 2, GAP, this.width - w - GAP);
-      let top = y - h - GAP;
-      let hit;
-      while ((hit = taken.find((r) => r.owner !== f
-        && left < r.right && left + w > r.left && top < r.bottom + GAP && top + h + GAP > r.top))) {
-        top = hit.top - h - GAP - 1;
-      }
-      // 올릴 자리가 없으면 끝난 말풍선은 숨기고, 말하는 중이면 맨 위에 겹쳐서라도 보입니다.
+      const place = (shift) => {
+        const left = clamp(x + shift - w / 2, GAP, this.width - w - GAP);
+        let top = y - h - GAP;
+        let hit;
+        while ((hit = taken.find((r) => r.owner !== f
+          && left < r.right && left + w > r.left && top < r.bottom + GAP && top + h + GAP > r.top))) {
+          top = hit.top - h - GAP - 1;
+        }
+        return { shift, left, top };
+      };
+      // 한 번 옮긴 말풍선은 글이 늘 때마다 오가지 않게 그 자리를 먼저 봅니다.
+      const here = place(f.shift);
+      const spot = here.top >= GAP || !f.speaking ? here : SHIFTS.map(place).find((s) => s.top >= GAP) || place(0);
+      f.shift = spot.shift;
+      const left = spot.left;
+      let top = spot.top;
+      // 어디에도 자리가 없으면 끝난 말풍선은 숨기고, 말하는 중이면 맨 위에 겹쳐서라도 보입니다.
       const fits = top >= GAP;
       f.bubble.style.visibility = fits || f.speaking ? "visible" : "hidden";
       if (!fits && !f.speaking) continue;
+      roomy &&= fits;
       top = Math.max(GAP, top);
       taken.push({ left: left - GAP, top, right: left + w + GAP, bottom: top + h });
       f.bubble.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
     }
+    return roomy;
   }
 
   dispose() {
     this.renderer.setAnimationLoop(null);
     this.observer.disconnect();
     this.controls.dispose();
+    this.links.forEach((link) => link.dispose());
     this.figures.forEach((f) => f.dispose());
     this.renderer.dispose();
   }
@@ -379,13 +596,25 @@ export default {
         <p>이 브라우저에서는 3D 화면을 그릴 수 없습니다 (WebGL 을 쓸 수 없음).</p>
         <a :href="fallback">발언 모아 보기로 열기</a>
       </div>
-      <p v-else class="stage-hint">에이전트를 누르면 발언 전문이 열립니다 · 끌면 시점 회전, 빈 곳을 두 번 누르면 처음 시점</p>
+      <div v-show="!failed" ref="foot" class="stage-foot">
+        <section v-if="board" class="stage-board" aria-label="결정 장부">
+          <header><b>결정 장부</b><span>{{ board.counts }}</span><small v-if="board.more">외 {{ board.more }}건</small></header>
+          <ul>
+            <li v-for="item in board.items" :key="item.state + item.no + item.text" :class="'is-' + item.state" :title="item.text">
+              <em>{{ item.no ? "I-" + item.no : "쟁점" }}</em><span>{{ item.text }}</span>
+              <small v-if="item.state !== 'open'">{{ item.state === "new" ? "새 쟁점" : "닫힘" }}</small>
+            </li>
+          </ul>
+        </section>
+        <p class="stage-hint">에이전트를 누르면 발언 전문이 열립니다 · 끌면 시점 회전, 빈 곳을 두 번 누르면 처음 시점</p>
+      </div>
     </div>`,
   props: { view: Object, fallback: String },
-  data: () => ({ failed: false }),
+  data: () => ({ failed: false, board: null }),
   mounted() {
     try {
-      this.stage = new Stage(this.$el, this.$refs.canvas, this.$refs.overlay, (key) => this.$emit("pick", key));
+      const { canvas, overlay, foot } = this.$refs;
+      this.stage = new Stage(this.$el, canvas, overlay, foot, (key) => this.$emit("pick", key));
     } catch (e) {
       console.warn("3D stage is not available:", e);
       this.failed = true;
@@ -398,6 +627,7 @@ export default {
   },
   methods: {
     show(view) {
+      this.board = view.board;
       this.stage?.show(view);
     },
   },

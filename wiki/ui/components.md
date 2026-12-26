@@ -1234,19 +1234,33 @@ conversations to pick from. It is one more read-only window on the shared skelet
 - **What is shown**: the speaker is lit and has a bubble with the last three lines of the speech; parallel speakers are
   lit together. A finished speech keeps a faint bubble until the next one starts, and a failed one is marked `실패`.
   Code blocks appear in a bubble only as `[코드]` / `[다이어그램]`.
+- **Tools**: while a tool runs, an object for its kind (file, run, web, other; `tool_kind`) turns beside the speaker and the
+  bubble's last line names it (`실행 중 · 파일 읽기`). When it ends the line keeps its label, argument and result until the speech ends.
+- **Links**: a peer consultation is a thick line with light running from asker to answerer. An agent outside the debate takes a
+  seat only while it is being consulted. `[S14]` in the visible part of a live bubble draws a thin line to whoever gave that speech.
+- **Waiting for a person**: the agent raises a hand and its name tag says what for (`도구 승인 대기`, `답변 대기`, …). Answers are given on the main screen.
+- **Ledger board**: open issues with those opened or closed in this turn marked, and counts of decided and rejected items; at most four rows.
+  It compares with the ledger at the start of the turn (`SessionRecords.ledger` → `LedgerSpan`), also after the turn has ended. After the
+  first turn of a conversation continued from another one nothing is marked, because the inherited ledger is not kept.
+- **Seating** ([seats.py](file:///d:/MultiAgentDebateOrchestration/app/ui/stage/seats.py)): in an adversarial debate the proponents (left) and critics (right) face each other and name tags
+  carry the side; if one side is empty everyone faces the viewer, as the engine does not oppose them either. A graph debate seats agents
+  left to right in flow order from the start node, not at the editor's coordinates. Other strategies use card order.
 - **Full text**: clicking a figure, or its name tag (a real button, so the keyboard works too), opens a panel with that agent's
   speeches, live. The panel is the focus window's `CardTimeline` and `FocusFilter`; clicking the agent again closes it.
 - **Who is seated**: `SessionHeader.participants` (`participant_keys`, the same rule as the `N Agents` count), plus anyone
   who has spoken. The person and system notes take no seat. The orchestrator sits in the middle.
 - **Structure**: [state.py](file:///d:/MultiAgentDebateOrchestration/app/ui/stage/state.py) turns records and events into one scene (`StageState.view()`) without
-  touching the UI; [stage.js](file:///d:/MultiAgentDebateOrchestration/app/ui/stage/stage.js) only moves toward the scene it was last given. The page compares
+  touching the UI. Speeches are followed through events; running tools, consultations, waiting requests and the live ledger are read
+  from the `TurnRun` (`Activity.of(run)`) at paint time rather than counted a second time; [stage.js](file:///d:/MultiAgentDebateOrchestration/app/ui/stage/stage.js) only moves toward the scene it was last given. The page compares
   scenes every 0.25 s and sends one only if it changed. A scene is the current state, not a list of events, so the
   browser never has a backlog to catch up with, and a window opened midway gets the same scene as one open from the start.
 - **three.js** comes from the bundle NiceGUI ships for `ui.scene` (`nicegui-scene`). Nothing is installed or
   downloaded, but the bundle follows NiceGUI's version; `tests/test_stage.py` fails if its location or exports change.
+- **Crowding**: a bubble that would cover another bubble or a face moves up, then sideways, then all bubbles shrink to two lines and to one.
 - **Cost**: nothing is rendered while nobody speaks and nothing moves, and about 30 frames a second otherwise. With five agents at
   1400×800 a frame took 3.2 ms on an RTX 2070 SUPER and about 40 ms (16 frames a second) with software rendering.
   Without WebGL the page says so and links to the focus window. `prefers-reduced-motion` stops the movement.
-- **Not included**: tools, peer consultation, citations, the decision ledger, waiting marks, replay.
+- **Not included**: replay, the orchestrator stepping forward for the final synthesis, a stage laid out like the graph.
 - Tested in `tests/test_stage.py`; drawing, clicks, the panel and label overlap were checked in Chrome with a scripted LLM
-  (five and nine agents, sequential and parallel, 390 to 1600 px wide).
+  (five and nine agents; sequential, parallel, adversarial and graph debates; 360 to 1600 px wide). The scripted LLM reported its tools,
+  consultations and approvals through the engine's own events; no real MCP tool or model was called.

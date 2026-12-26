@@ -1,6 +1,6 @@
 """3D 토론장(`/stage`) 시험.
 
-장면을 만드는 규칙(`app/ui/stage/state.py`)은 브라우저 없이 시험하고, 페이지는 메모리 DB 위에 실제로 그려 봅니다.
+장면을 만드는 규칙(`app/ui/stage/state.py`, 자리는 `seats.py`)은 브라우저 없이 시험하고, 페이지는 메모리 DB 위에 실제로 그려 봅니다.
 three.js 는 NiceGUI 의 묶음을 빌려 쓰므로, NiceGUI 를 올렸을 때 묶음의 위치나 이름이 바뀌면 여기서 드러나야 합니다.
 """
 
@@ -9,6 +9,7 @@ from __future__ import annotations
 import math
 import re
 import uuid
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, List
 
@@ -20,15 +21,17 @@ import package_source
 from app.agents.pool import get_agent_pool
 from app.common.events import EventType
 from app.common.routes import STAGE_PAGE, focus_url, stage_url
-from app.database.models import MessageModel, SessionModel
+from app.database.models import MessageModel, SessionModel, TurnModel
 from app.database.session import get_session_factory, init_db
 from app.orchestration.run.turn_run import TurnRun
 from app.orchestration.strategies import chat_partner, order_by_priority
-from app.services.session_records import read_session_header
+from app.services.session_ops import continue_session
+from app.services.session_records import LedgerSpan, read_ledger_span, read_session_header
 from app.ui.stage import page as stage_page
 from app.ui.stage.canvas import THREE_DIST, StageCanvas
 from app.ui.stage.page import StagePage, build_stage_list
-from app.ui.stage.state import BUBBLE_CHARS, SEAT_GAP, Actor, StageState, bubble_text, seat_order, seat_positions
+from app.ui.stage.seats import SEAT_GAP, Actor, arrange, flow_order, seat_order, seat_positions
+from app.ui.stage.state import BOARD_ROWS, BUBBLE_CHARS, WAITING_LABELS, Activity, StageState, bubble_text, ledger_board, tool_kind
 
 ROOT = Path(__file__).resolve().parents[1]
 STAGE_JS = ROOT / "app" / "ui" / "stage" / "stage.js"
@@ -55,7 +58,7 @@ def _added(mid: str, key: str, content: str = "", **extra: Any) -> Dict[str, Any
 
 def _stage(messages: List[Dict[str, Any]] = (), streaming=()) -> StageState:
     state = StageState()
-    state.load(CAST, list(messages), set(streaming))
+    state.load(CAST, [a.key for a in CAST], list(messages), set(streaming))
     return state
 
 
@@ -215,6 +218,210 @@ def test_a_finished_conversation_shows_who_spoke_last():
     assert (actors["orchestrator"]["text"], actors["coder"]["text"]) == ("결론입니다", "")
 
 
+# ---------------------------------------------------------------- 전략별 자리
+
+
+def _debaters(**stances: str) -> List[Actor]:
+    return [Actor("orchestrator", "Master", "#111111", "critic"), *(Actor(k, k, "#222222", s) for k, s in stances.items())]
+
+
+def test_a_debate_seats_the_two_sides_facing_each_other():
+    actors = _debaters(p1="proponent", c1="critic", p2="proponent", c2="critic", n="neutral", d="diagnostician")
+    seats = arrange(actors, "adversarial_debate")
+    assert [s.actor.key for s in seats] == ["p1", "p2", "d", "orchestrator", "n", "c2", "c1"], "먼저 말하는 둘이 양 끝입니다"
+    turned = {s.actor.key: s.look[0] - s.at[0] for s in seats}
+    assert turned["p1"] > 0 and turned["p2"] > 0 and turned["c1"] < 0 and turned["c2"] < 0
+    assert {s.actor.key: s.side for s in seats} == {
+        "p1": "제안자", "p2": "제안자", "c1": "비판자", "c2": "비판자", "d": "진단자", "n": "", "orchestrator": "",
+    }
+
+
+@pytest.mark.parametrize("strategy, stances", [
+    ("adversarial_debate", {"a": "proponent", "b": "neutral"}),  # 비판자가 오케스트레이터뿐이면 엔진도 대립시키지 않습니다
+    ("sequential_debate", {"a": "proponent", "b": "critic"}),
+])
+def test_without_two_sides_everyone_faces_the_viewer(strategy, stances):
+    seats = arrange(_debaters(**stances), strategy)
+    assert [s.actor.key for s in seats] == ["a", "orchestrator", "b"]
+    assert all(s.side == "" and s.look[1] > 0 for s in seats)
+
+
+def test_a_graph_debate_seats_agents_along_the_flow():
+    def node(node_id, agent=None, kind="agent"):
+        return {"id": node_id, "type": kind, **({"agent": agent} if agent else {})}
+
+    graph = {
+        "nodes": [node("n3", "critic"), node("n1", "coder"), node("lost", "late"), node("s", kind="start"),
+                  node("n2", "architect"), node("g", kind="gate"), node("n4", "coder")],
+        "edges": [{"from": [a, "out"], "to": [b, "in"]} for a, b in
+                  [("s", "n1"), ("n1", "n2"), ("n2", "g"), ("g", "n3"), ("g", "n1"), ("n3", "n4"), ("n4", "gone")]],
+    }
+    assert flow_order(graph) == ["coder", "architect", "critic", "late"], "되돌아가는 선이 있어도 끝납니다"
+    actors = [Actor(k, k, "#222222") for k in ("orchestrator", "architect", "critic", "coder", "late")]
+    assert [s.actor.key for s in arrange(actors, "graph_debate", graph)] == ["coder", "architect", "orchestrator", "critic", "late"]
+    assert [s.actor.key for s in arrange(actors, "graph_debate", None)][0] == "architect", "그래프가 없으면 받은 순서"
+
+
+# ---------------------------------------------------------------- 도구
+
+
+@pytest.mark.parametrize("name, kind", [
+    ("filesystem__read_text_file", "file"), ("git__git_status", "file"), ("sandbox__write_workspace_file", "file"),
+    ("sandbox__run_python_file", "run"), ("sandbox__execute_python_code", "run"), ("fetch__fetch", "web"),
+    ("memory__search_nodes", "other"), ("", "other"),
+    ("peers__consult_agent", ""), ("ask__ask_user", ""),
+])
+def test_tools_are_shown_as_one_of_a_few_objects(name, kind):
+    assert tool_kind(name) == kind
+    assert not kind or f"  {kind}: (g)" in STAGE_JS.read_text(encoding="utf-8"), "그릴 물체가 없으면 화면이 멈춥니다"
+
+
+def test_a_tool_is_shown_while_it_runs_and_until_the_speech_ends():
+    def tool(state, **running):
+        return next(a for a in state.view(now=Activity(tools=running))["actors"] if a["key"] == "coder")["tool"]
+
+    state = _stage()
+    state.apply(_start("m1", "coder"))
+    assert tool(state) is None
+    assert tool(state, m1="filesystem__read_file") == {"kind": "file", "text": "실행 중 · 파일 읽기", "running": True}
+    assert tool(state, other="filesystem__read_file") is None, "다른 발언의 도구입니다"
+
+    def done(name, status, **arguments):
+        call = {"tool_name": name, "status": status, "arguments": arguments}
+        state.apply({"type": EventType.TOOL_EXECUTED, "message_id": "m1", "tool_call": call})
+
+    done("filesystem__read_file", "success", path="a.csv")
+    assert tool(state) == {"kind": "file", "text": "파일 읽기: a.csv", "running": False}
+    done("sandbox__execute_python_code", "error")
+    assert tool(state) == {"kind": "run", "text": "파이썬 코드 실행 · 실패 · 도구 2회", "running": False}
+
+    state.apply(_added("m1", "coder", "끝"))
+    assert tool(state) is None
+
+
+# ---------------------------------------------------------------- 자문·인용·대기
+
+
+def _consultation(event: str, caller: str = "coder", target: str = "architect", depth: int = 1) -> Dict[str, Any]:
+    return {"type": event, "caller_key": caller, "target_key": target, "target_name": target.title(), "depth": depth}
+
+
+def _asked(run: TurnRun) -> List[tuple]:
+    return [(c["caller_key"], c["target_key"]) for c in run.snapshot()["consultations"]]
+
+
+def test_the_run_remembers_consultations_until_they_end():
+    started, finished = EventType.PEER_CONSULTATION_STARTED, EventType.PEER_CONSULTATION_FINISHED
+    run = TurnRun("s", "요청")
+    run.apply(_consultation(started))
+    run.apply(_consultation(started, "architect", "critic", depth=2))
+    run.apply(_consultation(started, "critic", "coder"))
+    run.apply(_consultation(finished, "architect", "critic", depth=2))
+    assert _asked(run) == [("coder", "architect"), ("critic", "coder")]
+    run.apply(_consultation(finished, "nobody", "coder"))
+    assert len(_asked(run)) == 2
+
+
+def test_a_consultation_cut_short_goes_away_with_the_speech():
+    """취소된 자문은 끝을 보내지 않습니다. 그 안에서 다시 물은 자문도 함께 걷고, 남의 자문은 둡니다."""
+    run = TurnRun("s", "요청")
+    for caller, target, depth in (("coder", "architect", 1), ("architect", "critic", 2), ("architect", "coder", 1)):
+        run.apply(_consultation(EventType.PEER_CONSULTATION_STARTED, caller, target, depth))
+    run.apply(_added("m1", "coder", "끝"))
+    assert _asked(run) == [("architect", "coder")]
+    run.apply({"type": EventType.TURN_COMPLETED})
+    assert _asked(run) == []
+
+
+def test_a_consulted_outsider_takes_a_seat_only_while_answering():
+    state = StageState()
+    state.load([*CAST, Actor("legal", "Legal", "#abcdef")], [a.key for a in CAST], [], set())
+    now = Activity(consultations=[("coder", "legal", "Legal"), ("coder", "stranger", "Stranger"), ("ghost", "coder", "Coder")])
+    view = state.view(now=now)
+    guests = {a["key"]: a for a in view["actors"]}
+    assert guests["legal"]["color"] == "#abcdef" and guests["stranger"]["name"] == "Stranger"
+    assert view["links"] == [
+        {"kind": "consult", "from": "coder", "to": key, "label": "자문"} for key in ("legal", "stranger")
+    ], "묻는 쪽의 자리가 없으면 잇지 않습니다"
+    assert set(_actors(state)) == {"orchestrator", "architect", "coder"} and state.view()["links"] == []
+
+
+def test_citations_link_the_speaker_to_whoever_is_cited():
+    state = _stage([_msg("m1", "architect", "제안", speech_no=2), _msg("m2", "orchestrator", "정리", speech_no=3)])
+    state.apply({"type": EventType.MESSAGE_STREAM_START, "message": _msg("m3", "coder", speech_no=4)})
+    state.apply(_chunk("m3", "[S2] 와 [S2], [S3], 제 [S4], 없는 [S9], 쟁점 [I-1], 링크 [S2](https://x)"))
+    assert state.view()["links"] == [
+        {"kind": "cite", "from": "coder", "to": "architect", "label": "S2"},
+        {"kind": "cite", "from": "coder", "to": "orchestrator", "label": "S3"},
+    ]
+    state.apply(_chunk("m3", " 이어지는 말" * 40))
+    assert state.view()["links"] == [], "말풍선에서 지나간 인용은 선도 걷습니다"
+    state.apply(_chunk("m3", " [S3]"))
+    state.apply(_added("m3", "coder", "끝 [S3]", speech_no=4))
+    assert state.view()["links"] == [], "말하는 동안만 잇습니다"
+
+
+@pytest.mark.parametrize("event, kind", [
+    (EventType.TOOL_APPROVAL_REQUESTED, "tool"), (EventType.USER_QUESTION_REQUESTED, "question"),
+    (EventType.PLAN_APPROVAL_REQUESTED, "plan"), (EventType.TOOL_BUDGET_EXHAUSTED, "tool_budget"),
+    (EventType.CONTEXT_WINDOW_EXHAUSTED, "context_window"),
+])
+def test_an_agent_waiting_for_a_person_is_marked(event, kind):
+    run = TurnRun("s", "요청")
+    card = {"id": "c1", "agent_key": "coder", "agent_name": "Coder"}
+    if event in (EventType.TOOL_BUDGET_EXHAUSTED, EventType.CONTEXT_WINDOW_EXHAUSTED):
+        card["kind"] = kind
+    run.apply({"type": event, **card})
+    waiting = {a["key"]: a["waiting"] for a in _stage().view(now=Activity.of(run))["actors"]}
+    assert waiting == {"orchestrator": "", "architect": "", "coder": WAITING_LABELS[kind]}
+
+
+def test_a_run_that_is_over_shows_no_activity():
+    run = TurnRun("s", "요청")
+    run.apply({"type": EventType.TOOL_STARTED, "message_id": "m1", "tool_name": "a"})
+    run.apply(_consultation(EventType.PEER_CONSULTATION_STARTED))
+    run.apply({"type": EventType.LEDGER_UPDATED, "ledger": "장부"})
+    assert Activity.of(run) == Activity({"m1": "a"}, [("coder", "architect", "Architect")], {}, "장부")
+    run.status = "cancelled"
+    assert Activity.of(run) == Activity.of(None) == Activity()
+
+
+# ---------------------------------------------------------------- 장부
+
+
+def _ledger(*open_issues: str, decided: int = 0) -> str:
+    items = "\n".join(f"- {text}" for text in open_issues) or "- 없음"
+    return "## 결정 사항\n" + "- 결정\n" * decided + f"\n## 미해결 쟁점\n{items}\n"
+
+
+def test_the_board_marks_issues_opened_and_closed_in_this_turn():
+    board = ledger_board(_ledger("[I-1] 하나", "[I-2] 둘", decided=1), _ledger("[I-2] 둘", "[I-3] 셋", decided=2))
+    assert board["counts"] == "미해결 2 · 결정 2 (+1) · 기각 0"
+    assert [(i["no"], i["text"], i["state"]) for i in board["items"]] == [
+        (2, "둘", "open"), (3, "셋", "new"), (1, "하나", "closed"),
+    ]
+    assert board["more"] == 0
+    assert ledger_board("", "") is None and ledger_board(_ledger("[I-1] 하나"), "  ") is None
+
+
+def test_the_board_keeps_to_its_rows_and_counts_the_rest():
+    before = _ledger(*(f"[I-{n}] 쟁점" for n in range(1, 6)))
+    after = _ledger(*(f"[I-{n}] 쟁점" for n in range(4, 12)))
+    board = ledger_board(before, after)
+    assert [i["state"] for i in board["items"]] == ["open", "open", "closed", "closed"] and len(board["items"]) == BOARD_ROWS
+    assert board["more"] == 8 + 3 - BOARD_ROWS
+    all_closed = ledger_board(before, _ledger())
+    assert [i["state"] for i in all_closed["items"]] == ["closed"] * 4 and all_closed["more"] == 1
+
+
+def test_the_board_follows_the_ledger_of_the_running_turn():
+    state = StageState()
+    state.load(CAST, [], [], set(), ledger=_ledger("[I-1] 하나"), ledger_before=_ledger("[I-1] 하나"))
+    assert [i["state"] for i in state.view()["board"]["items"]] == ["open"]
+    now = Activity(ledger=_ledger("[I-2] 둘"))
+    assert [i["state"] for i in state.view(now=now)["board"]["items"]] == ["new", "closed"]
+
+
 # ---------------------------------------------------------------- 페이지
 
 
@@ -271,6 +478,46 @@ async def test_a_single_agent_chat_seats_the_one_who_answers(ui_page, session_id
         await db.commit()
         head = await read_session_header(db, session_id, pool)
     assert len(checked) > 2 and head is not None and head.participants == [partner.key]
+
+
+@pytest.mark.asyncio
+async def test_a_finished_turn_still_shows_which_issues_it_closed(ui_page, session_id):
+    """마지막 장부는 합성과 함께 저장되고 곧 턴이 끝납니다. 끝난 뒤에도 직전 턴의 장부와 견줍니다."""
+    first, last = _ledger("[I-1] 하나", "[I-2] 둘"), _ledger("[I-2] 둘", decided=1)
+    start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    async with get_session_factory()() as db:
+        for hours, memory in ((0, {"decision_ledger": first}), (1, None), (2, {"decision_ledger": last})):
+            db.add(TurnModel(session_id=session_id, memory=memory, started_at=start + timedelta(hours=hours)))
+        (await db.get(SessionModel, session_id)).decision_ledger = last
+        await db.commit()
+    with ui_page:
+        page = StagePage(session_id)
+        await page.build()
+        board = page.canvas.props["view"]["board"]
+        assert [(i["no"], i["state"]) for i in board["items"]] == [(2, "open"), (1, "closed")]
+
+        # 다음 턴이 진행 중이면 저장된 장부가 그 턴의 시작점입니다.
+        await page.render([], set(), TurnRun(session_id, "다음 요청"))
+        assert [(i["no"], i["state"]) for i in page.canvas.props["view"]["board"]["items"]] == [(2, "open")]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("handed_over, before", [(False, ""), (True, "장부")])
+async def test_inherited_issues_are_not_called_new_after_the_first_turn(session_id, handed_over, before):
+    async with get_session_factory()() as db:
+        (await db.get(SessionModel, session_id)).decision_ledger = "장부"
+        await db.commit()
+        if handed_over:
+            session_id = (await continue_session(db, session_id))["session_id"]
+        turn = TurnModel(session_id=session_id, memory={"decision_ledger": "장부"})
+        db.add(turn)
+        await db.flush()
+        db.add(MessageModel(
+            session_id=session_id, sender_key="orchestrator", sender_name="Master", content="합성",
+            msg_type="orchestrator", turn_id=turn.id,
+        ))
+        await db.commit()
+        assert await read_ledger_span(db, session_id) == LedgerSpan(saved="장부", before_last_turn=before)
 
 
 @pytest.mark.asyncio

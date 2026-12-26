@@ -16,7 +16,7 @@ from nicegui import ui
 THREE_DIST = Path(nicegui.__file__).parent / "elements" / "scene" / "dist"
 
 STAGE_CSS = """
-.mado-stage { position: relative; width: 100%; height: 100%; overflow: hidden; background: #0b1220; }
+.mado-stage { position: relative; width: 100%; height: 100%; overflow: hidden; background: #0b1220; container-type: size; }
 .mado-stage canvas { display: block; touch-action: none; cursor: grab; }
 .stage-overlay { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .stage-tag, .stage-bubble { position: absolute; top: 0; left: 0; will-change: transform; }
@@ -26,6 +26,13 @@ STAGE_CSS = """
 .stage-tag:hover { background: #1e293b; }
 .stage-tag:focus-visible { outline: 2px solid #a5b4fc; outline-offset: 2px; }
 .stage-tag[aria-pressed="true"] { background: #e2e8f0; color: #0f172a; }
+.stage-tag em { margin-left: 6px; font-style: normal; font-size: 11px; color: #94a3b8; }
+.stage-tag[aria-pressed="true"] em { color: #475569; }
+.stage-tag em.is-waiting, .stage-tag[aria-pressed="true"] em.is-waiting { padding: 1px 6px; border-radius: 999px;
+             color: #451a03; background: #fbbf24; }
+.stage-link { position: absolute; top: 0; left: 0; padding: 0 7px; border-radius: 999px; white-space: nowrap; font-size: 11px;
+              line-height: 1.6; color: #0f172a; background: #94a3b8; will-change: transform; }
+.stage-link.is-consult { background: #38bdf8; }
 .stage-bubble { width: 250px; padding: 7px 11px 8px; border-radius: 12px; color: #cbd5e1; opacity: .5;
                 background: rgba(15,23,42,.92); border: 1px solid #334155; border-left: 3px solid var(--actor); }
 .stage-bubble[hidden] { display: none; }
@@ -33,14 +40,36 @@ STAGE_CSS = """
 .stage-bubble.is-failed { border-color: #f87171; }
 .stage-bubble.is-failed b { color: #fca5a5; }
 .stage-bubble b { display: block; font-size: 11px; line-height: 1.5; color: #94a3b8; }
-/* 마지막 세 줄만 보이게 아래로 붙이고 위를 자릅니다. */
-.stage-bubble-text { display: flex; flex-direction: column; justify-content: flex-end; max-height: 60px; overflow: hidden;
+/* 마지막 세 줄만 보이게 아래로 붙이고 위를 자릅니다. 자리가 모자라면 줄 수(--lines)를 줄입니다. */
+.stage-bubble-text { display: flex; flex-direction: column; justify-content: flex-end; overflow: hidden;
+                     max-height: calc(var(--lines, 3) * 20px);
                      font-size: 13px; line-height: 20px; overflow-wrap: anywhere; }
 .stage-bubble-text span { flex-shrink: 0; }
-.stage-bubble-text.is-cut { mask-image: linear-gradient(to bottom, transparent, #000 22px); }
+.stage-bubble-text.is-cut { mask-image: linear-gradient(to bottom, transparent, #000 calc((var(--lines, 3) - 1) * 11px)); }
+.stage-bubble small { display: block; margin-top: 3px; font-size: 11px; line-height: 1.5; color: #94a3b8;
+                      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stage-bubble small[hidden] { display: none; }
+.stage-bubble small.is-running { color: #fcd34d; }
+.stage-foot { position: absolute; inset: auto 0 0; padding: 0 12px 8px; pointer-events: none; }
+.stage-board { width: min(620px, 100%); height: 128px; margin: 0 auto 6px; padding: 7px 14px; border-radius: 10px; overflow: hidden;
+               pointer-events: auto; font-size: 12px; line-height: 21px; color: #cbd5e1; background: rgba(15,23,42,.92);
+               border: 1px solid #334155; }
+.stage-board header { display: flex; gap: 10px; align-items: baseline; color: #94a3b8; }
+.stage-board header b { font-size: 12px; color: #e2e8f0; }
+.stage-board header small { margin-left: auto; font-size: 11px; }
+.stage-board ul { margin: 2px 0 0; padding: 0; list-style: none; }
+.stage-board li { display: flex; gap: 8px; align-items: baseline; }
+.stage-board li em { flex-shrink: 0; font-style: normal; color: #a5b4fc; }
+.stage-board li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stage-board li small { flex-shrink: 0; margin-left: auto; font-size: 11px; color: #fcd34d; }
+.stage-board li.is-closed span { text-decoration: line-through; color: #64748b; }
+.stage-board li.is-closed em { color: #64748b; }
+.stage-board li.is-closed small { color: #6ee7b7; }
+/* 발언 전문을 연 휴대폰처럼 높이가 모자라면 장부는 개수만 남기고 조작 안내를 숨깁니다. */
+@container (max-height: 460px) { .stage-board { height: 36px; } .stage-board ul, .stage-hint { display: none; } }
 .stage-failed { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
                 justify-content: center; gap: 8px; padding: 24px; text-align: center; color: #cbd5e1; font-size: 14px; }
-.stage-hint { position: absolute; left: 12px; bottom: 8px; margin: 0; font-size: 12px; color: #64748b; pointer-events: none; }
+.stage-hint { margin: 0; font-size: 12px; color: #64748b; }
 .stage-failed a { color: #a5b4fc; text-decoration: underline; }
 """
 

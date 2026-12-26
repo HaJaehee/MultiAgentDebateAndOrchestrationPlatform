@@ -488,6 +488,7 @@ class SessionHeader:
     agents: List[Any]
     graph_spec: Optional[Dict[str, Any]]
     participants: List[str]
+    strategy: str
 
 
 async def read_session_header(db, session_id: str, pool: Any) -> Optional[SessionHeader]:
@@ -497,7 +498,41 @@ async def read_session_header(db, session_id: str, pool: Any) -> Optional[Sessio
         return None
     agents = await session_roster_agents(db, session, pool)
     participants = participant_keys(session, card_order=[a.key for a in order_by_priority(agents)])
-    return SessionHeader(session.title or "", agents, session.graph_snapshot or None, participants)
+    return SessionHeader(
+        title=session.title or "", agents=agents, graph_spec=session.graph_snapshot or None,
+        participants=participants, strategy=session.strategy or "",
+    )
+
+
+@dataclass(frozen=True)
+class LedgerSpan:
+    """대화에 저장된 결정 장부와, 마지막 턴이 시작될 때의 장부.
+
+    장부는 턴이 끝까지 갔을 때 저장합니다. 그래서 턴이 진행 중이면 `saved` 가 그 턴을 시작할 때의 장부입니다.
+    """
+
+    saved: str = ""
+    before_last_turn: str = ""
+
+
+async def read_ledger_span(db, session_id: str) -> LedgerSpan:
+    saved = await db.scalar(select(SessionModel.decision_ledger).where(SessionModel.id == session_id))
+    # 턴마다 끝났을 때의 장부가 남아 있습니다 (`persist_memory`). 취소된 턴에는 없으므로 건너뜁니다.
+    earlier = (await db.scalars(
+        select(TurnModel.memory).where(TurnModel.session_id == session_id)
+        .order_by(TurnModel.started_at.desc()).offset(1).limit(10)
+    )).all()
+    before = next((memory.get("decision_ledger") or "" for memory in earlier if memory), None)
+    if before is None:
+        # 첫 턴은 빈 장부에서 시작합니다. 다른 대화를 이어받았으면(`continue_session`) 물려받은 장부에서 시작하는데 그
+        # 내용은 남아 있지 않습니다. 물려받은 쟁점을 새 쟁점이라고 하지 않도록 바뀐 것이 없다고 봅니다.
+        # 이어받은 대화에는 턴에 속하지 않은 오케스트레이터 발언(인수인계 메모)이 있습니다.
+        handoff_note = await db.scalar(select(MessageModel.id).where(
+            MessageModel.session_id == session_id, MessageModel.sender_key == ORCHESTRATOR_KEY,
+            MessageModel.turn_id.is_(None),
+        ).limit(1))
+        before = saved if handoff_note else ""
+    return LedgerSpan(saved=saved or "", before_last_turn=before or "")
 
 
 async def session_titles(db, session_ids: Iterable[str]) -> Dict[str, str]:
@@ -617,6 +652,10 @@ class SessionRecords:
     async def header(self, session_id: str, pool: Any) -> Optional[SessionHeader]:
         async with self._factory() as db:
             return await read_session_header(db, session_id, pool)
+
+    async def ledger(self, session_id: str) -> LedgerSpan:
+        async with self._factory() as db:
+            return await read_ledger_span(db, session_id)
 
     async def artifacts(self, session_id: str) -> List[Dict[str, Any]]:
         """이 대화의 산출물, 만든 순서대로."""
