@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Set, Tuple
 
 from app.agents.ask_user import ASK_USER_TOOL
@@ -21,6 +22,7 @@ from app.agents.base import style_for_agent
 from app.agents.catalog import tool_label
 from app.agents.consultation import CONSULT_AGENT_TOOL
 from app.common.events import TURN_END_EVENTS, Event, EventType
+from app.common.timestamps import speech_timing
 from app.orchestration.memory.ledger_history import summarize
 from app.orchestration.run.turn_run import TurnRun
 from app.ui.math_markdown import REF_LINK
@@ -30,6 +32,9 @@ from app.ui.stage.seats import Actor, arrange
 BUBBLE_CHARS = 150
 # 장부 판에 적는 쟁점 수.
 BOARD_ROWS = 4
+
+# 말하는 중인 발언의 끝.
+_NOT_YET = datetime.max.replace(tzinfo=timezone.utc)
 
 # 자리에 앉지 않는 발언자: 사용자와 시스템 안내.
 _NO_SEAT = ("", "user", "system")
@@ -143,6 +148,35 @@ def bubble_text(content: str) -> str:
     return "…" + tail
 
 
+def _span(msg: Dict[str, Any]) -> Optional[Tuple[datetime, datetime]]:
+    """발언의 시작과 끝. 말하는 중이면 끝을 가장 먼 시각으로 봅니다. 시각이 없는 기록은 None."""
+    times = speech_timing(msg)
+    if times["started"] is None or times["legacy"]:
+        return None
+    return times["started"], times["finished"] or _NOT_YET
+
+
+def still_shown(finished: Sequence[Dict[str, Any]], live: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """끝났지만 말풍선이 아직 남아 있을 발언, 끝난 순서대로.
+
+    따라온 창은 모두 말을 마친 뒤 새 발언이 시작될 때 앞의 말풍선을 걷습니다 (`StageState._start`). 그래서 지금 말하는
+    발언과(모두 끝났으면 마지막 발언과) 시간이 겹치는 것, 다시 그것과 겹치는 것만 남아 있습니다.
+    """
+    last = list(live or finished[-1:])
+    spans = [_span(msg) for msg in last]
+    if not spans or None in spans:
+        return [] if live else last  # 시각이 없는 기록은 무엇과 겹쳤는지 알 수 없습니다.
+    timed = [(span, msg) for msg in finished if (span := _span(msg)) is not None]
+    since, until = min(start for start, _end in spans), max(end for _start, end in spans)
+    before = None
+    while before != (since, until):
+        before = since, until
+        shown = [(end, msg) for (start, end), msg in timed if msg is last[0] or (end > since and start < until)]
+        spans = [span for span, msg in timed if any(msg is other for _end, other in shown)]
+        since, until = min([since, *(s for s, _e in spans)]), max([until, *(e for _s, e in spans)])
+    return [msg for _end, msg in sorted(shown, key=lambda pair: pair[0])]
+
+
 def tool_kind(name: str) -> str:
     """도구 옆에 띄울 물체의 종류: run · file · web · other. 물체 없이 보이는 도구는 빈 글."""
     if name in _TOOLS_WITHOUT_PROP:
@@ -222,16 +256,18 @@ class StageState:
         self._live.clear()
         self._done.clear()
         self._speakers.clear()
-        last: Optional[Dict[str, Any]] = None
+        live: List[Dict[str, Any]] = []
+        finished: List[Dict[str, Any]] = []
         for msg in messages:
             if not self._seat(msg):
                 continue
             if msg.get("id") in streaming:
                 self._live[msg["id"]] = _Speech(msg)
+                live.append(msg)
             else:
-                last = msg
-        if last is not None and not self._live:
-            self._done[last["sender_key"]] = _Speech(last)
+                finished.append(msg)
+        for msg in still_shown(finished, live):
+            self._done[msg["sender_key"]] = _Speech(msg)
 
     def apply(self, event: Event) -> None:
         """이벤트 하나를 장면에 반영합니다. 모르는 이벤트는 지나칩니다."""

@@ -425,6 +425,9 @@ class ToolCallRecordModel(Base):
     # 쓰기 도구가 파일에 남긴 변경 내역 (`app/agents/llm/write_diff.py`, ADR-066). 비교 대상 쓰기 호출이 아니거나 실패·거부된 호출(및 이전 기록)은 NULL.
     #   {path, new_file, added, removed, diff(변경 구간 ±3줄의 unified diff) | note(비교 생략·변경 없음 사유)}
     file_change: Mapped[Optional[Any]] = mapped_column(JSON(none_as_null=True), nullable=True)
+    # 판정과 승인을 지나 실행에 들어간 시각. `created_at` 은 결과를 기록한 시각이라 곧 끝난 시각이고, 둘을 함께 알아야 다시
+    # 보기(`app/ui/stage/replay.py`)가 실행 중인 도구와 자문을 보여 줍니다. 실행되지 않은 호출과 이전 기록은 NULL.
+    started_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
 
     session: Mapped["SessionModel"] = relationship("SessionModel", back_populates="tool_calls")

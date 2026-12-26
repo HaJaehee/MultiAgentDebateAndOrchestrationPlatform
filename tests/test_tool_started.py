@@ -1,11 +1,12 @@
 """도구 시작 이벤트(`TOOL_STARTED`)의 약속.
 
-끝(`TOOL_EXECUTED`)만 알리면 30초 걸리는 도구가 도는 동안 화면은 무엇을 하는지 보여 줄 수 없습니다. 시작을 알리되,
-화면 알림일 뿐이므로 도구 실행·기록·이어 가기에는 아무 영향이 없어야 합니다.
+끝(`TOOL_EXECUTED`)만 알리면 30초 걸리는 도구가 도는 동안 화면은 무엇을 하는지 보여 줄 수 없습니다. 시작을 알리고
+그 시각을 도구 기록에 남기되, 도구 실행·이어 가기에는 아무 영향이 없어야 합니다.
 
 1. 도구 루프: 보안 판정을 통과한 뒤, 실행 직전에 한 번. 실행하지 않은 호출은 시작 없이 끝만 옵니다.
 2. 알림이 실패해도 도구는 실행되고, 취소는 그대로 올라가며, 초안의 모양은 그대로입니다.
-3. 발언: 자기 발언 id 로 알리고 DB 에는 아무것도 남기지 않습니다. 자문받는 동료의 도구는 알리지 않습니다.
+3. 발언: 자기 발언 id 로 알리고, 끝난 도구의 기록에 시작 시각을 적습니다. 실행되지 않은 호출은 비워 둡니다. 자문받는
+   동료의 도구는 알리지 않습니다.
 4. 스냅샷: 도는 도구가 발언마다 하나 보이고, 끝·발언 확정·턴의 끝·취소에서 걷힙니다.
 5. 이 이벤트를 모르는 화면은 아무것도 바꾸지 않습니다.
 """
@@ -14,6 +15,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from datetime import datetime, timezone
 from types import SimpleNamespace
 from typing import Any, Dict, List
 
@@ -22,6 +24,7 @@ import pytest
 from app.agents.consultation import CONSULT_AGENT_TOOL, consultation_scope, run_consultation_tool
 from app.agents.llm.caller import LLMCaller
 from app.common.events import TURN_END_EVENTS, WAITING_EVENTS, EventType
+from app.common.timestamps import as_utc
 from app.easy.loop import LoopTimeline
 from app.orchestration.graphs.graph_run import GraphRunTracker
 from app.orchestration.run.runner import DebateRunner
@@ -139,7 +142,7 @@ async def test_listening_to_starts_changes_neither_the_requests_nor_the_drafts(m
 
 
 @pytest.mark.asyncio
-async def test_a_speech_announces_the_start_under_its_own_id_and_records_nothing():
+async def test_a_speech_announces_the_start_under_its_own_id():
     async def call_agent(agent, messages, instructions, *, on_tool_start, on_tool_call, **_):
         await on_tool_start({"tool_name": LOG["tool_name"]})
         await on_tool_call(dict(LOG))
@@ -156,6 +159,32 @@ async def test_a_speech_announces_the_start_under_its_own_id_and_records_nothing
     }
     json.dumps(about_tools[0])
     assert [t.tool_name for t in rows["tools"]] == [LOG["tool_name"]], "끝난 도구만 기록합니다"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("fail", [(), (1,)], ids=["recorded at once", "recorded with the speech"])
+async def test_the_record_keeps_when_the_tool_started(fail):
+    """도구 기록을 곧바로 남기지 못해 발언과 함께 저장할 때도 시작 시각은 같습니다."""
+    moments: List[datetime] = []
+
+    async def call_agent(agent, messages, instructions, *, on_tool_start, on_tool_call, **_):
+        logs = [{**LOG, "tool_name": name} for name in ("first", "denied", "second")]
+        for log in logs:
+            if log["tool_name"] != "denied":
+                await on_tool_start({"tool_name": log["tool_name"]})
+                moments.append(datetime.now(timezone.utc))
+                await asyncio.sleep(0.05)
+            await on_tool_call(log)
+        assert all("started_at" not in log for log in logs), "모델·초안·화면으로 가는 호출 기록은 그대로입니다"
+        return "끝", logs
+
+    _, _, _, rows = await _speak(call_agent, fail=fail)
+
+    tools = {t.tool_name: t for t in rows["tools"]}
+    assert set(tools) == {"first", "denied", "second"} and tools["denied"].started_at is None
+    for name, moment in zip(("first", "second"), moments):
+        started, ended = as_utc(tools[name].started_at), as_utc(tools[name].created_at)
+        assert abs((started - moment).total_seconds()) < 0.04 and started < ended
 
 
 @pytest.mark.asyncio

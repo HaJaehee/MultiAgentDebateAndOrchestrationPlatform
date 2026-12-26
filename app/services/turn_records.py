@@ -1,5 +1,5 @@
 """화면이 턴 하나를 다루는 입구(컨트롤러) `TurnRecords` — 끊긴 턴, 버리기, 분기, 결정 장부 편집, 코드 버전,
-파일 변경 내역·되돌리기, 평가, 스킬 초안, 발언 고치기와 코멘트.
+파일 변경 내역·되돌리기, 평가, 스킬 초안, 발언 고치기와 코멘트, 다시 보기.
 
 동작 하나마다 DB 세션을 열고 닫으며, 실제 일은 `db` 를 받는 저장소 함수(`orchestration.turns`,
 `services.session_ops`, `services.session_fork`, `orchestration.memory.ledger_edit`, `orchestration.skill_draft`,
@@ -19,6 +19,7 @@ from app.orchestration.turns import UnfinishedTurn, unfinished_turn
 from app.services.code_versions import CodeVersion
 from app.services.session_fork import ForkResult, fork_session, rate_turn
 from app.services.session_ops import TurnChanges, discard_turn, revert_turn_files, session_code_versions, turn_changes
+from app.services.turn_recording import ReplayTurn, TurnRecording, read_turn_recording, replayable_turns
 from app.workdir.checkpoint import RevertResult
 
 
@@ -87,6 +88,18 @@ class TurnRecords:
         """그 턴의 결론과 결정 장부로 스킬 초안을 씁니다 (`skill_draft.draft_skill`)."""
         async with self._factory() as db:
             return await draft_skill(db, session_id, turn_id, llm_caller=llm_caller)
+
+    # ------------------------------------------------------------ 다시 보기
+
+    async def replayable(self, session_id: str) -> List[ReplayTurn]:
+        """3D 토론장에서 다시 볼 수 있는 끝난 턴, 오래된 순서대로."""
+        async with self._factory() as db:
+            return await replayable_turns(db, session_id)
+
+    async def recording(self, session_id: str, turn_id: str, pool: Any) -> Optional[TurnRecording]:
+        """끝난 턴 하나의 기록 (`turn_recording.read_turn_recording`). 다시 볼 수 없으면 None."""
+        async with self._factory() as db:
+            return await read_turn_recording(db, session_id, turn_id, pool)
 
     # ------------------------------------------------------------ 발언 고치기·코멘트
 

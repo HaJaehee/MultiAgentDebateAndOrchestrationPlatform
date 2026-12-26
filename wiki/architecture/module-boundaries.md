@@ -67,7 +67,7 @@ must be listed as a screen, the engine side or one of these layers (`test_every_
 | :--- | :--- | :--- |
 | Leaves | `common/` (`about`, `code_diff`, `errors`, `events`, `graph_store`, `names`, `paths`, `routes`, `security`, `timestamps`, `tool_rules`), `mermaid/` (`lint`, `staruml`, `standalone_html`) | screens, `app.main`, `orchestration/`, `agents/`, `mcp/`, `database/`, `config/`, the two layers below |
 | Engine support | `workdir/` (`files`, `checkpoint`) | screens, `app.main`, `orchestration/`, `agents/`, services |
-| Services above the engine | `services/` (`api`, `bench`, `code_versions`, `diagnostics`, `export`, `headless`, `mcp_server`, `feed_messages`, `modelcheck`, `new_session`, `plugins`, `roster_apply`, `roster_reads`, `roster_writes`, `session_fork`, `session_ops`, `session_records`, `turn_records`, `usage_records`) | screens, `app.main` |
+| Services above the engine | `services/` (`api`, `bench`, `code_versions`, `diagnostics`, `export`, `headless`, `mcp_server`, `feed_messages`, `modelcheck`, `new_session`, `plugins`, `roster_apply`, `roster_reads`, `roster_writes`, `session_fork`, `session_ops`, `session_records`, `turn_recording`, `turn_records`, `usage_records`) | screens, `app.main` |
 
 The engine side (`orchestration/`, `agents/`, `mcp/`, `database/`, `config/`) may use leaves and engine support,
 never a service. `services/plugins.py` is one of the services: it registers into `orchestration/` and `agents/`, and
@@ -161,7 +161,7 @@ app's database.
 | Controller | Module | Covers |
 | :--- | :--- | :--- |
 | `SessionRecords` | `services/session_records.py` | a conversation: create, settings, tool rules, agent resync, redraw (`load`), the sidebar list, search, rename, delete, export, continue, side-window header, feed and artifacts, compare view, personas |
-| `TurnRecords` | `services/turn_records.py` | a turn: unfinished turn, discard, fork, ledger edit, code versions, file changes and revert, rating, skill draft, speech retry target and comments |
+| `TurnRecords` | `services/turn_records.py` | a turn: unfinished turn, discard, fork, ledger edit, code versions, file changes and revert, rating, skill draft, speech retry target and comments, replay (`turn_recording.py`) |
 | `UsageRecords` | `services/usage_records.py` | token and time reports for the usage panel and dialog |
 | `TrialRecords` | `trial/records.py` | the trial site: visitor cookie and login, admin report, PIN, templates and copies, conversations, result and feedback |
 | `EasyRecords` | `easy/records.py` | the easy screen: home lists, guest agents, agent choices, new run, opening a run |

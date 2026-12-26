@@ -85,6 +85,10 @@ class LiveSpeech:
         self.executed_tools: List[Dict[str, Any]] = []
         # 즉시 기록에 성공한 호출 (`id(call_log)` -> 기록 id). 실패한 것은 예전처럼 발언과 함께 넣습니다.
         self.recorded_tools: Dict[int, str] = {}
+        # 지금 도는 도구가 실행에 들어간 시각과, 끝난 호출들의 시작 시각 (`id(call_log)` -> 시각). 한 발언의 도구는 하나씩
+        # 차례로 돌므로 끝난 호출은 언제나 마지막에 시작한 것입니다. 실행되지 않은 호출(거부)은 시작이 없습니다.
+        self.tool_started_at: Optional[datetime] = None
+        self.tool_starts: Dict[int, Optional[datetime]] = {}
         # 이 발언에서 컨텍스트 한도로 생략된 수. 예전에는 logger 에만 남아,
         # 토론 기록이 사라지는 것을 보고 있는 사람이 알 방법이 없었습니다.
         self.trimmed: List[int] = []
@@ -129,7 +133,8 @@ class LiveSpeech:
             self.turn_meta = {**self.turn_meta, PROMPT_TAIL: last}
 
     async def on_tool_start(self, call: Dict[str, Any]) -> None:
-        """도구가 실행에 들어갔음을 화면에만 알립니다. 기록은 끝났을 때 한 번만 남깁니다 (`on_tool_call`)."""
+        """도구가 실행에 들어갔음을 화면에 알립니다. 기록은 끝났을 때 이 시각과 함께 한 번만 남깁니다 (`on_tool_call`)."""
+        self.tool_started_at = utc_now()
         if self.on_event:
             await self.on_event({
                 "type": EventType.TOOL_STARTED,
@@ -141,7 +146,11 @@ class LiveSpeech:
 
     async def on_tool_call(self, call_log: Dict[str, Any]) -> None:
         self.executed_tools.append(call_log)
-        record_id = await self.recorder.record_tool_call(self.db, self.state, self.agent, call_log, self.db_lock)
+        started_at, self.tool_started_at = self.tool_started_at, None
+        self.tool_starts[id(call_log)] = started_at
+        record_id = await self.recorder.record_tool_call(
+            self.db, self.state, self.agent, call_log, self.db_lock, started_at,
+        )
         if record_id:
             self.recorded_tools[id(call_log)] = record_id
         if self.on_event:
@@ -283,7 +292,10 @@ class LiveSpeech:
         tool_message_id = None if (self.revision is not None and final_type == "error") else self.id
         for call_log in self.executed_tools:
             if id(call_log) not in self.recorded_tools:
-                rows.append(self.recorder.tool_row(self.state, self.agent, call_log, message_id=tool_message_id))
+                rows.append(self.recorder.tool_row(
+                    self.state, self.agent, call_log, message_id=tool_message_id,
+                    started_at=self.tool_starts.get(id(call_log)),
+                ))
         return rows
 
     def after_rows(

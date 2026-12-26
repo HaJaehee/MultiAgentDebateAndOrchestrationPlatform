@@ -526,13 +526,16 @@ async def read_ledger_span(db, session_id: str) -> LedgerSpan:
     if before is None:
         # 첫 턴은 빈 장부에서 시작합니다. 다른 대화를 이어받았으면(`continue_session`) 물려받은 장부에서 시작하는데 그
         # 내용은 남아 있지 않습니다. 물려받은 쟁점을 새 쟁점이라고 하지 않도록 바뀐 것이 없다고 봅니다.
-        # 이어받은 대화에는 턴에 속하지 않은 오케스트레이터 발언(인수인계 메모)이 있습니다.
-        handoff_note = await db.scalar(select(MessageModel.id).where(
-            MessageModel.session_id == session_id, MessageModel.sender_key == ORCHESTRATOR_KEY,
-            MessageModel.turn_id.is_(None),
-        ).limit(1))
-        before = saved if handoff_note else ""
+        before = saved if await is_handed_over(db, session_id) else ""
     return LedgerSpan(saved=saved or "", before_last_turn=before or "")
+
+
+async def is_handed_over(db, session_id: str) -> bool:
+    """다른 대화를 이어받아 만든 대화인가. 이런 대화에는 턴에 속하지 않은 오케스트레이터 발언(인수인계 메모)이 있습니다."""
+    return await db.scalar(select(MessageModel.id).where(
+        MessageModel.session_id == session_id, MessageModel.sender_key == ORCHESTRATOR_KEY,
+        MessageModel.turn_id.is_(None),
+    ).limit(1)) is not None
 
 
 async def session_titles(db, session_ids: Iterable[str]) -> Dict[str, str]:

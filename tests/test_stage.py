@@ -198,11 +198,26 @@ def test_joining_midway_shows_the_same_scene_as_watching_from_the_start():
     """처음부터 본 창과, 실행기의 스냅샷으로 중간에 들어온 창의 장면이 같아야 합니다."""
     run = TurnRun("s", "요청")
     watching = _stage()
-    events = [
+    start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    began: Dict[str, datetime] = {}
+
+    def timed(event: Dict[str, Any], second: int) -> Dict[str, Any]:
+        """엔진처럼 발언에 시작·종료 시각을 싣습니다. 겹친 발언은 시각으로 가립니다."""
+        msg = event.get("message")
+        if msg is not None:
+            now = start + timedelta(seconds=second)
+            ended = {"finished_at": now} if event["type"] == EventType.MESSAGE_ADDED else {}
+            msg.update(started_at=began.setdefault(msg["id"], now), **ended)
+        return event
+
+    events = [timed(event, second) for second, event in enumerate([
         _start("m1", "architect"), _chunk("m1", "설계를 "), _chunk("m1", "말합니다"),
         _added("m1", "architect", "설계를 말합니다."),
         _start("m2", "coder"), _start("m3", "orchestrator"), _chunk("m3", "정리"), _chunk("m2", "구현을 "),
-    ]
+        # 나란히 말하던 발언이 하나씩 끝나는 동안에는 먼저 끝난 말풍선도 남아 있습니다.
+        _added("m2", "coder", "구현을 말합니다."), _start("m4", "architect"), _added("m3", "orchestrator", "정리했습니다."),
+        _added("m4", "architect", "보탭니다."), _added("m5", "orchestrator", "다음은 코더입니다."), _start("m6", "coder"),
+    ])]
     for event in events:
         run.apply(event)
         watching.apply(event)

@@ -112,6 +112,7 @@ erDiagram
         text rule "Matched rule, granted scope, mode:<mode> or a marker"
         string approver "local | remote when a person answered"
         string turn_id "Nullable: the turn that ran it"
+        datetime started_at "Nullable: when it began to run"
         datetime created_at "UTC timestamp"
     }
 
@@ -216,7 +217,8 @@ Logs every MCP tool invocation executed by an agent during a turn.
 | `approver` | `VARCHAR(20)` | No | `''` | `local` (server PC) or `remote` when a person answered the card. |
 | `turn_id` | `VARCHAR(36)` | Yes | - | The turn that ran the call. |
 | `file_change` | `JSON` | Yes | `NULL` | ADR-066: for a successful write tool, the path, `added`/`removed` counts and a unified diff with three lines of context (or a `note` saying why it was not compared). `NULL` for other calls. |
-| `created_at` | `DATETIME` | No | `utc_now` | UTC execution timestamp. |
+| `started_at` | `DATETIME` | Yes | `NULL` | When the call began to run, after the verdict and any approval. `NULL` for a call that never ran (denied, no readable name) and for rows written before the column existed. Used by the [3D stage's replay](../ui/components.md). |
+| `created_at` | `DATETIME` | No | `utc_now` | When the result was recorded, which is when the call ended. |
 
 The four security columns are explained in [Tool Security §8](../mcp/tool-security.md).
 
@@ -451,7 +453,7 @@ databases `_column_ddl_for()` takes the type from the model and keeps only `NOT 
 ```python
 _ADDED_COLUMNS = {
     "messages": {..., "turn_id": "VARCHAR(36)", "turn_meta": "JSON", "revisions": "JSON"},
-    "tool_calls": {..., "turn_id": "VARCHAR(36)"},
+    "tool_calls": {..., "turn_id": "VARCHAR(36)", "file_change": "JSON", "started_at": "DATETIME"},
     "turns": {"stopped_early": "BOOLEAN NOT NULL DEFAULT 0", "usage": "JSON", "checkpoint": "JSON",
               "memory": "JSON", "rating": "JSON"},
     "sessions": {"personas_locked": ..., "workspace_dir": ..., "known_agents": ..., "parallel_limit": ...,

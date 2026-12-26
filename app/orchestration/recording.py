@@ -102,6 +102,7 @@ class TurnRecorder:
         *,
         message_id: Optional[str],
         record_id: Optional[str] = None,
+        started_at: Optional[datetime] = None,
     ) -> ToolCallRecordModel:
         security = call_log.get("security") or {}
         return ToolCallRecordModel(
@@ -121,6 +122,7 @@ class TurnRecorder:
             rule=str(security.get("rule") or ""),
             approver=str(security.get("approver") or ""),
             file_change=call_log.get("file_change"),
+            started_at=started_at,
         )
 
     async def record_tool_call(
@@ -130,6 +132,7 @@ class TurnRecorder:
         agent: Agent,
         call_log: Dict[str, Any],
         db_lock: Optional[asyncio.Lock],
+        started_at: Optional[datetime] = None,
     ) -> Optional[str]:
         """도구 호출 하나를 실행 즉시 기록합니다. 기록 id, 못 했으면 None.
 
@@ -139,7 +142,9 @@ class TurnRecorder:
         """
         record_id = str(uuid.uuid4())
         async with (db_lock or nullcontext()):
-            db.add(self.tool_row(state, agent, call_log, message_id=None, record_id=record_id))
+            db.add(self.tool_row(
+                state, agent, call_log, message_id=None, record_id=record_id, started_at=started_at,
+            ))
             try:
                 await db.commit()
                 return record_id

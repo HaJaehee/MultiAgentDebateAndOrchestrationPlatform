@@ -86,6 +86,8 @@ _ADDED_COLUMNS = {
         "turn_id": "VARCHAR(36)",
         # 쓰기 도구의 파일 변경 내역 (ADR-066). 이전 기록이나 성공한 비교 대상 쓰기 호출이 아닌 경우 NULL.
         "file_change": "JSON",
+        # 실행에 들어간 시각. 이전 기록은 언제 시작했는지 알 수 없으므로 NULL.
+        "started_at": "DATETIME",
     },
     "turns": {
         # 합성에 들어갈 때 정지로 덜 논의된 턴이었는지 (ADR-024 2단계).

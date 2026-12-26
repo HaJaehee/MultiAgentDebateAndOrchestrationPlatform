@@ -485,7 +485,7 @@ async def test_an_older_database_gets_its_missing_columns(factory):
         "sessions": ["converge_early", "personas_locked", "known_agents", "parallel_limit", "graph_id"],
         "turns": ["stopped_early", "usage"],
         "session_agents": ["config_snapshot", "card_color"],
-        "tool_calls": ["decision", "turn_id"],
+        "tool_calls": ["decision", "turn_id", "started_at"],
     }
     async with factory() as db:
         sid = await _new_session(db)

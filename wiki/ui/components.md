@@ -1253,14 +1253,30 @@ conversations to pick from. It is one more read-only window on the shared skelet
   touching the UI. Speeches are followed through events; running tools, consultations, waiting requests and the live ledger are read
   from the `TurnRun` (`Activity.of(run)`) at paint time rather than counted a second time; [stage.js](file:///d:/MultiAgentDebateOrchestration/app/ui/stage/stage.js) only moves toward the scene it was last given. The page compares
   scenes every 0.25 s and sends one only if it changed. A scene is the current state, not a list of events, so the
-  browser never has a backlog to catch up with, and a window opened midway gets the same scene as one open from the start.
+  browser never has a backlog to catch up with, and a window opened midway gets the same scene as one open from the start
+  (`still_shown` works out from the times which finished parallel speeches still have their faint bubble).
+- **Replay**: `다시 보기` lists the conversation's finished turns; choosing one plays it with a time bar below the stage. The scene
+  at a moment is the one a window joining at that moment would have shown: `Replay.view` ([replay.py](file:///d:/MultiAgentDebateOrchestration/app/ui/stage/replay.py))
+  picks the records up to it and hands them to the same `StageState.load`, so playing, rewinding and jumping are one calculation.
+  - Bar ([replay_bar.py](file:///d:/MultiAgentDebateOrchestration/app/ui/stage/replay_bar.py)): speeches in their agents' colours (parallel ones on separate
+    lines), dots where the ledger changed. Drag or click to move; `Space` plays or pauses, `←` / `→` go to the previous or next speech.
+    Speeds 1, 4, 8, 16 (default) and 32. Four real turns of 30 to 49 minutes take 2.3 to 3.4 minutes at 16.
+  - Playback rests 1.5 s at the end of every speech and every wait, because a speech under a second would never be seen. Stretches in which nobody
+    speaks (a plan approval, a question to the person, a server that was down) are shortened to 5 s; the clock still shows real time.
+  - Pressing an agent pauses and opens its speeches up to that moment, the current one in full.
+  - A turn that starts meanwhile does not take over the stage; only the leave button changes to `진행 중인 토론 보기`.
+  - Records come from `TurnRecords.replayable` / `.recording` ([turn_recording.py](file:///d:/MultiAgentDebateOrchestration/app/services/turn_recording.py)): the turn's own roster and strategy,
+    and a speech that was run again later in the version the debate saw.
+  - **Not recorded, so estimated or missing**: text grows evenly over a speech; a tool approval wait and a consultation inside a
+    consultation are not shown; calls recorded before `tool_calls.started_at` existed appear only when they end. Turns whose speeches have no times are not listed.
 - **three.js** comes from the bundle NiceGUI ships for `ui.scene` (`nicegui-scene`). Nothing is installed or
   downloaded, but the bundle follows NiceGUI's version; `tests/test_stage.py` fails if its location or exports change.
 - **Crowding**: a bubble that would cover another bubble or a face moves up, then sideways, then all bubbles shrink to two lines and to one.
 - **Cost**: nothing is rendered while nobody speaks and nothing moves, and about 30 frames a second otherwise. With five agents at
   1400×800 a frame took 3.2 ms on an RTX 2070 SUPER and about 40 ms (16 frames a second) with software rendering.
   Without WebGL the page says so and links to the focus window. `prefers-reduced-motion` stops the movement.
-- **Not included**: replay, the orchestrator stepping forward for the final synthesis, a stage laid out like the graph.
-- Tested in `tests/test_stage.py`; drawing, clicks, the panel and label overlap were checked in Chrome with a scripted LLM
+- **Not included**: the orchestrator stepping forward for the final synthesis, a stage laid out like the graph.
+- Tested in `tests/test_stage.py` and `tests/test_stage_replay.py`, which runs a scripted debate through the engine and compares scenes noted
+  live with the replay of the same moments. In Chrome 21 of 23 live scenes matched; one was a tool approval wait and one lasted 0.02 s. Drawing, clicks, the panel and label overlap were checked in Chrome with a scripted LLM
   (five and nine agents; sequential, parallel, adversarial and graph debates; 360 to 1600 px wide). The scripted LLM reported its tools,
   consultations and approvals through the engine's own events; no real MCP tool or model was called.
