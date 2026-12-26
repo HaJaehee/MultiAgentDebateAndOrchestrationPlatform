@@ -1242,6 +1242,9 @@ screens have no such button, because they do not pass `FeedActions.on_open_stage
   seat only while it is being consulted. `[S14]` in the visible part of a live bubble draws a thin line to whoever gave that speech.
   The label (`자문`, `S14`) is placed after everything else (`placeLinks`): it slides along its line, then up to 56 px above or below it,
   until it covers no name tag, bubble, face, pad name or the ledger board. If nothing is free it stays in the middle, behind the name tags.
+  Long lines rise in the middle (`LINKS.rise`) so that a citation passes above the name tags of the people in between without touching a face.
+  Where one still meets a tag (a turned view, nine agents), that part is drawn again on top of the tag (`crossTags`), because tags are HTML in front of the canvas.
+  Only citation lines get this; a consultation line is too thick to leave the name readable.
 - **Waiting for a person**: the agent waves, then keeps the hand up, and its name tag says what for (`도구 승인 대기`, `답변 대기`, …). Answers are given on the main screen.
 - **Ledger board**: open issues with those opened or closed in this turn marked, and counts of decided and rejected items; at most four rows.
   It compares with the ledger at the start of the turn (`SessionRecords.ledger` → `LedgerSpan`), also after the turn has ended. After the

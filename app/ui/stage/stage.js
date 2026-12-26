@@ -31,10 +31,11 @@ const LINES = 3;
 // 위로 올릴 자리가 없는 말풍선을 옆으로 옮겨 보는 거리(px). 가까운 곳부터 봅니다.
 const SHIFTS = [0, -70, 70, -140, 140, -210, 210, -280, 280];
 
-// 자문은 굵은 선, 인용은 가는 선. 같은 두 사람을 잇더라도 겹치지 않게 높이를 달리합니다.
+// 자문은 굵은 선, 인용은 가는 선. 같은 두 사람을 잇더라도 겹치지 않게 높이를 달리합니다. rise 는 멀리 잇는 선의 가운데를
+// 드는 정도입니다: 인용 선이 사이에 앉은 사람의 이름표보다 위로 지나가면서, 자문 선이 얼굴에 닿지 않는 값입니다.
 const LINKS = {
-  consult: { color: "#38bdf8", radius: 0.035, height: 1.3 },
-  cite: { color: "#94a3b8", radius: 0.016, height: 0.85 },
+  consult: { color: "#38bdf8", radius: 0.035, height: 1.3, rise: 0.05 },
+  cite: { color: "#94a3b8", radius: 0.016, height: 0.85, rise: 0.1 },
 };
 // 자문과 인용의 표시(`자문`, `S14`)를 놓아 보는 자리. 선의 가운데(0.5)부터 양쪽 끝으로 번갈아 보고, 선 위에 빈 곳이
 // 없으면 위아래로 이만큼(px)씩 떨어져서 다시 봅니다.
@@ -371,6 +372,9 @@ class Figure {
     this.side = element("em", "", this.tag);
     this.wait = element("em", "is-waiting", this.tag);
     this.spot = element("small", "", this.tag);
+    // 인용 선이 이름표를 지나는 부분. 이름표의 글보다 위에 그립니다 (Stage.crossTags).
+    this.tag.insertAdjacentHTML("beforeend", "<svg></svg>");
+    this.wire = this.tag.lastElementChild;
     this.bubble = element("div", "stage-bubble", overlay);
     this.title = element("b", "", this.bubble);
     this.text = element("div", "stage-bubble-text", this.bubble);
@@ -518,6 +522,7 @@ class Link {
   constructor(link, from, to, scene, overlay) {
     this.from = from;
     this.to = to;
+    this.kind = link.kind;
     this.wanted = true;
     this.shown = 0;
     this.style = LINKS[link.kind];
@@ -544,6 +549,7 @@ class Link {
     const [start, end] = [a, b].map((p) => new THREE.Vector3(p.x, this.style.height, p.z + 0.42));
     const middle = start.clone().lerp(end, 0.5);
     middle.x *= 0.6;
+    middle.y += start.distanceTo(end) * this.style.rise;
     middle.z += 0.9 + start.distanceTo(end) * 0.18;
     this.curve = new THREE.QuadraticBezierCurve3(start, middle, end);
     this.line.geometry.dispose();
@@ -978,6 +984,33 @@ class Stage {
       filled = [...taken];
     }
     if (this.links.size) this.placeLinks(project, [...filled, ...lines, ...pinned]);
+    this.crossTags(lines);
+  }
+
+  // 이름표는 캔버스보다 앞에 있어 인용 선을 가립니다. 선이 이름표를 지나는 부분만 같은 굵기와 색으로 이름표 위에 이어 그립니다.
+  crossTags(tags) {
+    const zoom = (this.camera.projectionMatrix.elements[5] * this.height) / 2;
+    const cites = [...this.links.values()].filter((link) => link.kind === "cite").map((link) => ({
+      color: link.style.color,
+      opacity: link.line.material.opacity.toFixed(2),
+      points: link.curve.getPoints(40).map((p) => {
+        const depth = -p.clone().applyMatrix4(this.camera.matrixWorldInverse).z;
+        p.project(this.camera);
+        return { x: ((p.x + 1) / 2) * this.width, y: ((1 - p.y) / 2) * this.height, width: (2 * link.style.radius * zoom) / depth, seen: depth > this.camera.near };
+      }),
+    }));
+    for (const { owner, left, right, top, bottom } of tags) {
+      const drawn = cites.map(({ color, opacity, points }) => {
+        const parts = points.slice(1).map((b, i) => [points[i], b]).filter(([a, b]) => a.seen && b.seen
+          && Math.min(a.x, b.x) < right && Math.max(a.x, b.x) > left && Math.min(a.y, b.y) < bottom && Math.max(a.y, b.y) > top);
+        if (!parts.length) return "";
+        const at = ({ x, y }) => `${(x - Math.round(left)).toFixed(1)} ${(y - Math.round(top)).toFixed(1)}`;
+        const path = parts.map(([a, b], i) => (i && parts[i - 1][1] === a ? `L${at(b)}` : `M${at(a)}L${at(b)}`)).join("");
+        const width = parts[parts.length >> 1][0].width.toFixed(1);
+        return `<path d="${path}" fill="none" stroke="${color}" stroke-width="${width}" stroke-opacity="${opacity}"/>`;
+      }).join("");
+      if (owner.crossed !== drawn) owner.wire.innerHTML = owner.crossed = drawn;
+    }
   }
 
   // 자문과 인용의 표시를 선을 따라 옮겨 이름표, 말풍선, 얼굴, 장부 판, 다른 표시를 피합니다. 근처에도 빈 곳이 없으면

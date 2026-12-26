@@ -33,6 +33,7 @@ STAGE_CSS = """
 .stage-tag small { display: block; font-size: 11px; line-height: 1.45; text-align: center; color: #94a3b8; }
 .stage-tag small[hidden], .stage-pad[hidden] { display: none; }
 .stage-tag:has(small:not([hidden])) { border-radius: 10px; }
+.stage-tag svg { position: absolute; top: -1px; left: -1px; width: calc(100% + 2px); height: calc(100% + 2px); pointer-events: none; }
 .stage-tag small.is-running { color: #fcd34d; }
 .stage-tag small.is-done { color: #6ee7b7; }
 .stage-tag small.is-error { color: #fca5a5; }
