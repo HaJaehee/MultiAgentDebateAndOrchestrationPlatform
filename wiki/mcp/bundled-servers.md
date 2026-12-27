@@ -58,8 +58,8 @@ The platform comes pre-configured with a suite of official and open-source MCP s
 ### 2.4. Python Code Execution Sandbox (`sandbox`)
 - **Repository**: [HaJaehee/AirgappedPySandbox](https://github.com/HaJaehee/AirgappedPySandbox)
 - **Execution**: Embedded stateful IPython execution daemon.
-- **Bundled version**: v0.11.0. Vendored into `mcp_sandbox/`; the app does not fork it.
-- **OS resource limits** (v0.10.0, `SANDBOX_ISOLATION=limits`, off by default): each kernel gets a memory ceiling
+- **Bundled version**: v1.0.0. Vendored into `mcp_sandbox/`; the app does not fork it.
+- **OS resource limits** (v0.10.0, `SANDBOX_ISOLATION=limits`, also included in `confine`): each kernel gets a memory ceiling
   (`SANDBOX_KERNEL_MEMORY_LIMIT`, 25% of RAM by default), a lower CPU priority and, on Windows, a process count and
   a Job Object that ends the kernel's child processes when the kernel restarts or the sandbox server dies. A
   memory bomb, a fork bomb or a busy loop in a thread stops inside that kernel, so the app and other debates keep
@@ -68,7 +68,7 @@ The platform comes pre-configured with a suite of official and open-source MCP s
   variables ([Interrupted Turns §5.2](../orchestration/turn-recovery.md)). The ceiling is per kernel, so the total
   is that times the kernels alive (`SANDBOX_MAX_NAMESPACES`). Files and network are **not** confined by
   `limits` — see [Tool Security §10](tool-security.md#10-not-in-this-release). Sandbox ADR-023 has the reasoning.
-- **Write confinement** (v0.11.0, `SANDBOX_ISOLATION=confine`, Windows, off by default): on top of the limits,
+- **Write confinement** (v0.11.0+, `SANDBOX_ISOLATION=confine`, Windows, default in `conf.example.json`): on top of the limits,
   each kernel runs under a fully restricted copy of the user's token, so it and every program it starts write
   and delete only inside the workspace and cannot read the user profile. The app passes
   `SANDBOX_CONFINE_READONLY=.git;AGENTS.md` and, as `SANDBOX_CONFINE_NOREAD`, `.memory-graphs` plus the same
