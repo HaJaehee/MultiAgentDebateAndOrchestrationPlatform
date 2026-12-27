@@ -26,6 +26,7 @@ from app.orchestration.session_title import (
     DEFAULT_SESSION_TITLE,
     MAX_TITLE_CHARS,
     PLACEHOLDER_TITLES,
+    TITLE_INSTRUCTION,
     is_new_conversation,
     title_from_speech,
 )
@@ -37,10 +38,48 @@ from tests.test_resilience import _engine
 
 DB_URL = "sqlite+aiosqlite:///:memory:"
 FIRST_PLAN = "## 토론 계획\n\n캐시 설계를 먼저 확정합니다. 그다음 구현합니다."
+TITLED_PLAN = "# Redis 캐시 계층 설계\n\n## 토론 계획\n\n캐시 설계를 먼저 확정합니다. 그다음 구현합니다."
 SECOND_PLAN = "로그 수집 구조를 정리합니다. 그다음 저장소를 고릅니다."
 
 
-# ------------------------------------------------------------------ 무엇을 문장으로 치는가
+# ------------------------------------------------------------------ 요약 제목과 첫 문장
+
+
+@pytest.mark.parametrize("content, expected", [
+    ("# Redis 캐시 계층 설계\n\n## 토론 계획\n캐시 설계를 먼저 확정합니다.", "Redis 캐시 계층 설계"),
+    ("# **Redis** `캐시` 설계 #\n\n본문입니다.", "Redis 캐시 설계"),
+    ("# 제목: Redis 캐시 계층 설계\n\n본문입니다.", "Redis 캐시 계층 설계"),
+    ("# 세션 제목: Redis 캐시 계층 설계\n\n본문입니다.", "Redis 캐시 계층 설계"),
+    ("# [요약 제목] Redis 캐시 계층 설계\n\n본문입니다.", "Redis 캐시 계층 설계"),
+    ("# Session Title: Redis Cache Layer\n\nWe will design it.", "Redis Cache Layer"),
+    ("Thought 1: 분석한다.\n---\n## 최종 결론\n# Redis 캐시 계층 설계\n\n캐시 설계를 확정합니다.", "Redis 캐시 계층 설계"),
+    ("**Thought 1** — 분석한다.\n---\n# 사원증 출입 이상탐지 백엔드 설계\n\n## 최종 결론\n\n### 1. 핵심 목표\n사원증 출입 이벤트를 수집합니다.", "사원증 출입 이상탐지 백엔드 설계"),
+    ("> **[Sequential Thinking]**\n>\n> 분석 중\n\n# Redis 캐시 계층 설계\n\n본문입니다.", "Redis 캐시 계층 설계"),
+    ("<think>분석한다.</think>\n# Redis 캐시 계층 설계\n\n본문입니다.", "Redis 캐시 계층 설계"),
+    ("> ⚠️ **첨부 전달 실패** — 내용 없이 진행합니다: a.png\n\n# Redis 캐시 계층 설계\n\n본문입니다.", "Redis 캐시 계층 설계"),
+    ("# 최종 결론\n# Redis 캐시 계층 설계\n\n본문입니다.", "Redis 캐시 계층 설계"),
+    ("# 왜 Redis인가? 캐시 비교\n\n본문입니다.", "왜 Redis인가? 캐시 비교"),
+    ("제목: Redis 캐시 계층 설계\n\n본문입니다.", "Redis 캐시 계층 설계"),
+    ("**세션 제목:** Redis 캐시 계층 설계\n\n본문입니다.", "Redis 캐시 계층 설계"),
+    ("Session Title: Redis Cache Layer\n\nBody.", "Redis Cache Layer"),
+    ("**세션 제목:**\nRedis 캐시 계층 설계\n\n본문입니다.", "Redis 캐시 계층 설계"),
+    ("# 제목:\n\n캐시 설계를 확정합니다.", "캐시 설계를 확정합니다"),
+])
+def test_an_explicit_summary_title_wins(content, expected):
+    assert title_from_speech(content) == expected
+
+
+@pytest.mark.parametrize("content, expected", [
+    ("# 토론 계획\n\n캐시 설계를 먼저 확정합니다.", "캐시 설계를 먼저 확정합니다"),
+    ("# Plan\n\nDesign the Redis cache first.", "Design the Redis cache first"),
+    ("```python\n# not a heading\n```\n\n코드 다음 문장입니다.", "코드 다음 문장입니다"),
+    ("먼저 캐시 설계를 확정합니다.\n\n# 뒤늦은 머리글", "먼저 캐시 설계를 확정합니다"),
+    ("# 토론 계획", "토론 계획"),
+    ("Thought 1: 분석\n# 토론 계획\n---\n## 최종 결론\n캐시 설계를 먼저 확정합니다.", "캐시 설계를 먼저 확정합니다"),
+    ("Thought 1: 분석\n```python\n# not a heading\n```\n---\n## 최종 결론\n캐시 설계를 먼저 확정합니다.", "캐시 설계를 먼저 확정합니다"),
+])
+def test_generic_or_non_leading_h1_falls_back(content, expected):
+    assert title_from_speech(content) == expected
 
 
 @pytest.mark.parametrize("content, expected", [
@@ -83,6 +122,7 @@ def test_thought_and_notices_are_not_sentences(content):
     "",
     "   \n  ",
     "Thought 1: 분해한다.\nThought 2: 비교한다.",
+    "**Thought 1** — 분해한다.\n**Thought 2** — 비교한다.",
     "Revision of Thought 2: 고친다.",
     "> **[Sequential Thinking]**\n>\n> 캐시를 본다.",
     "<think>끝나지 못한 생각",
@@ -127,11 +167,14 @@ class ScriptedLLM(FakeLLMCaller):
     def __init__(self, *plans: str, **kwargs: Any) -> None:
         super().__init__(**kwargs)
         self.plans = list(plans)
+        self.plan_prompts: List[str] = []
 
     def _reply_for(self, agent, messages):
         last = messages[-1]["content"] if messages else ""
-        if agent.key == "orchestrator" and "speaking instructions for each specialist" in last and self.plans:
-            return self.plans.pop(0)
+        if agent.key == "orchestrator" and "speaking instructions for each specialist" in last:
+            self.plan_prompts.append(last)
+            if self.plans:
+                return self.plans.pop(0)
         return super()._reply_for(agent, messages)
 
 
@@ -170,6 +213,81 @@ async def _turn(sid: str, llm: FakeLLMCaller, **kwargs: Any) -> List[Dict[str, A
 
 def _titled(events: List[Dict[str, Any]]) -> List[str]:
     return [e["title"] for e in events if e["type"] == EventType.SESSION_TITLED]
+
+
+@pytest.mark.asyncio
+async def test_a_new_conversation_takes_the_summary_title_from_the_first_plan():
+    sid = await _session()
+    llm = ScriptedLLM(TITLED_PLAN)
+    events = await _turn(sid, llm)
+
+    assert len(llm.plan_prompts) == 1
+    assert TITLE_INSTRUCTION in llm.plan_prompts[0]
+    assert await _title(sid) == "Redis 캐시 계층 설계"
+    assert _titled(events) == ["Redis 캐시 계층 설계"]
+
+
+@pytest.mark.asyncio
+async def test_only_the_first_plan_asks_for_a_summary_title():
+    sid = await _session()
+    llm = ScriptedLLM(TITLED_PLAN, SECOND_PLAN)
+    await _turn(sid, llm)
+    await _turn(sid, llm)
+
+    assert len(llm.plan_prompts) == 2
+    assert TITLE_INSTRUCTION in llm.plan_prompts[0]
+    assert TITLE_INSTRUCTION not in llm.plan_prompts[1]
+
+
+@pytest.mark.asyncio
+async def test_a_plan_after_a_failed_first_turn_still_asks_for_a_summary_title():
+    sid = await _session()
+    try:
+        await _turn(sid, ScriptedLLM(TITLED_PLAN, fail_keys=["orchestrator"]))
+    except Exception:  # noqa: BLE001 - 턴이 어떻게 끝나든 다음 턴 프롬프트와 제목만 봅니다
+        pass
+
+    retry_llm = ScriptedLLM(TITLED_PLAN)
+    await _turn(sid, retry_llm)
+    assert len(retry_llm.plan_prompts) == 1
+    assert TITLE_INSTRUCTION in retry_llm.plan_prompts[0]
+    assert await _title(sid) == "Redis 캐시 계층 설계"
+
+
+@pytest.mark.asyncio
+async def test_a_plan_revision_does_not_repeat_the_title_instruction(plan_approval):
+    sid = await _session()
+    llm = ScriptedLLM(TITLED_PLAN, SECOND_PLAN)
+    control = TurnControl()
+    revised = False
+
+    async def on_event(event: Dict[str, Any]) -> None:
+        nonlocal revised
+        if event["type"] == EventType.PLAN_APPROVAL_REQUESTED:
+            if not revised:
+                revised = True
+                control.resolve_plan_approval(event["id"], "revise", comment="보안도 포함해 주세요.")
+            else:
+                control.resolve_plan_approval(event["id"], "approve", tasks=event["tasks"])
+
+    await _engine(llm_caller=llm).run_turn(
+        session_id=sid, user_prompt="요청", on_event=on_event, control=control,
+    )
+    assert len(llm.plan_prompts) == 2
+    assert TITLE_INSTRUCTION in llm.plan_prompts[0]
+    assert TITLE_INSTRUCTION not in llm.plan_prompts[1]
+    assert await _title(sid) == "Redis 캐시 계층 설계"
+
+
+@pytest.mark.asyncio
+async def test_discarding_a_titled_plan_takes_its_title_with_it():
+    sid = await _session()
+    await _turn(sid, ScriptedLLM(TITLED_PLAN))
+    assert await _title(sid) == "Redis 캐시 계층 설계"
+    (turn_id,) = await _only_turn_id(sid)
+
+    assert await _discard(sid, turn_id) is True
+    assert await _title(sid) == DEFAULT_SESSION_TITLE
 
 
 @pytest.mark.asyncio

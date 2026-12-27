@@ -20,7 +20,7 @@ from app.database.models import TurnModel
 from app.common.events import EventType
 from app.orchestration.memory import context_memory as memory
 from app.orchestration.gates import plan_gate
-from app.orchestration import turns
+from app.orchestration import session_title, turns
 from app.orchestration.gates.control import asks_human
 from app.orchestration.prompt_language import REPLY_IN_USER_LANGUAGE
 from app.orchestration.phases.base import PhaseExecutor
@@ -67,13 +67,19 @@ class PlanningPhaseExecutor(PhaseExecutor):
             f"[Specialists in this debate]\n{self.roster(specialists, state)}\n\n"
             if specialists else ""
         )
+        earlier = state.messages[:state.turn_message_start]
+        title_rule = (
+            f"{session_title.TITLE_INSTRUCTION} "
+            if revision is None and session_title.is_new_conversation(earlier)
+            else ""
+        )
         assign_rule = (
             "Address each specialist above by the exact name on the list and tell them, in one or two "
             "sentences, what to do this turn and what to deliver. Give work that needs a tool (such as "
             "writing files) to a specialist that has that tool, and give no work to roles not on the list. "
             f"{PLAN_READ_ONLY_NOTE} "
             if specialists else ""
-        ) + REPLY_IN_USER_LANGUAGE
+        ) + title_rule + REPLY_IN_USER_LANGUAGE
 
         plan_record = memory.build_user_record(
             state,
@@ -82,7 +88,6 @@ class PlanningPhaseExecutor(PhaseExecutor):
         ).text
         plan_record_block = f"{plan_record}\n\n" if plan_record else ""
 
-        earlier = state.messages[:state.turn_message_start]
         if revision is not None:
             previous = (
                 strip_reasoning_trace(state.messages[state.plan_index].content).strip()
