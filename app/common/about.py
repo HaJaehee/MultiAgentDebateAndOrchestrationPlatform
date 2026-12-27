@@ -10,7 +10,7 @@ APP_SHORT_NAME = "MADO"
 APP_TAGLINE = "MCP-enabled Autonomous Collaborative Debate & Synthesis"
 
 # FastAPI의 `version=` 인자는 `v` 접두사 없는 값을 받습니다.
-APP_VERSION = "2.3"
+APP_VERSION = "2.4"
 APP_VERSION_LABEL = f"v{APP_VERSION}"
 
 AUTHOR = "Ha, Jaehee"
