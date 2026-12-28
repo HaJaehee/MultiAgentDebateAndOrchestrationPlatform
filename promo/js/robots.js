@@ -2,7 +2,7 @@
 // (render.py 가 내보내기 구문만 덧붙여 줍니다). 자세는 시간의 함수로 직접 정해, 어느 시점이든 같은 그림이 나옵니다.
 import { THREE } from "nicegui-scene";
 import { ARM_DOWN, ARM_UP, Kit, PROPS, Robot, gloss, mesh, roundBox, solid } from "/vendor/stage.js";
-import { H, W, clamp } from "./engine.js";
+import { H, W, clamp, lerp } from "./engine.js";
 
 export const SKIN = { orch: "#6366f1", arch: "#10b981", code: "#8b5cf6", crit: "#ff8f00", diag: "#0097a7" };
 
@@ -63,18 +63,21 @@ export function view({ pos = [0, 2.2, 12], look = [0, 1, 0], fov = 26, shift = [
   ground.material.opacity = shade;
 }
 
-// 로봇 하나를 그 순간의 자세로 놓습니다. t 는 눈 깜박임과 숨쉬기에 씁니다.
+// 로봇 하나를 그 순간의 자세로 놓습니다. t 는 눈 깜박임과 숨쉬기에 씁니다. much 는 mood 의 동작을 얼마나 할지(0~1)로,
+// 서서히 올리고 내리면 동작이 바뀔 때 자세가 튀지 않습니다.
 export function robot(key, o = {}) {
-  const { x = 0, y = 0, z = 0, face = 0, scale = 1, squash = 0, t = 0, mood = "idle", raise = 0, hand = 1, both = false, nod = 0, turn = 0, roll = 0, asleep = false } = o;
+  const { x = 0, y = 0, z = 0, face = 0, scale = 1, squash = 0, t = 0, mood = "idle", raise = 0, hand = 1, both = false, nod = 0, turn = 0, roll = 0, asleep = false, much = 1 } = o;
   const { robot: r, stand } = cast[key];
   const phase = key.charCodeAt(0) * 0.7 + key.charCodeAt(1);
   const s = t + phase;
-  const pose = {
+  const moods = {
     idle: { lift: 0.012 * Math.sin(s * 2), turn: 0.06 * Math.sin(s * 0.7) },
     talk: { lift: 0.03 * Math.abs(Math.sin(s * 3)), nod: 0.08 * Math.sin(s * 4.1), turn: 0.09 * Math.sin(s * 1.3), talk: Math.sin(s * 2.6) },
     walk: { lift: 0.06 * Math.abs(Math.sin(s * 11)), roll: 0.06 * Math.sin(s * 11), stride: 0.95 * Math.sin(s * 11) },
     cheer: { lift: 0.26 * Math.abs(Math.sin(s * 5.2)), roll: 0.05 * Math.sin(s * 5.2) },
-  }[asleep ? "none" : mood] || {};
+  };
+  const pose = asleep ? {} : { ...moods[mood] };
+  if (much < 1) for (const key of new Set([...Object.keys(moods.idle), ...Object.keys(pose)])) pose[key] = lerp(moods.idle[key] || 0, pose[key] || 0, much);
   stand.visible = true;
   stand.position.set(x, y, z);
   stand.rotation.y = face;
@@ -88,7 +91,7 @@ export function robot(key, o = {}) {
     arm.rotation.set(-0.15 + arm.side * (pose.stride || 0) * 0.6 - 0.35 * Math.max(0, arm.side * (pose.talk || 0)), 0, arm.side * (ARM_DOWN + (ARM_UP - ARM_DOWN) * up - wave));
   }
   for (const leg of r.legs) leg.rotation.x = -leg.side * (pose.stride || 0) * 0.6;
-  const open = mood === "talk" && !asleep ? 0.55 + 0.45 * Math.sin(s * 15) * Math.sin(s * 6.1) : mood === "cheer" ? 0.9 : 0;
+  const open = mood === "talk" && !asleep ? much * (0.55 + 0.45 * Math.sin(s * 15) * Math.sin(s * 6.1)) : mood === "cheer" ? 0.9 : 0;
   r.mouth.visible = open > 0.12;
   r.smile.visible = !r.mouth.visible;
   r.mouth.scale.y = Math.max(0.12, open);

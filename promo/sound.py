@@ -206,6 +206,7 @@ SONG: dict[str, list[tuple[float, str, str]]] = {
     "airgap": [(4, "Ab", FULL + "!"), (4, "Bb", FULL), (4, "Gm", FULL), (4, "Cm", FULL), (4, "Bb", "pcr")],
     "midsize": [(4, "Cm", "bct!"), (4, "Ab", "bctkh"), (4, "Eb", "bcpkh"), (3, "Bb", "bcpfr"),
                 (4, "Ab", FULL + "!"), (4, "Bb", FULL), (4, "Gm", FULL), (3, "Cm", "Sbkr")],
+    "models": [(4, "Eb", "pSbkh!"), (4, "Bb", "pSbkh"), (4, "Cm", FULL), (4, "Ab", FULL), (4, "Bb", "pcr")],
     "plan": [(4, "Ab", "pc!"), (4, "Eb", "pch"), (4, "Bb", "pcr"), (4, "Ab", FULL + "!"), (2, "Bb", "Sbf")],
     "strategies": [(4, "Cm", "pSbkh!"), (4, "Ab", "pSbkh"), (4, "Eb", "pSbkh"), (4, "Bb", "pSbkh"), (2, "Bb", "pfr"),
                    (4, "Ab", FULL + "!"), (4, "Bb", FULL), (4, "Gm", FULL), (2.5, "Cm", "cr")],
@@ -464,6 +465,23 @@ def midsize(s: Sfx) -> None:
         s.play(bell(hz(note), 0.25, 0.6, 3.0), 7.65 + i * 0.12, 0.17, 0.3 + 0.05 * i)
 
 
+def models(s: Sfx) -> None:
+    s.slide(vertical=True)
+    s.swish(0.4)
+    s.swish(2.4)
+    # BRAINS 의 블록이 머리에 얹히면 로봇이 깨어납니다. 프론티어 모델은 낮고 묵직하게, System 1 모델은 짧고 빠르게 울립니다.
+    for x, at, note, voice in ((-0.7, 1.2, "Eb4", ["G5", "Bb5"]), (-0.4, 1.6, "G4", ["Bb5", "C6"]), (-0.1, 2.0, "Bb4", ["Bb5", "Eb6"])):
+        s.play(thud(105, 0.3, 0.6), at, 0.75, x)
+        s.play(bell(hz(note), 0.5, 0.9, 3.0), at, 0.26, x)
+        s.play(chirp(voice, 0.07), at + 0.12, 0.15, x)
+    for x, at, note in ((0.4, 3.2, "Bb5"), (0.7, 3.6, "Eb6")):
+        s.play(thud(150, 0.2, 0.6), at, 0.65, x)
+        s.chime(at, [note, note], 0.06, 0.28, x)
+        s.play(chirp([note], 0.05), at + 0.12, 0.15, x)
+    s.pop(1.83, "Eb5", 0.35, -0.4)
+    s.pop(3.83, "G5", 0.35, 0.5)
+
+
 def plan(s: Sfx) -> None:
     s.bubble()
     s.swish(0.4)
@@ -601,7 +619,7 @@ def main() -> None:
         raise SystemExit(f"{video} 가 없습니다. 먼저 render.py video --fps {args.fps} 로 영상을 뽑아 주십시오.")
     scenes = timeline()
     length = sum(dur for _, dur in scenes.values())
-    makers = {f.__name__: f for f in (problem, reveal, airgap, midsize, plan, strategies, verify, evidence, resume, outro)}
+    makers = {f.__name__: f for f in (problem, reveal, airgap, midsize, models, plan, strategies, verify, evidence, resume, outro)}
     if missing := set(scenes) ^ set(SONG) | set(scenes) ^ set(makers):
         raise SystemExit(f"소리가 없거나 사라진 장면이 있습니다: {', '.join(sorted(missing))}")
     music = compose(scenes, length) * 0.62 * 10 ** (args.music / 20)

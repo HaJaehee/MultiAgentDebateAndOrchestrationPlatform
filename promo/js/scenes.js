@@ -469,7 +469,50 @@ function midsize(ctx, t) {
   });
 }
 
-/* 10. 맺음 --------------------------------------------------------------- */
+/* 10. 다른 모델 ------------------------------------------------------------ */
+// 로봇마다 [누구, 자리, 모델, 블록이 머리에 얹히는 때]. 앞의 셋은 프론티어 모델, 뒤의 둘은 System 1 모델입니다.
+const BRAINS = [["arch", -4.55, "Claude", 1.2], ["code", -2.6, "Gemini", 1.6], ["crit", -0.65, "ChatGPT", 2.0], ["orch", 2.35, "Jev", 3.2], ["diag", 4.3, "Laya", 3.6]];
+const KINDS = [
+  { x: -2.6, r: 3.0, at: 1.2, color: C.indigo, ink: C.white, floor: "#dcdcff", name: "프론티어 모델", note: "계획, 토론, 코드 작성" },
+  { x: 3.325, r: 2.05, at: 3.2, color: C.coral, ink: C.ink, floor: "#ffd9d2", name: "System 1 모델", note: "발언자 선정과 품질 평가를 빠르게" },
+];
+const REST = 2.12; // 머리에 얹힌 블록의 가운데 높이
+function models(ctx, t) {
+  fill(ctx, C.cream);
+  R.begin();
+  R.view({ pos: [0, 3.2, 15], look: [0, 1, 0], shift: [0, 205] });
+  for (const { x, r, at, floor } of KINDS) disc(ctx, x, 0.1, r * seg(t, at - 0.1, at + 0.5, ease.back), floor);
+  const labels = BRAINS.map(([key, x, name, at], i) => {
+    const kind = KINDS[i < 3 ? 0 : 1], after = t - at, on = after > 0, fall = clamp(after / 0.42 + 1);
+    const squash = on ? 0.2 * Math.exp(-after * 7) * Math.cos(after * 22) : 0;
+    const y = REST * (1 - squash) + 6 * (1 - fall * fall);
+    // 한 차례는 0.625초이고, 말하는 동작은 차례의 처음과 끝에서 서서히 커지고 잦아듭니다.
+    const turn = t * 1.6, says = after > 0.6 && Math.floor(turn) % 5 === i;
+    R.robot(key, { x, t, squash, asleep: !on, face: -x * 0.05, mood: says ? "talk" : "idle", much: says ? Math.sin((turn % 1) * Math.PI) ** 0.7 * seg(after, 0.6, 0.9) : 1 });
+    if (fall > 0) R.block("brain-" + key, { size: [1.72, 0.62, 0.8], color: kind.color, radius: 0.14, x, y });
+    return { name, x, y, ink: kind.ink, fall };
+  });
+  R.draw(ctx);
+  for (const { name, x, y, ink, fall } of labels) {
+    if (fall <= 0) continue;
+    const [px, py] = R.project(x, y, 0.4);
+    text(ctx, name, px, py + 18, { size: 50, weight: 900, color: ink, align: "center" });
+  }
+  // 이름은 보기일 뿐이라 묶음마다 끝에 '등' 을 붙입니다.
+  for (const i of [2, 4]) {
+    const [, x, , at] = BRAINS[i], [px, py] = R.project(x + 1.0, REST, 0.4);
+    text(ctx, "등", px, py + 18, { size: 50, weight: 900, color: C.ink, alpha: seg(t, at + 0.2, at + 0.5) });
+  }
+  headline(ctx, "물론, 프론티어 모델과", W / 2, 190, t, { size: 126, color: C.ink, align: "center", at: 0.4 });
+  headline(ctx, "System 1 모델도 사용 가능합니다", W / 2, 345, t, { size: 126, color: C.ink, align: "center", at: 2.4 });
+  for (const { x, at, color, ink, name, note } of KINDS) {
+    const [px] = R.project(x, 0, 0.1);
+    pill(ctx, name, px, 935, (t - at - 0.6) / 0.45, { bg: color, color: ink, size: 38 });
+    text(ctx, note, px, 1020, { size: 36, weight: 700, color: C.ink, align: "center", alpha: seg(t, at + 0.9, at + 1.2) });
+  }
+}
+
+/* 11. 맺음 --------------------------------------------------------------- */
 function outro(ctx, t) {
   fill(ctx, C.yellow);
   lineup(ctx, t, { at: -0.3, cheer: 4.0 });
@@ -483,6 +526,7 @@ export const TIMELINE = [
   { id: "reveal", name: "로봇 등장·로고", dur: 7.2, draw: reveal, into: ["bubble", 420, 330] },
   { id: "airgap", name: "오프라인 번들", dur: 8, draw: airgap, into: ["left"] },
   { id: "midsize", name: "폐쇄망에서 중형 모델", dur: 12, draw: midsize, into: ["left"] },
+  { id: "models", name: "프론티어·System 1 모델", dur: 8, draw: models, into: ["up"] },
   { id: "plan", name: "계획 승인", dur: 7.2, draw: plan, into: ["bubble", 960, 560] },
   { id: "strategies", name: "토론 전략 6가지", dur: 13, draw: strategies, into: ["up"] },
   { id: "verify", name: "실행으로 검증", dur: 9.8, draw: verify, into: ["left"] },
