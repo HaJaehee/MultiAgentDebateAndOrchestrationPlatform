@@ -207,6 +207,7 @@ SONG: dict[str, list[tuple[float, str, str]]] = {
     "midsize": [(4, "Cm", "bct!"), (4, "Ab", "bctkh"), (4, "Eb", "bcpkh"), (3, "Bb", "bcpfr"),
                 (4, "Ab", FULL + "!"), (4, "Bb", FULL), (4, "Gm", FULL), (3, "Cm", "Sbkr")],
     "models": [(4, "Eb", "pSbkh!"), (4, "Bb", "pSbkh"), (4, "Cm", FULL), (4, "Ab", FULL), (4, "Bb", "pcr")],
+    "loadout": [(4, "Cm", "pcb!"), (3, "Ab", "pcbkh"), (3, "Eb", "pcbkh"), (3, "Fm", "pSbkh"), (3, "Bb", "pSbkhr"), (4, "Eb", FULL + "!"), (2, "Bb", "Sbr")],
     "plan": [(4, "Ab", "pc!"), (4, "Eb", "pch"), (4, "Bb", "pcr"), (4, "Ab", FULL + "!"), (2, "Bb", "Sbf")],
     "strategies": [(4, "Cm", "pSbkh!"), (4, "Ab", "pSbkh"), (4, "Eb", "pSbkh"), (4, "Bb", "pSbkh"), (2, "Bb", "pfr"),
                    (4, "Ab", FULL + "!"), (4, "Bb", FULL), (4, "Gm", FULL), (2.5, "Cm", "cr")],
@@ -482,6 +483,26 @@ def models(s: Sfx) -> None:
     s.pop(3.83, "G5", 0.35, 0.5)
 
 
+def loadout(s: Sfx) -> None:
+    s.slide()
+    s.swish(0.4)
+    for i in range(4):
+        s.pop(0.85 + i * 0.08, ("Eb4", "G4", "Bb4", "C5")[i], 0.6, -0.6 + 0.4 * i)
+    # SLOTS 의 네 줄. 줄마다 왼쪽 로봇부터 0.1초 간격으로 채워지고, 모델·도구·스킬·멀티모달이 서로 다른 소리를 냅니다.
+    for i in range(4):
+        pan = -0.6 + 0.4 * i
+        s.play(thud(105 + 6 * i, 0.26, 0.6), 1.6 + i * 0.1, 0.6, pan)
+        s.play(bell(hz(("Eb4", "G4", "Bb4", "Eb5")[i]), 0.45, 0.9, 3.0), 1.6 + i * 0.1, 0.26, pan)
+        s.play(tick(1900 + 150 * i, 0.05), 2.8 + i * 0.1, 0.6, pan)
+        s.play(bell(hz(("Bb4", "Eb5", "F5", "G5")[i]), 0.3, 2.0, 3.7), 2.8 + i * 0.1, 0.22, pan)
+        s.play(sweep(0.16, 1800, 6500, peak=0.4), 4.0 + i * 0.1, 0.55, pan)
+        s.pop(4.03 + i * 0.1, ("C5", "F5", "Ab5", "C6")[i], 0.4, pan)
+        s.play(chirp([("F5", "Bb5"), ("Bb5", "D6"), ("D5", "F5"), ("F5", "D6")][i], 0.07), 5.2 + i * 0.1, 0.17, pan)
+        s.play(bell(hz(("F5", "Bb5", "D6", "F6")[i]), 0.35, 0.6, 3.0), 5.2 + i * 0.1, 0.18, pan)
+    s.hit(6.4, 0.6)
+    s.cheer(6.5)
+
+
 def plan(s: Sfx) -> None:
     s.bubble()
     s.swish(0.4)
@@ -619,7 +640,7 @@ def main() -> None:
         raise SystemExit(f"{video} 가 없습니다. 먼저 render.py video --fps {args.fps} 로 영상을 뽑아 주십시오.")
     scenes = timeline()
     length = sum(dur for _, dur in scenes.values())
-    makers = {f.__name__: f for f in (problem, reveal, airgap, midsize, models, plan, strategies, verify, evidence, resume, outro)}
+    makers = {f.__name__: f for f in (problem, reveal, airgap, midsize, models, loadout, plan, strategies, verify, evidence, resume, outro)}
     if missing := set(scenes) ^ set(SONG) | set(scenes) ^ set(makers):
         raise SystemExit(f"소리가 없거나 사라진 장면이 있습니다: {', '.join(sorted(missing))}")
     music = compose(scenes, length) * 0.62 * 10 ** (args.music / 20)

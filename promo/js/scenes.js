@@ -375,12 +375,13 @@ function resume(ctx, t) {
 
 /* 8. 폐쇄망 번들 ---------------------------------------------------------- */
 const PARTS = [["Python", "#ffcf4a"], ["Node.js", "#34d399"], ["MCP 도구", "#8b5cf6"], ["샌드박스", "#0097a7"], ["라이브러리", "#fff3df"], ["설명서", "#ff8f00"]];
+const TURN = -0.32, BIG = 1.12; // 상자를 돌린 각도와 크기
 function airgap(ctx, t) {
   fill(ctx, C.coral);
   const go = seg(t, 6.5, 8.0, ease.in), hop = Math.max(0, Math.sin(clamp((t - 5.75) / 0.45) * Math.PI)) * 0.5, cx = 2.95 + go * 9;
   R.begin();
   R.view({ pos: [0, 4.2, 15], look: [0, 1.5, 0], shift: [0, 75] });
-  R.crate({ x: cx, y: hop, turn: -0.32, lid: seg(t, 5.0, 5.4, ease.in), scale: seg(t, 0.3, 0.8, ease.back) * 1.12 });
+  R.crate({ x: cx, y: hop, turn: TURN, lid: seg(t, 5.0, 5.4, ease.in), scale: seg(t, 0.3, 0.8, ease.back) * BIG });
   const spots = PARTS.map(([label, color], i) => {
     const at = 1.0 + i * 0.12, fall = 2.9 + i * 0.3, k = seg(t, at, at + 0.4, ease.back), f = clamp((t - fall) / 0.45);
     const hx = 2.95 + ((i % 3) - 1) * 1.75, hy = 4.62 - Math.floor(i / 3) * 1.45 + Math.sin(t * 2 + i) * 0.06;
@@ -394,12 +395,17 @@ function airgap(ctx, t) {
     const [px, py] = R.project(x, y - 0.62);
     text(ctx, label, px, py + 24, { size: 32, weight: 800, color: C.ink, align: "center", alpha: clamp(k) * (1 - f * 4) });
   }
-  if (t > 5.3 && go < 0.9) {
-    const [px, py] = R.project(cx + 0.33, 0.85 + hop, 1.25);
-    around(ctx, px, py, { scale: seg(t, 5.35, 5.6, ease.back), rot: -0.05 }, () => {
-      box(ctx, px - 200, py - 52, 400, 104, 18, C.white);
-      text(ctx, "오프라인 번들", px, py + 19, { size: 52, weight: 900, color: C.ink, align: "center" });
+  if (t > 5.35 && go < 0.9) {
+    // 라벨은 상자 앞면의 한가운데에, 앞면과 같은 기울기로 붙습니다. (u, v) 는 앞면 가운데에서 잰 가로와 세로입니다.
+    const face = (u, v) => R.project(cx + BIG * (u * Math.cos(TURN) + 1.1 * Math.sin(TURN)), hop + BIG * (0.735 + v), BIG * (1.1 * Math.cos(TURN) - u * Math.sin(TURN)));
+    const [px, py] = face(0, 0), a = face(-0.5, 0), b = face(0.5, 0), c = face(0, 0.5), d = face(0, -0.5), unit = 184;
+    ctx.save();
+    ctx.transform((b[0] - a[0]) / unit, (b[1] - a[1]) / unit, (d[0] - c[0]) / unit, (d[1] - c[1]) / unit, px, py);
+    around(ctx, 0, 0, { scale: seg(t, 5.35, 5.6, ease.back) }, () => {
+      box(ctx, -200, -52, 400, 104, 18, C.white);
+      text(ctx, "오프라인 번들", 0, 19, { size: 52, weight: 900, color: C.ink, align: "center" });
     });
+    ctx.restore();
   }
   headline(ctx, "인터넷이", 110, 300, t, { size: 158, color: C.ink, at: 0.4 });
   headline(ctx, "없어도,", 110, 480, t, { size: 158, color: C.ink, at: 0.6 });
@@ -471,7 +477,7 @@ function midsize(ctx, t) {
 
 /* 10. 다른 모델 ------------------------------------------------------------ */
 // 로봇마다 [누구, 자리, 모델, 블록이 머리에 얹히는 때]. 앞의 셋은 프론티어 모델, 뒤의 둘은 System 1 모델입니다.
-const BRAINS = [["arch", -4.55, "Claude", 1.2], ["code", -2.6, "Gemini", 1.6], ["crit", -0.65, "ChatGPT", 2.0], ["orch", 2.35, "Jev", 3.2], ["diag", 4.3, "Laya", 3.6]];
+const BRAINS = [["arch", -4.55, "Claude", 1.2], ["code", -2.6, "Gemini", 1.6], ["crit", -0.65, "GPT", 2.0], ["orch", 2.35, "Jev", 3.2], ["diag", 4.3, "Laya", 3.6]];
 const KINDS = [
   { x: -2.6, r: 3.0, at: 1.2, color: C.indigo, ink: C.white, floor: "#dcdcff", name: "프론티어 모델", note: "계획, 토론, 코드 작성" },
   { x: 3.325, r: 2.05, at: 3.2, color: C.coral, ink: C.ink, floor: "#ffd9d2", name: "System 1 모델", note: "발언자 선정과 품질 평가를 빠르게" },
@@ -512,7 +518,116 @@ function models(ctx, t) {
   }
 }
 
-/* 11. 맺음 --------------------------------------------------------------- */
+/* 11. 에이전트마다 다르게 ----------------------------------------------------- */
+// 로봇마다 [누구, 이름, 모델, 도구, 스킬, 직접 받는 입력 형식, 곁에 뜨는 도구]. git 은 앱의 물체에 없어 블록에 그립니다. 값은 보기이고, 도구와 입력 형식은 앱에 있는 것입니다.
+const KIT = [
+  ["arch", "System Architect", "Claude", "웹 문서 조회", "다이어그램 작성", ["이미지", "문서"], "web"],
+  ["code", "Senior Python Engineer", "GPT", "파일 쓰기", "코딩 규칙", ["이미지"], "file"],
+  ["crit", "Security & Quality Critic", "로컬 Qwen", "Git 이력 조회", "보안 점검표", ["문서"], "git"],
+  ["diag", "Root-Cause Diagnostician", "Gemini", "샌드박스 실행", "버그 재현 절차", ["동영상", "음성"], "run"],
+];
+const SLOTS = [
+  { at: 1.6, word: "LLM 모델", icon: "model", color: C.indigo, ink: C.white },
+  { at: 2.8, word: "도구", icon: "tool", color: C.teal, ink: C.white },
+  { at: 4.0, word: "스킬", icon: "skill", color: C.coral, ink: C.ink },
+  { at: 5.2, word: "멀티모달", icon: "eye", color: C.green, ink: C.ink },
+];
+const EACH = 0.1, FULLY = 6.4; // 한 줄이 옆 로봇으로 번지는 간격, 네 칸이 다 찬 때
+// 가운데가 (cx, cy)이고 한 변이 s 인 선 그림.
+function icon(ctx, kind, cx, cy, s, color) {
+  const line = (...points) => { ctx.beginPath(); points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke(); };
+  const dot = (x, y, r) => { ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill(); };
+  const frame = (x, y, w, h, r) => { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); ctx.stroke(); };
+  ctx.save();
+  ctx.translate(cx, cy); ctx.scale(s / 24, s / 24);
+  ctx.strokeStyle = ctx.fillStyle = color; ctx.lineWidth = 2.4; ctx.lineCap = ctx.lineJoin = "round";
+  if (kind === "model") {
+    frame(-6.5, -6.5, 13, 13, 2.5); dot(0, 0, 2.2);
+    for (const v of [-3, 3]) { line([v, -10.5], [v, -7]); line([v, 7], [v, 10.5]); line([-10.5, v], [-7, v]); line([7, v], [10.5, v]); }
+  } else if (kind === "tool") {
+    ctx.lineWidth = 4.4; line([-7.5, 7.5], [1.5, -1.5]);
+    ctx.lineWidth = 3.4; ctx.beginPath(); ctx.arc(4.6, -4.6, 4.6, 0.1, TAU - 1.67); ctx.stroke();
+  } else if (kind === "skill") {
+    line([0, -6], [0, 9]);
+    for (const side of [-1, 1]) line([0, -6], [side * 5, -8.5], [side * 10, -7.5], [side * 10, 6.5], [side * 5, 6], [0, 9]);
+  } else if (kind === "git") {
+    line([-5, -5], [-5, 5]); ctx.beginPath(); ctx.moveTo(-5, 3); ctx.quadraticCurveTo(6, 3, 6, -3); ctx.stroke();
+    dot(-5, -7.5, 3); dot(-5, 7.5, 3); dot(6, -5.5, 3);
+  } else if (kind === "eye") {
+    ctx.beginPath(); ctx.moveTo(-10.5, 0); ctx.quadraticCurveTo(0, -12.5, 10.5, 0); ctx.quadraticCurveTo(0, 12.5, -10.5, 0); ctx.stroke(); dot(0, 0, 3.2);
+  } else if (kind === "이미지") {
+    frame(-10, -8, 20, 16, 2.5); dot(-4.5, -3, 1.9); line([-9, 6], [-2.5, 0.5], [1, 3.5], [5, -1.5], [9.5, 4]);
+  } else if (kind === "문서") {
+    frame(-7.5, -10, 15, 20, 2.5); for (const y of [-4.5, 0, 4.5]) line([-3.5, y], [y > 4 ? 0.5 : 3.5, y]);
+  } else if (kind === "동영상") {
+    frame(-10, -8, 20, 16, 3); ctx.beginPath(); ctx.moveTo(-2.8, -4); ctx.lineTo(4.4, 0); ctx.lineTo(-2.8, 4); ctx.closePath(); ctx.fill();
+  } else [4, 8.5, 5.5, 9.5, 3.5].forEach((h, i) => line([-9 + i * 4.5, -h], [-9 + i * 4.5, h])); // 음성
+  ctx.restore();
+}
+function loadout(ctx, t) {
+  fill(ctx, C.yellow);
+  const cw = 430, gap = 24, left = (W - 4 * cw - 3 * gap) / 2, top = 650, ch = 358, row = 72;
+  const won = t > FULLY, got = (slot, i) => t - SLOTS[slot].at - i * EACH;
+  R.begin();
+  R.view({ pos: [0, 2.0, 12], look: [0, 1, 0], shift: [0, -100] });
+  const spots = KIT.map(([key, , , , , , tool], i) => {
+    const cx = left + i * (cw + gap) + cw / 2, x = (cx - W / 2) / 194.3;
+    // 칸이 하나 찰 때마다 제자리에서 한 번 뜁니다.
+    const hop = SLOTS.reduce((sum, _, s) => sum + 0.13 * Math.sin(clamp(got(s, i) / 0.32) * Math.PI), 0);
+    R.robot(key, { x, t, y: hop, face: -x * 0.05, scale: 0.79, mood: won ? "cheer" : "idle", both: won, raise: won ? seg(t, FULLY, FULLY + 0.25) : 0, much: won ? seg(t, FULLY, FULLY + 0.3) : 1 });
+    const float = Math.sin(t * 2 + i) * 0.04, hold = seg(got(1, i), 0, 0.4, ease.back), book = seg(got(2, i), 0, 0.4, ease.back);
+    const git = tool === "git", at = { x: x + 0.79, y: 0.6 + float, z: 0.2 };
+    if (hold > 0 && git) R.block("git", { size: [0.44, 0.44, 0.14], radius: 0.06, color: "#334155", ...at, scale: hold });
+    if (hold > 0 && !git) R.prop(tool, { ...at, turn: -0.25 + Math.sin(t + i) * 0.2, scale: hold });
+    if (book > 0) R.block("book-" + key, { size: [0.44, 0.44, 0.14], radius: 0.06, color: C.coral, x: x - 0.79, y: 0.6 - float, z: 0.2, scale: book });
+    return { cx, x, float, book, git: git ? hold : 0 };
+  });
+  R.draw(ctx);
+  KIT.forEach(([key, name, model, tool, skill, inputs], i) => {
+    const { cx, x, float, book, git } = spots[i], see = seg(got(3, i), 0, 0.4, ease.back);
+    for (const [kind, side, k, color] of [["skill", -1, book, C.ink], ["git", 1, git, C.white]]) {
+      const [bx, by] = R.project(x + side * 0.79, 0.6 + side * float, 0.27);
+      around(ctx, bx, by, { scale: k }, () => icon(ctx, kind, bx, by, 52, color));
+    }
+    if (see > 0) {
+      const w = 34 + inputs.length * 56, [px, py] = [cx + 92 + w / 2, 398 - float * 90];
+      around(ctx, cx + 80, py + 40, { scale: see }, () => {
+        ctx.fillStyle = C.white; ctx.beginPath(); ctx.moveTo(px - w / 2 + 14, py + 22); ctx.lineTo(px - w / 2 - 12, py + 56); ctx.lineTo(px - w / 2 + 44, py + 36); ctx.fill();
+        box(ctx, px - w / 2, py - 40, w, 80, 26, C.white);
+        inputs.forEach((kind, j) => icon(ctx, kind, px + (j - (inputs.length - 1) / 2) * 56, py, 42, C.ink));
+      });
+    }
+    const x0 = cx - cw / 2, rise = seg(t, 0.8 + i * 0.08, 1.35 + i * 0.08, ease.back);
+    around(ctx, cx, top + ch / 2, { scale: lerp(0.85, 1, rise), alpha: seg(t, 0.8 + i * 0.08, 0.95 + i * 0.08), dy: (1 - rise) * 120 }, () => {
+      shadow(ctx, () => box(ctx, x0, top, cw, ch, 26, C.card));
+      ctx.fillStyle = R.SKIN[key]; ctx.beginPath(); ctx.arc(x0 + 42, top + 36, 14, 0, TAU); ctx.fill();
+      text(ctx, name, x0 + 70, top + 46, { size: 28, weight: 700, color: C.soft });
+      [model, tool, skill, inputs.join(", ")].forEach((value, s) => {
+        const { color, ink, icon: kind } = SLOTS[s], after = got(s, i), y = top + 64 + s * row, k = seg(after, 0, 0.35, ease.back);
+        box(ctx, x0 + 18, y + 4, cw - 36, row - 8, 16, "#17223d");
+        if (after <= 0) { ctx.save(); ctx.setLineDash([7, 7]); box(ctx, x0 + 28, y + 12, 48, 48, 13, null, "#475569", 2.5); ctx.restore(); return; }
+        ctx.save(); ctx.globalAlpha *= 0.85 * (1 - seg(after, 0.05, 0.6)); box(ctx, x0 + 18, y + 4, cw - 36, row - 8, 16, color); ctx.restore();
+        around(ctx, x0 + 52, y + 36, { scale: k }, () => { box(ctx, x0 + 28, y + 12, 48, 48, 13, color); icon(ctx, kind, x0 + 52, y + 36, 32, ink); });
+        text(ctx, value, x0 + 94 + (1 - seg(after, 0, 0.4, ease.expo)) * 50, y + 49, { size: 36, weight: 800, alpha: seg(after, 0.02, 0.18) });
+      });
+    });
+  });
+  headline(ctx, "에이전트마다 다르게 적용합니다", W / 2, 146, t, { size: 122, color: C.ink, align: "center", at: 0.4 });
+  // 네 칸이 먼저 비어 있다가 차례로 채워집니다.
+  const size = 48, wide = SLOTS.map(({ word }) => width(ctx, word, size, 800) + size * 1.3), space = 26;
+  let px = (W - wide.reduce((a, b) => a + b, 0) - 3 * space) / 2;
+  SLOTS.forEach(({ at, word, color, ink }, s) => {
+    const cx = px + wide[s] / 2;
+    ctx.save(); ctx.globalAlpha = seg(t, 0.9 + s * 0.06, 1.2 + s * 0.06) * (1 - seg(t, at, at + 0.1)); ctx.setLineDash([12, 10]);
+    box(ctx, px, 240 - size * 0.875, wide[s], size * 1.75, size * 0.875, null, "rgba(11,18,32,.45)", 4);
+    ctx.restore();
+    pill(ctx, word, cx, 240, (t - at) / 0.4, { bg: color, color: ink, size });
+    px += wide[s] + space;
+  });
+  example(ctx);
+}
+
+/* 12. 맺음 --------------------------------------------------------------- */
 function outro(ctx, t) {
   fill(ctx, C.yellow);
   lineup(ctx, t, { at: -0.3, cheer: 4.0 });
@@ -527,6 +642,7 @@ export const TIMELINE = [
   { id: "airgap", name: "오프라인 번들", dur: 8, draw: airgap, into: ["left"] },
   { id: "midsize", name: "폐쇄망에서 중형 모델", dur: 12, draw: midsize, into: ["left"] },
   { id: "models", name: "프론티어·System 1 모델", dur: 8, draw: models, into: ["up"] },
+  { id: "loadout", name: "에이전트마다 다른 구성", dur: 8.8, draw: loadout, into: ["left"] },
   { id: "plan", name: "계획 승인", dur: 7.2, draw: plan, into: ["bubble", 960, 560] },
   { id: "strategies", name: "토론 전략 6가지", dur: 13, draw: strategies, into: ["up"] },
   { id: "verify", name: "실행으로 검증", dur: 9.8, draw: verify, into: ["left"] },
