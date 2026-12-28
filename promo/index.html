@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<title>MADO 홍보영상 미리보기</title>
+<script type="importmap">{"imports": {"nicegui-scene": "/vendor/three.js"}}</script>
+<style>
+  body { margin: 0; background: #0b1220; color: #cbd5e1; font: 14px "Noto Sans KR", sans-serif; display: grid; min-height: 100vh; place-content: center; gap: 10px; }
+  canvas { width: min(96vw, calc((100vh - 110px) * 16 / 9)); aspect-ratio: 16 / 9; display: block; }
+  nav { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  button { background: #1e293b; color: inherit; border: 1px solid #334155; border-radius: 6px; padding: 5px 10px; font: inherit; cursor: pointer; }
+  input { flex: 1; min-width: 260px; }
+</style>
+</head>
+<body>
+<canvas id="screen" width="1920" height="1080"></canvas>
+<nav><button id="play">재생</button><input id="bar" type="range" min="0" step="0.01" value="0" aria-label="재생 위치"><span id="time"></span></nav>
+<nav id="jump"></nav>
+<script type="module">
+  import { LENGTH, TIMELINE, render } from "/js/scenes.js";
+  const canvas = document.getElementById("screen"), ctx = canvas.getContext("2d", { alpha: false });
+  const bar = document.getElementById("bar"), label = document.getElementById("time"), play = document.getElementById("play");
+  let time = 0, playing = false, last = 0;
+  const show = () => { render(ctx, Math.min(time, LENGTH - 0.001)); bar.value = time; label.textContent = `${time.toFixed(2)} / ${LENGTH.toFixed(1)}초`; };
+  const tick = (now) => {
+    if (!playing) return;
+    time += (now - last) / 1000; last = now;
+    if (time >= LENGTH) { time = LENGTH; playing = false; play.textContent = "재생"; }
+    show(); requestAnimationFrame(tick);
+  };
+  bar.max = LENGTH;
+  bar.oninput = () => { time = +bar.value; show(); };
+  play.onclick = () => { playing = !playing; play.textContent = playing ? "멈춤" : "재생"; if (time >= LENGTH) time = 0; last = performance.now(); requestAnimationFrame(tick); };
+  for (const s of TIMELINE) {
+    const b = document.createElement("button");
+    b.textContent = `${s.start.toFixed(1)} ${s.name}`;
+    b.onclick = () => { time = s.start; show(); };
+    document.getElementById("jump").append(b);
+  }
+  // render.py 가 부르는 문. 한 프레임을 그려 서버로 보냅니다.
+  window.promo = {
+    length: LENGTH,
+    scenes: TIMELINE.map(({ id, name, start, dur }) => ({ id, name, start, dur })),
+    async shoot(at, name, quality = 0.98, size = 1) {
+      render(ctx, at);
+      let from = canvas;
+      if (size !== 1) { from = new OffscreenCanvas(1920 * size, 1080 * size); from.getContext("2d").drawImage(canvas, 0, 0, from.width, from.height); }
+      const blob = await (from.convertToBlob ? from.convertToBlob({ type: "image/jpeg", quality }) : new Promise((done) => from.toBlob(done, "image/jpeg", quality)));
+      const reply = await fetch("/shot/" + name, { method: "POST", body: blob });
+      if (!reply.ok) throw new Error("프레임을 저장하지 못했습니다: " + name);
+    },
+  };
+  show();
+</script>
+</body>
+</html>
