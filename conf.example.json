@@ -417,6 +417,33 @@
         "  ANYTHINGLLM_WORKSPACES  검색을 허용할 작업 공간 슬러그 목록 (쉼표 구분, 비워 두면 전체 허용)"
       ]
     },
+    "// crex": [
+      "CREX(Code Review EXpert) 폐쇄망 sLLM 정밀 코드리뷰 MCP 서버 연동 설정입니다.",
+      "큰 설계서·요구사항 문서는 MADO의 문서 분석 에이전트가 읽고 .mado/spec_pack.json으로 구조화한 뒤,",
+      "리뷰 에이전트가 CREX MCP(review_diff / review_staged / review_working_tree / review_file)에 spec_file로",
+      "전달해 정적분석 + Guided Decoding(enum 강제) + 교차 모델 재판정으로 환각 없는 검증을 수행합니다.",
+      "",
+      "활성화 절차:",
+      "  1. .env에 CREX_HOME(CREX 저장소 경로), CREX_CONFIG(crex.json 경로), 필요 시 CREX_PYTHON_BIN(CREX 전용 가상환경 python)을 지정합니다.",
+      "  2. 아래 enabled를 true로 바꾸고, 단일 코드 검증 에이전트(예: agent_library/spec_review.json의 crex_reviewer)에게만",
+      "     allowed_mcp_servers에 \"crex\"를 부여합니다 (단일 GPU/vLLM 경합 방지).",
+      "  3. 세션별 작업 공간 격리를 유지하기 위해 tool_security.deny에서 mcp(crex/set_workspace)를 차단합니다."
+    ],
+    "crex": {
+      "command": "${CREX_PYTHON_BIN:-${PYTHON_BIN:-python}}",
+      "args": [
+        "-m",
+        "crex.mcp"
+      ],
+      "env": {
+        "PYTHONPATH": "${CREX_HOME:-}",
+        "CREX_WORKSPACE": "${WORKSPACE_DIR:-./workspace}",
+        "CREX_CONFIG": "${CREX_CONFIG:-}",
+        "PYTHONIOENCODING": "utf-8",
+        "PYTHONUTF8": "1"
+      },
+      "enabled": false
+    },
     "// remote_example": [
       "원격(HTTP) MCP 서버 연동 예시입니다. 로컬 프로세스를 직접 띄우는 대신 네트워크에서 실행 중인 서버의",
       "엔드포인트 주소에 연결합니다 (사내 게이트웨이, 외부 SaaS 등). command와 url은 동시에 지정할 수",
@@ -526,7 +553,8 @@
       "net(ngrok-free.app)",
       "net(interact.sh)",
       "net(oast.fun)",
-      "net(burpcollaborator.net)"
+      "net(burpcollaborator.net)",
+      "mcp(crex/set_workspace)"
     ],
     "// ask": "직접 더하는 묻기 규칙. write(**/AGENTS.md) 는 고정 규칙이라 여기 적지 않아도 늘 묻습니다 (ADR-064).",
     "ask": [],

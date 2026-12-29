@@ -111,4 +111,4 @@ AI를 단순 단답형 챗봇으로만 접해본 입문자 및 비엔지니어 �
 
 ---
 
-> 다음 섹션: [레퍼런스 개관](../05-reference/README.md)
+> 다음: [문서 기반 코드리뷰 (MADO × CREX)](07-spec-code-review.md)
