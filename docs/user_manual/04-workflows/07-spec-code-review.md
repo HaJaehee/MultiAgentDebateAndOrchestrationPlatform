@@ -99,7 +99,15 @@ MADO에는 문서 기반 코드리뷰에 바로 투입할 수 있는 **에이전
 
 ### 2. 스킬 확인하기
 
-`skills/spec-code-review/SKILL.md` 스킬이 기본 제공됩니다. 위 두 에이전트 프리셋에는 `allowed_skills: ["spec-code-review"]`가 이미 연결되어 있으므로, 별도 설정 없이 토론 시작 시 작업 규약(Spec Pack 형식, 예외 조건 필수 추출, CREX 결과 원문 보존, 3분할 보고서)을 자동으로 따릅니다.
+- **`skills/srs-authoring/SKILL.md`** *(요구사항명세서가 아직 없을 때)*: `기획·제품` 분류의 **`요구사항 엔지니어` (`requirements_engineer`)**에 기본 연결되어 있습니다. 구두 요구사항이나 기획안을 CREX 검증에 바로 연계할 수 있는 표준 SRS(`REQ-xx`, `Condition`, `Counter`, `Verification`) 형식으로 작성합니다.
+- **`skills/spec-code-review/SKILL.md`** *(문서와 코드 대조 리뷰 시)*: `spec_analyst`와 `crex_reviewer` 프리셋에 기본 연결되어 있어, Spec Pack 추출·예외 조건 필수화·CREX 결과 원문 보존·3분할 보고서 규약을 자동으로 따릅니다.
+
+```text
+[명세서부터 작성할 때의 전체 흐름]
+요구사항 엔지니어 (srs-authoring) → docs/SRS.md 작성
+  → 코더 구현 → 문서·요구사항 분석가 (spec-code-review) → .mado/spec_pack.json 추출
+  → CREX 스펙 코드리뷰어 → CREX MCP 정밀 검증
+```
 
 ---
 
