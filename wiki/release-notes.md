@@ -4,6 +4,14 @@ Change history for the MADO: Multi-Agent Debate & Orchestration Platform, newest
 entry links to the topic page carrying the full explanation — this file is an index of *what
 changed*, not a second copy of the documentation.
 
+## v2.5
+
+Spec-vs-code review collaboration with CREX MCP, SRS authoring skill for verifiable requirements, and dedicated agent library presets.
+
+**CREX MCP integration and document-driven code review workflow.** `conf.example.json` adds an optional `crex` MCP server entry (`enabled: false` by default, forwarding `CREX_WORKSPACE=${WORKSPACE_DIR}`) and blocks `mcp(crex/set_workspace)` in `tool_security.deny` to preserve per-workspace isolation. New `agent_library/spec_review.json` presets (`spec_analyst`, `crex_reviewer`) and `skills/spec-code-review/SKILL.md` split large-document requirement extraction and coverage checks (MADO) from hallucination-guarded code verification (CREX MCP via `.mado/spec_pack.json`). → [Spec Code Review Manual](../docs/user_manual/04-workflows/07-spec-code-review.md)
+
+**SRS authoring skill linked to `requirements_engineer`.** Added `skills/srs-authoring/SKILL.md` and connected it to `agent_library/product.json`'s `requirements_engineer` so specifications are authored upfront with unique `REQ-xx`/`NFR-xx` IDs, concrete conditions, explicit `Counter` exceptions, and verification criteria compatible with CREX Spec Pack extraction. Live-tested end-to-end against `Qwen4-35B-A3B` (`docs/SRS.md` → `.mado/spec_pack.json` → CREX verification).
+
 ## v2.4
 
 3D robot debate stage with replay and graph-shaped floors, phone view with proxy guard, single-agent chat, per-tool write diffs, workspace `AGENTS.md`, sandbox write confinement enabled by default, summary-titled sessions, and module-boundary restructuring.
