@@ -627,7 +627,85 @@ function loadout(ctx, t) {
   example(ctx);
 }
 
-/* 12. 맺음 --------------------------------------------------------------- */
+/* 12. 에이전트 라이브러리 --------------------------------------------------- */
+// 이름과 분야는 agent_library/*.json 에 있는 그대로입니다 (2026-12-30 에 206개). 줄마다 [분야, 이름, 이름, ...] 묶음이 이어집니다.
+const SHELF = [
+  [["데이터·AI", "데이터 과학자", "프롬프트 엔지니어"], ["기획·제품", "서비스 기획자"], ["마케팅·영업", "카피라이터"], ["디자인·UX", "UX 디자이너"], ["보안", "침해 사고 대응 전문가"], ["교육·학습", "코딩 멘토"], ["인프라·운영", "데브옵스 엔지니어"], ["재무·회계", "내부 감사인", "재무 분석가"], ["글쓰기·콘텐츠", "편집자"]],
+  [["데이터·AI", "데이터 분석가"], ["소프트웨어 개발", "코드 고고학자"], ["연구·분석", "사실 검증자"], ["보안", "위협 모델러"], ["기획·제품", "악마의 변호인"], ["인사·조직", "면접 설계자"], ["소프트웨어 개발", "백엔드 엔지니어"], ["제조·운영관리", "공정 엔지니어"], ["글쓰기·콘텐츠", "기술 문서 작성자"], ["연구·분석", "정책 분석가"], ["품질·테스트", "버그 재현 전문가"]],
+  [["설계·아키텍처", "폐쇄망 아키텍트", "도메인 모델러"], ["교육·학습", "소크라테스식 튜터"], ["재무·회계", "세무 검토 담당자"], ["소프트웨어 개발", "게임 클라이언트 엔지니어"], ["품질·테스트", "QA 리드"], ["디자인·UX", "브랜드 디자이너"], ["마케팅·영업", "제안서 작성자"], ["인프라·운영", "장애 지휘자", "네트워크 엔지니어"]],
+  [["품질·테스트", "엣지 케이스 사냥꾼", "코드 리뷰어"], ["기획·제품", "프로덕트 매니저"], ["글쓰기·콘텐츠", "영한 번역가", "시나리오 작가"], ["제조·운영관리", "안전 관리자"], ["보안", "암호 활용 검토자"], ["법무·컴플라이언스", "지식재산 자문가"], ["데이터·AI", "시계열 분석가"], ["인사·조직", "회의 진행자"]],
+  [["인프라·운영", "쿠버네티스 엔지니어"], ["마케팅·영업", "홍보 담당자"], ["소프트웨어 개발", "임베디드 엔지니어", "API 설계자"], ["재무·회계", "예산 기획자"], ["연구·분석", "문헌 조사 전문가"], ["설계·아키텍처", "데이터 아키텍트"], ["디자인·UX", "접근성 디자이너"], ["교육·학습", "문항 출제자"], ["제조·운영관리", "물류 기획자"]],
+  [["법무·컴플라이언스", "오픈소스 라이선스 검토자"], ["데이터·AI", "통계학자", "MLOps 엔지니어"], ["법무·컴플라이언스", "계약 검토 담당자"], ["품질·테스트", "부하 테스트 전문가"], ["인사·조직", "채용 담당자"], ["보안", "로그 분석가"], ["글쓰기·콘텐츠", "연설문 작성자"], ["소프트웨어 개발", "성능 최적화 엔지니어"], ["연구·분석", "경제 분석가"]],
+  [["제조·운영관리", "공급망 기획자"], ["설계·아키텍처", "기술 스택 자문가"], ["마케팅·영업", "콘텐츠 마케터"], ["인프라·운영", "데이터베이스 관리자"], ["재무·회계", "원가 절감 전문가"], ["교육·학습", "강사"], ["소프트웨어 개발", "파이썬 엔지니어", "자바 엔지니어"], ["디자인·UX", "UI 디자이너"], ["기획·제품", "사용자 조사 전문가"]],
+].map((row) => row.flatMap(([field, ...names]) => names.map((name) => ({ field, name }))));
+const HUES = ["#6366f1", "#ff6b6b", "#10b981", "#ff8f00", "#0097a7", "#8b5cf6", "#d9a200"];
+const FIELDS = [...new Set(SHELF.flat().map(({ field }) => field))];
+// 풀에 담는 에이전트. 새 서비스를 만드는 한 팀으로, 기획·디자인·개발·검증 순서입니다: [이름, 되어 나오는 로봇, 고르는 때]. 라이브러리에서 풀로는 복사라서 원래 카드는 줄에 남습니다.
+const PICKS = [["서비스 기획자", "arch", 4.4], ["UX 디자이너", "diag", 4.8], ["백엔드 엔지니어", "code", 5.2], ["QA 리드", "crit", 5.6]];
+const COUNTED = 2.0, FLY = 0.5, GATHER = 6.4;
+// 줄이 1초에 흐르는 길이와, 5초일 때 줄마다의 왼쪽 끝 x. 줄마다 번갈아 반대로 흐릅니다.
+const FLOW = 120, STARTS = [-560, -600, -500, -640, -420, -560, -480];
+function card(ctx, { field, name }, x, y, w, glow = 0) {
+  const color = HUES[FIELDS.indexOf(field) % HUES.length];
+  box(ctx, x, y, w, 92, 20, C.white, glow > 0 ? C.yellow : null, 9 * glow);
+  box(ctx, x + 18, y + 20, 10, 52, 5, color);
+  text(ctx, field, x + 44, y + 35, { size: 22, weight: 700, color: "#526077" });
+  text(ctx, name, x + 44, y + 74, { size: 36, weight: 800, color: C.ink });
+}
+function library(ctx, t) {
+  fill(ctx, C.indigo);
+  const pitch = 110, top = 385, found = {};
+  SHELF.forEach((row, r) => {
+    const dir = r % 2 ? 1 : -1, enter = 1 - seg(t, 0.9 + r * 0.09, 2.0 + r * 0.09, ease.expo);
+    let x = STARTS[r] + dir * FLOW * (t - 5) - dir * enter * 3600;
+    const y = top + r * pitch;
+    for (const item of row) {
+      const w = Math.max(width(ctx, item.name, 36, 800), width(ctx, item.field, 22, 700)) + 72, pick = PICKS.find(([name]) => name === item.name);
+      if (pick) found[item.name] = { item, x, y, w };
+      if (x < W && x + w > 0) card(ctx, item, x, y, w, pick ? seg(t, pick[2] - 0.2, pick[2]) * (1 - seg(t, pick[2] + 0.5, pick[2] + 0.9)) : 0);
+      x += w + 18;
+    }
+  });
+  // 내 에이전트 풀: 아래에서 올라오는 무대.
+  const up = seg(t, 3.7, 4.3, ease.back), floor = lerp(1200, 706, up);
+  if (t > 3.7) {
+    shadow(ctx, () => box(ctx, 130, floor, W - 260, 600, 44, C.cream), { dy: -6 });
+    pill(ctx, "내 에이전트 풀 · 신규 서비스 개발팀", W / 2, floor + 8, (t - 4.0) / 0.4, { bg: C.yellow, size: 36 });
+  }
+  const won = t > GATHER, spot = (i) => 960 + (i - 1.5) * 395;
+  R.begin();
+  R.view({ pos: [0, 2.0, 12], look: [0, 1, 0], shift: [0, 262] });
+  PICKS.forEach(([, key, at], i) => {
+    const after = t - at - FLY, x = (spot(i) - W / 2) / 194.3;
+    if (after <= 0) return;
+    R.robot(key, {
+      x, t, face: -x * 0.05, scale: 0.6 * seg(after, 0, 0.32, ease.back), squash: 0.25 * Math.exp(-after * 7) * Math.cos(after * 22),
+      mood: won ? "cheer" : "idle", both: won, raise: won ? seg(t, GATHER, GATHER + 0.25) : 0, much: won ? seg(t, GATHER, GATHER + 0.3) : 1,
+    });
+  });
+  R.draw(ctx);
+  PICKS.forEach(([name, , at], i) => {
+    const { item, x, y, w } = found[name], after = t - at, k = seg(after, 0, FLY, ease.inout), land = seg(after, FLY + 0.05, FLY + 0.3);
+    text(ctx, name, spot(i), 1046, { size: 38, weight: 800, color: C.ink, align: "center", alpha: land });
+    if (after <= 0 || after >= FLY + 0.12) return;
+    // 고른 카드의 사본이 살짝 떠올랐다가 자리로 내려가며 로봇이 됩니다.
+    const cx = x + w / 2, cy = y + 46;
+    around(ctx, cx, cy, { dx: (spot(i) - cx) * k, dy: (890 - cy) * k - Math.sin(k * Math.PI) * 60, rot: Math.sin(k * Math.PI) * 0.1 * (i % 2 ? 1 : -1), scale: lerp(1.08, 0.5, k * k), alpha: 1 - seg(after, FLY - 0.02, FLY + 0.12) },
+      () => shadow(ctx, () => card(ctx, item, x, y, w, 1)));
+  });
+  // 숫자가 0 에서 200 까지 오르고, 다 오르면 '이상의' 가 붙습니다.
+  const big = 215, side = 132, num = width(ctx, "200", big, 900, undefined, -0.045), unit = width(ctx, "개", side, 900, undefined, -0.045);
+  const rest = width(ctx, "이상의", side, 900, undefined, -0.045), left = (W - num - unit - rest - 52) / 2, hit = t - COUNTED;
+  const bump = hit > 0 ? 1 + 0.12 * Math.exp(-hit * 8) * Math.cos(hit * 16) : 1, show = seg(t, 0.35, 0.6);
+  around(ctx, left + num, 185, { scale: bump * lerp(0.7, 1, show), alpha: show }, () => {
+    text(ctx, String(Math.round(200 * seg(t, 0.5, COUNTED, ease.out))), left + num, 200, { size: big, weight: 900, color: C.yellow, align: "right", spacing: -0.045 });
+  });
+  text(ctx, "개", left + num + 10, 200, { size: side, weight: 900, alpha: show, spacing: -0.045 });
+  headline(ctx, "이상의", left + num + unit + 52, 200, t, { size: side, at: COUNTED - 0.15 });
+  headline(ctx, "에이전트 라이브러리 제공", W / 2, 345, t, { size: side, align: "center", at: 0.6 });
+}
+
+/* 13. 맺음 --------------------------------------------------------------- */
 function outro(ctx, t) {
   fill(ctx, C.yellow);
   lineup(ctx, t, { at: -0.3, cheer: 4.0 });
@@ -643,6 +721,7 @@ export const TIMELINE = [
   { id: "midsize", name: "폐쇄망에서 중형 모델", dur: 12, draw: midsize, into: ["left"] },
   { id: "models", name: "프론티어·System 1 모델", dur: 8, draw: models, into: ["up"] },
   { id: "loadout", name: "에이전트마다 다른 구성", dur: 8.8, draw: loadout, into: ["left"] },
+  { id: "library", name: "에이전트 라이브러리", dur: 8, draw: library, into: ["up"] },
   { id: "plan", name: "계획 승인", dur: 7.2, draw: plan, into: ["bubble", 960, 560] },
   { id: "strategies", name: "토론 전략 6가지", dur: 13, draw: strategies, into: ["up"] },
   { id: "verify", name: "실행으로 검증", dur: 9.8, draw: verify, into: ["left"] },

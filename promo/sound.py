@@ -208,6 +208,7 @@ SONG: dict[str, list[tuple[float, str, str]]] = {
                 (4, "Ab", FULL + "!"), (4, "Bb", FULL), (4, "Gm", FULL), (3, "Cm", "Sbkr")],
     "models": [(4, "Eb", "pSbkh!"), (4, "Bb", "pSbkh"), (4, "Cm", FULL), (4, "Ab", FULL), (4, "Bb", "pcr")],
     "loadout": [(4, "Cm", "pcb!"), (3, "Ab", "pcbkh"), (3, "Eb", "pcbkh"), (3, "Fm", "pSbkh"), (3, "Bb", "pSbkhr"), (4, "Eb", FULL + "!"), (2, "Bb", "Sbr")],
+    "library": [(5, "Cm", "pcbr!"), (4, "Ab", FULL + "!"), (3, "Eb", "pSbkh"), (4, "Fm", "pSbkhr"), (4, "Bb", FULL + "!")],
     "plan": [(4, "Ab", "pc!"), (4, "Eb", "pch"), (4, "Bb", "pcr"), (4, "Ab", FULL + "!"), (2, "Bb", "Sbf")],
     "strategies": [(4, "Cm", "pSbkh!"), (4, "Ab", "pSbkh"), (4, "Eb", "pSbkh"), (4, "Bb", "pSbkh"), (2, "Bb", "pfr"),
                    (4, "Ab", FULL + "!"), (4, "Bb", FULL), (4, "Gm", FULL), (2.5, "Cm", "cr")],
@@ -503,6 +504,30 @@ def loadout(s: Sfx) -> None:
     s.cheer(6.5)
 
 
+def library(s: Sfx) -> None:
+    s.slide(vertical=True)
+    # 숫자가 처음에는 빠르게, 끝으로 갈수록 천천히 오릅니다. 화면의 200 * (1 - (1 - k)^3) 이 10 씩 느는 때입니다.
+    for i in range(1, 20):
+        k = 1 - (1 - i / 20) ** (1 / 3)
+        s.play(bell(hz(("Eb5", "F5", "G5", "Bb5", "C6")[i % 5]) * (1 if i < 10 else 2), 0.12, 0.8, 3.0), 0.5 + 1.5 * k, 0.4, -0.3 + 0.03 * i)
+    s.swish(0.6)
+    s.swish(1.0, 0.4)
+    s.swish(1.35, 0.4, up=False)
+    s.hit(2.0, 0.7)
+    s.chime(2.02, ["Eb5", "G5", "Bb5", "Eb6"], 0.05, 0.34)
+    s.swish(3.7, 0.45)
+    s.pop(4.05, "Bb4", 0.5)
+    # PICKS: 카드를 고르고, 날아가고, 로봇이 되어 내려섭니다.
+    for i, (note, voice) in enumerate((("Eb5", ["Eb5", "G5"]), ("F5", ["F5", "Bb5"]), ("G5", ["G5", "Bb5"]), ("Bb5", ["Bb5", "Eb6"]))):
+        at, pan = 4.4 + i * 0.4, -0.6 + 0.4 * i
+        s.pop(at, note, 0.5, pan)
+        s.play(sweep(0.45, 900, 4200, peak=0.6), at + 0.05, 0.4, pan)
+        s.play(thud(110 + 6 * i, 0.26, 0.6), at + 0.5, 0.65, pan)
+        s.play(chirp(voice, 0.07), at + 0.56, 0.17, pan)
+    s.hit(6.4, 0.6)
+    s.cheer(6.5)
+
+
 def plan(s: Sfx) -> None:
     s.bubble()
     s.swish(0.4)
@@ -640,7 +665,7 @@ def main() -> None:
         raise SystemExit(f"{video} 가 없습니다. 먼저 render.py video --fps {args.fps} 로 영상을 뽑아 주십시오.")
     scenes = timeline()
     length = sum(dur for _, dur in scenes.values())
-    makers = {f.__name__: f for f in (problem, reveal, airgap, midsize, models, loadout, plan, strategies, verify, evidence, resume, outro)}
+    makers = {f.__name__: f for f in (problem, reveal, airgap, midsize, models, loadout, library, plan, strategies, verify, evidence, resume, outro)}
     if missing := set(scenes) ^ set(SONG) | set(scenes) ^ set(makers):
         raise SystemExit(f"소리가 없거나 사라진 장면이 있습니다: {', '.join(sorted(missing))}")
     music = compose(scenes, length) * 0.62 * 10 ** (args.music / 20)
