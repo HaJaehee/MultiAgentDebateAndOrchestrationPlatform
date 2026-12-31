@@ -404,10 +404,12 @@ def collect_round_attempts(
     up_to_round: Optional[int] = None,
     ledger_by_round: Optional[Mapping[int, str]] = None,
     stances_by_key: Optional[Mapping[str, str]] = None,
+    extra_failure_signatures: Optional[Mapping[int, Sequence[str]]] = None,
 ) -> List[RoundAttempt]:
     """턴 메시지 목록에서 라운드별 수정 파일·실행 검증·진단 결과를 결정적으로 추출합니다."""
     stances = dict(stances_by_key or {})
     ledgers = dict(ledger_by_round or {})
+    extra_sigs = extra_failure_signatures or {}
     by_round = _messages_by_round(messages, up_to_round)
 
     attempts: List[RoundAttempt] = []
@@ -417,6 +419,12 @@ def collect_round_attempts(
             scan.add(msg, stances)
         _add_failure_signatures(scan.attempt, scan.active_failures())
         _add_open_issues(scan.attempt, ledgers.get(r) or "", diag_ran=scan.diag_ran)
+        # 비실행 작업(Policy 1-A) 등 실행·패치 서명이 없는 라운드에서 AC 미충족 서명을 보강합니다.
+        if not scan.attempt.active_failure_signatures and r in extra_sigs:
+            for sig in extra_sigs[r]:
+                if sig and sig not in scan.attempt.active_failure_signatures:
+                    scan.attempt.active_failure_signatures.append(sig)
+                    scan.attempt.active_failure_summaries.append(f"완료 기준 미충족 지속: {sig}")
         attempts.append(scan.attempt)
     return attempts
 
@@ -514,34 +522,65 @@ def _add_patch_signatures(attempt: RoundAttempt, issues: Sequence[str]) -> None:
             )
 
 
+def _format_single_attempt(a: RoundAttempt) -> str:
+    block = [f"- **Round {a.round_number}**"]
+    if a.modified_files:
+        files_desc = ", ".join(f"`{p}` ({a.writers.get(p, '')})" for p in a.modified_files[:6])
+        block.append(f"  - 수정 파일: {files_desc}")
+    for speaker, is_diag, obs in a.verifications[:4]:
+        tag = "진단 실행" if is_diag else "실행 검증"
+        block.append(f"  - {tag} ({speaker}): {obs.summary}")
+    for speaker, verified, note in a.diagnostic_notes[:2]:
+        badge = "실행 검증됨" if verified else "미검증 의견"
+        block.append(f"  - 진단 요약 ({speaker} · {badge}): {note}")
+    if a.open_issues:
+        block.append(f"  - 남은 쟁점: {'; '.join(a.open_issues[:3])}")
+    return "\n".join(block)
+
+
 def format_attempt_history(
     attempts: Sequence[RoundAttempt], *, max_chars: int = ATTEMPT_HISTORY_MAX_CHARS,
 ) -> str:
-    """구조화된 라운드별 시도·검증 이력 텍스트를 생성합니다. 활동이 없으면 빈 문자열."""
+    """구조화된 라운드별 시도·검증 이력 텍스트를 생성합니다 (최신 라운드 우선 보존). 활동이 없으면 빈 문자열."""
     active = [a for a in attempts if a.has_activity]
     if not active:
         return ""
 
-    lines: List[str] = [
-        f"{ATTEMPT_HISTORY_HEADING} 이전 라운드에서 실제로 수정한 파일과 실행·진단 검증 결과입니다.",
-        "이미 실패한 증상 패치를 되풀이하지 말고, 아래 실행 증거와 원인 위치를 기준으로 근본 원인을 해결하세요.",
-    ]
-    for a in active:
-        lines.append(f"\n- **Round {a.round_number}**")
-        if a.modified_files:
-            files_desc = ", ".join(f"`{p}` ({a.writers.get(p, '')})" for p in a.modified_files[:6])
-            lines.append(f"  - 수정 파일: {files_desc}")
-        for speaker, is_diag, obs in a.verifications[:4]:
-            tag = "진단 실행" if is_diag else "실행 검증"
-            lines.append(f"  - {tag} ({speaker}): {obs.summary}")
-        for speaker, verified, note in a.diagnostic_notes[:2]:
-            badge = "실행 검증됨" if verified else "미검증 의견"
-            lines.append(f"  - 진단 요약 ({speaker} · {badge}): {note}")
-        if a.open_issues:
-            lines.append(f"  - 남은 쟁점: {'; '.join(a.open_issues[:3])}")
+    header = (
+        f"{ATTEMPT_HISTORY_HEADING} 이전 라운드에서 실제로 수정한 파일과 실행·진단 검증 결과입니다.\n"
+        "이미 실패한 증상 패치를 되풀이하지 말고, 아래 실행 증거와 원인 위치를 기준으로 근본 원인을 해결하세요."
+    )
+    blocks = [(a.round_number, _format_single_attempt(a)) for a in active]
+    full = header + "\n\n" + "\n\n".join(text for _, text in blocks)
+    if len(full) <= max_chars:
+        return full
 
-    text = "\n".join(lines)
-    return memory.clip_chars(text, max_chars, "  - …(이전 시도 이력이 길어 뒷부분을 생략했습니다)")
+    # 상한을 넘으면 최신 라운드부터 역순으로 채워 직전 실패·수정 이력이 절대 잘리지 않게 합니다.
+    kept_rev: List[Tuple[int, str]] = []
+    # 생략 안내 줄 몫을 미리 비워 둡니다.
+    reserve = 64
+    used = len(header) + reserve
+    for round_no, text in reversed(blocks):
+        cost = len(text) + 2
+        if kept_rev and used + cost > max_chars:
+            break
+        kept_rev.append((round_no, text))
+        used += cost
+    kept_rev.reverse()
+
+    omitted_rounds = [r for r, _ in blocks[: len(blocks) - len(kept_rev)]]
+    if omitted_rounds:
+        span = (
+            f"Round {omitted_rounds[0]}~{omitted_rounds[-1]}"
+            if len(omitted_rounds) > 1
+            else f"Round {omitted_rounds[0]}"
+        )
+        notice = f"- …(이전 {span} 이력은 길이 한도로 생략하고 최신 라운드를 유지했습니다)"
+        body = "\n\n".join([notice] + [text for _, text in kept_rev])
+    else:
+        body = "\n\n".join(text for _, text in kept_rev)
+    assembled = f"{header}\n\n{body}"
+    return memory.clip_chars(assembled, max_chars, "  - …(길이 한도로 일부를 생략했습니다)")
 
 
 def build_attempt_history(
@@ -667,6 +706,7 @@ def observe_stagnation(
     limit: int = DEFAULT_STAGNATION_STREAK,
     ledger_by_round: Optional[Mapping[int, str]] = None,
     stances_by_key: Optional[Mapping[str, str]] = None,
+    extra_failure_signatures: Optional[Mapping[int, Sequence[str]]] = None,
 ) -> Optional[StagnationReport]:
     """루프 외부에서 객관적 실행·패치 실패 시그니처를 대조해 `limit`회 연속 정체 여부를 판정합니다.
 
@@ -693,6 +733,7 @@ def observe_stagnation(
             up_to_round=round_num,
             ledger_by_round=ledgers,
             stances_by_key=stances_by_key,
+            extra_failure_signatures=extra_failure_signatures,
         )
         if a.round_number >= window_start
     ]
