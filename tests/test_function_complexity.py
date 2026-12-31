@@ -72,7 +72,7 @@ COMPLEX: Dict[str, int] = {
     "app/orchestration/phases/synthesis.py:SynthesisPhaseExecutor.extract_artifacts_from_synthesis": 21,
     "app/orchestration/gates/plan_gate.py:parse_tasks": 22,
     "app/orchestration/gates/tool_gate.py:ToolGate._settle": 26,
-    "app/orchestration/turn_setup.py:TurnPreparer.setup": 34,
+    "app/orchestration/turn_setup.py:TurnPreparer.setup": 33,
     "app/orchestration/turns.py:replay_graph": 23,
     "app/orchestration/usage_report.py:build_report": 24,
     "app/common/security.py:AccessMiddleware.__call__": 36,
