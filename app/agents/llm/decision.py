@@ -871,3 +871,62 @@ class DecisionCaller:
             else:
                 on_chunk(report)
         return report, []
+
+    async def evaluate_completion_criteria(
+        self,
+        agent: Agent,
+        formatted_messages: Sequence[Mapping[str, Any]],
+        criteria: Sequence[Tuple[str, str]],
+        *,
+        has_exec_tools: bool = True,
+    ) -> Dict[str, Any]:
+        """`until_verified` 모드에서 System 1 진단자가 AC별 충족 여부와 전체 완료 확률을 단일 패스로 평가합니다.
+
+        실행 도구가 있는 세션과 비실행(문서·설계) 세션에 맞춰 `overall_complete` 질의 문구를 분기합니다.
+        """
+        cfg = agent.decision_llm
+        state_text = _compile_messages_to_state(formatted_messages)
+        if has_exec_tools:
+            overall_q = (
+                "Based on the concrete files written and test/execution outputs observed in the latest round "
+                "and the cumulative criteria status, have ALL requirements of the user's request been fully "
+                "completed and verified with no remaining test failures or execution blocks?"
+            )
+            item_tail = "completely satisfied and verified by concrete execution/file evidence?"
+        else:
+            overall_q = (
+                "Based on the latest proposal, specification, and cumulative criteria status, have ALL "
+                "requirements of the user's request been completely addressed with no missing items?"
+            )
+            item_tail = "completely satisfied by the latest specification/proposal?"
+
+        questions: Dict[str, DecisionQuestion] = {
+            "overall_complete": DecisionQuestion(type="noul", instructions=overall_q),
+        }
+        asked_ids: List[str] = []
+        for cid, desc in list(criteria)[:12]:
+            asked_ids.append(cid)
+            questions[cid] = DecisionQuestion(
+                type="noul",
+                instructions=f"Is acceptance criterion [{cid}] ({desc[:200]}) {item_tail}",
+            )
+
+        resp = await self.evaluate(cfg, state_text, questions, agent=agent)
+        overall_prob = round(_noul(resp, "overall_complete"), 4)
+        per_ac: Dict[str, float] = {cid: round(_noul(resp, cid), 4) for cid in asked_ids}
+        passed_ac = [cid for cid, prob in per_ac.items() if prob >= cfg.threshold]
+        failed_ac = [cid for cid, prob in per_ac.items() if prob < cfg.threshold]
+        min_ac_prob = min(per_ac.values()) if per_ac else None
+        passed = overall_prob >= cfg.threshold and (min_ac_prob is None or min_ac_prob >= cfg.threshold)
+        return {
+            "agent_key": agent.key,
+            "agent_name": agent.name,
+            "passed": passed,
+            "threshold": cfg.threshold,
+            "overall_prob": overall_prob,
+            "min_ac_prob": min_ac_prob,
+            "per_ac": per_ac,
+            "passed_ac": passed_ac,
+            "failed_ac": failed_ac,
+            "model": f"{cfg.backend}/{resp.model}",
+        }

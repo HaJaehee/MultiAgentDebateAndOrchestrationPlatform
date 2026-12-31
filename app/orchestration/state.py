@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 from pydantic import BaseModel, Field
 
 from app.agents.ask_user import MAX_QUESTIONS_PER_TURN
@@ -105,7 +105,10 @@ class DebateState(BaseModel):
     # 발언 프롬프트에 싣지 않고 고치지도 않습니다 — 단일 에이전트 채팅(ADR-067).
     orchestrated: bool = True
     max_rounds: int = 3
+    round_mode: str = "fixed"
     current_round: int = 0
+    # `until_verified` 모드에서 최초 계획으로부터 추출해 고정 유지하는 완료 기준 `[("AC-1", "..."), ...]`.
+    acceptance_criteria: List[Tuple[str, str]] = Field(default_factory=list)
     custom_instructions: str = ""
     # 이번 턴에 고정한 작업 공간 AGENTS.md 블록 (ADR-064, `project_instructions.render_block`). 발언의 시스템
     # 프롬프트에만 오릅니다. 빈 문자열이면 넣지 않습니다.
@@ -125,6 +128,12 @@ class DebateState(BaseModel):
     stopped_early: bool = False
     # 결정 장부 수렴으로 남은 라운드를 조기 종료한 라운드 번호 (v1.5). 정상 합의 도달로 처리됩니다.
     converged_round: Optional[int] = None
+    # `until_verified` 모드에서 진단 에이전트 완료 검증으로 정상 종료된 라운드 번호.
+    verified_round: Optional[int] = None
+    # `until_verified` 모드에서 재설계 한도 초과로 정체 회로 차단기가 발동했는지 여부.
+    stagnation_stopped: bool = False
+    # `until_verified` 모드에서 완료 검증 없이 안전 상한 라운드에 도달했는지 여부.
+    cap_reached: bool = False
     # 턴 토큰 예산 초과로 인한 조기 종료 여부. `stopped_early`와 함께 설정됩니다 (불완전 종료).
     budget_stopped: bool = False
     # 전문가 에이전트의 사용자 질문 허용 여부 및 잔여 질문 횟수 (`app/agents/ask_user.py`). 잔여 횟수는 단일

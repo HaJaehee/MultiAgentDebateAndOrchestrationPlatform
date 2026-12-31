@@ -713,15 +713,36 @@ async def usage_by_session(db, session_id: Optional[str] = None) -> Dict[str, Us
 
 EARLY_END_CONVERGED = "converged"
 EARLY_END_BUDGET = "budget"
+EARLY_END_VERIFIED = "verified"
+EARLY_END_STAGNATION = "stagnation"
+EARLY_END_ROUND_CAP = "round_cap"
+
+_EARLY_END_REASONS = (
+    EARLY_END_CONVERGED,
+    EARLY_END_BUDGET,
+    EARLY_END_VERIFIED,
+    EARLY_END_STAGNATION,
+    EARLY_END_ROUND_CAP,
+)
+_INCOMPLETE_EARLY_ENDS = frozenset({
+    EARLY_END_BUDGET,
+    EARLY_END_STAGNATION,
+    EARLY_END_ROUND_CAP,
+})
+
+
+def is_incomplete_early_end(reason: str) -> bool:
+    """해당 조기 종료 사유가 미완료(불완전 논의) 중단인지 반환합니다."""
+    return reason in _INCOMPLETE_EARLY_ENDS
 
 
 def early_end(messages: Iterable[Any]) -> Optional[Tuple[str, int]]:
-    """해당 턴에 조기 종료 이벤트가 발생했는지 확인하여 (`converged`·`budget`, 해당 라운드 번호) 튜플 또는 None을 반환합니다."""
+    """해당 턴에 조기 종료 이벤트가 발생했는지 확인하여 (사유, 해당 라운드 번호) 튜플 또는 None을 반환합니다."""
     for msg in messages:
         if kind_of(msg) != KIND_EARLY_END:
             continue
         meta = field_of(msg, "turn_meta") or {}
         reason = meta.get("reason")
-        if reason in (EARLY_END_CONVERGED, EARLY_END_BUDGET):
+        if reason in _EARLY_END_REASONS:
             return reason, int(meta.get("round") or field_of(msg, "round_number") or 0)
     return None
