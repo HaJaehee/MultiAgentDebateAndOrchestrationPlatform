@@ -113,6 +113,13 @@ LLM 요청은 가로채 **기록만 하고 그대로 보냅니다** (`litellm.ac
 | `test_80_waiting_and_queue.py` | ADR-037 · 044 | 답을 기다리는 물음 알리기, 런타임 대기열 · 양보 · 보존 정리 |
 | `test_90_project_instructions.py` | ADR-064 | 작업 공간 AGENTS.md: 승인 전 무인 턴 → 사람이 있는 턴의 카드 승인(하네스가 대신 답함) → 승인 안 된 변경 → 에이전트의 AGENTS.md 쓰기(고정 묻기 규칙) |
 | `test_91_sandbox_confine.py` | ADR-024(샌드박스) | confine 커널의 쓰기 가두기와 MADO 가 넘긴 막을 목록. `MADO_REAL_LLM_SANDBOX_ISOLATION=confine` 이고 실행 폴더가 사용자 프로필 밖일 때 의미가 있습니다 |
+| `test_95_system1_inputs_and_dsml.py` | System 1 · DSML | System 1 결정 모델 입력 정리(판정 메아리 제거·장부 위치·실행 출력 포함) 및 본문 DSML 호출 복구 |
+| `test_96_completion_mode.py` | 진단 완료 모드 | `round_mode="until_verified"` 고정 AC 추출·핀·누적 AC 장부·S2/S1 AND 완료 검증 및 조기 종료 |
+
+수동 스트레스·데모 스크립트는 `real_llm_tests/scripts/`에 분리 보관합니다(`pytest` 자동 수집 대상이 아닙니다):
+- `scripts/demo_completion_mode.py`: 로컬 Qwen4 + Jev 기반 비실행 정책(1-A) 완료 판정 프로토타입 데모
+- `scripts/stress_long_rounds_saturation.py`: 6라운드 누적 · 32k 컨텍스트 포화·압축(`tool_compaction`·요약·장부) 스트레스 스크립트
+- `scripts/verify_completion_e2e.py`: 로컬 Qwen4 + Jev(S2+S1 AND 결합) `until_verified` E2E 수동 검증 스크립트
 
 화면에서만 보이는 것(ADR-032 · 033 의 그리기, 043 의 비교 화면, 048 의 막대, 052 의 묶음 · 링크)과 PostgreSQL(ADR-041),
 Claude 캐시 마커(ADR-045)는 여기서 다루지 않습니다. 앞의 것은 `serve.py` 로 실행 폴더를 띄워 눈으로 보고, 뒤의 둘은
