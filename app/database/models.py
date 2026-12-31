@@ -67,6 +67,10 @@ class SessionModel(Base):
     title: Mapped[str] = mapped_column(String(255), default="New Debate Session")
     strategy: Mapped[str] = mapped_column(String(50), default="sequential_debate")
     max_rounds: Mapped[int] = mapped_column(Integer, default=3)
+    # 종료 방식: `fixed`(최대 라운드) | `until_verified`(진단 에이전트가 요청 완료 판정할 때까지).
+    round_mode: Mapped[str] = mapped_column(String(24), default="fixed", nullable=False)
+    # `until_verified` 모드의 안전 상한 라운드 수 (3..30, 기본 10). `fixed` 모드의 `max_rounds`와 분리 보존합니다.
+    safety_max_rounds: Mapped[int] = mapped_column(Integer, default=10, nullable=False)
     # 병렬 지시 전략에서 한 라운드에 동시에 띄울 에이전트 수의 상한.
     #
     # 상한 설정이 필요한 이유는 엔드포인트 자원 한계 때문입니다. 로컬 단일 GPU 런타임

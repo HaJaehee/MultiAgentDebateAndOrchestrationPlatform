@@ -20,7 +20,7 @@ from app.database.models import TurnModel
 from app.common.events import EventType
 from app.orchestration.memory import context_memory as memory
 from app.orchestration.gates import plan_gate
-from app.orchestration import session_title, turns
+from app.orchestration import completion_gate, session_title, turns
 from app.orchestration.gates.control import asks_human
 from app.orchestration.prompt_language import REPLY_IN_USER_LANGUAGE
 from app.orchestration.phases.base import PhaseExecutor
@@ -38,6 +38,18 @@ PLAN_READ_ONLY_NOTE = (
     "left out of this speech only; the specialists can still use them, so put that work in the assignments. Read "
     "only as much as the plan needs and leave the investigation itself to the specialists."
 )
+
+
+def _record_plan_criteria(state: DebateState, round_mode: str, plan_message: Optional[DebateMessage]) -> None:
+    if round_mode != completion_gate.ROUND_MODE_UNTIL_VERIFIED or plan_message is None or plan_message.msg_type == "error":
+        return
+    extracted = completion_gate.extract_acceptance_criteria(plan_message.content)
+    if extracted:
+        state.acceptance_criteria = extracted
+
+
+def _ac_plan_suffix(round_mode: str) -> str:
+    return f"{completion_gate.planning_ac_instruction()} " if round_mode == completion_gate.ROUND_MODE_UNTIL_VERIFIED else ""
 
 
 class PlanningPhaseExecutor(PhaseExecutor):
@@ -79,7 +91,7 @@ class PlanningPhaseExecutor(PhaseExecutor):
             "writing files) to a specialist that has that tool, and give no work to roles not on the list. "
             f"{PLAN_READ_ONLY_NOTE} "
             if specialists else ""
-        ) + title_rule + REPLY_IN_USER_LANGUAGE
+        ) + _ac_plan_suffix(setup.round_mode) + title_rule + REPLY_IN_USER_LANGUAGE
 
         plan_record = memory.build_user_record(
             state,
@@ -153,6 +165,7 @@ class PlanningPhaseExecutor(PhaseExecutor):
                 )
         if plan_message is not None and plan_message.msg_type != "error":
             state.plan_index = len(state.messages) - 1
+            _record_plan_criteria(state, setup.round_mode, plan_message)
         return plan_message
 
     async def approve_plan(

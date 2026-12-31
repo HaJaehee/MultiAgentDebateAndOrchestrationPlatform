@@ -150,6 +150,16 @@ def chat_partner(active_agents: List[Agent]) -> Optional[Agent]:
     return specialists[0] if specialists else None
 
 
+def _order_diagnosticians_last(speakers: List[Agent], state: Optional[DebateState]) -> List[Agent]:
+    """`until_verified` 모드에서는 비진단자가 먼저 작업하고 진단자(S2 → S1)가 라운드 끝에서 검증하도록 배치합니다."""
+    if getattr(state, "round_mode", "fixed") != "until_verified":
+        return speakers
+    others = [a for a in speakers if a.debate_stance != "diagnostician"]
+    s2_diags = [a for a in speakers if a.debate_stance == "diagnostician" and not a.speaks_with_system1]
+    s1_diags = [a for a in speakers if a.debate_stance == "diagnostician" and a.speaks_with_system1]
+    return others + s2_diags + s1_diags
+
+
 class SequentialDebateStrategy(BaseDebateStrategy):
     """순차 토론: `debate_priority` 순으로 앞사람의 결론을 이어받아 진행합니다.
 
@@ -166,7 +176,9 @@ class SequentialDebateStrategy(BaseDebateStrategy):
         self, active_agents: List[Agent], round_num: int, state: DebateState
     ) -> List[Agent]:
         specialists = order_by_priority(specialists_of(active_agents))
-        return specialists if specialists else active_agents
+        if not specialists:
+            return active_agents
+        return _order_diagnosticians_last(specialists, state)
 
     def turn_instruction(
         self, agent: Agent, speakers: List[Agent], index: int, state: DebateState
@@ -257,7 +269,7 @@ class AdversarialDebateStrategy(BaseDebateStrategy):
 
         if not proponents or not critics:
             # 진영이 한쪽뿐이면 번갈아 세울 것이 없습니다.
-            return specialists
+            return _order_diagnosticians_last(specialists, state)
 
         speakers: List[Agent] = []
         for i in range(max(len(proponents), len(critics))):
@@ -265,8 +277,13 @@ class AdversarialDebateStrategy(BaseDebateStrategy):
                 speakers.append(proponents[i])
             if i < len(critics):
                 speakers.append(critics[i])
-        speakers.extend(diagnosticians)
-        speakers.extend(others)
+        if getattr(state, "round_mode", "fixed") == "until_verified":
+            speakers.extend(others)
+            speakers.extend(a for a in diagnosticians if not a.speaks_with_system1)
+            speakers.extend(a for a in diagnosticians if a.speaks_with_system1)
+        else:
+            speakers.extend(diagnosticians)
+            speakers.extend(others)
         return speakers
 
     def turn_instruction(
@@ -310,7 +327,9 @@ class OrchestratorLedStrategy(BaseDebateStrategy):
         self, active_agents: List[Agent], round_num: int, state: DebateState
     ) -> List[Agent]:
         specialists = order_by_priority(specialists_of(active_agents))
-        return specialists if specialists else active_agents
+        if not specialists:
+            return active_agents
+        return _order_diagnosticians_last(specialists, state)
 
     def turn_instruction(
         self, agent: Agent, speakers: List[Agent], index: int, state: DebateState
@@ -352,7 +371,9 @@ class ParallelDispatchStrategy(BaseDebateStrategy):
         self, active_agents: List[Agent], round_num: int, state: DebateState
     ) -> List[Agent]:
         specialists = order_by_priority(specialists_of(active_agents))
-        return specialists if specialists else active_agents
+        if not specialists:
+            return active_agents
+        return _order_diagnosticians_last(specialists, state)
 
     def turn_instruction(
         self, agent: Agent, speakers: List[Agent], index: int, state: DebateState
@@ -383,7 +404,9 @@ class GraphDebateStrategy(BaseDebateStrategy):
         self, active_agents: List[Agent], round_num: int, state: DebateState
     ) -> List[Agent]:
         specialists = order_by_priority(specialists_of(active_agents))
-        return specialists if specialists else active_agents
+        if not specialists:
+            return active_agents
+        return _order_diagnosticians_last(specialists, state)
 
 
 class AdaptiveGraphStrategy(GraphDebateStrategy):

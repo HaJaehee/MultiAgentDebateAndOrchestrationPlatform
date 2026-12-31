@@ -16,13 +16,19 @@ from app.agents.llm.reasoning import strip_reasoning_trace
 from app.database.models import SessionModel, TurnModel
 from app.common.events import EventCallback, EventType
 from app.orchestration.memory import context_memory as memory, ledger_history
-from app.orchestration import diagnostic_loop, observed, turns
+from app.orchestration import completion_gate, diagnostic_loop, observed, turns
 from app.orchestration.gates import plan_gate
 from app.orchestration.context import EngineContext
 from app.orchestration.state import DebateMessage, DebateState
 from app.workdir.files import mention_token
 
 logger = logging.getLogger(__name__)
+
+
+def _ledger_ac_instruction(state: DebateState) -> str:
+    if state.round_mode != completion_gate.ROUND_MODE_UNTIL_VERIFIED:
+        return ""
+    return completion_gate.ledger_ac_instruction(state.acceptance_criteria)
 
 
 class ConversationMemory:
@@ -401,6 +407,7 @@ class ConversationMemory:
                     user_prompt=state.user_prompt,
                     max_chars=ledger_chars,
                     closed_issues=closed_issues,
+                    ac_instruction=_ledger_ac_instruction(state),
                 ),
                 state.custom_instructions,
                 session_id=state.session_id,
@@ -476,14 +483,22 @@ class ConversationMemory:
         plan_pin = memory.build_plan_pin(
             state, model=agent.model, token_cap=int(budget * memory.PLAN_PIN_SHARE)
         )
+        ac_pin = (
+            completion_gate.build_ac_pin(state.acceptance_criteria)
+            if state.round_mode == completion_gate.ROUND_MODE_UNTIL_VERIFIED
+            else ""
+        )
         placeholders = memory.placeholders_for(state, record, bool(plan_pin))
         summary = memory.summary_block(state)
 
         # 라운드 표시는 맨 끝에 둡니다. 목표 메시지에 있으면 라운드마다 두 번째 메시지가 바뀌어,
         # 그 뒤의 기록 전체가 프롬프트 캐시에서 빠집니다 (모듈 설명의 "프롬프트 캐싱").
         if state.orchestrated:
+            progress = completion_gate.round_progress_label(
+                state.current_round, state.max_rounds, state.round_mode,
+            )
             turn_prompt = (
-                f"[Debate Progress]: Round {state.current_round} of {state.max_rounds}.\n\n"
+                f"[Debate Progress]: {progress}.\n\n"
                 f"이제 {agent.name}({agent.role})님의 차례입니다. 앞선 전체 논의 맥락과 직전 "
                 f"발언들을 충실히 반영하여 전문적인 의견을 발언하고 필요시 도구를 활용해 주세요."
             )
@@ -546,7 +561,7 @@ class ConversationMemory:
 
         def assemble(start: int, with_summary: bool) -> List[Dict[str, Any]]:
             head = [f"[User Goal / Current Request]:\n{state.user_prompt}"]
-            head += [part for part in (record.text, plan_pin, summary if with_summary else "") if part]
+            head += [part for part in (record.text, ac_pin, plan_pin, summary if with_summary else "") if part]
             context: List[Dict[str, Any]] = [{"role": "user", "content": "\n\n".join(head)}]
 
             for index in range(start, len(state.messages)):

@@ -21,7 +21,7 @@ from app.common.events import EventCallback, EventType
 from app.mermaid.lint import format_issues, lint_mermaid
 from app.orchestration.memory import context_memory as memory
 from app.orchestration.memory import ledger_history
-from app.orchestration import observed, turns
+from app.orchestration import completion_gate, observed, turns
 from app.orchestration.gates import plan_gate
 from app.orchestration.artifacts import (
     CODE_LANGUAGES,
@@ -255,7 +255,10 @@ class SynthesisPhaseExecutor(PhaseExecutor):
         """
         state.is_consensus_reached = (
             not state.failed_agent_keys and not state.stopped_early and not synthesis_failed
-            and memory.open_issue_count(state.decision_ledger) == 0
+            and (
+                state.verified_round is not None
+                or memory.open_issue_count(state.decision_ledger) == 0
+            )
         )
         if state.failed_agent_keys:
             state.error_message = (
@@ -281,8 +284,12 @@ class SynthesisPhaseExecutor(PhaseExecutor):
             "interrupted": state.interrupted,
             "rounds_completed": state.current_round,
             "max_rounds": state.max_rounds,
+            "round_mode": state.round_mode,
             "usage": state.usage.as_meta(),
             "converged_round": state.converged_round,
+            "verified_round": state.verified_round,
+            "stagnation_stopped": state.stagnation_stopped,
+            "cap_reached": state.cap_reached,
             "synthesis_id": next(
                 (m.id for m in reversed(state.messages) if turns.kind_of(m) == turns.KIND_SYNTHESIS), None
             ),
@@ -866,7 +873,10 @@ def _newest_that_fit(
 
 
 def _early_stop_note(state: DebateState) -> str:
-    """예정보다 일찍 끝난 까닭(끊김·예산·정지) 또는 수렴해 건너뛴 라운드. 해당 없으면 빈 문자열."""
+    """예정보다 일찍 끝난 까닭(끊김·예산·정지·완료 검증·정체 차단·안전 상한) 또는 수렴해 건너뛴 라운드."""
+    completion_note = completion_gate.synthesis_completion_note(state)
+    if completion_note:
+        return completion_note
     if state.stopped_early:
         if state.interrupted:
             why = (

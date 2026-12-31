@@ -440,6 +440,7 @@ def ledger_prompt(
     user_prompt: str,
     max_chars: int = LEDGER_MAX_CHARS,
     closed_issues: str = "",
+    ac_instruction: str = "",
 ) -> List[Dict[str, str]]:
     """장부 갱신 프롬프트. 이전 장부 + 사용자 발언 + 그 뒤로 새로 나온 발언.
 
@@ -490,6 +491,7 @@ def ledger_prompt(
         f"headings below exactly as given and in this order, and put `- {EMPTY_ITEM}` under an empty one. "
         f"Write the items in the language of the user's request, but keep the headings and `{EMPTY_ITEM}` "
         f"exactly as given.\n\n{sections}"
+        + (ac_instruction if ac_instruction else "")
     )
     return [{"role": "user", "content": content}]
 
@@ -604,7 +606,7 @@ def fit_ledger(ledger: str, max_chars: int) -> str:
     def fits() -> bool:
         return len(_render_ledger(preamble, sections)) <= max_chars
 
-    known = set(LEDGER_SECTIONS)
+    known = set(LEDGER_SECTIONS) | {"완료 기준 상태"}
     steps = [(s.title, how) for s in sections if s.title not in known for how in ("short", "drop")]
     steps += list(LEDGER_TRIM_STEPS)
     for title, how in steps:

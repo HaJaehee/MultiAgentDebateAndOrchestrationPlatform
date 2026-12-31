@@ -11,7 +11,8 @@ from app.agents.base import Agent
 from app.agents.llm.types import LLMUnavailableError
 from app.database.models import order_time
 from app.common.events import EventType
-from app.orchestration import turns
+from app.orchestration import completion_gate, diagnostic_loop, turns
+from app.orchestration.speaking import speech_evidence
 from app.orchestration.phases.base import PhaseExecutor
 from app.orchestration.prompt_language import REPLY_IN_USER_LANGUAGE
 from app.orchestration.phases.routing import parse_assignments
@@ -22,6 +23,13 @@ if TYPE_CHECKING:
     from app.orchestration.turn_setup import TurnScope
 
 logger = logging.getLogger(__name__)
+
+
+def _filter_parallel_candidates(candidates: List[Agent], round_mode: str) -> List[Agent]:
+    if round_mode != completion_gate.ROUND_MODE_UNTIL_VERIFIED:
+        return candidates
+    non_diag = [a for a in candidates if a.debate_stance != diagnostic_loop.DIAGNOSTICIAN_STANCE]
+    return non_diag or candidates
 
 
 class ParallelRoundRunner(PhaseExecutor):
@@ -50,6 +58,7 @@ class ParallelRoundRunner(PhaseExecutor):
             assignments = [(by_key[key], task) for key, task in resume.tasks if key in by_key]
         else:
             candidates, problem = speakers_for_round(strategy, active_agents, round_num, state)
+            candidates = _filter_parallel_candidates(candidates, scope.setup.round_mode)
             if not candidates:
                 return False
 
@@ -171,6 +180,63 @@ class ParallelRoundRunner(PhaseExecutor):
             return True
 
         await self.merge_parallel_round(scope, assignments=assignments, round_num=round_num)
+        return await self._run_post_merge_diagnosticians(
+            scope, assignments=assignments, round_num=round_num, done=done, redo=redo,
+        )
+
+    async def _run_post_merge_diagnosticians(
+        self,
+        scope: "TurnScope",
+        *,
+        assignments: Sequence[Tuple[Agent, str]],
+        round_num: int,
+        done: Set[str],
+        redo: Dict[str, List[Dict[str, Any]]],
+    ) -> bool:
+        """완료 모드에서 병렬 취합 직후 진단자(S2 → S1)를 순차 실행합니다."""
+        if scope.setup.round_mode != completion_gate.ROUND_MODE_UNTIL_VERIFIED:
+            return False
+        db, state, control, on_event = scope.db, scope.state, scope.control, scope.on_event
+        orchestrator, active_agents, custom_instructions = (
+            scope.setup.orchestrator, scope.setup.active_agents, scope.setup.custom_instructions,
+        )
+        assigned_keys = {a.key for a, _ in assignments}
+        diags = [
+            a for a in active_agents
+            if a.key != "orchestrator"
+            and a.debate_stance == diagnostic_loop.DIAGNOSTICIAN_STANCE
+            and a.key not in assigned_keys
+        ]
+        ordered = [a for a in diags if not a.speaks_with_system1] + [a for a in diags if a.speaks_with_system1]
+        for agent in ordered:
+            if agent.key in done:
+                continue
+            if control is not None and control.stop_requested:
+                return True
+            state.current_speaker = agent.name
+            if on_event:
+                await on_event({
+                    "type": EventType.STATUS_CHANGED, "status": "debating", "speaker": agent.name, "round": round_num,
+                })
+            instruction = (
+                "[병렬 지시 · 라운드 완료 검증] 이번 라운드의 병렬 작업과 취합 결과를 검토해 "
+                "고정 완료 기준(AC)의 충족 여부를 검증하세요."
+            )
+            if not agent.speaks_with_system1:
+                exec_tools, _ = speech_evidence.execution_tools_for(self.ctx, agent, state)
+                instruction += "\n\n" + completion_gate.diagnostician_verdict_instruction(
+                    state.acceptance_criteria, has_exec_tools=bool(exec_tools),
+                )
+            if agent.key in redo:
+                instruction = f"{turns.resume_notice(redo.pop(agent.key))}\n\n{instruction}".strip()
+            await self.speech.speak(
+                db=db, state=state, agent=agent,
+                prompt_messages=await self.conversation.context_for_speech(
+                    state, agent, instruction, orchestrator=orchestrator, on_event=on_event,
+                ),
+                custom_instructions=custom_instructions, round_number=round_num,
+                msg_type="agent", on_event=on_event, control=control,
+            )
         return False
 
     async def dispatch_parallel_tasks(

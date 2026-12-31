@@ -54,6 +54,9 @@ _ADDED_COLUMNS = {
         # 합의 수렴 시 조기 종료 및 턴 토큰 예산 한도 (v1.5).
         "converge_early": "BOOLEAN NOT NULL DEFAULT 1",
         "token_budget": "INTEGER NOT NULL DEFAULT 0",
+        # 진단 완료 판정 모드(`fixed` | `until_verified`) 및 안전 상한 라운드.
+        "round_mode": "VARCHAR(24) NOT NULL DEFAULT 'fixed'",
+        "safety_max_rounds": "INTEGER NOT NULL DEFAULT 10",
         # 에이전트의 사용자 질문 허용 여부 (v1.5, 이전 대화는 비활성화).
         "ask_user": "BOOLEAN NOT NULL DEFAULT 0",
         # 서브 토론 허용 여부와 한 번의 최대 라운드 수 (ADR-034).

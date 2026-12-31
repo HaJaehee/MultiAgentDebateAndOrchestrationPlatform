@@ -13,7 +13,7 @@ from app.config import DEFAULT_SUB_DEBATE_ROUNDS, SKILL_NAME_PATTERN, clamp_sub_
 from app.database.models import SessionModel
 from app.common.events import EventCallback
 from app.orchestration.gates import plan_gate
-from app.orchestration import project_instructions, turns
+from app.orchestration import completion_gate, project_instructions, turns
 from app.orchestration.context import EngineContext
 from app.orchestration.gates.control import TurnControl
 from app.orchestration.graphs.graph import GraphSpec, GraphTurnError
@@ -48,6 +48,10 @@ class TurnSetup:
     # 결정 장부 수렴 시 조기 종료 여부 및 턴 토큰 예산 한도(0: 무제한) (v1.5).
     converge_early: bool = True
     token_budget: int = 0
+    # 종료 방식(`fixed` | `until_verified`), 완료 모드 안전 상한 라운드, 정체 재설계 회로 차단 상한.
+    round_mode: str = completion_gate.ROUND_MODE_FIXED
+    safety_max_rounds: int = completion_gate.DEFAULT_SAFETY_MAX_ROUNDS
+    max_redesigns: int = completion_gate.DEFAULT_MAX_REDESIGNS
     # 전문가 에이전트의 사용자 질문 허용 여부 (`ask__ask_user`, v1.5).
     ask_user: bool = False
     # 쟁점을 전문가 두 명이 따로 다루는 서브 토론을 허용하는지와 한 번의 최대 라운드 수, 오케스트레이터가 그리는
@@ -72,6 +76,9 @@ class TurnSetup:
             "attachments": list(self.attachments),
             "converge_early": self.converge_early,
             "token_budget": self.token_budget,
+            "round_mode": self.round_mode,
+            "safety_max_rounds": self.safety_max_rounds,
+            "max_redesigns": self.max_redesigns,
             "ask_user": self.ask_user,
             "sub_debates": self.sub_debates,
             "sub_debate_rounds": self.sub_debate_rounds,
@@ -139,6 +146,7 @@ def new_state(session_id: str, user_prompt: str, workspace: Path, setup: "TurnSe
         strategy=setup.strategy_name,
         orchestrated=get_strategy(setup.strategy_name).uses_orchestrator,
         max_rounds=setup.max_rounds,
+        round_mode=setup.round_mode,
         current_round=0,
         custom_instructions=setup.custom_instructions,
         project_instructions=project_instructions.render_block(setup.project_instructions),
@@ -170,11 +178,33 @@ def restore_turn_state(state: DebateState) -> None:
     state.current_round = max(
         (m.round_number for m in turn_messages if m.sender_key != "user"), default=0
     )
+    state.acceptance_criteria = completion_gate.first_plan_criteria(state.messages, state.turn_message_start)
     early = turns.early_end(turn_messages)
     if early is not None:
         reason, round_number = early
         state.converged_round = round_number if reason == turns.EARLY_END_CONVERGED else None
+        state.verified_round = round_number if reason == turns.EARLY_END_VERIFIED else None
         state.budget_stopped = reason == turns.EARLY_END_BUDGET
+        state.stagnation_stopped = reason == turns.EARLY_END_STAGNATION
+        state.cap_reached = reason == turns.EARLY_END_ROUND_CAP
+
+
+def _apply_round_mode(strategy: Any, round_mode: str, max_rounds: int, safety_max_rounds: int) -> tuple[str, int]:
+    if strategy.fixed_rounds:
+        max_rounds = strategy.fixed_rounds
+    if round_mode == completion_gate.ROUND_MODE_UNTIL_VERIFIED:
+        if completion_gate.supports_until_verified(strategy):
+            return round_mode, safety_max_rounds
+        return completion_gate.ROUND_MODE_FIXED, max_rounds
+    return round_mode, max_rounds
+
+
+def _ensure_completion_roster(round_mode: str, active_agents: List[Agent]) -> None:
+    if round_mode == completion_gate.ROUND_MODE_UNTIL_VERIFIED and not completion_gate.has_diagnostician(active_agents):
+        raise ValueError(
+            "진단 완료 모드('진단 완료까지')를 사용하려면 진단자(diagnostician) 진영의 "
+            "전문가 에이전트를 1명 이상 활성화해야 합니다."
+        )
 
 
 class TurnPreparer:
@@ -235,6 +265,11 @@ class TurnPreparer:
             attached = attachments
             converge_early = bool(session_model.converge_early)
             token_budget = max(0, int(session_model.token_budget or 0))
+            round_mode = completion_gate.resolve_round_mode(getattr(session_model, "round_mode", None))
+            safety_max_rounds = completion_gate.clamp_safety_max_rounds(
+                getattr(session_model, "safety_max_rounds", completion_gate.DEFAULT_SAFETY_MAX_ROUNDS)
+            )
+            max_redesigns = completion_gate.DEFAULT_MAX_REDESIGNS
             ask_user = bool(session_model.ask_user)
             sub_debates = bool(session_model.sub_debates)
             sub_debate_rounds = clamp_sub_debate_rounds(session_model.sub_debate_rounds)
@@ -250,6 +285,14 @@ class TurnPreparer:
             attached = config.get("attachments")
             converge_early = bool(config.get("converge_early", True))
             token_budget = max(0, int(config.get("token_budget") or 0))
+            round_mode = completion_gate.resolve_round_mode(config.get("round_mode"))
+            safety_max_rounds = completion_gate.clamp_safety_max_rounds(
+                config.get("safety_max_rounds", max_rounds)
+            )
+            max_redesigns = max(
+                0,
+                int(config.get("max_redesigns", completion_gate.DEFAULT_MAX_REDESIGNS)),
+            )
             ask_user = bool(config.get("ask_user", False))
             sub_debates = bool(config.get("sub_debates", False))
             sub_debate_rounds = clamp_sub_debate_rounds(config.get("sub_debate_rounds"))
@@ -269,8 +312,7 @@ class TurnPreparer:
 
         # 라운드 수가 정해진 전략은 대화 설정의 '최대 라운드' 를 쓰지 않습니다 (단일 에이전트 채팅은 1).
         strategy = get_strategy(strategy_name)
-        if strategy.fixed_rounds:
-            max_rounds = strategy.fixed_rounds
+        round_mode, max_rounds = _apply_round_mode(strategy, round_mode, max_rounds, safety_max_rounds)
 
         # Ensure orchestrator is in active keys
         # 오케스트레이터를 쓰지 않는 전략에서도 넣어 둡니다. 안내 기록의 발신자와 턴 구성이 이 자리를 전제로 하고,
@@ -295,6 +337,7 @@ class TurnPreparer:
         active_agents = await prepare_agents_for_turn(
             db, session_model, self.ctx.agent_pool, active_keys
         )
+        _ensure_completion_roster(round_mode, active_agents)
         if graph_spec is not None:
             present = {a.key for a in active_agents}
             missing = [k for k in graph_spec.agent_keys() if k not in present]
@@ -329,6 +372,9 @@ class TurnPreparer:
             consult_pool=consult_pool,
             converge_early=converge_early,
             token_budget=token_budget,
+            round_mode=round_mode,
+            safety_max_rounds=safety_max_rounds,
+            max_redesigns=max_redesigns,
             ask_user=ask_user,
             sub_debates=sub_debates,
             sub_debate_rounds=sub_debate_rounds,

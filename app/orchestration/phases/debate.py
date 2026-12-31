@@ -15,12 +15,14 @@ from typing import TYPE_CHECKING, Any, Awaitable, Callable, Dict, List, Optional
 
 from app.agents.base import Agent
 from app.agents.llm.context import context_budget
+from app.agents.llm.decision import system1_view
 from app.agents.llm.types import LLMUnavailableError
 from app.agents.llm.reasoning import strip_reasoning_trace
 from app.common.names import ORCHESTRATOR_KEY
 from app.common.events import EventType
 from app.orchestration.memory import context_memory as memory, ledger_history
-from app.orchestration import diagnostic_loop, turns
+from app.orchestration import completion_gate, diagnostic_loop, turns
+from app.orchestration.speaking import speech_evidence
 from app.orchestration.phases.base import PhaseExecutor
 from app.orchestration.prompt_language import REPLY_IN_USER_LANGUAGE
 from app.orchestration.phases.graph import GraphRunner
@@ -40,6 +42,10 @@ if TYPE_CHECKING:
     from app.orchestration.turn_setup import TurnScope
 
 logger = logging.getLogger(__name__)
+
+
+def _should_close_round(round_num: int, max_rounds: int, round_mode: str) -> bool:
+    return round_num < max_rounds or round_mode == completion_gate.ROUND_MODE_UNTIL_VERIFIED
 
 
 class DebatePhaseExecutor(PhaseExecutor):
@@ -77,7 +83,8 @@ class DebatePhaseExecutor(PhaseExecutor):
         )
 
         async def _sub_debate(boundary: int) -> None:
-            await self.sub_debates.run_if_needed(scope, boundary, redo=redo)
+            if boundary < max_rounds:
+                await self.sub_debates.run_if_needed(scope, boundary, redo=redo)
 
         # 오케스트레이터가 그리는 전략은 여기서 그래프가 정해집니다. 이어 가는 턴은 기록된 그래프를 씁니다.
         if strategy.draws_graph and setup.graph_spec is None:
@@ -110,7 +117,7 @@ class DebatePhaseExecutor(PhaseExecutor):
             # 끊기기 전에 이미 남은 라운드를 건너뛰기로 했으면 토론은 끝난 것입니다.
             early = turns.early_end(turn_messages)
             if early is not None:
-                return early[0] == turns.EARLY_END_BUDGET
+                return turns.is_incomplete_early_end(early[0])
             last_round, spoken_keys = turns.round_progress(turn_messages)
             if last_round:
                 start_round, spoken = last_round, spoken_keys
@@ -142,6 +149,7 @@ class DebatePhaseExecutor(PhaseExecutor):
                     "type": EventType.ROUND_STARTED,
                     "round": round_num,
                     "max_rounds": max_rounds,
+                    "round_mode": setup.round_mode,
                 })
 
             if strategy.orchestrator_dispatches_parallel:
@@ -166,7 +174,7 @@ class DebatePhaseExecutor(PhaseExecutor):
             if stopped_early:
                 break
 
-            if round_num < max_rounds and not (control is not None and control.stop_requested):
+            if _should_close_round(round_num, max_rounds, setup.round_mode) and not (control is not None and control.stop_requested):
                 ending, round_ledger = await self._close_round(
                     scope,
                     round_num,
@@ -174,7 +182,7 @@ class DebatePhaseExecutor(PhaseExecutor):
                     round_ledgers=round_ledgers,
                 )
                 if ending is not None:
-                    stopped_early = ending == turns.EARLY_END_BUDGET
+                    stopped_early = turns.is_incomplete_early_end(ending)
                     break
                 await _sub_debate(round_num)
         return stopped_early
@@ -225,6 +233,16 @@ class DebatePhaseExecutor(PhaseExecutor):
                 })
 
             instruction = instruction_for_turn(strategy, agent, speakers, speaker_index, state)
+            if (
+                setup.round_mode == completion_gate.ROUND_MODE_UNTIL_VERIFIED
+                and agent.debate_stance == diagnostic_loop.DIAGNOSTICIAN_STANCE
+                and not agent.speaks_with_system1
+            ):
+                exec_tools, _ = speech_evidence.execution_tools_for(self.ctx, agent, state)
+                verdict_rule = completion_gate.diagnostician_verdict_instruction(
+                    state.acceptance_criteria, has_exec_tools=bool(exec_tools),
+                )
+                instruction = f"{instruction}\n\n{verdict_rule}".strip()
             if agent.key in redo:
                 instruction = f"{turns.resume_notice(redo.pop(agent.key))}\n\n{instruction}".strip()
             await self.speech.speak(
@@ -272,6 +290,15 @@ class DebatePhaseExecutor(PhaseExecutor):
         current = state.decision_ledger if updated else None
         if current is not None and round_ledgers is not None:
             round_ledgers[round_num] = current
+
+        if setup.round_mode == completion_gate.ROUND_MODE_UNTIL_VERIFIED:
+            reason, content = await self._close_until_verified_round(
+                scope, round_num, current_ledger=current, round_ledgers=round_ledgers,
+            )
+            if reason is None:
+                return None, current
+            return await self._emit_early_end(scope, round_num, reason, content, current)
+
         remaining = setup.max_rounds - round_num
         used = state.usage.total_tokens
         if setup.token_budget and used >= setup.token_budget:
@@ -293,34 +320,22 @@ class DebatePhaseExecutor(PhaseExecutor):
             )
         else:
             if not (control is not None and control.stop_requested):
-                stances = {a.key: a.debate_stance for a in setup.active_agents}
-                turn_messages = state.messages[state.turn_message_start:]
-                # 재설계 계획 작성 중 중단된 턴을 재개하는 경우, 정체 안내는 이미 기록되었으므로 계획만 다시 작성합니다.
-                report = diagnostic_loop.pending_redesign(turn_messages, round_num)
-                if report is None:
-                    report = diagnostic_loop.observe_stagnation(
-                        turn_messages,
-                        round_num=round_num,
-                        ledger_by_round=round_ledgers,
-                        stances_by_key=stances,
-                    )
-                    if report is not None:
-                        await self._record_stagnation(
-                            scope,
-                            report,
-                            remaining_rounds=remaining,
-                            current_ledger=current,
-                        )
-                if report is not None:
-                    await self._redesign_plan(
-                        scope,
-                        report,
-                        remaining_rounds=remaining,
-                        current_ledger=current,
-                        stances=stances,
-                    )
+                await self._check_stagnation(
+                    scope, round_num, remaining=remaining, current_ledger=current, round_ledgers=round_ledgers,
+                )
             return None, current
 
+        return await self._emit_early_end(scope, round_num, reason, content, current)
+
+    async def _emit_early_end(
+        self,
+        scope: "TurnScope",
+        round_num: int,
+        reason: str,
+        content: str,
+        current: Optional[str],
+    ) -> Tuple[str, Optional[str]]:
+        db, state, setup, on_event = scope.db, scope.state, scope.setup, scope.on_event
         logger.info(f"Session {state.session_id}: ending the debate after round {round_num} ({reason})")
         await self.recorder.record_note(
             db=db,
@@ -331,7 +346,7 @@ class DebatePhaseExecutor(PhaseExecutor):
             msg_type="orchestrator",
             content=content,
             kind=turns.KIND_EARLY_END,
-            data={"reason": reason, "round": round_num},
+            data={"reason": reason, "round": round_num, "round_mode": setup.round_mode},
         )
         if on_event:
             await on_event({
@@ -339,8 +354,195 @@ class DebatePhaseExecutor(PhaseExecutor):
                 "reason": reason,
                 "round": round_num,
                 "max_rounds": setup.max_rounds,
+                "round_mode": setup.round_mode,
             })
         return reason, current
+
+    async def _check_stagnation(
+        self,
+        scope: "TurnScope",
+        round_num: int,
+        *,
+        remaining: int,
+        current_ledger: Optional[str],
+        round_ledgers: Optional[Dict[int, str]],
+        extra_failure_signatures: Optional[Dict[int, List[str]]] = None,
+        circuit_breaker_limit: Optional[int] = None,
+    ) -> Optional[diagnostic_loop.StagnationReport]:
+        """외부 정체 관찰자를 실행해 재설계 또는 회로 차단 대상 보고서를 처리합니다."""
+        state, setup = scope.state, scope.setup
+        stances = {a.key: a.debate_stance for a in setup.active_agents}
+        turn_messages = state.messages[state.turn_message_start:]
+        # 재설계 계획 작성 중 중단된 턴을 재개하는 경우, 정체 안내는 이미 기록되었으므로 계획만 다시 작성합니다.
+        report = diagnostic_loop.pending_redesign(turn_messages, round_num)
+        if report is None:
+            report = diagnostic_loop.observe_stagnation(
+                turn_messages,
+                round_num=round_num,
+                ledger_by_round=round_ledgers,
+                stances_by_key=stances,
+                extra_failure_signatures=extra_failure_signatures,
+            )
+            if report is None:
+                return None
+            if (
+                circuit_breaker_limit is not None
+                and completion_gate.stagnation_count(turn_messages) >= circuit_breaker_limit
+            ):
+                return report
+            await self._record_stagnation(
+                scope, report, remaining_rounds=remaining, current_ledger=current_ledger,
+            )
+        await self._redesign_plan(
+            scope, report, remaining_rounds=remaining, current_ledger=current_ledger, stances=stances,
+        )
+        return None
+
+    async def _evaluate_s1_diagnosticians(
+        self,
+        scope: "TurnScope",
+        round_num: int,
+        *,
+        has_exec_tools: bool,
+    ) -> List[completion_gate.System1CompletionResult]:
+        """이번 라운드에 참여한 System 1 진단자(Jev/Laya)를 AC별 완료 기준으로 단일 패스 평가합니다."""
+        state, setup = scope.state, scope.setup
+        decision_caller = getattr(self.ctx.llm_caller, "decision_caller", None)
+        if decision_caller is None or not hasattr(decision_caller, "evaluate_completion_criteria"):
+            return []
+
+        turn_messages = state.messages[state.turn_message_start:]
+        spoken_keys = {
+            m.sender_key for m in turn_messages
+            if m.round_number == round_num and m.msg_type != "error" and turns.kind_of(m) == turns.KIND_SPEECH
+        }
+        results: List[completion_gate.System1CompletionResult] = []
+        for agent in setup.active_agents:
+            if (
+                agent.key == ORCHESTRATOR_KEY
+                or agent.debate_stance != diagnostic_loop.DIAGNOSTICIAN_STANCE
+                or not agent.speaks_with_system1
+                or agent.key not in spoken_keys
+            ):
+                continue
+            raw_ctx = self.conversation.build_context_for_agent(state, agent, "")
+            formatted = [
+                {"role": "system", "content": agent.system_prompt or "You are a completion verification judge."},
+                *system1_view(raw_ctx, state.prompt_ledger, agent.name),
+            ]
+            try:
+                data = await decision_caller.evaluate_completion_criteria(
+                    agent,
+                    formatted,
+                    state.acceptance_criteria,
+                    has_exec_tools=has_exec_tools,
+                )
+            except LLMUnavailableError as exc:
+                logger.warning(f"System 1 completion check failed for '{agent.key}': {exc}")
+                continue
+            parsed = completion_gate.System1CompletionResult.from_meta(data)
+            if parsed is not None:
+                results.append(parsed)
+        return results
+
+    async def _close_until_verified_round(
+        self,
+        scope: "TurnScope",
+        round_num: int,
+        *,
+        current_ledger: Optional[str],
+        round_ledgers: Optional[Dict[int, str]],
+    ) -> Tuple[Optional[str], str]:
+        """`until_verified` 모드의 라운드 종료 판정: 완료 검증 → 토큰 예산 → 안전 상한 → 정체 회로 차단/재설계."""
+        db, state, setup, control, on_event = scope.db, scope.state, scope.setup, scope.control, scope.on_event
+        stances = {a.key: a.debate_stance for a in setup.active_agents}
+        exec_capable_keys = [
+            a.key for a in setup.active_agents
+            if a.key != ORCHESTRATOR_KEY and speech_evidence.execution_tools_for(self.ctx, a, state)[0]
+        ]
+        s1_results = await self._evaluate_s1_diagnosticians(
+            scope, round_num, has_exec_tools=bool(exec_capable_keys),
+        )
+        turn_messages = state.messages[state.turn_message_start:]
+        ev = completion_gate.evaluate_round_completion(
+            turn_messages,
+            round_num=round_num,
+            stances_by_key=stances,
+            exec_capable_keys=exec_capable_keys,
+            s1_results=s1_results,
+            expected_ac_ids=[cid for cid, _ in state.acceptance_criteria],
+        )
+        if on_event:
+            await on_event({
+                "type": EventType.VERDICT_RECORDED,
+                **ev.as_event_fields(),
+                "max_rounds": setup.max_rounds,
+                "round_mode": setup.round_mode,
+            })
+
+        if ev.completed:
+            state.verified_round = round_num
+            content = (
+                f"[진단 완료 검증] Round {round_num}에서 진단 에이전트가 요청의 완료 기준 충족을 "
+                f"확인했습니다 ({ev.detail}). 결론 합성으로 진행합니다."
+            )
+            return turns.EARLY_END_VERIFIED, content
+
+        if ev.overridden and round_num < setup.max_rounds:
+            await self.recorder.record_note(
+                db=db,
+                state=state,
+                on_event=on_event,
+                agent=setup.orchestrator,
+                round_number=round_num,
+                msg_type="orchestrator",
+                content=completion_gate.format_override_note(ev),
+                kind=turns.KIND_NOTE,
+            )
+
+        used = state.usage.total_tokens
+        if setup.token_budget and used >= setup.token_budget:
+            state.budget_stopped = True
+            content = (
+                f"[토큰 예산] 이번 턴에서 소모한 토큰이 {used:,}개로 설정 예산 {setup.token_budget:,}개에 도달했습니다. "
+                f"Round {round_num}까지의 토론 내용을 바탕으로 결론을 합성합니다."
+            )
+            return turns.EARLY_END_BUDGET, content
+
+        if round_num >= setup.max_rounds:
+            state.cap_reached = True
+            content = (
+                f"[안전 상한 도달] 진단 완료 검증을 통과하지 못한 채 안전 상한({setup.max_rounds}라운드)에 도달했습니다 "
+                f"({ev.detail}). 미충족 항목을 명시해 현재 상태로 결론을 합성합니다."
+            )
+            return turns.EARLY_END_ROUND_CAP, content
+
+        if not (control is not None and control.stop_requested):
+            ac_sigs = completion_gate.ac_failure_signatures_by_round(
+                turn_messages,
+                up_to_round=round_num,
+                stances_by_key=stances,
+                exec_capable_keys=exec_capable_keys,
+            )
+            if ev.ac_failure_signature:
+                ac_sigs[round_num] = [ev.ac_failure_signature]
+            breaker_report = await self._check_stagnation(
+                scope,
+                round_num,
+                remaining=setup.max_rounds - round_num,
+                current_ledger=current_ledger,
+                round_ledgers=round_ledgers,
+                extra_failure_signatures=ac_sigs,
+                circuit_breaker_limit=setup.max_redesigns,
+            )
+            if breaker_report is not None:
+                state.stagnation_stopped = True
+                redesigns = completion_gate.stagnation_count(turn_messages)
+                return (
+                    turns.EARLY_END_STAGNATION,
+                    completion_gate.format_circuit_breaker_note(breaker_report, redesigns),
+                )
+        return None, ""
 
     async def _record_stagnation(
         self,
@@ -512,6 +714,19 @@ class DebatePhaseExecutor(PhaseExecutor):
             return await _fall_back(
                 "오케스트레이터의 응답에서 이번 라운드에 부를 에이전트를 찾지 못했습니다."
             )
+
+        if scope.setup.round_mode == completion_gate.ROUND_MODE_UNTIL_VERIFIED:
+            # 완료 모드에서는 오케스트레이터가 진단자를 생략했더라도 라운드 말미에 자동 포함합니다 (S2 → S1 순).
+            diags = [
+                a for a in fallback
+                if a.debate_stance == diagnostic_loop.DIAGNOSTICIAN_STANCE
+            ]
+            non_diag = [a for a in picked if a.debate_stance != diagnostic_loop.DIAGNOSTICIAN_STANCE]
+            ordered_diags = (
+                [a for a in diags if not a.speaks_with_system1]
+                + [a for a in diags if a.speaks_with_system1]
+            )
+            picked = non_diag + ordered_diags
 
         skipped = [a.name for a in fallback if a not in picked]
         summary = f"[Round {round_num} 발언권] {' → '.join(a.name for a in picked)}"
