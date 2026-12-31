@@ -463,6 +463,8 @@ async def continue_session(
         strategy=source.strategy,
         graph_id=source.graph_id,
         max_rounds=source.max_rounds,
+        round_mode=source.round_mode,
+        safety_max_rounds=source.safety_max_rounds,
         parallel_limit=source.parallel_limit,
         converge_early=source.converge_early,
         token_budget=source.token_budget,

@@ -231,6 +231,8 @@ class NewSessionBody(BaseModel):
     workspace_dir: str = ""
     converge_early: bool = True
     token_budget: int = 0
+    round_mode: str = "fixed"
+    safety_max_rounds: int = 10
     sub_debates: bool = False
     sub_debate_rounds: int = DEFAULT_SUB_DEBATE_ROUNDS
 

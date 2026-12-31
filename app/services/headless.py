@@ -29,7 +29,7 @@ from app.services.new_session import API, add_new_session
 from app.common.errors import NotFoundError, StateConflictError, UserInputError
 from app.common.events import EventType
 from app.orchestration.graphs.graph_files import load_graph
-from app.orchestration import turns
+from app.orchestration import completion_gate, turns
 from app.orchestration.run.runner import get_debate_runner
 from app.orchestration.session_title import API_SESSION_TITLE
 from app.orchestration.strategies import DEFAULT_STRATEGY, STRATEGY_MAP, get_strategy
@@ -59,6 +59,24 @@ def _clean_agents(keys: Optional[List[str]]) -> List[str]:
     return chosen
 
 
+def _validate_round_mode(round_mode: str, safety_max_rounds: int, chosen: Any, keys: List[str]) -> str:
+    mode = str(round_mode or completion_gate.ROUND_MODE_FIXED).strip().lower()
+    if mode not in completion_gate.ROUND_MODES:
+        raise UserInputError(f"지원되지 않는 round_mode 입니다: {round_mode} (지원: {', '.join(completion_gate.ROUND_MODES)})")
+    if not completion_gate.MIN_SAFETY_MAX_ROUNDS <= int(safety_max_rounds) <= completion_gate.MAX_SAFETY_MAX_ROUNDS:
+        raise UserInputError(
+            f"safety_max_rounds 값은 {completion_gate.MIN_SAFETY_MAX_ROUNDS}~{completion_gate.MAX_SAFETY_MAX_ROUNDS} 사이여야 합니다."
+        )
+    if mode == completion_gate.ROUND_MODE_UNTIL_VERIFIED:
+        if not completion_gate.supports_until_verified(chosen):
+            raise UserInputError(f"전략 '{chosen.name}'에서는 진단 완료 모드(until_verified)를 사용할 수 없습니다.")
+        pool = get_agent_pool()
+        selected_objs = [pool.get(k) for k in keys if pool.get(k) is not None]
+        if not completion_gate.has_diagnostician(selected_objs):
+            raise UserInputError("진단 완료 모드(until_verified)는 diagnostician 진영 에이전트를 1명 이상 포함해야 합니다.")
+    return mode
+
+
 async def create_session(
     *,
     title: str = "",
@@ -69,6 +87,8 @@ async def create_session(
     workspace_dir: str = "",
     converge_early: bool = True,
     token_budget: int = 0,
+    round_mode: str = completion_gate.ROUND_MODE_FIXED,
+    safety_max_rounds: int = completion_gate.DEFAULT_SAFETY_MAX_ROUNDS,
     sub_debates: bool = False,
     sub_debate_rounds: int = DEFAULT_SUB_DEBATE_ROUNDS,
     graph_id: str = "",
@@ -97,6 +117,7 @@ async def create_session(
     if not 1 <= int(sub_debate_rounds) <= MAX_SUB_DEBATE_ROUNDS:
         raise UserInputError(f"sub_debate_rounds 값은 1~{MAX_SUB_DEBATE_ROUNDS} 사이여야 합니다.")
     keys = _clean_agents(agents)
+    mode = _validate_round_mode(round_mode, safety_max_rounds, chosen, keys)
     if not chosen.uses_orchestrator and len([k for k in keys if k != ORCHESTRATOR_KEY]) != 1:
         # 엔진은 다수 지정 시 첫 번째 에이전트만 호출하지만, API에서는 응답 주체가 명확하지 않으므로 단일 지정만 허용합니다.
         raise UserInputError("단일 에이전트 채팅은 agents에 대화할 전문가 에이전트 한 명만 지정해야 합니다.")
@@ -106,6 +127,8 @@ async def create_session(
             title=(title or "").strip()[:200] or API_SESSION_TITLE,
             strategy=name,
             max_rounds=int(max_rounds),
+            round_mode=mode,
+            safety_max_rounds=int(safety_max_rounds),
             active_agents=keys,
             known_agents=[a.key for a in get_agent_pool().list_all()],
             custom_instructions=custom_instructions or "",

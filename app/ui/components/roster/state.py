@@ -94,6 +94,8 @@ class RosterState:
     selected_agents: Dict[str, bool] = field(default_factory=dict)
     strategy_name: str = DEFAULT_STRATEGY
     max_rounds: int = 3
+    round_mode: str = "fixed"
+    safety_max_rounds: int = 10
     # 결정 장부가 수렴하면 남은 라운드를 건너뛸지, 턴 토큰 예산(0 = 없음) (v1.5).
     converge_early: bool = True
     token_budget: int = 0
@@ -304,6 +306,7 @@ class RosterState:
             user_prompt="",
             strategy=strategy.name,
             max_rounds=self.max_rounds,
+            round_mode=self.round_mode,
             current_round=1,
         )
         return speakers_for_round(strategy, self.participants(), 1, probe)[0]
@@ -341,6 +344,8 @@ class RosterState:
         sub_debates: bool = False,
         sub_debate_rounds: int = DEFAULT_SUB_DEBATE_ROUNDS,
         project_instructions: bool = True,
+        round_mode: str = "fixed",
+        safety_max_rounds: int = 10,
     ) -> None:
         self.agent_pool = agent_pool
         # 잠금 여부와 스냅샷이 선택 규칙과 카드 목록을 함께 정하므로 먼저 반영합니다.
@@ -352,6 +357,8 @@ class RosterState:
         }
         self.strategy_name = resolve_strategy_name(strategy)
         self.max_rounds = max_rounds
+        self.round_mode = round_mode if round_mode in ("fixed", "until_verified") else "fixed"
+        self.safety_max_rounds = max(3, min(30, int(safety_max_rounds or 10)))
         self.parallel_limit = max(1, int(parallel_limit or 3))
         self.converge_early = bool(converge_early)
         self.token_budget = max(0, int(token_budget or 0))

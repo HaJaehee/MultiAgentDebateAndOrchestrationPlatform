@@ -366,6 +366,7 @@ class AgentRosterControl:
     def update_summary_badge(self) -> None:
         if self.summary_badge:
             self.summary_badge.set_text(f"{self.state.active_count} Agents Active")
+        self.settings.sync_orchestrator_controls()
 
     def _open_persona_editor(self) -> None:
         if not self.state.session_id:
@@ -457,6 +458,8 @@ class AgentRosterControl:
         sub_debates: bool = False,
         sub_debate_rounds: int = DEFAULT_SUB_DEBATE_ROUNDS,
         project_instructions: bool = True,
+        round_mode: str = "fixed",
+        safety_max_rounds: int = 10,
     ) -> None:
         # 고치던 장부는 지금 대화의 것입니다. 다른 대화나 새로 읽은 기록 위에 남기지 않습니다.
         self.ledger.discard_draft()
@@ -465,6 +468,8 @@ class AgentRosterControl:
             converge_early, token_budget, ask_user, session_id, workspace_dir, personas_locked, personas,
             known_keys, session_agents, tool_mode, sub_debates, sub_debate_rounds,
             project_instructions=project_instructions,
+            round_mode=round_mode,
+            safety_max_rounds=safety_max_rounds,
         )
         self.tool_rules.set_rules(tool_grants, tool_denials)
 

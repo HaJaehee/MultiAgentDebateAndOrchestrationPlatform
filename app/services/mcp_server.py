@@ -84,6 +84,8 @@ async def start_debate(
     title: str = "",
     strategy: str = DEFAULT_STRATEGY,
     max_rounds: int = 3,
+    round_mode: str = "fixed",
+    safety_max_rounds: int = 10,
     agents: Optional[List[str]] = None,
     workspace_dir: str = "",
     session_id: str = "",
@@ -99,6 +101,7 @@ async def start_debate(
         if not session_id:
             created = await headless.create_session(
                 title=title or prompt[:60], strategy=strategy, max_rounds=max_rounds,
+                round_mode=round_mode, safety_max_rounds=safety_max_rounds,
                 agents=agents, workspace_dir=workspace_dir,
             )
             session_id = created["session_id"]

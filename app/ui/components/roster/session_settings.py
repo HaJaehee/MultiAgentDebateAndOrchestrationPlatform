@@ -8,6 +8,7 @@ from nicegui import ui
 
 from app.config import MAX_SUB_DEBATE_ROUNDS, clamp_sub_debate_rounds
 from app.mcp.policy import MODE_LABELS, MODES
+from app.orchestration import completion_gate
 from app.services.roster_reads import RosterReads
 from app.orchestration.strategies import STRATEGY_MAP
 from app.services.plugins import plugin_problems
@@ -129,6 +130,11 @@ class SessionSettingsComponent:
         self.budget_input: Optional[ui.number] = None
         self.tool_mode_select: Optional[ui.select] = None
         self.strategy_select: Optional[ui.select] = None
+        self.round_mode_select: Optional[ui.select] = None
+        self.fixed_rounds_row: Optional[ui.row] = None
+        self.safety_rounds_row: Optional[ui.row] = None
+        self.safety_rounds_input: Optional[ui.number] = None
+        self.diag_missing_badge: Optional[ui.badge] = None
         self.rounds_slider: Optional[ui.slider] = None
         self.rounds_label: Optional[ui.badge] = None
         self.parallel_row: Optional[ui.row] = None
@@ -156,23 +162,60 @@ class SessionSettingsComponent:
                             + [f"· {p.source}: {p.problem}" for p in problems]
                         )).classes("whitespace-pre-line text-[11px]")
 
-            # Max Rounds Slider
-            with ui.row().classes("items-center gap-2 min-w-[180px]"):
+            # 종료 방식: 고정 최대 라운드 vs 진단 완료까지
+            with ui.row().classes("items-center gap-2 min-w-[240px] flex-wrap"):
                 ui.icon("repeat", size="xs").classes("text-amber-400")
-                ui.label("최대 라운드:").classes("text-xs font-semibold text-slate-300")
-                self.rounds_slider = ui.slider(
-                    min=1, max=5, step=1, value=self.state.max_rounds, on_change=self.on_rounds_change
-                ).props("dark label color=indigo-4").classes("w-20")
-                self.rounds_label = ui.badge(str(self.state.max_rounds), color="indigo-7").props("dense")
-                # 라운드 수는 최대 상한이며, 합의 수렴 시 조기 종료될 수 있음을 바로 옆에 배치합니다.
-                self.converge_switch = ui.switch(
-                    "합의되면 일찍 끝내기", value=self.state.converge_early, on_change=self.on_converge_change,
-                ).props("dense dark color=indigo-4").classes("text-xs text-slate-300")
-                self.converge_switch.tooltip(
-                    "각 라운드 종료 시 갱신되는 결정 장부에 2라운드 연속 미해결 쟁점이 없고 새로운 결정 사항이 "
-                    "추가되지 않아 수렴한 경우, 남은 라운드를 건너뛰고 조기 종료하여 결론을 합성합니다. "
-                    "그래프 토론에는 적용되지 않습니다 (게이트 조건으로 종료 판정)."
+                ui.label("종료 방식:").classes("text-xs font-semibold text-slate-300")
+                self.round_mode_select = ui.select(
+                    options={
+                        completion_gate.ROUND_MODE_FIXED: "최대 라운드",
+                        completion_gate.ROUND_MODE_UNTIL_VERIFIED: "진단 완료까지",
+                    },
+                    value=self.state.round_mode,
+                    on_change=self.on_round_mode_change,
+                ).props("outlined dense dark options-dense").classes("w-36 text-xs")
+                self.round_mode_select.tooltip(
+                    "최대 라운드: 지정한 횟수(1~5)만큼 토론합니다. · "
+                    "진단 완료까지: 진단자(diagnostician)가 고정 완료 기준 충족을 검증할 때까지 반복합니다 "
+                    "(안전 상한·정체 회로 차단·토큰 예산으로 보호)."
                 )
+                self.fixed_rounds_row = ui.row().classes("items-center gap-2 flex-nowrap")
+                with self.fixed_rounds_row:
+                    self.rounds_slider = ui.slider(
+                        min=1, max=5, step=1, value=self.state.max_rounds, on_change=self.on_rounds_change
+                    ).props("dark label color=indigo-4").classes("w-20")
+                    self.rounds_label = ui.badge(str(self.state.max_rounds), color="indigo-7").props("dense")
+                    # 라운드 수는 최대 상한이며, 합의 수렴 시 조기 종료될 수 있음을 바로 옆에 배치합니다.
+                    self.converge_switch = ui.switch(
+                        "합의되면 일찍 끝내기", value=self.state.converge_early, on_change=self.on_converge_change,
+                    ).props("dense dark color=indigo-4").classes("text-xs text-slate-300")
+                    self.converge_switch.tooltip(
+                        "각 라운드 종료 시 갱신되는 결정 장부에 2라운드 연속 미해결 쟁점이 없고 새로운 결정 사항이 "
+                        "추가되지 않아 수렴한 경우, 남은 라운드를 건너뛰고 조기 종료하여 결론을 합성합니다. "
+                        "그래프 토론에는 적용되지 않습니다 (게이트 조건으로 종료 판정)."
+                    )
+                self.safety_rounds_row = ui.row().classes("items-center gap-2 flex-nowrap")
+                with self.safety_rounds_row:
+                    ui.label("안전 상한:").classes("text-xs text-slate-300")
+                    self.safety_rounds_input = ui.number(
+                        value=self.state.safety_max_rounds,
+                        min=completion_gate.MIN_SAFETY_MAX_ROUNDS,
+                        max=completion_gate.MAX_SAFETY_MAX_ROUNDS,
+                        step=1,
+                        format="%.0f",
+                        on_change=self.on_safety_rounds_change,
+                    ).props("outlined dense dark").classes("w-16 text-xs")
+                    self.safety_rounds_input.tooltip(
+                        "진단 완료 모드에서 무한 반복을 막기 위한 최대 라운드 상한입니다 (3~30, 기본 10). "
+                        "폐쇄망 환경에서는 아래 토큰 예산과 함께 설정하는 것을 권장합니다."
+                    )
+                    ui.label("라운드").classes("text-xs text-slate-300")
+                    self.diag_missing_badge = ui.badge(
+                        "진단자 필요", color="amber-9",
+                    ).props("dense")
+                    self.diag_missing_badge.tooltip(
+                        "진단 완료 모드를 실행하려면 진단자(diagnostician) 진영 에이전트를 1명 이상 활성화해야 합니다."
+                    )
                 self.ask_switch = ui.switch(
                     "에이전트 질문 받기", value=self.state.ask_user, on_change=self.on_ask_user_change,
                 ).props("dense dark color=violet-4").classes("text-xs text-slate-300")
@@ -283,8 +326,12 @@ class SessionSettingsComponent:
         state = self.state
         if self.strategy_select:
             self.strategy_select.value = state.strategy_name
+        if self.round_mode_select:
+            self.round_mode_select.value = state.round_mode
         if self.rounds_slider:
             self.rounds_slider.value = state.max_rounds
+        if self.safety_rounds_input:
+            self.safety_rounds_input.value = state.safety_max_rounds
         if self.parallel_input:
             self.parallel_input.value = state.parallel_limit
         if self.converge_switch:
@@ -329,6 +376,18 @@ class SessionSettingsComponent:
         합니다 — 다른 전략으로 돌아가면 그 값으로 돕니다.
         """
         single = self.state.single_agent
+        strategy = STRATEGY_MAP.get(self.state.strategy_name)
+        supports_verified = completion_gate.supports_until_verified(strategy)
+        until_verified = supports_verified and self.state.round_mode == completion_gate.ROUND_MODE_UNTIL_VERIFIED
+        if self.round_mode_select is not None:
+            self.round_mode_select.set_enabled(supports_verified)
+        if self.fixed_rounds_row is not None:
+            self.fixed_rounds_row.set_visibility(not until_verified)
+        if self.safety_rounds_row is not None:
+            self.safety_rounds_row.set_visibility(until_verified)
+        if self.diag_missing_badge is not None:
+            has_diag = completion_gate.has_diagnostician(self.state.participants())
+            self.diag_missing_badge.set_visibility(until_verified and not has_diag)
         if self.rounds_label:
             self.rounds_label.set_text("1" if single else str(self.state.max_rounds))
         if self.rounds_slider:
@@ -398,6 +457,18 @@ class SessionSettingsComponent:
     def on_token_budget_change(self, e) -> None:
         # 빈 값(`None`) 또는 음수는 상한 없음(0)으로 처리합니다.
         self.state.token_budget = max(0, int(e.value or 0))
+        self.changes.config_changed_later()
+
+    def on_round_mode_change(self, e) -> None:
+        self.state.round_mode = completion_gate.resolve_round_mode(e.value)
+        self.sync_orchestrator_controls()
+        self.on_strategy_changed()
+        self.changes.config_changed_later()
+
+    def on_safety_rounds_change(self, e) -> None:
+        if e.value is None:
+            return
+        self.state.safety_max_rounds = completion_gate.clamp_safety_max_rounds(e.value)
         self.changes.config_changed_later()
 
     def on_rounds_change(self, e) -> None:

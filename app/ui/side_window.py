@@ -188,4 +188,8 @@ class LiveSessionWindow:
             self.status.set(True, line, f"Round {round_num}" if round_num else "")
         elif self.shows_rounds and event.get("type") == EventType.ROUND_STARTED:
             r, mr = event.get("round", 1), event.get("max_rounds", 3)
-            self.status.set(True, f"Round {r}/{mr} 토론 진행 중", f"Round {r}/{mr}")
+            if event.get("round_mode") == "until_verified":
+                tag = f"Round {r} (상한 {mr})"
+                self.status.set(True, f"Round {r} (완료까지 · 상한 {mr}) 토론 진행 중", tag)
+            else:
+                self.status.set(True, f"Round {r}/{mr} 토론 진행 중", f"Round {r}/{mr}")

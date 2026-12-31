@@ -90,14 +90,44 @@ class ExpertEventView:
     async def _on_round_started(self, event: Event) -> None:
         r = event.get("round", 1)
         mr = event.get("max_rounds", 3)
-        self.page.chat_feed.set_busy(True, f"Round {r}/{mr} 전문가 토론 진행 중...", f"Round {r}/{mr}")
+        if event.get("round_mode") == "until_verified":
+            tag = f"Round {r} (완료까지 · 상한 {mr})"
+            self.page.chat_feed.set_busy(True, f"{tag} 전문가 토론 진행 중...", tag)
+        else:
+            self.page.chat_feed.set_busy(True, f"Round {r}/{mr} 전문가 토론 진행 중...", f"Round {r}/{mr}")
+
+    @_handles(EventType.VERDICT_RECORDED)
+    async def _on_verdict_recorded(self, event: Event) -> None:
+        r = event.get("round", 0)
+        if event.get("overridden"):
+            ui.notify(
+                f"Round {r} 완료 판정 보류: {event.get('override_reason') or '검증 미충족'}",
+                type="warning", position="bottom-right",
+            )
 
     @_handles(EventType.DEBATE_ENDED_EARLY)
     async def _on_debate_ended_early(self, event: Event) -> None:
         r, mr = event.get("round", 0), event.get("max_rounds", 0)
-        if event.get("reason") == "budget":
+        reason = event.get("reason")
+        if reason == "budget":
             ui.notify(
                 f"턴 토큰 예산 한도에 도달하여 Round {r}/{mr}에서 토론을 조기 종료하고 결론을 합성합니다.",
+                type="warning", position="bottom-right",
+            )
+        elif reason == "verified":
+            self.page.chat_feed.set_ledger_converged(self._turn_id(), r)
+            ui.notify(
+                f"Round {r}에서 진단 에이전트가 요청 완료를 검증하여 결론을 합성합니다.",
+                type="positive", position="bottom-right",
+            )
+        elif reason == "stagnation":
+            ui.notify(
+                f"Round {r}에서 재설계 한도 초과(정체 회로 차단)로 토론을 중단하고 현재 상태로 결론을 합성합니다.",
+                type="warning", position="bottom-right",
+            )
+        elif reason == "round_cap":
+            ui.notify(
+                f"완료 검증 없이 안전 상한({mr}라운드)에 도달하여 현재 상태로 결론을 합성합니다.",
                 type="warning", position="bottom-right",
             )
         else:

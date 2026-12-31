@@ -318,6 +318,8 @@ class SessionSettings:
     custom_instructions: str
     workspace_dir: str
     graph_id: str
+    round_mode: str = "fixed"
+    safety_max_rounds: int = 10
 
 
 async def save_session_settings(db, session_id: str, settings: SessionSettings) -> bool:
@@ -333,6 +335,8 @@ async def save_session_settings(db, session_id: str, settings: SessionSettings) 
     session.known_agents = list(settings.known_agents)
     session.strategy = settings.strategy
     session.max_rounds = settings.max_rounds
+    session.round_mode = settings.round_mode
+    session.safety_max_rounds = settings.safety_max_rounds
     session.parallel_limit = settings.parallel_limit
     session.converge_early = settings.converge_early
     session.token_budget = settings.token_budget
@@ -616,6 +620,8 @@ class SessionRecords:
                 title=title,
                 strategy=settings.strategy,
                 max_rounds=settings.max_rounds,
+                round_mode=settings.round_mode,
+                safety_max_rounds=settings.safety_max_rounds,
                 parallel_limit=settings.parallel_limit,
                 converge_early=settings.converge_early,
                 token_budget=settings.token_budget,
