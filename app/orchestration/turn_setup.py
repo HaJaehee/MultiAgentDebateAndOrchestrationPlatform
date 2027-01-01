@@ -138,7 +138,14 @@ def clean_attachments(paths: Optional[Any]) -> List[str]:
     return [p for p in dict.fromkeys(str(x).strip() for x in paths) if p]
 
 
-def new_state(session_id: str, user_prompt: str, workspace: Path, setup: "TurnSetup") -> DebateState:
+def new_state(
+    session_id: str,
+    user_prompt: str,
+    workspace: Path,
+    setup: "TurnSetup",
+    *,
+    has_run_command: bool = False,
+) -> DebateState:
     return DebateState(
         session_id=session_id,
         user_prompt=user_prompt,
@@ -149,7 +156,9 @@ def new_state(session_id: str, user_prompt: str, workspace: Path, setup: "TurnSe
         round_mode=setup.round_mode,
         current_round=0,
         custom_instructions=setup.custom_instructions,
-        project_instructions=project_instructions.render_block(setup.project_instructions),
+        project_instructions=project_instructions.render_block(
+            setup.project_instructions, has_run_command=has_run_command,
+        ),
         active_agent_keys=setup.active_keys,
         status="planning",
         memory_budget=setup.memory_budget,

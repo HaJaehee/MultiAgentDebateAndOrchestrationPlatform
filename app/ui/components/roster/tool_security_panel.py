@@ -19,11 +19,11 @@ logger = logging.getLogger(__name__)
 # (규칙 칸, 제목, 아이콘, 색, 설명, 입력칸 예시). 판정하는 차례대로 놓습니다.
 RULE_SECTIONS = (
     ("deny", "거부", "block", "text-red-300",
-     "묻지 않고 막습니다. 다른 규칙보다 먼저 봅니다.", "read(**/secrets/**)"),
+     "묻지 않고 막습니다. 다른 규칙보다 먼저 봅니다.", "read(**/secrets/**) 또는 cmd(curl *)"),
     ("ask", "묻기", "help_outline", "text-amber-300",
-     "허용 규칙에 걸려도 승인 카드를 띄웁니다.", "mcp(git/git_checkout)"),
+     "허용 규칙에 걸려도 승인 카드를 띄웁니다.", "mcp(git/git_checkout) 또는 cmd(npm install)"),
     ("allow", "허용", "check_circle_outline", "text-sky-300",
-     "모드가 묻거나 막는 호출도 묻지 않고 실행합니다.", "net(docs.python.org)"),
+     "모드가 묻거나 막는 호출도 묻지 않고 실행합니다.", "net(docs.python.org) 또는 cmd(npm test)"),
 )
 
 AUDIT_DECISION_OPTIONS = {"": "전체 판정", "deny": "규칙·모드 차단", "hard": "고정 보호"}

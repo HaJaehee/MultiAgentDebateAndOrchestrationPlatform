@@ -326,6 +326,7 @@ class OrchestratorEngine:
 
             # 2. Initialize Debate State
             state = new_state(session_id, user_prompt, workspace, setup)
+            self._apply_command_instructions(state, setup)
             state.turn_id = turn_id
             scope = TurnScope(db, state, setup, control, on_event)
             if usage is not None:
@@ -500,6 +501,7 @@ class OrchestratorEngine:
         opening = history[start]
 
         state = new_state(session_model.id, opening.content, workspace, setup)
+        self._apply_command_instructions(state, setup)
         state.turn_id = turn.id
         if usage is not None:
             # 중단 전까지 누적된 사용량에 이어서 측정합니다.
@@ -510,6 +512,18 @@ class OrchestratorEngine:
         self.conversation.load_memory(state, session_model)
         restore_turn_state(state)
         return setup, state, opening
+
+    def _apply_command_instructions(self, state: DebateState, setup: TurnSetup) -> None:
+        """턴 참여 에이전트 중 `run_command`를 사용할 수 있으면 AGENTS.md 안내 문구를 그에 맞게 갱신합니다 (ADR-065)."""
+        if not setup.project_instructions:
+            return
+        for agent in setup.active_agents:
+            names = self.ctx.reachable_tool_names(agent, state) or ()
+            if any(name.endswith("__run_command") for name in names):
+                state.project_instructions = project_instructions.render_block(
+                    setup.project_instructions, has_run_command=True,
+                )
+                return
 
     async def _reopen_turn(
         self, db, turn: TurnModel, state: DebateState, mode: str, *, on_event: Optional[EventCallback],

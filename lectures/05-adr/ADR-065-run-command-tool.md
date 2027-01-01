@@ -4,7 +4,7 @@
 
 ## 상태 (Status)
 
-제안됨 · 2026-12-10 · 관련: [ADR-014](ADR-014-tool-failure-is-observation.md) · [ADR-047](ADR-047-taint-speeches-that-read-outside-content.md) · [ADR-039](ADR-039-lazy-tool-schemas.md) · [ADR-064](ADR-064-workspace-agents-md.md) · AirGappedPySandbox ADR-021(도구 시간 예산) · ADR-023(커널 자원 상한) · ADR-024(쓰기 가두기, 제안)
+채택됨 · 2027-01-01 (초안 2026-12-10) · 관련: [ADR-014](ADR-014-tool-failure-is-observation.md) · [ADR-047](ADR-047-taint-speeches-that-read-outside-content.md) · [ADR-039](ADR-039-lazy-tool-schemas.md) · [ADR-064](ADR-064-workspace-agents-md.md) · AirGappedPySandbox ADR-021(도구 시간 예산) · ADR-023(커널 자원 상한) · ADR-024(쓰기 가두기)
 
 ## 맥락 (Context)
 
@@ -29,7 +29,7 @@
 **도구 모양**
 
 - 샌드박스 서버에 `run_command(program, args, cwd?, timeout?)` 를 추가합니다. 셸을 거치지 않으므로 파이프·리디렉션·`&&`·환경 변수 확장·글롭이 없습니다. 도구 설명에 이 점과 "여러 단계는 호출을 나누라"를 적습니다.
-- `program` 은 서버가 PATH 에서 찾습니다. 찾은 절대 경로는 결과와 감사 기록에 남깁니다. `cwd` 는 작업 공간 기준 상대 경로만 받고, 기본은 작업 공간 루트입니다.
+- `program` 은 서버가 PATH 에서 찾거나, 경로 구분자(`/`, `\`)가 들어간 경우 작업 공간 내부 상대 경로 실행 파일(예: `./gradlew.bat`, `.venv/Scripts/pytest.exe`)로 해석합니다(작업 공간 밖 절대 경로와 `..` 탈출은 거부). 찾은 절대 경로는 결과(`resolved_program:`)와 감사 기록에 남깁니다. `cwd` 는 작업 공간 기준 상대 경로만 받고, 기본은 작업 공간 루트입니다. 사용자 프로필(`%USERPROFILE%`) 아래 툴체인이 필요하면 옵트인 환경 변수 `SANDBOX_CONFINE_READ_DIRS` 로 읽기 권한 디렉터리를 지정할 수 있습니다.
 - **Windows 의 `.cmd`·`.bat`** (예: `npm.cmd`)는 `cmd.exe` 없이 실행할 수 없습니다. 이때만 `cmd.exe /d /c` 를 거칩니다. 인자에 cmd 메타문자(`& | < > ^ % ! "` 와 줄바꿈)가 있으면 실행하지 않고 오류로 돌려줍니다. 인자가 cmd 해석을 거치며 명령이 덧붙는 문제(BatBadBut, CVE-2024-24576 계열)를 막기 위해서입니다.
 - 표준 입력은 닫아 둡니다. 대화형 프로그램과 상주 프로세스(`npm run dev` 등)는 지원하지 않습니다.
 - 출력은 표준 출력과 오류를 합쳐 앞뒤 일부만 상한(기본 32KB) 안에서 돌려주고, 종료 코드와 걸린 시간을 붙입니다. 문자 인코딩은 UTF-8 로 먼저 풀고, 안 되면 시스템 코드 페이지(예: cp949)로 풉니다.

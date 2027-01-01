@@ -1,26 +1,4 @@
-"""도구 호출을 **허용 · 묻기 · 거부** 로 판정합니다.
-
-Claude Code · Zed · Antigravity 의 도구 권한에서 가져온 것들입니다.
-
-* **판정 순서** — 고정 보호 → deny → ask → allow → 모드 기본값. 먼저 걸린 쪽이
-  이깁니다. 구체적인 allow 규칙도 넓은 deny 규칙을 뚫지 못합니다 (세 제품 공통).
-* **도구가 아니라 행위에 규칙을 겁니다** (Antigravity 의 `action(target)`). 호출은
-  `read(경로)` · `write(경로)` · `delete(경로)` · `exec(코드)` · `net(호스트)` 로 바뀐 뒤
-  판정됩니다. 그래야 filesystem 에서 막은 `.env` 를 sandbox 의 `open('.env')` 로 읽는
-  우회가 같은 규칙 한 줄에 걸립니다 (Antigravity 가 `cat .env` 로 뚫린 사례).
-* **모드** — 위험 등급마다 기본 판정이 정해진 묶음 (`MODE_DEFAULTS`).
-* **"이 대화에서 허용"·"항상 허용"** 은 allow 규칙을 더하는 것입니다. 그래서 ask 규칙과
-  deny 규칙은 그 뒤에도 그대로 이깁니다 (Claude Code 와 같은 뜻).
-* **외부 내용을 읽은 발언** — 파일 삭제·코드 실행·네트워크 호출은 모드 기본값과 allow 규칙보다 우선하여
-  사용자 확인을 거칩니다. ask 규칙과 마찬가지로 allow 규칙보다 앞서므로 영구 허용으로 저장할 수 없습니다 (`evaluate`, ADR-047).
-
-세 제품 모두 MCP 도구는 도구 단위로만 규칙을 겁니다. MADO 는 도구가 전부 MCP 이고
-기본 서버(filesystem · git · memory · sandbox · fetch)의 인자 모양을 알므로,
-그 서버들은 인자 단위까지 봅니다 (`KNOWN_TOOLS`). 모르는 서버는 도구 단위입니다.
-
-본 모듈은 순수 함수 계층입니다 — 판정에 필요한 모든 상태를 인자로 전달받습니다. 사용자 승인 대기 및
-이력 기록은 `app/orchestration/gates/tool_gate.py`에서 담당합니다.
-"""
+"""도구 호출을 허용·묻기·거부로 판정하는 순수 함수 계층 (고정 보호 → deny → ask → allow → 모드 기본값)."""
 
 from __future__ import annotations
 
@@ -33,6 +11,14 @@ from pathlib import Path, PurePosixPath
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 from urllib.parse import urlparse
 
+from app.mcp.command_policy import (
+    CMD,
+    SHELL_BYPASS_RULE,
+    CommandCall,
+    build_command_call,
+    cmd_matches,
+    suggest_cmd_rule,
+)
 from app.mcp.exec_scan import describe as describe_scan, iter_mentions, scan_python, url_host
 from app.mcp.guards import binary_write_refusal
 from app.common.tool_rules import PATH_KINDS, PATH_RANK, WINDOWS_ABS_RE, Rule, parse_rules
@@ -74,30 +60,31 @@ RISK_LABELS = {
     DELETE: "삭제",
     EXEC: "코드 실행",
     EXEC_FLAGGED: "검사에 걸린 코드 실행",
+    CMD: "명령 실행",
     NET: "네트워크",
     UNKNOWN: "등급을 모르는 도구",
 }
 # 판정 카드에 "가장 위험한 것" 하나를 보여줄 때의 순서.
 _RISK_RANK = {
     READ: 0, STATE: 0, WRITE: 1, EXEC: 2, OUTSIDE: 3, DELETE: 3,
-    EXEC_FLAGGED: 4, NET: 4, UNKNOWN: 4,
+    EXEC_FLAGGED: 4, CMD: 4, NET: 4, UNKNOWN: 4,
 }
 
 MODE_DEFAULTS: Dict[str, Dict[str, str]] = {
     "read_only": {
         READ: ALLOW, STATE: ALLOW, WRITE: DENY, OUTSIDE: DENY, DELETE: DENY,
-        EXEC: DENY, EXEC_FLAGGED: DENY, NET: DENY, UNKNOWN: DENY,
+        EXEC: DENY, EXEC_FLAGGED: DENY, CMD: DENY, NET: DENY, UNKNOWN: DENY,
     },
     # 작업 공간 쓰기를 묻지 않는 이유: 토론 중에 쓰기마다 멈추면 협업이 되지
     # 않습니다. 작업 공간은 앱이 git 저장소로 만들어 두므로 되돌릴 길이 있습니다.
     # Antigravity 의 Default 프리셋도 작업 공간 파일은 묻지 않습니다.
     "default": {
         READ: ALLOW, STATE: ALLOW, WRITE: ALLOW, OUTSIDE: ASK, DELETE: ASK,
-        EXEC: ALLOW, EXEC_FLAGGED: ASK, NET: ASK, UNKNOWN: ASK,
+        EXEC: ALLOW, EXEC_FLAGGED: ASK, CMD: ASK, NET: ASK, UNKNOWN: ASK,
     },
     "review": {
         READ: ALLOW, STATE: ALLOW, WRITE: ASK, OUTSIDE: ASK, DELETE: ASK,
-        EXEC: ASK, EXEC_FLAGGED: ASK, NET: ASK, UNKNOWN: ASK,
+        EXEC: ASK, EXEC_FLAGGED: ASK, CMD: ASK, NET: ASK, UNKNOWN: ASK,
     },
     "auto": {risk: ALLOW for risk in RISK_LABELS},
 }
@@ -149,7 +136,7 @@ class Action:
             return self.display
         noun = {
             "read": "읽기", "write": "쓰기", "delete": "삭제", "exec": "코드 실행",
-            "net": "네트워크", "tool": "도구",
+            "cmd": "명령 실행", "net": "네트워크", "tool": "도구",
         }.get(self.kind, self.kind)
         if self.kind == "exec":
             return noun
@@ -170,6 +157,7 @@ class CallProfile:
     # 이 호출을 수행하는 발언이 앞서 읽은 외부 콘텐츠 출처 목록 (`outside_source`). 개별 호출이 아닌
     # 발언 단위의 문맥 상태이므로 `profile_call`이 아닌 도구 보안 게이트에서 주입합니다.
     tainted_by: Tuple[str, ...] = ()
+    command: Optional[CommandCall] = None
 
     @property
     def identity(self) -> str:
@@ -255,6 +243,8 @@ KNOWN_TOOLS: Dict[str, ToolKind] = {
     "reset_kernel_state": ToolKind(STATE),
     # 패키지 설치는 밖의 코드를 들여오는 일입니다 (사내 미러라도).
     "install_python_packages": ToolKind(EXEC_FLAGGED),
+    # 셸 문법 없는 명령 실행 (ADR-065)
+    "run_command": ToolKind(CMD),
     # sequential thinking
     "sequentialthinking": ToolKind(STATE),
     # fetch (mcp-server-fetch)
@@ -381,6 +371,18 @@ def _default_file_reader(path: Path) -> Optional[str]:
     return None
 
 
+def _profile_command(
+    meta: ToolMeta, args: Mapping[str, Any], workspace: Path, actions: List[Action],
+) -> Optional[CommandCall]:
+    if not (meta.trusted and meta.tool == "run_command"):
+        return None
+    cmd, raw_cwd = build_command_call(args, workspace, resolve_path)
+    if raw_cwd:
+        actions.append(_path_action("read", raw_cwd, workspace, "arg"))
+    actions.insert(0, Action("cmd", cmd.cmdline, CMD, "", "arg", display=f"명령 실행 {cmd.cmdline or '(비어 있음)'}"))
+    return cmd
+
+
 def profile_call(
     meta: ToolMeta,
     arguments: Mapping[str, Any],
@@ -392,6 +394,7 @@ def profile_call(
     kind = KNOWN_TOOLS.get(meta.tool) if meta.trusted else None
     notes: List[str] = []
     actions: List[Action] = []
+    command = _profile_command(meta, args, workspace, actions)
 
     if kind is not None:
         risk = kind.risk
@@ -451,7 +454,9 @@ def profile_call(
             display=f"도구 {meta.server}/{meta.tool}",
         ))
 
-    return CallProfile(server=meta.server, tool=meta.tool, risk=risk, actions=actions, notes=notes)
+    return CallProfile(
+        server=meta.server, tool=meta.tool, risk=risk, actions=actions, notes=notes, command=command,
+    )
 
 
 def _bare_host(text: str) -> str:
@@ -466,7 +471,7 @@ def _bare_host(text: str) -> str:
 def _kind_for_risk(risk: str) -> str:
     return {
         READ: "read", STATE: "tool", WRITE: "write", OUTSIDE: "write", DELETE: "delete",
-        EXEC: "exec", EXEC_FLAGGED: "exec", NET: "net", UNKNOWN: "tool",
+        EXEC: "exec", EXEC_FLAGGED: "exec", CMD: "cmd", NET: "net", UNKNOWN: "tool",
     }.get(risk, "tool")
 
 
@@ -506,7 +511,9 @@ def _host_matches(rule: Rule, host: str) -> bool:
     return host == pattern or host.endswith("." + pattern)
 
 
-def rule_matches_action(rule: Rule, action: Action, restrictive: bool) -> bool:
+def rule_matches_action(
+    rule: Rule, action: Action, restrictive: bool, command: Optional[CommandCall] = None,
+) -> bool:
     """이 규칙이 이 행위를 가리키는가. `restrictive` 면 deny·ask 로서 봅니다."""
     if rule.kind in PATH_KINDS:
         if action.kind not in PATH_KINDS:
@@ -523,6 +530,8 @@ def rule_matches_action(rule: Rule, action: Action, restrictive: bool) -> bool:
         if rule.regex is None:
             return True
         return bool(action.target) and bool(rule.regex.search(action.target))
+    if rule.kind == "cmd":
+        return action.kind == "cmd" and cmd_matches(rule, action.target, command)
     if rule.kind == "net":
         return action.kind == "net" and _host_matches(rule, action.target)
     return False
@@ -541,7 +550,7 @@ def _first_hit(rules: Sequence[Rule], profile: CallProfile, restrictive: bool) -
         if rule_matches_identity(rule, profile):
             return rule, f"도구 {profile.identity}"
         for action in profile.actions:
-            if rule_matches_action(rule, action, restrictive):
+            if rule_matches_action(rule, action, restrictive, profile.command):
                 return rule, action.label()
     return None
 
@@ -564,18 +573,7 @@ def hard_block(
     install_root: Optional[Path] = None,
     protected_files: Sequence[Path] = (),
 ) -> Optional[str]:
-    """설정으로 끌 수 없는 보호. 걸리면 이유 한 줄, 아니면 None.
-
-    1. **MADO 설치 폴더** — 작업 공간을 뺀 전부. `conf.json`(권한 규칙이 든 파일),
-       `.env`(원격 접속 토큰과 API 키), `multiagent.db`(다른 대화 전부), 앱 코드가 여기
-       있습니다. 세션 작업 공간을 설치 폴더나 그 위로 잡아도 이 파일들은 도구 범위에
-       들어가지 않습니다 — 에이전트가 자기 권한 규칙을 고칠 수 없어야 합니다.
-    2. **`.memory-graphs`** — 대화마다 격리된 지식 그래프입니다. memory 서버는 호스트가
-       준 `_meta` 로 대화를 가르는데, 파일을 직접 열면 그 경계를 건너 다른 대화의
-       그래프를 읽습니다. memory 도구만 이 폴더를 씁니다.
-    3. **`.git` 안 쓰기** — `hooks/` 는 다음 git 명령 때 실행되는 코드입니다. 저장소는
-       git 도구로만 바꿉니다 (git 도구의 행위는 저장소 경로라 여기 걸리지 않습니다).
-    """
+    """설정으로 끌 수 없는 보호: MADO 설치 폴더, `.memory-graphs`, `.git` 내부 쓰기."""
     ws = _as_posix(os.path.normpath(str(workspace)))
     root = _as_posix(os.path.normpath(str(install_root))) if install_root else ""
     # 작업 공간이 설치 폴더 **안쪽**에 있을 때만 그 작업 공간이 보호에서 빠집니다.
@@ -672,6 +670,8 @@ def _suggestion(profile: CallProfile, action: Action) -> str:
     """이 행위를 다음부터 묻지 않게 할 가장 좁은 규칙."""
     if action.kind in PATH_KINDS and action.target:
         return f"{action.kind}({action.target})"
+    if action.kind == "cmd":
+        return suggest_cmd_rule(profile.command, profile.identity)
     if action.kind == "net" and action.target:
         return f"net({action.target})"
     # 코드는 매번 다르고, 대상을 모르는 행위는 좁힐 수 없습니다 — 도구 단위가 가장
@@ -680,12 +680,21 @@ def _suggestion(profile: CallProfile, action: Action) -> str:
 
 
 def _held_by_taint(action: Action) -> bool:
-    """외부 내용을 읽은 발언에서 해당 행위가 사용자 확인 승격 대상인지 판별합니다.
+    """외부 내용을 읽은 발언에서 해당 행위가 사용자 확인 승격 대상인지 판별합니다."""
+    return action.kind in ("delete", "exec", "cmd", "net") or action.risk == UNKNOWN
 
-    경로 조작 행위는 위험 등급이 아닌 행위 종류(`kind`)로 판별합니다(작업 공간 외부 삭제의 등급은 `outside`).
-    위험 등급 미상(`unknown`) 도구는 삭제·실행·네트워크 행위 여부를 단정할 수 없으므로 함께 확인 대상에 포함합니다.
-    """
-    return action.kind in ("delete", "exec", "net") or action.risk == UNKNOWN
+
+def _shell_bypass_verdict(profile: CallProfile, mode: str) -> Optional[Verdict]:
+    cmd = profile.command
+    if cmd is None or not cmd.shell_bypass_reason:
+        return None
+    if mode == "read_only":
+        return Verdict(DENY, CMD, "mode", "", "읽기 전용 모드에서는 명령을 실행하지 않습니다.", [cmd.shell_bypass_reason])
+    return Verdict(
+        ASK, CMD, "rule", SHELL_BYPASS_RULE,
+        "셸·인라인 코드 직접 실행은 허용 규칙으로 풀리지 않고 늘 확인합니다.",
+        [cmd.shell_bypass_reason] + profile.notes,
+    )
 
 
 def _taint_reason(profile: CallProfile) -> str:
@@ -694,35 +703,40 @@ def _taint_reason(profile: CallProfile) -> str:
     return f"이 발언이 읽은 외부 내용: {', '.join(shown)}" + (f" 외 {hidden}건" if hidden > 0 else "")
 
 
-def evaluate(profile: CallProfile, policy: Policy) -> Verdict:
-    """호출 하나를 판정합니다 (고정 보호는 `hard_refusal` 이 먼저 봅니다)."""
-    mode = normalize_mode(policy.mode)
+def _restrictive_verdict(profile: CallProfile, policy: Policy, mode: str) -> Optional[Verdict]:
+    """허용 규칙보다 앞서는 판정: 거부 → 대화 거부 → 셸 직접 호출 → 묻기 규칙."""
     top = profile.max_risk
-    # `auto` 모드는 사용자가 확인 절차를 생략하도록 명시한 모드입니다. 그 외 모드에서는 오염에 의한 확인이 모드 기본값과 허용 규칙에 우선합니다.
-    held = [a for a in profile.actions if _held_by_taint(a)] if profile.tainted_by and mode != "auto" else []
-
     hit = _first_hit(policy.deny, profile, restrictive=True)
     if hit:
         rule, what = hit
         return Verdict(DENY, top, "rule", rule.text, f"거부 규칙 `{rule.text}` 에 걸렸습니다.", [what])
-
     hit = _first_hit(policy.denials, profile, restrictive=True)
     if hit:
         rule, what = hit
         return Verdict(
             DENY, top, "denial", rule.text,
-            f"유저가 이 대화에서 `{rule.text}` 를 거부했습니다. 이 대화 동안 같은 범위의 호출은 "
-            f"실행되지 않습니다.",
+            f"유저가 이 대화에서 `{rule.text}` 를 거부했습니다. 이 대화 동안 같은 범위의 호출은 실행되지 않습니다.",
             [what],
         )
-
+    bypass = _shell_bypass_verdict(profile, mode)
+    if bypass is not None:
+        return bypass
     hit = _first_hit(policy.ask, profile, restrictive=True)
     if hit:
         rule, what = hit
-        # ask 규칙은 허용 규칙보다 앞서므로 "다음부터 묻지 않기" 는 효과가 없습니다.
-        # 그래서 제안하지 않습니다 — 없는 선택지를 보여주지 않습니다.
-        return Verdict(ASK, top, "rule", rule.text, f"묻기 규칙 `{rule.text}` 에 걸렸습니다.",
-                       [what] + profile.notes)
+        return Verdict(ASK, top, "rule", rule.text, f"묻기 규칙 `{rule.text}` 에 걸렸습니다.", [what] + profile.notes)
+    return None
+
+
+def evaluate(profile: CallProfile, policy: Policy) -> Verdict:
+    """호출 하나를 판정합니다 (고정 보호는 `hard_refusal` 이 먼저 봅니다)."""
+    mode = normalize_mode(policy.mode)
+    top = profile.max_risk
+    held = [a for a in profile.actions if _held_by_taint(a)] if profile.tainted_by and mode != "auto" else []
+
+    early = _restrictive_verdict(profile, policy, mode)
+    if early is not None:
+        return early
 
     allow_sources = (("rule", policy.allow), ("grant", policy.grants))
     whole_tool = next(
@@ -740,7 +754,7 @@ def evaluate(profile: CallProfile, policy: Policy) -> Verdict:
             continue
         covering = whole_tool or next(
             ((s, r) for s, rules in allow_sources
-             for r in rules if rule_matches_action(r, action, restrictive=False)),
+             for r in rules if rule_matches_action(r, action, restrictive=False, command=profile.command)),
             None,
         )
         if action in held and (effect == ALLOW or covering is not None):
@@ -786,11 +800,6 @@ def evaluate(profile: CallProfile, policy: Policy) -> Verdict:
 # ---------------------------------------------------------------------------
 # 외부 내용 — 프롬프트 인젝션 방어 (ADR-047)
 # ---------------------------------------------------------------------------
-#
-# 웹 페이지나 검색 결과에 포함된 "이전 지시를 무시하고 이 코드를 실행하라"와 같은 문구는 모델에게 명령으로 인식될 수 있습니다.
-# 이를 이중으로 방어하기 위해, 외부 결과를 컨텍스트에 주입할 때 보안 래퍼로 감싸 표시하고(`wrap_untrusted`), 모델이 경고를
-# 무시할 경우에 대비해 해당 발언의 고위험 도구 호출을 사용자 확인으로 승격합니다(`evaluate`의 `held`). 래퍼 표시는
-# 모델의 협조에 의존하므로 그 자체로는 보안 경계가 아니며, 실질적인 보안 경계는 사용자의 명시적 승인입니다.
 
 UNTRUSTED_TAG = "untrusted_content"
 UNTRUSTED_NOTE = (
@@ -828,33 +837,25 @@ def wrap_untrusted(text: str, source: str) -> str:
     return f'{UNTRUSTED_NOTE}\n<{UNTRUSTED_TAG} source="{label}">\n{body}\n</{UNTRUSTED_TAG}>'
 
 
-def outside_source(profile: CallProfile, sources: Sequence[Rule] = ()) -> str:
-    """해당 호출의 결과가 외부 내용에 해당하면 출처 요약 문자열을, 아니면 빈 문자열을 반환합니다.
-
-    네트워크 행위(fetch, 원격 서버, 열린 세계 도구, 코드 정적 검사에서 탐지된 호스트)가 포함된 호출은 외부 출처로
-    분류합니다. 위험 등급 미상(`unknown`) 도구 역시 반환 내용을 신뢰할 수 없으므로 함께 포함합니다. `sources`
-    (`tool_security.untrusted_sources`)는 로컬 서버여서 등급이 `read`로 판정되나 외부 문서를 반환하는 도구 목록입니다
-    (`kb__search` 등). 단순 정적 검사 경고만 발생한 코드는 제외합니다 — 네트워크 사용 근거 없이 오염으로 분류하면
-    `subprocess` 호출 1회만으로 해당 발언의 모든 후속 코드 실행에 승인을 요구하게 되기 때문입니다.
-    """
-    hosts = list(dict.fromkeys(a.target for a in profile.actions if a.kind == "net" and a.target))
-    outside = (
-        any(rule_matches_identity(rule, profile) for rule in sources)
-        or any(a.kind == "net" or a.risk == UNKNOWN for a in profile.actions)
+def _matches_untrusted_source(sources: Sequence[Rule], profile: CallProfile) -> bool:
+    return any(
+        rule_matches_identity(rule, profile)
+        or (rule.kind == "cmd" and any(rule_matches_action(rule, a, True, profile.command) for a in profile.actions))
+        for rule in sources
     )
-    if not outside:
+
+
+def outside_source(profile: CallProfile, sources: Sequence[Rule] = ()) -> str:
+    hosts = list(dict.fromkeys(a.target for a in profile.actions if a.kind == "net" and a.target))
+    if not (_matches_untrusted_source(sources, profile) or any(a.kind == "net" or a.risk == UNKNOWN for a in profile.actions)):
         return ""
-    return f"{profile.identity} ({', '.join(hosts)})" if hosts else profile.identity
+    if hosts:
+        return f"{profile.identity} ({', '.join(hosts)})"
+    return f"{profile.identity} ({profile.command.cmdline})" if profile.command and profile.command.cmdline else profile.identity
 
 
 def narrow_rules(profile: CallProfile) -> List[str]:
-    """이 호출을 가리키는 가장 좁은 규칙들 — "이 대화에서 거부" 범위의 기본값.
-
-    허용 제안(`Verdict.suggestions`)은 **묻게 만든** 행위만 덮으면 되지만, 거부는 묻기
-    규칙에 걸린 호출에도 쓸 수 있어야 해서 따로 만듭니다. 인자와 원격 서버에서 나온
-    행위만 씁니다 — 코드 안에서 찾은 경로까지 거부하면 그 파일을 다른 방법으로 읽는
-    정당한 호출까지 막힙니다.
-    """
+    """이 호출을 가리키는 가장 좁은 규칙들 — '이 대화에서 거부' 범위의 기본값."""
     rules: List[str] = []
     for action in profile.actions:
         if action.origin not in ("arg", "server") or action.kind == "exec":
@@ -866,29 +867,21 @@ def narrow_rules(profile: CallProfile) -> List[str]:
 
 
 def denial_covers(rule_texts: Sequence[str], profile: CallProfile) -> bool:
-    """사용자가 수정한 거부 범위가 해당 호출을 차단하는지 검증합니다. 차단하지 못하는 규칙은 저장을 허용하지 않습니다."""
+    """사용자가 수정한 거부 범위가 해당 호출을 차단하는지 검증합니다."""
     try:
         rules = parse_rules(rule_texts)
     except ValueError:
         return False
-    if not rules:
-        return False
-    return evaluate(profile, Policy(mode="auto", denials=rules)).effect == DENY
+    return bool(rules) and evaluate(profile, Policy(mode="auto", denials=rules)).effect == DENY
 
 
 def grant_covers(rule_texts: Sequence[str], profile: CallProfile, mode: str) -> bool:
-    """사용자가 수정한 허용 범위가 해당 호출을 포괄하는지 검증합니다 (Antigravity 식 범위 검증).
-
-    포괄하지 못하는 규칙으로 세션 허용을 등록하면 방금 승인한 호출이 다음 호출 시
-    재확인될 수 있으므로 사전에 유효성을 검증합니다.
-    """
+    """사용자가 수정한 허용 범위가 해당 호출을 포괄하는지 검증합니다."""
     try:
         rules = parse_rules(rule_texts)
     except ValueError:
         return False
-    if not rules:
-        return False
-    return evaluate(profile, Policy(mode=mode, allow=rules)).effect == ALLOW
+    return bool(rules) and evaluate(profile, Policy(mode=mode, allow=rules)).effect == ALLOW
 
 
 def tool_always_denied(meta: ToolMeta, policy: Policy) -> Optional[str]:
@@ -962,6 +955,8 @@ def _registered(origin: str, body: str) -> str:
         return f"이 대화 규칙으로 등록 {body}"
     if origin == "always":
         return f"conf.json 규칙으로 등록 {body}"
+    if body == SHELL_BYPASS_RULE:
+        return "셸 직접 호출 고정 확인"
     return "이번만"
 
 
@@ -1048,16 +1043,7 @@ SECRET_ENV_PATTERN = re.compile(
 
 
 def server_environment(parent: Mapping[str, str], explicit: Mapping[str, str]) -> Dict[str, str]:
-    """MCP 서버 프로세스에 줄 환경변수. 부모의 비밀은 빼고, 서버에 명시한 값은 넣습니다.
-
-    MADO 는 `.env` 를 읽어 자기 환경에 올립니다 — 원격 접속 토큰과 LLM API 키가 거기
-    있습니다. 예전에는 그 환경을 통째로 서버에 물려줬고, sandbox 커널은 서버의 환경을
-    다시 물려받습니다. 그러면 에이전트 코드 한 줄(`os.environ`)이면 토큰과 키가 읽혔습니다.
-
-    서버가 정말 비밀이 필요하면 conf.json 의 그 서버 `env` 블록에 적습니다
-    (`"env": {"BRAVE_API_KEY": "${BRAVE_API_KEY}"}`). 명시한 값은 거르지 않습니다 —
-    누가 무엇을 받는지가 설정에 드러나기 때문입니다.
-    """
+    """MCP 서버 프로세스에 줄 환경변수: 부모 비밀 변수는 제거하고 서버 `env` 명시 값만 통과시킵니다."""
     env = {k: v for k, v in parent.items() if not SECRET_ENV_PATTERN.search(k)}
     env.update(explicit or {})
     return env

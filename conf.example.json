@@ -334,7 +334,12 @@
       "사용자 프로필의 파일은 읽지도 못하고, 작업 공간의 .git·AGENTS.md는 읽기만, .memory-graphs(다른 대화의 기억)와",
       "MADO의 .env·conf.json·DB는 읽기도 쓰기도 못합니다 (앱이 자동으로 넘김, 서버 env에 같은 이름을 적으면 그쪽이 우선).",
       "네트워크와 C:\\ProgramData 같은 공용 폴더 쓰기는 막지 못합니다. 실제로 갇혔는지는",
-      "mcp_sandbox/check_environment.py가 확인하고, 붙인 권한 항목은 --remove-confine-acl로 거둡니다."
+      "mcp_sandbox/check_environment.py가 확인하고, 붙인 권한 항목은 --remove-confine-acl로 거둡니다.",
+      "",
+      "SANDBOX_COMMANDS를 \"on\"으로 켜면 셸 문법 없는 명령 실행 도구 `run_command(program, args, cwd?, timeout?)`가",
+      "활성화됩니다 (ADR-065, 기본값 off). 쓰기 가두기(SANDBOX_ISOLATION=confine)가 실제로 적용된 Windows 환경에서만",
+      "도구 목록에 노출됩니다. 사용자 프로필 아래 툴체인(cargo, %APPDATA%\\npm 등)이 필요하면 SANDBOX_CONFINE_READ_DIRS에",
+      "세미콜론(;)으로 구분해 등록하십시오."
     ],
     "sandbox": {
       "command": "${PYTHON_BIN:-python}",
@@ -348,6 +353,8 @@
         "SANDBOX_MAX_NAMESPACES": "${SANDBOX_MAX_NAMESPACES:-16}",
         "SANDBOX_ISOLATION": "${SANDBOX_ISOLATION:-confine}",
         "SANDBOX_KERNEL_MEMORY_LIMIT": "${SANDBOX_KERNEL_MEMORY_LIMIT:-25%}",
+        "SANDBOX_COMMANDS": "${SANDBOX_COMMANDS:-off}",
+        "SANDBOX_CONFINE_READ_DIRS": "${SANDBOX_CONFINE_READ_DIRS:-}",
         "PYTHONIOENCODING": "utf-8",
         "PYTHONUTF8": "1"
       },
@@ -502,6 +509,7 @@
     "  read(경로) · write(경로) · delete(경로)  작업 공간 기준 glob 패턴 (**는 하위 디렉터리 전체 포함).",
     "                                          디렉터리 전체는 src/** 형태로 지정합니다.",
     "  exec · exec(regex:정규식)                sandbox 코드 실행 차단 또는 패턴 검사",
+    "  cmd(프로그램 인자…) · cmd(프로그램 *)    sandbox run_command 명령 실행 규칙 (ADR-065)",
     "  net(호스트)                              지정 도메인 및 하위 도메인 포함 (net(python.org) → docs.python.org 적용)",
     "  mcp(서버/도구) · mcp(서버)               특정 도구 또는 서버 단위 규칙 (해당 도구의 모든 호출에 적용)",
     "차단·확인 규칙(deny·ask)은 상위 권한으로 함께 적용되며(read 차단 시 write도 자동 차단),",

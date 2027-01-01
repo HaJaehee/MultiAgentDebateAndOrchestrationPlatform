@@ -143,6 +143,46 @@ class ApprovalCards:
         if self.column is not None and not self.column.is_deleted:
             self.column.set_visibility(bool(self._cards))
 
+    def _render_command_block(self, cmd: Dict[str, Any]) -> None:
+        """`run_command` 승인 카드 전용 표시 영역: 프로그램 절대 경로, 개별 인자, cwd (ADR-065)."""
+        with ui.column().classes(
+            "w-full gap-1 px-2.5 py-2 rounded bg-slate-950/70 border border-sky-800/60 font-mono text-[11px]"
+        ):
+            with ui.row().classes("w-full items-center gap-2 flex-wrap"):
+                ui.label("프로그램:").classes("text-slate-400 font-sans")
+                ui.label(str(cmd.get("program") or "")).classes("text-sky-200 font-semibold")
+                if cmd.get("shell_bypass"):
+                    ui.badge("셸 직접 호출 · 허용 기억 불가", color="red-9").props("dense")
+            with ui.row().classes("w-full items-start gap-2 flex-nowrap"):
+                ui.label("경로:").classes("text-slate-400 font-sans flex-shrink-0")
+                ui.label(str(cmd.get("resolved_path") or "")).classes("text-slate-200 break-all")
+            with ui.row().classes("w-full items-start gap-2 flex-nowrap"):
+                ui.label("cwd:").classes("text-slate-400 font-sans flex-shrink-0")
+                ui.label(str(cmd.get("cwd") or ".")).classes("text-slate-200 break-all")
+            args = list(cmd.get("args") or [])
+            ui.label(f"인자 ({len(args)}개):").classes("text-slate-400 font-sans")
+            if args:
+                with ui.column().classes("w-full gap-0.5 pl-2"):
+                    for idx, arg in enumerate(args):
+                        ui.label(f"[{idx}] {arg!r}").classes("text-amber-200 break-all")
+            else:
+                ui.label("(인자 없음)").classes("text-slate-500 pl-2 font-sans")
+
+    def _render_approval_payload(self, info: Dict[str, Any]) -> None:
+        """승인 카드의 실행 내용 영역: `run_command`는 구조화 블록으로, 그 외는 접이식 코드/JSON으로 표시."""
+        command_info = info.get("command")
+        if isinstance(command_info, dict):
+            self._render_command_block(command_info)
+            return
+        code = str(info.get("code") or "")
+        preview = str(info.get("arguments_preview") or "")
+        if code or (preview and preview not in ("{}", "")):
+            with ui.expansion("실행할 내용 보기", icon="code").classes("w-full text-xs text-slate-300"):
+                if code:
+                    ui.code(code, language="python").classes("w-full text-xs")
+                if preview and preview != "{}":
+                    ui.code(preview, language="json").classes("w-full text-xs")
+
     def add_approval(self, info: Dict[str, Any]) -> None:
         """승인 카드 한 장을 띄웁니다. 같은 id 가 이미 있으면 그대로 둡니다."""
         request_id = str(info.get("id") or "")
@@ -177,16 +217,7 @@ class ApprovalCards:
                         for reason in reasons:
                             ui.label(f"• {reason}").classes("text-slate-300 break-all")
 
-                code = str(info.get("code") or "")
-                preview = str(info.get("arguments_preview") or "")
-                if code or (preview and preview not in ("{}", "")):
-                    with ui.expansion("실행할 내용 보기", icon="code").classes(
-                        "w-full text-xs text-slate-300"
-                    ):
-                        if code:
-                            ui.code(code, language="python").classes("w-full text-xs")
-                        if preview and preview != "{}":
-                            ui.code(preview, language="json").classes("w-full text-xs")
+                self._render_approval_payload(info)
 
                 # 기억할 범위. 허용과 거부가 같은 칸을 씁니다 — 허용을 기억할 수 없는
                 # 호출(ask 규칙)이면 거부용 범위로 채워 둡니다.

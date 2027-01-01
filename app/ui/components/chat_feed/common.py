@@ -340,7 +340,7 @@ def background_paint(color: str) -> Tuple[str, str]:
 RISK_BADGE_COLORS = {
     "read": "blue-grey-7", "state": "blue-grey-7", "write": "amber-9", "exec": "amber-9",
     "outside": "deep-orange-8", "delete": "deep-orange-8", "exec_flagged": "red-8",
-    "net": "red-8", "unknown": "red-8",
+    "cmd": "amber-9", "net": "red-8", "unknown": "red-8",
 }
 # 도구 기록 아코디언의 결과 배지 (`policy.tool_outcome`): (배지 색, 아이콘, 아이콘 색).
 OUTCOME_STYLES = {

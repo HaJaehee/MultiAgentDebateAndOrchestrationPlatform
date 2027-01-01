@@ -85,6 +85,12 @@ The platform comes pre-configured with a suite of official and open-source MCP s
   - `append_workspace_file` (v0.8.0): Adds a chunk to the end of a workspace file and answers with the
     file's last 8 lines. For files longer than one reply's output limit; for appending, MADO's file-writing rule
     names it ahead of the filesystem server's `edit_file` ([LLM Integration §2.2](../agents/llm-integration.md)).
+  - `run_command(program, args, cwd?, timeout?)` (opt-in, ADR-065): Runs ONE executable directly without a shell
+    (no pipes, redirection, `&&`, globs, or env expansion) inside the same Windows restricted token and per-call
+    Job Object as confined kernels. Registered **only** when `SANDBOX_COMMANDS=on` (default `off`) **and**
+    `SANDBOX_ISOLATION=confine` succeeds at startup. Resolves `program` from `PATH` or workspace-relative paths,
+    blocks BatBadBut metacharacters on `.cmd`/`.bat` files, bounds output to 32 KB (head+tail), and supports
+    `SANDBOX_CONFINE_READ_DIRS` for user-profile toolchains.
   - `reset_kernel_state`: Clears kernel state and memory when starting a clean session.
 
 ### 2.5. AnythingLLM Document Search (`kb`)

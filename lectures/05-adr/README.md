@@ -99,7 +99,7 @@ ADR은 **기존 내용을 수정하지 않고 불변의 문서로 누적 보존�
 | [062](ADR-062-typed-decision-backends.md) | System 1 결정 LLM 백엔드는 Jev · Laya 말고도 직접 적을 수 있고, 그런 백엔드는 `/v1/systemone` HTTP 규약으로 부른다 | 12-03 | 채택됨 |
 | [063](ADR-063-global-key-stays-with-its-server.md) | 전역 API 키는 전역 서버에만 보내고, 다른 서버를 가리키는 에이전트에는 물려주지 않는다 | 12-04 | 채택됨 |
 | [064](ADR-064-workspace-agents-md.md) | 작업 공간의 AGENTS.md 는 사람이 승인한 판만 턴 시작에 고정해 시스템 프롬프트에 넣는다 | 12-10 | 채택됨 |
-| [065](ADR-065-run-command-tool.md) | 셸 문법 없는 명령 실행 도구 `run_command` 를 샌드박스 서버에 두고, 쓰기가 가둬진 경우에만 기본 꺼짐으로 제공한다 | 12-10 | 제안됨 |
+| [065](ADR-065-run-command-tool.md) | 셸 문법 없는 명령 실행 도구 `run_command` 를 샌드박스 서버에 두고, 쓰기가 가둬진 경우에만 기본 꺼짐으로 제공한다 | 12-10 | 채택됨 |
 | [066](ADR-066-per-tool-write-diff.md) | 쓰기 도구 호출이 끝나는 즉시 변경 diff를 기록하고, 피드의 도구 카드와 별도의 파일 변경 내역 창에 함께 표시한다 | 12-11 | 채택됨 |
 | [067](ADR-067-single-agent-chat.md) | 토론 전략에 '단일 에이전트 채팅'을 두어, 고른 전문가 한 명과 오케스트레이터 없이 한 턴에 한 번씩 주고받는다 | 12-12 | 채택됨 |
 | [068](ADR-068-mobile-pages-and-proxy-guard.md) | 휴대폰용 읽기 전용 화면(`/mobile`)을 따로 두고, 루프백이라도 프록시 헤더가 붙은 요청은 원격으로 본다 | 12-13 | 채택됨 |

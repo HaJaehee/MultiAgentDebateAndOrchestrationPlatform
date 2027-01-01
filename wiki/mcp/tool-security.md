@@ -114,6 +114,7 @@ tool level by the risk they declare, and a plugin that declares nothing counts a
 | memory, `sequentialthinking`, `reset_kernel_state` | conversation state — allowed in every mode |
 | sandbox `write_workspace_file` / `append_workspace_file` | `write(filename)` |
 | sandbox `execute_python_code` / `run_python_file` | `exec(code)` + whatever the code scan finds |
+| sandbox `run_command` (opt-in, ADR-065) | `cmd(program args...)` (+ `read(cwd)` when `cwd` is set) |
 | sandbox `install_python_packages` | flagged execution (it brings in outside code) |
 | fetch `fetch` | `net(host)` |
 | any tool on a remote server not on this PC | + `net(host of the server)` |
@@ -164,6 +165,7 @@ children), so runaway code cannot take the host down. Since v0.11.0 `SANDBOX_ISO
 | :--- | :--- |
 | `read(glob)` · `write(glob)` · `delete(glob)` | Workspace-relative glob; `**` crosses folders, `*`/`?` stay within one. Absolute globs match absolute paths. A glob starting with `**` (and `regex:`) also sees paths outside the workspace (`~/.env`). Case-insensitive. Folders are written `src/**`. |
 | `exec` · `exec(regex:…)` | Sandbox code execution, optionally by code content |
+| `cmd(program args…)` · `cmd(program *)` · `cmd(regex:…)` | Shell-less `run_command` invocations (ADR-065): token-boundary prefix match ignoring Windows `.exe`/`.cmd`/`.bat`/`.com` extensions. Direct shell/inline-eval calls (`cmd`, `powershell`, `pwsh`, `bash`, `sh`, `wsl`, `python -c`, `node -e`, …) always ask (denied in `read_only`) with no remembered-allow option (`fixed:shell_bypass`). |
 | `net(host)` | The host and its subdomains (`net(python.org)` covers `docs.python.org`); `*` globs allowed |
 | `mcp(server/tool)` · `mcp(server)` | The tool itself — every call of it |
 
@@ -192,7 +194,7 @@ capture services) so entries can be removed; keep the defaults when adding. The 
 | outside the workspace | deny | ask | ask | allow |
 | delete | deny | ask | ask | allow |
 | code execution (scan clean) | deny | allow | ask | allow |
-| flagged execution, package install | deny | ask | ask | allow |
+| flagged execution, command execution (`run_command`), package install | deny | ask | ask | allow |
 | network, remote servers | deny | ask | ask | allow |
 | unknown tools | deny | ask | ask | allow |
 
@@ -248,8 +250,8 @@ is the boundary.
 | `unknown` risk | Nobody knows what it returns |
 | A tool in `tool_security.untrusted_sources` (default `mcp(kb/search)`) | A local read-only tool that returns text someone else wrote |
 
-`kb__search` needs the list because its annotations honestly grade it `read`. The list takes only `mcp(...)`
-rules, and writing it replaces the default. Code that was merely flagged by the scan does not count: without a
+`kb__search` needs the list because its annotations honestly grade it `read`. The list takes `mcp(...)` and `cmd(...)`
+rules (ADR-065 — e.g. `cmd(npm install)`), and writing it replaces the default. Code that was merely flagged by the scan does not count: without a
 network sign, one `subprocess` call would make every later cell in that speech ask.
 
 A call that did not run reads nothing: a refusal by the gate or the hard protections leaves the speech clean. A

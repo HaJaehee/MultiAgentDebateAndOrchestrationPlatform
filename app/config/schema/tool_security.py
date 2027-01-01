@@ -106,7 +106,7 @@ class ToolSecurityConfig(BaseModel):
     # 도구 메타데이터(`annotations`)를 신뢰할 서버 목록. 비워 두면(None) 로컬 프로세스 서버와 루프백(127.0.0.1 등)
     # 원격 서버만 신뢰하고 외부 호스트의 원격 서버는 신뢰하지 않습니다.
     trusted_servers: Optional[List[str]] = Field(default=None)
-    # 실행 결과를 외부 콘텐츠로 취급할 로컬 도구 목록 (`mcp(서버/도구)` · `mcp(서버)`).
+    # 실행 결과를 외부 콘텐츠로 취급할 로컬 도구·명령 목록 (`mcp(서버/도구)`, `mcp(서버)`, `cmd(명령)`).
     untrusted_sources: List[str] = Field(default_factory=lambda: list(DEFAULT_UNTRUSTED_SOURCES))
     # 에이전트별 추가 제한 설정 (키 = 에이전트 키).
     agents: Dict[str, AgentToolSecurity] = Field(default_factory=dict)
@@ -120,7 +120,9 @@ class ToolSecurityConfig(BaseModel):
     @classmethod
     def _sources(cls, v: Any) -> List[str]:
         rules = validate_rule_list(v)
-        wrong = [rule.text for rule in parse_rules(rules) if rule.kind != "mcp"]
+        wrong = [rule.text for rule in parse_rules(rules) if rule.kind not in ("mcp", "cmd")]
         if wrong:
-            raise ValueError(f"untrusted_sources에는 `mcp(서버/도구)` 규칙만 지정할 수 있습니다: {', '.join(wrong)}")
+            raise ValueError(
+                f"untrusted_sources에는 `mcp(서버/도구)` 또는 `cmd(명령)` 규칙만 지정할 수 있습니다: {', '.join(wrong)}"
+            )
         return rules

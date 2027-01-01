@@ -68,6 +68,12 @@ BLOCK_PREAMBLE = (
     "(셸을 쓰는 에이전트 등)를 위해 쓰였을 수 있습니다. 가진 도구로 할 수 없는 지시는 건너뛰고 건너뛰었다고 "
     "밝히십시오. 당신의 역할과 세션 지침이 이 파일보다 우선합니다."
 )
+BLOCK_PREAMBLE_WITH_RUN_COMMAND = (
+    "아래는 이 대화의 작업 공간 루트에 있는 AGENTS.md 로, 사람이 승인한 판입니다. 이 파일은 다른 코딩 도구"
+    "(셸을 쓰는 에이전트 등)를 위해 쓰였을 수 있습니다. 명령 실행 지시는 `run_command` 도구가 있으면 그 도구로 "
+    "실행하되, 파이프(`|`)·리디렉션·`&&` 같은 셸 문법은 호출을 나누어 실행하십시오. 가진 도구로 할 수 없는 지시는 "
+    "건너뛰고 건너뛰었다고 밝히십시오. 당신의 역할과 세션 지침이 이 파일보다 우선합니다."
+)
 TRUNCATED_NOTE = "[이하 생략 — 전체는 작업 공간의 AGENTS.md 를 직접 읽으십시오.]"
 NESTED_NOTE = "하위 폴더에도 AGENTS.md 가 있습니다. 그 폴더의 파일을 고치기 전에 해당 파일을 읽으십시오:"
 
@@ -162,7 +168,12 @@ def clip_at_heading(text: str, max_chars: int) -> Tuple[str, bool]:
     return text[:cut].rstrip(), True
 
 
-def render_block(snapshot: Optional[Mapping[str, Any]], max_chars: Optional[int] = None) -> str:
+def render_block(
+    snapshot: Optional[Mapping[str, Any]],
+    max_chars: Optional[int] = None,
+    *,
+    has_run_command: bool = False,
+) -> str:
     """턴에 고정한 판으로 시스템 프롬프트 블록을 만듭니다. 넣을 것이 없으면 빈 문자열."""
     if not snapshot:
         return ""
@@ -171,10 +182,11 @@ def render_block(snapshot: Optional[Mapping[str, Any]], max_chars: Optional[int]
     if not text.strip() and not nested:
         return ""
     limit = max_chars if max_chars is not None else settings().max_chars
+    preamble = BLOCK_PREAMBLE_WITH_RUN_COMMAND if has_run_command else BLOCK_PREAMBLE
     parts = [BLOCK_TITLE]
     if text.strip():
         body, clipped = clip_at_heading(text.strip(), limit)
-        parts += [BLOCK_PREAMBLE, f"--- AGENTS.md ---\n{body}\n--- AGENTS.md 끝 ---"]
+        parts += [preamble, f"--- AGENTS.md ---\n{body}\n--- AGENTS.md 끝 ---"]
         if clipped:
             parts.append(TRUNCATED_NOTE)
     if nested:

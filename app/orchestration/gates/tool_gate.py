@@ -39,6 +39,7 @@ from app.config import (
     get_config,
 )
 from app.common.events import EventCallback, EventType
+from app.mcp.command_policy import approval_command_payload
 from app.mcp.policy import (
     ALLOW,
     DENY,
@@ -368,7 +369,7 @@ class ToolGate:
                 _audit("deny", verdict.risk, UNATTENDED_TAINT_RULE if verdict.source == "taint" else UNATTENDED_RULE),
             )
 
-        return await self._ask(agent, tool_name, arguments, profile, policy, verdict, signature)
+        return await self._ask(agent, tool_name, arguments, profile, policy, verdict, signature, mcp.workspace)
 
     # -------------------------------------------------- 묻기
 
@@ -381,10 +382,16 @@ class ToolGate:
         policy: Policy,
         verdict: Verdict,
         signature: str,
+        workspace: Any = None,
     ) -> GateResult:
         security = get_config().tool_security
         timeout = float(security.approval_timeout)
         code = next((a.target for a in profile.actions if a.kind == "exec" and a.target), "")
+        command_info = (
+            approval_command_payload(profile.command, workspace)
+            if profile.command is not None and workspace is not None
+            else None
+        )
         payload = {
             "tool_name": tool_name,
             "server": profile.server,
@@ -399,6 +406,7 @@ class ToolGate:
                 {k: v for k, v in arguments.items() if not (code and v == code)}
             ),
             "code": code[:CODE_PREVIEW_CHARS],
+            "command": command_info,
             "suggestions": list(verdict.suggestions),
             "deny_suggestions": narrow_rules(profile),
             # 도구 단위 범위는 그 도구의 **모든** 호출에 걸립니다. 화면이 그렇다고 밝힙니다.
