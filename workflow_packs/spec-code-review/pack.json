@@ -1,0 +1,101 @@
+{
+  "schema_version": 1,
+  "id": "spec-code-review",
+  "version": "1.0.0",
+  "name": "문서 기반 코드리뷰 (MADO × CREX)",
+  "summary": "큰 설계서·요구사항 문서에서 검증 가능한 Spec Pack을 추출하고 CREX MCP로 환각 없이 코드 불일치를 검증합니다.",
+  "category": "품질·테스트",
+  "tags": ["코드리뷰", "요구사항", "스펙검증", "CREX"],
+  "icon": "verified_user",
+  "color": "#ef6c00",
+  "min_mado_version": "2.5",
+  "env_requirements": [
+    {
+      "name": "CREX_HOME",
+      "required": true,
+      "description": "CREX 저장소 루트 경로",
+      "example": "D:\\CodeReviewExpertAgent"
+    },
+    {
+      "name": "CREX_CONFIG",
+      "required": true,
+      "description": "CREX 설정 파일 경로",
+      "example": "D:\\CodeReviewExpertAgent\\crex.json"
+    },
+    {
+      "name": "CREX_PYTHON_BIN",
+      "required": false,
+      "description": "CREX 전용 가상환경 Python 실행기 (비우면 MADO 기본 Python 사용)",
+      "example": "D:\\CodeReviewExpertAgent\\.venv\\Scripts\\python.exe"
+    }
+  ],
+  "mcp_servers": {
+    "crex": {
+      "command": "${CREX_PYTHON_BIN:-${PYTHON_BIN:-python}}",
+      "args": ["-m", "crex.mcp"],
+      "env": {
+        "PYTHONPATH": "${CREX_HOME:-}",
+        "CREX_WORKSPACE": "${WORKSPACE_DIR:-./workspace}",
+        "CREX_CONFIG": "${CREX_CONFIG:-}",
+        "PYTHONIOENCODING": "utf-8",
+        "PYTHONUTF8": "1"
+      },
+      "enabled": true,
+      "note": "단일 GPU 대기열 방지를 위해 crex_reviewer 한 명에게만 연결하는 것을 권장합니다."
+    }
+  },
+  "requires_builtin_mcp": ["filesystem", "git", "memory"],
+  "optional_mcp": ["kb"],
+  "tool_security": {
+    "deny": ["mcp(crex/set_workspace)"],
+    "ask": [],
+    "untrusted_sources": []
+  },
+  "agents_file": "agents.json",
+  "skills_dir": "skills",
+  "graphs_dir": "graphs",
+  "session_preset": {
+    "title": "문서 기반 코드리뷰 (CREX)",
+    "strategy": "graph_debate",
+    "graph_id": "spec-code-review",
+    "agents": ["spec_analyst", "crex_reviewer"],
+    "max_rounds": 3,
+    "round_mode": "fixed",
+    "safety_max_rounds": 10,
+    "parallel_limit": 1,
+    "tool_mode": "default",
+    "converge_early": true
+  },
+  "starter_prompts": [
+    {
+      "label": "스테이징 변경사항 스펙 대조",
+      "prompt": "{{spec_path}} 기준으로 현재 스테이징된 변경사항이 요구사항과 어긋나는 부분이 없는지 검토해 줘. 먼저 .mado/spec_pack.json을 작성하고 CREX로 검증한 뒤 확정 결함·누락 의심·수정 제안을 분리 보고해 줘.",
+      "variables": [
+        {
+          "name": "spec_path",
+          "label": "설계서/요구사항 문서 경로",
+          "placeholder": "docs/SRS.md",
+          "default": "docs/SRS.md"
+        }
+      ]
+    },
+    {
+      "label": "특정 폴더 전체 스펙 감사",
+      "prompt": "{{spec_path}} 문서를 기준으로 {{target_dir}} 폴더 전체를 감사해 줘. 예외 조건(counter)을 빠뜨리지 않고 .mado/spec_pack.json으로 정리한 뒤 CREX로 검증해 줘.",
+      "variables": [
+        {
+          "name": "spec_path",
+          "label": "설계서/요구사항 문서 경로",
+          "placeholder": "docs/SRS.md",
+          "default": "docs/SRS.md"
+        },
+        {
+          "name": "target_dir",
+          "label": "검토 대상 폴더",
+          "placeholder": "src/",
+          "default": "src/"
+        }
+      ]
+    }
+  ]
+}

@@ -122,7 +122,7 @@ PACKAGE_NAME = "MultiAgentDebateOrchestration_source"
 #
 # wiki/ 는 영문 기술 위키입니다. 설명서와 같은 이유로 — 폐쇄망에서는 저장소를 열 수 없으므로 — 설계 배경과
 # 세부 사양을 소스와 함께 들고 갑니다. 마크다운 그대로 담습니다 (렌더러는 사용 설명서용입니다).
-SOURCE_DIRS = ["app", "mcp_servers", "docs", "trial_templates", "skills", "wiki"]
+SOURCE_DIRS = ["app", "mcp_servers", "docs", "trial_templates", "skills", "workflow_packs", "wiki"]
 
 # `--with-acceptance` 옵션을 지정한 경우에만 포함하는 디렉터리(실제 모델 대상 수용 테스트)입니다. 기본 목록에는 넣지 않습니다.
 ACCEPTANCE_DIR = "real_llm_tests"
@@ -170,6 +170,8 @@ REQUIRED_PACKAGE_PATHS: list[str] = [
     "trial_templates/report-review.json",
     "skills/mermaid-diagrams/SKILL.md",
     "skills/csv-profile/scripts/profile_csv.py",
+    "workflow_packs/spec-code-review/pack.json",
+    "workflow_packs/verified-bugfix/pack.json",
     "wiki/README.md",
     "docs/examples/plugins/strategies/consensus_voting.py",
     "docs/examples/plugins/host_tools/glossary.py",

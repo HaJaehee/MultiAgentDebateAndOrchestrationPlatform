@@ -53,6 +53,9 @@ def stage_url(session_id: str = "") -> str:
 # 에이전트 라이브러리 관리 페이지 경로 (`app/ui/library_page.py`).
 LIBRARY_PAGE = "/agent-library"
 
+# 워크플로 팩 카탈로그·설치 페이지 경로 (`app/ui/packs_page.py`, ADR-071).
+PACKS_PAGE = "/packs"
+
 EASY_HOME = "/trial/easy"
 EASY_BUILD = f"{EASY_HOME}/build"
 EASY_RUN = f"{EASY_HOME}/run"

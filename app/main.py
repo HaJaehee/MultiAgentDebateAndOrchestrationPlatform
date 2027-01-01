@@ -42,6 +42,7 @@ from app.ui.focus.page import create_focus_page
 from app.ui.mobile.page import create_mobile_pages
 from app.ui.graph_page import create_graph_page
 from app.ui.library_page import create_library_page
+from app.ui.packs_page import create_packs_page
 from app.ui.math_markdown import warm_up_lexer_plugins
 from app.ui.personas_page import create_personas_page
 from app.ui.stage.page import create_stage_pages
@@ -215,6 +216,7 @@ create_mobile_pages()
 create_changes_page()
 create_stage_pages()
 create_library_page()
+create_packs_page()
 # 체험 서버 (app/trial). 켜져 있지 않으면 화면에는 "꺼져 있음"만 표시되고 방문자 통로는 닫혀 있습니다.
 # 로그인 폼이 FastAPI 경로라 `ui.run_with`보다 먼저 붙입니다.
 trial_gate = setup_trial(server)

@@ -243,6 +243,11 @@ MCP 서버별 연결 상태. `"enabled": false` 로 꺼 둔 서버도 함께 보
 | :--- | :--- |
 | `GET /api/graphs` | 저장된 실행 그래프 목록 조회 (`id`, `name`, `agents`, `node_count`, `valid`, `problems`) |
 | `GET /api/graphs/{graph_id}` | 단일 실행 그래프 요약 및 노드 목록 조회. 존재하지 않으면 `404` |
+| `GET /api/packs` | 워크플로 팩 카탈로그, 설치 상태, 누락된 필수 `.env` 변수명, 시작 프롬프트 조회 ([워크플로 팩](../04-workflows/09-workflow-packs.md)) |
+| `GET /api/packs/{pack_id}` | 단일 워크플로 팩의 Preflight 사전 점검 결과 조회 (`404` 미존재) |
+| `POST /api/packs/{pack_id}/install` | 팩 비파괴 설치 (`conflict_policy`: `reuse` \| `rename`, `enable_mcp`). **로컬 루프백 + 유휴 전용** (원격 `403`, 진행 중 `409`) |
+| `POST /api/packs/{pack_id}/uninstall` | 영수증 기반 비중복·미수정 항목 안전 제거. **로컬 루프백 + 유휴 전용** |
+| `POST /api/packs/{pack_id}/launch` | 설치된 팩의 `session_preset`으로 새 대화 생성(`201`, 미설치 `409`) 및 `prompt` 지정 시 첫 턴 즉시 시작 |
 | `GET /api/sessions?limit=50` | 최근 대화 세션 목록 조회 (세션 ID, 제목, 토론 전략, 참여 에이전트 목록, 진행 여부) |
 | `POST /api/sessions` | 새 대화 세션을 생성합니다. 요청 본문: `title`, `strategy`, `graph_id`(`graph_debate` 필수, `adaptive_graph` 선택), `max_rounds`(1~10), `round_mode`(`"fixed"` \| `"until_verified"`), `safety_max_rounds`(3~30), `parallel_limit`(1~10, 기본 3), `tool_mode`(`""` \| `"read_only"` \| `"default"` \| `"review"` \| `"auto"`), `agents`(생략 시 `graph_debate`는 그래프 참여자, 그 외 활성화된 전체 에이전트), `custom_instructions`, `workspace_dir`, `converge_early`, `token_budget`, `sub_debates`, `sub_debate_rounds`(1~5). 상태 코드 `201` 반환 |
 | `POST /api/sessions/{id}/turns` | 토론 턴 시작 요청: `{"prompt": "...", "attended": false, "skill_designations": {"architect": ["..."]}, "attachments": ["상대/경로.md"], "webhook_url": "https://..."}`. 접수 시 `202`, 이미 진행 중인 경우 `409` |
@@ -273,8 +278,8 @@ curl -s "http://127.0.0.1:8000/api/sessions/<id>/result?wait=300"
 ## MADO를 외부 MCP 서버로 제공 — `/mcp`
 
 MADO의 토론 오케스트레이션 기능을 Model Context Protocol(MCP Streamable HTTP) 도구로 외부에 제공합니다.
-제공 도구: `list_agents`, `list_graphs`, `list_skills`, `list_debates`, `start_debate`, `interject_debate`, `get_debate_status`, `get_debate_result`(완료 대기 중 진행 알림 지원), `stop_debate`.
-`start_debate`는 `graph_id`, `tool_mode`, `parallel_limit`, `skill_designations`, `attachments`, `attended`를 지원하며, 기존 `session_id`를 전달하면 해당 대화 세션의 맥락을 이어서 추가 질문을 진행할 수 있습니다.
+제공 도구: `list_agents`, `list_graphs`, `list_skills`, `list_packs`, `list_debates`, `start_debate`, `interject_debate`, `get_debate_status`, `get_debate_result`(완료 대기 중 진행 알림 지원), `stop_debate`.
+`start_debate`는 `pack_id`, `graph_id`, `tool_mode`, `parallel_limit`, `skill_designations`, `attachments`, `attended`를 지원하며, 기존 `session_id`를 전달하면 해당 대화 세션의 맥락을 이어서 추가 질문을 진행할 수 있습니다.
 
 ```bash
 claude mcp add --transport http mado http://127.0.0.1:8000/mcp
@@ -287,6 +292,7 @@ claude mcp add --transport http mado http://127.0.0.1:8000/mcp
 | 경로 | 설명 |
 | :--- | :--- |
 | `/` | 메인 전문가 화면 (사이드바 + 로스터 패널 + 토론 피드 + 산출물 뷰어) |
+| `/packs` | 워크플로 팩 카탈로그 · 사전 점검(Preflight) · 원클릭 설치/실행 · `.zip` 가져오기 (ADR-071) |
 | `/mobile` · `/mobile/{session_id}` | 모바일 전용 화면 (대화 목록 · 3-탭 토론/원격 승인·질문 응답/산출물, `?tab=action` 딥링크 지원) |
 | `/stage` · `/stage/{session_id}` | 3D 로봇 토론장 및 완료 턴 다시 보기 |
 | `/focus/{session_id}?agents=...` | 선택한 에이전트 발언 모아 보기 전용 창 |

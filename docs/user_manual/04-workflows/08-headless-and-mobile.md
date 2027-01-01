@@ -169,4 +169,4 @@ CI 스크립트나 장시간 코드 분석을 `"attended": true`와 `webhook_url
 
 ---
 
-> 다음 섹션: [레퍼런스 개관](../05-reference/README.md)
+> 다음: [워크플로 팩 (Workflow Packs)](09-workflow-packs.md)

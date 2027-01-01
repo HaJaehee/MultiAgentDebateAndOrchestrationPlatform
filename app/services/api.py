@@ -26,8 +26,10 @@ from app.common.paths import PROJECT_ROOT
 from app.database.models import SessionModel
 from app.database.session import get_session_factory
 from app.services.diagnostics import MAX_CLIENT_REPORT_BYTES, loop_health, parse_client_body, record_client_report
-from app.services import headless
+from app.services import headless, pack_service
+from app.services.roster_apply import RosterApply
 from app.mcp.pool import get_runtime_pool
+from app.orchestration.run.runner import get_debate_runner
 from app.orchestration.strategies import DEFAULT_STRATEGY
 from app.services.plugins import plugin_records
 
@@ -381,3 +383,91 @@ async def api_turn_events(session_id: str):
             yield f"event: {event.get('type', 'message')}\ndata: {payload}\n\n"
 
     return StreamingResponse(stream(), media_type="text/event-stream", headers={"Cache-Control": "no-store"})
+
+
+# ---------------------------------------------------------------------------
+# 워크플로 팩 (Workflow Packs, ADR-071)
+# ---------------------------------------------------------------------------
+
+
+class PackInstallBody(BaseModel):
+    conflict_policy: str = "reuse"
+    enable_mcp: Optional[Dict[str, bool]] = None
+
+
+class PackLaunchBody(BaseModel):
+    title: str = ""
+    workspace_dir: str = ""
+    prompt: str = ""
+    attended: bool = False
+    skill_designations: Optional[Dict[str, List[str]]] = None
+    attachments: Optional[List[str]] = None
+    webhook_url: Optional[str] = None
+    overrides: Optional[Dict[str, Any]] = None
+
+
+def _require_local_and_idle(request: Request) -> Optional[JSONResponse]:
+    if not request_is_local(request):
+        return JSONResponse(
+            {"error": "워크플로 팩 설치·제거는 서버 PC 로컬 접속에서만 허용됩니다 (ADR-068)."},
+            status_code=403,
+        )
+    if get_debate_runner().running_sessions():
+        return JSONResponse(
+            {"error": "진행 중인 토론이 있어 워크플로 팩 구성을 변경할 수 없습니다. 토론 종료 후 다시 시도하십시오."},
+            status_code=409,
+        )
+    return None
+
+
+@router.get("/api/packs")
+async def api_list_packs():
+    return pack_service.list_packs_summary()
+
+
+@router.get("/api/packs/{pack_id}")
+async def api_get_pack(pack_id: str):
+    try:
+        return pack_service.preflight_pack(pack_id)
+    except MadoError as exc:
+        return _error(exc)
+
+
+@router.post("/api/packs/{pack_id}/install")
+async def api_install_pack(pack_id: str, body: PackInstallBody, request: Request):
+    blocked = _require_local_and_idle(request)
+    if blocked is not None:
+        return blocked
+    try:
+        res = pack_service.install_pack(
+            pack_id, conflict_policy=body.conflict_policy, enable_mcp=body.enable_mcp,
+        )
+    except MadoError as exc:
+        return _error(exc)
+    await RosterApply.apply_to_running_app(
+        f"워크플로 팩 '{pack_id}'을(를) 설치했습니다.", restart_servers=bool(res.get("restart_mcp")),
+    )
+    return res
+
+
+@router.post("/api/packs/{pack_id}/uninstall")
+async def api_uninstall_pack(pack_id: str, request: Request):
+    blocked = _require_local_and_idle(request)
+    if blocked is not None:
+        return blocked
+    try:
+        res = pack_service.uninstall_pack(pack_id)
+    except MadoError as exc:
+        return _error(exc)
+    await RosterApply.apply_to_running_app(
+        f"워크플로 팩 '{pack_id}'을(를) 제거했습니다.", restart_servers=bool(res.get("restart_mcp")),
+    )
+    return res
+
+
+@router.post("/api/packs/{pack_id}/launch", status_code=201)
+async def api_launch_pack(pack_id: str, body: PackLaunchBody):
+    try:
+        return await pack_service.launch_pack_session(pack_id, **body.model_dump())
+    except MadoError as exc:
+        return _error(exc)

@@ -15,6 +15,7 @@
     ├── mcp_sandbox/         AirgappedPySandbox (Python 코드 실행 MCP 서버)
     ├── trial_templates/     체험 서버의 공식 템플릿 (trial.templates_dir)
     ├── skills/              기본 스킬 디렉터리 (skills.dir)
+    ├── workflow_packs/      기본 제공 워크플로 팩 (선언형 도메인 번들)
     ├── agent_library/       에이전트 라이브러리 (*.json.new — 기동 시 없는 파일만 설치)
     ├── docs/                사용자 설명서 (마크다운 원본 + 렌더링된 HTML) 및 플러그인 예제
     ├── workspace/           에이전트 공용 작업 공간
@@ -205,6 +206,14 @@ def stage_sources() -> None:
         if staging_skills.exists():
             shutil.rmtree(staging_skills)
         shutil.copytree(ROOT_DIR / "skills", staging_skills,
+                        ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+
+    # 기본 제공 워크플로 팩 디렉터리입니다 (ADR-071).
+    staging_packs = STAGING_DIR / "workflow_packs"
+    if (ROOT_DIR / "workflow_packs").is_dir():
+        if staging_packs.exists():
+            shutil.rmtree(staging_packs)
+        shutil.copytree(ROOT_DIR / "workflow_packs", staging_packs,
                         ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
 
     stage_agent_library()

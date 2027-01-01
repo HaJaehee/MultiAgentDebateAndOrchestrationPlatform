@@ -28,7 +28,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 from starlette.routing import Route
 
 from app.common.errors import MadoError
-from app.services import headless
+from app.services import headless, pack_service
 from app.agents.pool import get_agent_pool
 from app.orchestration.strategies import DEFAULT_STRATEGY, STRATEGY_MAP
 
@@ -91,6 +91,12 @@ async def list_skills() -> List[Dict[str, Any]]:
 
 
 @mado_mcp.tool()
+async def list_packs() -> Dict[str, Any]:
+    """등록된 워크플로 팩 목록과 설치 상태·누락된 필수 환경변수·시작 프롬프트를 조회합니다. 설치된 팩은 `start_debate(pack_id=...)`로 바로 실행할 수 있습니다."""
+    return pack_service.list_packs_summary()
+
+
+@mado_mcp.tool()
 async def start_debate(
     prompt: str,
     title: str = "",
@@ -107,23 +113,38 @@ async def start_debate(
     skill_designations: Optional[Dict[str, List[str]]] = None,
     attachments: Optional[List[str]] = None,
     attended: bool = False,
+    pack_id: str = "",
 ) -> Dict[str, Any]:
     """토론 턴을 시작하고 세션 ID를 즉시 반환합니다. 결과는 get_debate_result 로 조회합니다.
 
     기존 session_id 를 지정하면 해당 대화 세션의 맥락(이전 결론 및 결정 장부)을 이어서 토론하며, 미지정 시 새 세션을 생성합니다.
+    설치된 워크플로 팩(`list_packs()`)의 `pack_id`를 지정하면 팩의 전략·그래프·에이전트·도구 모드가 기본 적용됩니다.
     지원 전략: single_agent_chat, sequential_debate, adversarial_debate, orchestrator_led, parallel_dispatch, graph_debate, adaptive_graph.
-    `graph_debate`는 `list_graphs()`의 `graph_id`를 지정해야 합니다. `skill_designations`는 `{agent_key: [skill_name]}`,
-    `attachments`는 작업 공간 기준 상대 파일 경로 목록, `tool_mode`는 `read_only`·`default`·`review`·`auto` 중 하나입니다.
     """
     created: Optional[Dict[str, Any]] = None
     try:
         if not session_id:
-            created = await headless.create_session(
-                title=title or prompt[:60], strategy=strategy, max_rounds=max_rounds,
-                round_mode=round_mode, safety_max_rounds=safety_max_rounds,
-                agents=agents, workspace_dir=workspace_dir,
-                graph_id=graph_id, tool_mode=tool_mode, parallel_limit=parallel_limit,
-            )
+            if (pack_id or "").strip():
+                defaults = pack_service.resolve_pack_session_defaults(pack_id.strip())
+                params: Dict[str, Any] = {**defaults}
+                if title:
+                    params["title"] = title
+                if workspace_dir:
+                    params["workspace_dir"] = workspace_dir
+                if agents is not None:
+                    params["agents"] = agents
+                if graph_id:
+                    params["graph_id"] = graph_id
+                if tool_mode:
+                    params["tool_mode"] = tool_mode
+                created = await headless.create_session(**params)
+            else:
+                created = await headless.create_session(
+                    title=title or prompt[:60], strategy=strategy, max_rounds=max_rounds,
+                    round_mode=round_mode, safety_max_rounds=safety_max_rounds,
+                    agents=agents, workspace_dir=workspace_dir,
+                    graph_id=graph_id, tool_mode=tool_mode, parallel_limit=parallel_limit,
+                )
             session_id = created["session_id"]
         started = await headless.start_turn(
             session_id, prompt, attended=attended,
@@ -131,7 +152,11 @@ async def start_debate(
         )
     except MadoError as exc:
         return _error(exc, strategies=_strategies())
-    extra = {"graph_id": created["graph_id"]} if created and created.get("graph_id") else {}
+    extra: Dict[str, Any] = {}
+    if created and created.get("graph_id"):
+        extra["graph_id"] = created["graph_id"]
+    if (pack_id or "").strip():
+        extra["pack_id"] = pack_id.strip()
     return {**started, **extra, "next": "call get_debate_result(session_id, wait_seconds=300)"}
 
 

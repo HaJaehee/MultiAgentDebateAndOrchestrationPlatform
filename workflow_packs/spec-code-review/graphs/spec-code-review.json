@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "id": "spec-code-review",
+  "name": "문서 기반 코드리뷰 (MADO × CREX)",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "label": "요청 및 문서 범위",
+      "x": 60,
+      "y": 160
+    },
+    {
+      "id": "extract",
+      "type": "agent",
+      "agent": "spec_analyst",
+      "label": "Spec Pack 추출",
+      "instruction": "대상 문서에서 검증 가능한 요구사항과 예외 조건(counter)을 추출하여 .mado/spec_pack.json에 저장하십시오.",
+      "x": 300,
+      "y": 160
+    },
+    {
+      "id": "verify",
+      "type": "agent",
+      "agent": "crex_reviewer",
+      "label": "CREX 정밀 검증",
+      "instruction": ".mado/spec_pack.json을 spec_file로 전달해 CREX MCP 도구를 실행하고, 확정 결함·누락 의심·수정 제안을 분리 보고하십시오.",
+      "x": 580,
+      "y": 160
+    },
+    {
+      "id": "end",
+      "type": "end",
+      "label": "3분할 최종 보고",
+      "x": 840,
+      "y": 160
+    }
+  ],
+  "edges": [
+    { "id": "e1", "from": ["start", "out"], "to": ["extract", "in"], "carry": "full" },
+    { "id": "e2", "from": ["extract", "out"], "to": ["verify", "in"], "carry": "full" },
+    { "id": "e3", "from": ["verify", "out"], "to": ["end", "in"], "carry": "full" }
+  ]
+}

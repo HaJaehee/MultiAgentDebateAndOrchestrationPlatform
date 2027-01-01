@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "id": "verified-bugfix",
+  "version": "1.0.0",
+  "name": "진단 완료 버그 수정 (until_verified)",
+  "summary": "외부 MCP 설치 없이 기본 coder·critic·diagnostician과 진단 완료 모드(until_verified)로 버그를 재현·수정·실행 검증 통과까지 반복합니다.",
+  "category": "개발·디버깅",
+  "tags": ["디버깅", "진단완료", "재현테스트", "until_verified"],
+  "icon": "biotech",
+  "color": "#0097a7",
+  "min_mado_version": "2.5",
+  "env_requirements": [],
+  "mcp_servers": {},
+  "requires_builtin_mcp": ["filesystem", "sandbox", "git"],
+  "optional_mcp": [],
+  "tool_security": {
+    "deny": [],
+    "ask": [],
+    "untrusted_sources": []
+  },
+  "agents_file": "agents.json",
+  "skills_dir": "",
+  "graphs_dir": "",
+  "session_preset": {
+    "title": "진단 완료 버그 수정",
+    "strategy": "sequential_debate",
+    "agents": ["coder", "critic", "diagnostician"],
+    "max_rounds": 3,
+    "round_mode": "until_verified",
+    "safety_max_rounds": 8,
+    "parallel_limit": 2,
+    "tool_mode": "default",
+    "converge_early": true
+  },
+  "starter_prompts": [
+    {
+      "label": "버그 재현 → 수정 → 검증",
+      "prompt": "{{symptom}} 문제를 재현하고 근본 원인을 수정해 줘. 완료 기준(AC)에 재현 테스트 통과와 기존 테스트 회귀 없음을 포함하고, diagnostician이 실행 증거로 검증 완료할 때까지 진행해 줘.",
+      "variables": [
+        {
+          "name": "symptom",
+          "label": "버그 증상 / 재현 조건",
+          "placeholder": "예: 빈 리스트 입력 시 ZeroDivisionError 발생"
+        }
+      ]
+    }
+  ]
+}

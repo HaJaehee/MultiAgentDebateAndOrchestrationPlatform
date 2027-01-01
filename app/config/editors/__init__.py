@@ -50,22 +50,30 @@ from app.config.editors.model_settings import (
     SYSTEM2_SWITCHABLE_FIELDS,
     set_agent_model_settings_in_conf_file,
 )
+from app.config.editors.pack_tx import (
+    TIGHTEN_SECURITY_EFFECTS,
+    apply_pack_to_conf_file,
+    remove_pack_from_conf_file,
+)
 
 __all__ = [
     "ConfigEditError",
     "DECISION_LLM_FIELDS",
     "SKILL_NAME_PATTERN",
     "SYSTEM2_SWITCHABLE_FIELDS",
+    "TIGHTEN_SECURITY_EFFECTS",
     "add_agent_blocks_to_conf_file",
     "add_agent_to_conf_file",
     "add_agents_to_conf_file",
     "add_mcp_server_to_conf_file",
     "add_tool_security_rules_to_conf_file",
     "agent_defaults_from_llm",
+    "apply_pack_to_conf_file",
     "prune_agent_overrides",
     "read_raw_agent_entry",
     "remove_agent_from_conf_file",
     "remove_mcp_server_from_conf_file",
+    "remove_pack_from_conf_file",
     "remove_tool_security_rule_from_conf_file",
     "replace_tool_security_rule_in_conf_file",
     "set_agent_allowed_mcp_servers_in_conf_file",

@@ -60,7 +60,12 @@ from app.config.schema.llm import TOOL_ITERATION_CEILING, LLMConfig, SequentialT
 from app.config.schema.mcp import MCPServerConfig
 from app.config.schema.root import BARE_KEY_PATTERN, RootConfig
 from app.config.schema.server import AppConfig
-from app.config.schema.tool_security import DEFAULT_TOOL_DENY_RULES, FIXED_TOOL_ASK_RULES, ToolSecurityConfig
+from app.config.schema.tool_security import (
+    DEFAULT_TOOL_DENY_RULES,
+    DEFAULT_UNTRUSTED_SOURCES,
+    FIXED_TOOL_ASK_RULES,
+    ToolSecurityConfig,
+)
 from app.config.loader import (
     active_config_path,
     get_config,
@@ -74,16 +79,19 @@ from app.config.editors import (
     ConfigEditError,
     SKILL_NAME_PATTERN,
     SYSTEM2_SWITCHABLE_FIELDS,
+    TIGHTEN_SECURITY_EFFECTS,
     add_agent_blocks_to_conf_file,
     add_agent_to_conf_file,
     add_agents_to_conf_file,
     add_mcp_server_to_conf_file,
     add_tool_security_rules_to_conf_file,
     agent_defaults_from_llm,
+    apply_pack_to_conf_file,
     prune_agent_overrides,
     read_raw_agent_entry,
     remove_agent_from_conf_file,
     remove_mcp_server_from_conf_file,
+    remove_pack_from_conf_file,
     remove_tool_security_rule_from_conf_file,
     replace_tool_security_rule_in_conf_file,
     set_agent_allowed_mcp_servers_in_conf_file,
@@ -121,11 +129,13 @@ __all__ = [
     "DEFAULT_PEER_TOOL_ITERATIONS",
     "DEFAULT_SUB_DEBATE_ROUNDS",
     "DEFAULT_TOOL_DENY_RULES",
+    "DEFAULT_UNTRUSTED_SOURCES",
     "FIXED_TOOL_ASK_RULES",
     "ICON_EXTENSIONS",
     "MAX_ICON_BYTES",
     "MAX_SUB_DEBATE_ROUNDS",
     "SYSTEM2_SWITCHABLE_FIELDS",
+    "TIGHTEN_SECURITY_EFFECTS",
     "clamp_sub_debate_rounds",
     "SKILL_NAME_PATTERN",
     "TOOL_ITERATION_CEILING",
@@ -154,6 +164,7 @@ __all__ = [
     "add_mcp_server_to_conf_file",
     "add_tool_security_rules_to_conf_file",
     "agent_defaults_from_llm",
+    "apply_pack_to_conf_file",
     "get_config",
     "join_text_lines",
     "load_config",
@@ -164,6 +175,7 @@ __all__ = [
     "env_number",
     "remove_agent_from_conf_file",
     "remove_mcp_server_from_conf_file",
+    "remove_pack_from_conf_file",
     "remove_tool_security_rule_from_conf_file",
     "replace_tool_security_rule_in_conf_file",
     "resolve_agent_icon",

@@ -16,6 +16,11 @@ inspection/resolution, and opt-in outbound webhooks. Both are thin layers over
 | :--- | :--- |
 | `GET /api/graphs` | Saved execution graphs: `id`, `name`, `agents`, `node_count`, `valid`, `problems` |
 | `GET /api/graphs/{graph_id}` | Graph summary plus node list (`id`, `type`, `agent`). `404` if missing |
+| `GET /api/packs` | Workflow Pack catalog with install state, missing required env names, and starter prompts ([Workflow Packs](workflow-packs.md), ADR-071) |
+| `GET /api/packs/{pack_id}` | Full Preflight diff for a Workflow Pack (`404` if missing) |
+| `POST /api/packs/{pack_id}/install` | Install pack into `conf.json` / `skills/` / `data/graphs/`. **Local loopback + idle only** (`403` remote/proxied, `409` running) |
+| `POST /api/packs/{pack_id}/uninstall` | Safely remove unshared, unmodified pack items per receipt. **Local loopback + idle only** |
+| `POST /api/packs/{pack_id}/launch` | Create a session from an installed pack's `session_preset` (`201`, `409` if not installed) and optionally start a turn when `prompt` is set |
 | `GET /api/sessions?limit=50` | Recent conversations: id, title, strategy, agents, `running` |
 | `POST /api/sessions` | Create a conversation. Body: `title`, `strategy`, `graph_id` (required for `graph_debate`, optional baseline for `adaptive_graph`), `max_rounds` (1–10), `round_mode` (`"fixed"` \| `"until_verified"`, default `"fixed"`), `safety_max_rounds` (3–30, default 10), `parallel_limit` (1–10, default 3), `tool_mode` (`""` \| `"read_only"` \| `"default"` \| `"review"` \| `"auto"`), `agents` (keys; empty = graph agents for `graph_debate`, otherwise every enabled agent), `custom_instructions`, `workspace_dir`, `converge_early`, `token_budget`, `sub_debates`, `sub_debate_rounds` (1–5). `201` |
 | `POST /api/sessions/{id}/turns` | Start a turn: `{"prompt": "...", "attended": false, "skill_designations": {"architect": ["..."]}, "attachments": ["rel/path.md"], "webhook_url": "https://..."}`. `202`; `409` if one is running |
@@ -90,7 +95,8 @@ streamable-HTTP MCP server (FastMCP, stateless) mounted at `/mcp`:
 | `list_debates` | Recent conversations |
 | `list_graphs` | Saved execution graphs (`id`, `name`, `agents`, `valid`, `problems`) |
 | `list_skills` | Enabled skills (`name`, `title`, `description`, `has_scripts`) |
-| `start_debate(prompt, title, strategy, max_rounds, round_mode, safety_max_rounds, agents, workspace_dir, session_id, graph_id, tool_mode, parallel_limit, skill_designations, attachments, attended)` | New conversation, or a follow-up turn when `session_id` is given. Returns immediately. Supports `graph_debate` with `graph_id` and `round_mode="until_verified"` ([Diagnostic Completion Mode](../orchestration/completion-mode.md)) |
+| `list_packs` | Workflow Packs with install status, missing required env vars, and starter prompts |
+| `start_debate(prompt, ..., pack_id)` | New conversation (or follow-up with `session_id`). Supports `pack_id` (applies installed pack defaults), `graph_id`, `tool_mode`, `parallel_limit`, `skill_designations`, `attachments`, `attended`, and `round_mode="until_verified"` |
 | `interject_debate(session_id, text)` | Queue a live interjection on a running debate |
 | `get_debate_status(session_id)` | As the REST status |
 | `get_debate_result(session_id, wait_seconds)` | Waits up to 600 s, sending MCP progress notifications with the status line; returns `"status": "running"` if not done yet |

@@ -16,7 +16,7 @@ from app.common.about import (
     AUTHOR_EMAIL,
     LICENSE_NAME,
 )
-from app.common.routes import EASY_HOME, MOBILE_PAGE
+from app.common.routes import EASY_HOME, MOBILE_PAGE, PACKS_PAGE
 from app.ui.attention import DesktopAlertButton
 from app.ui.clipboard import copy_to_clipboard
 from app.ui.components.access_token import build_access_buttons
@@ -114,10 +114,14 @@ def build_header(
                 ui.label(APP_TAGLINE).classes("text-[11px] text-slate-400")
 
         with ui.row().classes("items-center gap-2"):
-            # 휴대폰 화면 (app/ui/mobile, ADR-068). 넓은 화면에서도 미리 보거나 주소를 확인할 수 있게 둡니다.
+            # 워크플로 팩 카탈로그 (app/ui/packs_page.py, ADR-071).
+            ui.button("워크플로 팩", icon="extension", on_click=lambda: ui.navigate.to(PACKS_PAGE)).props(
+                "flat dense no-caps color=amber-3"
+            ).tooltip("에이전트·스킬·그래프·MCP·보안 규칙 번들을 원클릭 점검·설치·실행")
+            # 휴대폰 화면 (app/ui/mobile, ADR-068 · ADR-070). 넓은 화면에서도 미리 보거나 주소를 확인할 수 있게 둡니다.
             ui.button("모바일 화면", icon="smartphone", on_click=lambda: ui.navigate.to(MOBILE_PAGE)).props(
                 "flat dense no-caps color=indigo-3"
-            ).tooltip("휴대폰 브라우저용 화면 — 대화 목록, 실시간 발언, 산출물 (읽기 전용)")
+            ).tooltip("휴대폰 브라우저용 화면 — 대화 목록, 실시간 발언, 원격 승인·질문 응답, 산출물")
             # 비엔지니어 화면 (app/easy, ADR-029). 같은 탭에서 엽니다 — 토론은 러너가 굴리므로
             # 이 화면을 떠나도 끊기지 않습니다.
             ui.button("쉬운 화면", icon="eco", on_click=lambda: ui.navigate.to(EASY_HOME)).props(

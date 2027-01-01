@@ -45,7 +45,8 @@ docs/user_manual/
 │   ├── 05-airgap-deployment.md .......... 폐쇄망 배포
 │   ├── 06-trial-and-easy-mode.md ........ 체험 서버와 비엔지니어 화면
 │   ├── 07-spec-code-review.md ........... 문서 기반 코드리뷰 (MADO × CREX)
-│   └── 08-headless-and-mobile.md ........ 헤드리스 자동화와 모바일 원격 승인
+│   ├── 08-headless-and-mobile.md ........ 헤드리스 자동화와 모바일 원격 승인
+│   └── 09-workflow-packs.md ............. 워크플로 팩 (선언형 번들 점검·설치·실행)
 │
 └── 05-reference/ ........................ 레퍼런스 및 참조 자료
     ├── README.md ........................ 레퍼런스 개관
@@ -75,6 +76,7 @@ docs/user_manual/
 | 다중 사용자 체험 모드 및 비엔지니어 화면 활용하기 | [체험 서버와 비엔지니어 화면](04-workflows/06-trial-and-easy-mode.md) |
 | 큰 설계서·요구사항 문서와 코드를 CREX MCP로 정밀 리뷰하기 | [문서 기반 코드리뷰 (MADO × CREX)](04-workflows/07-spec-code-review.md) |
 | CI/CD·외부 에이전트 자동화(API·MCP·웹훅) 및 휴대폰 원격 승인 활용하기 | [헤드리스 자동화와 모바일 원격 승인](04-workflows/08-headless-and-mobile.md) |
+| 에이전트·스킬·그래프·MCP·보안 규칙을 한 번에 점검·설치·공유하기 | [워크플로 팩 (Workflow Packs)](04-workflows/09-workflow-packs.md) |
 | 코드 수정 전 전체 아키텍처 및 디렉터리 파악하기 | [아키텍처](01-overview/02-architecture.md), [프로젝트 구조](05-reference/02-project-layout.md) |
 
 ---
