@@ -1,4 +1,4 @@
-# Headless API & MADO as an MCP Server (v1.5 → v2.5)
+# Headless API & MADO as an MCP Server (v1.5 → v2.5, ADR-070)
 
 A debate used to start only from a page (or, for MADOWarGame, by importing the engine). v1.5 added two
 doors that need no browser, so scripts, CI jobs and other agents (Claude Code, an IDE) can hand MADO a

@@ -2,7 +2,7 @@
 
 > 상위: [워크플로우 개관](README.md) · 이전: [문서 기반 코드리뷰 (MADO × CREX)](07-spec-code-review.md)
 >
-> 관련 소스: `app/services/headless.py` · `app/services/webhook.py` · `app/services/mcp_server.py` · `app/ui/mobile/` · ADR-068
+> 관련 소스: `app/services/headless.py` · `app/services/webhook.py` · `app/services/mcp_server.py` · `app/ui/mobile/` · ADR-068 · ADR-070
 
 MADO는 PC 웹 브라우저 화면(`/`) 앞에서만 토론을 진행할 필요가 없습니다. CI/CD 파이프라인이나 외부 AI 코딩 도구(Claude Code, Cursor 등)가 **Headless REST API / 내장 MCP 서버(`/mcp`)**로 토론을 자동 실행하고, 실행 중 승인이나 개입이 필요할 때는 **아웃바운드 웹훅**으로 알림을 받아 **휴대폰(`/mobile`)**에서 한 번의 탭으로 승인·질문 응답·끼어들기·후속 요청까지 처리할 수 있습니다.
 

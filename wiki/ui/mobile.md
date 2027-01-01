@@ -1,4 +1,4 @@
-# Phone Pages (`/mobile`) and Reaching MADO from a Phone (v2.3 → v2.5, ADR-068)
+# Phone Pages (`/mobile`) and Reaching MADO from a Phone (v2.3 → v2.5, ADR-068 · ADR-070)
 
 MADO runs on one PC. These pages let a phone browser follow that PC's debates, answer pending approvals,
 agent questions, and budget/context limit bars remotely, stop or interject into a running debate, and send
