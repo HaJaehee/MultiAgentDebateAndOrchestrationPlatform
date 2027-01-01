@@ -248,6 +248,13 @@ MCP 서버별 연결 상태. `"enabled": false` 로 꺼 둔 서버도 함께 보
 | `POST /api/packs/{pack_id}/install` | 팩 비파괴 설치 (`conflict_policy`: `reuse` \| `rename`, `enable_mcp`). **로컬 루프백 + 유휴 전용** (원격 `403`, 진행 중 `409`) |
 | `POST /api/packs/{pack_id}/uninstall` | 영수증 기반 비중복·미수정 항목 안전 제거. **로컬 루프백 + 유휴 전용** |
 | `POST /api/packs/{pack_id}/launch` | 설치된 팩의 `session_preset`으로 새 대화 생성(`201`, 미설치 `409`) 및 `prompt` 지정 시 첫 턴 즉시 시작 |
+| `GET /api/presets` | 저장된 토론 프리셋(`data/presets/`) 목록 및 직전 백업 유무 조회 ([토론 프리셋](../04-workflows/10-debate-presets.md)) |
+| `GET /api/presets/{preset_id}` | 프리셋 적용 전 Diff 미리보기 조회 (`?pool_mode=overlay\|exclusive`) |
+| `POST /api/presets` | 현재 `conf.json` 또는 지정 `session_id`(잠긴 대화 포함)에서 비밀 없는 프리셋 저장. **로컬 전용(`403`)** |
+| `POST /api/presets/{preset_id}/apply` | 직전 구성 자동 백업 후 `conf.json` 전환 및 미잠금 세션 갱신/새 세션 생성. **로컬 + 유휴 전용** |
+| `POST /api/presets/restore-backup` | 직전 프리셋 적용 전 상태(`_last_before_load.json`)로 `conf.json` 복구. **로컬 + 유휴 전용** |
+| `POST /api/presets/{preset_id}/export-pack` | 프리셋·참조 스킬·그래프를 ADR-071 표준 워크플로 팩 `.zip`으로 다운로드. **로컬 전용** |
+| `DELETE /api/presets/{preset_id}` | 저장된 프리셋 삭제. **로컬 전용** |
 | `GET /api/sessions?limit=50` | 최근 대화 세션 목록 조회 (세션 ID, 제목, 토론 전략, 참여 에이전트 목록, 진행 여부) |
 | `POST /api/sessions` | 새 대화 세션을 생성합니다. 요청 본문: `title`, `strategy`, `graph_id`(`graph_debate` 필수, `adaptive_graph` 선택), `max_rounds`(1~10), `round_mode`(`"fixed"` \| `"until_verified"`), `safety_max_rounds`(3~30), `parallel_limit`(1~10, 기본 3), `tool_mode`(`""` \| `"read_only"` \| `"default"` \| `"review"` \| `"auto"`), `agents`(생략 시 `graph_debate`는 그래프 참여자, 그 외 활성화된 전체 에이전트), `custom_instructions`, `workspace_dir`, `converge_early`, `token_budget`, `sub_debates`, `sub_debate_rounds`(1~5). 상태 코드 `201` 반환 |
 | `POST /api/sessions/{id}/turns` | 토론 턴 시작 요청: `{"prompt": "...", "attended": false, "skill_designations": {"architect": ["..."]}, "attachments": ["상대/경로.md"], "webhook_url": "https://..."}`. 접수 시 `202`, 이미 진행 중인 경우 `409` |
@@ -278,7 +285,7 @@ curl -s "http://127.0.0.1:8000/api/sessions/<id>/result?wait=300"
 ## MADO를 외부 MCP 서버로 제공 — `/mcp`
 
 MADO의 토론 오케스트레이션 기능을 Model Context Protocol(MCP Streamable HTTP) 도구로 외부에 제공합니다.
-제공 도구: `list_agents`, `list_graphs`, `list_skills`, `list_packs`, `list_debates`, `start_debate`, `interject_debate`, `get_debate_status`, `get_debate_result`(완료 대기 중 진행 알림 지원), `stop_debate`.
+제공 도구: `list_agents`, `list_graphs`, `list_skills`, `list_packs`, `list_presets`, `list_debates`, `start_debate`, `interject_debate`, `get_debate_status`, `get_debate_result`(완료 대기 중 진행 알림 지원), `stop_debate`.
 `start_debate`는 `pack_id`, `graph_id`, `tool_mode`, `parallel_limit`, `skill_designations`, `attachments`, `attended`를 지원하며, 기존 `session_id`를 전달하면 해당 대화 세션의 맥락을 이어서 추가 질문을 진행할 수 있습니다.
 
 ```bash

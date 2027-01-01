@@ -21,6 +21,13 @@ inspection/resolution, and opt-in outbound webhooks. Both are thin layers over
 | `POST /api/packs/{pack_id}/install` | Install pack into `conf.json` / `skills/` / `data/graphs/`. **Local loopback + idle only** (`403` remote/proxied, `409` running) |
 | `POST /api/packs/{pack_id}/uninstall` | Safely remove unshared, unmodified pack items per receipt. **Local loopback + idle only** |
 | `POST /api/packs/{pack_id}/launch` | Create a session from an installed pack's `session_preset` (`201`, `409` if not installed) and optionally start a turn when `prompt` is set |
+| `GET /api/presets` | Saved Debate Presets (`data/presets/`), parse issues, and whether a pre-load backup exists ([ADR-072](../../lectures/05-adr/ADR-072-debate-presets.md)) |
+| `GET /api/presets/{preset_id}` | Preview diff for applying a preset (`?pool_mode=overlay\|exclusive`) |
+| `POST /api/presets` | Capture a secret-free preset from current `conf.json` or a specified `session_id` (including locked sessions). **Local loopback only (`403` remote)** |
+| `POST /api/presets/{preset_id}/apply` | Switch `conf.json` roster in one transaction (with automatic pre-load backup) and update an unlocked session or create a new session. **Local loopback + idle only** |
+| `POST /api/presets/restore-backup` | Restore `conf.json` to the snapshot captured before the last preset load. **Local loopback + idle only** |
+| `POST /api/presets/{preset_id}/export-pack` | Export a preset + referenced skills & graph as an ADR-071 Workflow Pack `.zip`. **Local loopback only** |
+| `DELETE /api/presets/{preset_id}` | Delete a saved preset file. **Local loopback only** |
 | `GET /api/sessions?limit=50` | Recent conversations: id, title, strategy, agents, `running` |
 | `POST /api/sessions` | Create a conversation. Body: `title`, `strategy`, `graph_id` (required for `graph_debate`, optional baseline for `adaptive_graph`), `max_rounds` (1–10), `round_mode` (`"fixed"` \| `"until_verified"`, default `"fixed"`), `safety_max_rounds` (3–30, default 10), `parallel_limit` (1–10, default 3), `tool_mode` (`""` \| `"read_only"` \| `"default"` \| `"review"` \| `"auto"`), `agents` (keys; empty = graph agents for `graph_debate`, otherwise every enabled agent), `custom_instructions`, `workspace_dir`, `converge_early`, `token_budget`, `sub_debates`, `sub_debate_rounds` (1–5). `201` |
 | `POST /api/sessions/{id}/turns` | Start a turn: `{"prompt": "...", "attended": false, "skill_designations": {"architect": ["..."]}, "attachments": ["rel/path.md"], "webhook_url": "https://..."}`. `202`; `409` if one is running |
@@ -96,6 +103,7 @@ streamable-HTTP MCP server (FastMCP, stateless) mounted at `/mcp`:
 | `list_graphs` | Saved execution graphs (`id`, `name`, `agents`, `valid`, `problems`) |
 | `list_skills` | Enabled skills (`name`, `title`, `description`, `has_scripts`) |
 | `list_packs` | Workflow Packs with install status, missing required env vars, and starter prompts |
+| `list_presets` | Saved Debate Presets (`data/presets/`) with strategy, tool mode, and active agents |
 | `start_debate(prompt, ..., pack_id)` | New conversation (or follow-up with `session_id`). Supports `pack_id` (applies installed pack defaults), `graph_id`, `tool_mode`, `parallel_limit`, `skill_designations`, `attachments`, `attended`, and `round_mode="until_verified"` |
 | `interject_debate(session_id, text)` | Queue a live interjection on a running debate |
 | `get_debate_status(session_id)` | As the REST status |

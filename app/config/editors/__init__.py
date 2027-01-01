@@ -55,6 +55,10 @@ from app.config.editors.pack_tx import (
     apply_pack_to_conf_file,
     remove_pack_from_conf_file,
 )
+from app.config.editors.preset_tx import (
+    apply_preset_to_conf_file,
+    restore_preset_backup_to_conf_file,
+)
 
 __all__ = [
     "ConfigEditError",
@@ -69,6 +73,7 @@ __all__ = [
     "add_tool_security_rules_to_conf_file",
     "agent_defaults_from_llm",
     "apply_pack_to_conf_file",
+    "apply_preset_to_conf_file",
     "prune_agent_overrides",
     "read_raw_agent_entry",
     "remove_agent_from_conf_file",
@@ -76,6 +81,7 @@ __all__ = [
     "remove_pack_from_conf_file",
     "remove_tool_security_rule_from_conf_file",
     "replace_tool_security_rule_in_conf_file",
+    "restore_preset_backup_to_conf_file",
     "set_agent_allowed_mcp_servers_in_conf_file",
     "set_agent_allowed_modalities_in_conf_file",
     "set_agent_allowed_skills_in_conf_file",

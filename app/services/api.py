@@ -26,7 +26,7 @@ from app.common.paths import PROJECT_ROOT
 from app.database.models import SessionModel
 from app.database.session import get_session_factory
 from app.services.diagnostics import MAX_CLIENT_REPORT_BYTES, loop_health, parse_client_body, record_client_report
-from app.services import headless, pack_service
+from app.services import headless, pack_service, preset_service
 from app.services.roster_apply import RosterApply
 from app.mcp.pool import get_runtime_pool
 from app.orchestration.run.runner import get_debate_runner
@@ -471,3 +471,150 @@ async def api_launch_pack(pack_id: str, body: PackLaunchBody):
         return await pack_service.launch_pack_session(pack_id, **body.model_dump())
     except MadoError as exc:
         return _error(exc)
+
+
+# ---------------------------------------------------------------------------
+# 토론 프리셋 (Debate Presets, ADR-072)
+# ---------------------------------------------------------------------------
+
+
+class PresetSaveBody(BaseModel):
+    name: str
+    description: str = ""
+    category: str = "일반"
+    tags: List[str] = Field(default_factory=list)
+    preset_id: str = ""
+    session_id: str = ""
+    active_only: bool = True
+    pool_mode: str = "overlay"
+    include_prompts: bool = True
+    include_models: bool = False
+    starter_prompt: str = ""
+
+
+class PresetApplyBody(BaseModel):
+    target_session_id: Optional[str] = None
+    create_session: bool = False
+    overwrite_prompts: bool = True
+    apply_models: Optional[bool] = None
+    pool_mode: Optional[str] = None
+    title: str = ""
+    workspace_dir: str = ""
+
+
+def _require_local_only(request: Request, action: str) -> Optional[JSONResponse]:
+    if not request_is_local(request):
+        return JSONResponse(
+            {"error": f"{action}은(는) 서버 PC 로컬 접속에서만 허용됩니다 (ADR-068)."},
+            status_code=403,
+        )
+    return None
+
+
+@router.get("/api/presets")
+async def api_list_presets():
+    return preset_service.list_presets_summary()
+
+
+@router.get("/api/presets/{preset_id}")
+async def api_get_preset(preset_id: str, pool_mode: Optional[str] = None):
+    try:
+        return preset_service.preview_preset(preset_id, pool_mode=pool_mode)
+    except MadoError as exc:
+        return _error(exc)
+
+
+@router.post("/api/presets", status_code=201)
+async def api_save_preset(body: PresetSaveBody, request: Request):
+    blocked = _require_local_only(request, "토론 프리셋 저장")
+    if blocked is not None:
+        return blocked
+    try:
+        if body.session_id.strip():
+            preset = await preset_service.capture_preset_from_session(
+                body.session_id.strip(),
+                name=body.name,
+                description=body.description,
+                category=body.category,
+                tags=body.tags,
+                preset_id=body.preset_id,
+                active_only=body.active_only,
+                pool_mode=body.pool_mode,
+                include_prompts=body.include_prompts,
+                include_models=body.include_models,
+                starter_prompt=body.starter_prompt,
+            )
+        else:
+            preset = preset_service.capture_preset(
+                name=body.name,
+                description=body.description,
+                category=body.category,
+                tags=body.tags,
+                preset_id=body.preset_id,
+                active_only=body.active_only,
+                pool_mode=body.pool_mode,
+                include_prompts=body.include_prompts,
+                include_models=body.include_models,
+                starter_prompt=body.starter_prompt,
+            )
+        return preset.model_dump()
+    except MadoError as exc:
+        return _error(exc)
+
+
+@router.post("/api/presets/restore-backup")
+async def api_restore_preset_backup(request: Request):
+    blocked = _require_local_and_idle(request)
+    if blocked is not None:
+        return blocked
+    try:
+        res = preset_service.restore_last_backup()
+    except MadoError as exc:
+        return _error(exc)
+    await RosterApply.apply_to_running_app(
+        "직전 로스터 구성으로 복구했습니다.", restart_servers=bool(res.get("restart_mcp")),
+    )
+    return res
+
+
+@router.post("/api/presets/{preset_id}/apply")
+async def api_apply_preset(preset_id: str, body: PresetApplyBody, request: Request):
+    blocked = _require_local_and_idle(request)
+    if blocked is not None:
+        return blocked
+    try:
+        res = await preset_service.apply_preset(preset_id, **body.model_dump())
+    except MadoError as exc:
+        return _error(exc)
+    await RosterApply.apply_to_running_app(
+        f"토론 프리셋 '{preset_id}'을(를) 적용했습니다.", restart_servers=bool(res.get("restart_mcp")),
+    )
+    return res
+
+
+@router.delete("/api/presets/{preset_id}")
+async def api_delete_preset(preset_id: str, request: Request):
+    blocked = _require_local_only(request, "토론 프리셋 삭제")
+    if blocked is not None:
+        return blocked
+    try:
+        preset_service.delete_preset(preset_id)
+        return {"deleted": preset_id}
+    except MadoError as exc:
+        return _error(exc)
+
+
+@router.post("/api/presets/{preset_id}/export-pack")
+async def api_export_preset_as_pack(preset_id: str, request: Request):
+    blocked = _require_local_only(request, "워크플로 팩 내보내기")
+    if blocked is not None:
+        return blocked
+    try:
+        filename, payload = preset_service.export_preset_as_pack_zip(preset_id)
+    except MadoError as exc:
+        return _error(exc)
+    return Response(
+        content=payload,
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )

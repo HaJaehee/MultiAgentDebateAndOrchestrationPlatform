@@ -28,7 +28,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 from starlette.routing import Route
 
 from app.common.errors import MadoError
-from app.services import headless, pack_service
+from app.services import headless, pack_service, preset_service
 from app.agents.pool import get_agent_pool
 from app.orchestration.strategies import DEFAULT_STRATEGY, STRATEGY_MAP
 
@@ -94,6 +94,12 @@ async def list_skills() -> List[Dict[str, Any]]:
 async def list_packs() -> Dict[str, Any]:
     """등록된 워크플로 팩 목록과 설치 상태·누락된 필수 환경변수·시작 프롬프트를 조회합니다. 설치된 팩은 `start_debate(pack_id=...)`로 바로 실행할 수 있습니다."""
     return pack_service.list_packs_summary()
+
+
+@mado_mcp.tool()
+async def list_presets() -> Dict[str, Any]:
+    """저장된 토론 프리셋(`data/presets/`) 목록을 조회합니다 (ID, 이름, 전략, 도구 모드, 참여 에이전트)."""
+    return preset_service.list_presets_summary()
 
 
 @mado_mcp.tool()

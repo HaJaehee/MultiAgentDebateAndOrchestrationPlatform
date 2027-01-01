@@ -165,6 +165,7 @@ class ExpertPage:
         self.roster_control.viewer_is_local = self.viewer_is_local
         self.roster_control.on_open_tool_call = self.open_tool_call
         self.roster_control.on_strategy_view = self.show_result_viewer
+        self.roster_control.on_preset_applied = self.on_preset_applied
         self.artifact_viewer = ArtifactViewer(
             on_open_workspace_files=self.workspace_download.open, load_code_versions=tools.load_code_versions,
         )
@@ -299,6 +300,14 @@ class ExpertPage:
     async def reload_current_session(self) -> None:
         if self.current_session_id:
             await self.session_view.load(self.current_session_id)
+
+    async def on_preset_applied(self, session_id: Optional[str], created: bool) -> None:
+        """토론 프리셋 적용·복구 직후 화면의 세션·사이드바·로스터를 동기화합니다 (ADR-072)."""
+        if created and session_id:
+            await self._show_session(session_id)
+            return
+        await self.reload_current_session()
+        await self.sidebar.refresh_list()
 
     async def _show_session(self, session_id: str) -> None:
         if session_id != self.current_session_id:

@@ -16,6 +16,7 @@ from app.config import DEFAULT_SUB_DEBATE_ROUNDS
 from app.services.roster_apply import RosterApply
 from app.services.roster_reads import RosterReads
 from app.services.roster_writes import RosterWrites
+from app.services.session_records import SessionSettings
 from app.ui.components.roster.agent_admin import AgentAdminComponent
 from app.ui.components.roster.agent_cards import AgentCardsComponent
 from app.ui.components.roster.agent_dialogs import AgentDialogs
@@ -24,6 +25,7 @@ from app.ui.components.roster.graph_row import GraphRowComponent
 from app.ui.components.roster.ledger_panel import LedgerPanelComponent
 from app.ui.components.roster.library_dialog import LibraryAddComponent
 from app.ui.components.roster.mcp_panel import McpPanelComponent
+from app.ui.components.roster.preset_dialog import PresetDialogComponent
 from app.ui.components.roster.session_settings import SessionSettingsComponent, ToolRulesDialog
 from app.ui.components.roster.skills_panel import SkillsPanelComponent
 from app.ui.components.roster.state import RosterState
@@ -76,6 +78,8 @@ class AgentRosterControl:
         # 전략이 바뀌거나 대화를 열 때 불립니다. 인자는 오케스트레이터를 쓰는 전략인지 — 화면은 쓰지 않는
         # 전략(단일 에이전트 채팅, ADR-067)에서 산출물·토론 결과 뷰어를 접습니다.
         self.on_strategy_view: Optional[Callable[[bool], None]] = None
+        # 토론 프리셋 적용·복구 완료 시 페이지가 현재 세션을 다시 그리거나 새 세션으로 이동할 콜백 (ADR-072).
+        self.on_preset_applied: Optional[Callable[[Optional[str], bool], Coroutine[None, None, None]]] = None
 
         self.expansion: Optional[ui.expansion] = None
         self.summary_badge: Optional[ui.badge] = None
@@ -102,6 +106,15 @@ class AgentRosterControl:
             on_reloaded=self._on_conf_reloaded,
         )
         self.library = LibraryAddComponent(self.state, self.reads, self.writes, self.changes)
+        self.presets = PresetDialogComponent(
+            self.state,
+            self.reads,
+            self.apply,
+            viewer_is_local=lambda: self.viewer_is_local(),
+            current_settings=self._snapshot_session_settings,
+            current_tool_rules=lambda: (list(self.state.tool_grants), list(self.state.tool_denials)),
+            on_applied=self._handle_preset_applied,
+        )
         self.cards = AgentCardsComponent(
             self.state, self.writes, self.changes,
             open_tools=self.dialogs.open_tools,
@@ -184,6 +197,7 @@ class AgentRosterControl:
                         self.admin.build_buttons()
                         self.admin.build_add_button()
                         self.library.build_button()
+                        self.presets.build_button()
                         self.persona_button = (
                             ui.button("페르소나 편집", icon="badge", on_click=self._open_persona_editor)
                             .props("flat dense color=indigo-4")
@@ -295,6 +309,33 @@ class AgentRosterControl:
     async def _open_tool_call(self, session_id: str, message_id: Optional[str]) -> None:
         if self.on_open_tool_call is not None:
             await self.on_open_tool_call(session_id, message_id)
+
+    def _snapshot_session_settings(self) -> SessionSettings:
+        st = self.state
+        return SessionSettings(
+            active_agents=self.get_active_agent_keys(),
+            known_agents=self.known_agent_keys(),
+            strategy=st.strategy_name,
+            max_rounds=st.max_rounds,
+            round_mode=st.round_mode,
+            safety_max_rounds=st.safety_max_rounds,
+            parallel_limit=st.parallel_limit,
+            converge_early=st.converge_early,
+            token_budget=st.token_budget,
+            ask_user=st.ask_user,
+            project_instructions=st.project_instructions,
+            sub_debates=st.sub_debates,
+            sub_debate_rounds=st.sub_debate_rounds,
+            tool_mode=st.tool_mode,
+            custom_instructions=st.custom_instructions,
+            workspace_dir=st.workspace_dir,
+            graph_id=st.graph_id,
+        )
+
+    async def _handle_preset_applied(self, session_id: Optional[str], created: bool) -> None:
+        self._on_conf_applied()
+        if self.on_preset_applied is not None:
+            await self.on_preset_applied(session_id, created)
 
     # ------------------------------------------------------------ 화면이 쓰는 면
 

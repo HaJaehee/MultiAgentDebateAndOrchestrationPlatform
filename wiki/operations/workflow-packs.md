@@ -89,3 +89,27 @@ Both `package_source.py` and `package_offline.py` bundle `workflow_packs/`.
 broken-pack fault isolation, env-value non-leakage, `preflight` → `install` → `rename` graph remapping →
 rollback on `conf.json` failure → safe `uninstall` preserving modified files, Zip Slip & broken-overwrite
 protection, REST `403`/`409`/`200`/`201`, and MCP `list_packs` + `start_debate(pack_id=...)`.
+
+---
+
+## 6. Relationship to Debate Presets (ADR-072)
+
+While a **Workflow Pack** (`workflow_packs/`, `/packs`) is an **additive distribution bundle** for
+installing external MCP servers, skills, graphs, and agents into a machine, a **Debate Preset**
+(`data/presets/<id>.json`, accessed from the roster header's `프리셋` dialog) is an **everyday
+profile switcher** that captures and restores the active roster (agent order, stance, tools, skills,
+modalities, per-agent tool security, session tool grants/denials, and debate strategy) in one click.
+
+- **Secret-free & non-destructive**: `app/services/preset_schema.py` strips all credentials/endpoints
+  and forbids `tool_security.allow`; `app/config/editors/preset_tx.py` never deletes existing agents
+  (`overlay` unchecks unlisted agents, `exclusive` sets `enabled: false`), preserves existing API keys
+  and `DEFAULT_TOOL_DENY_RULES`, and snapshots pre-load state to `data/presets/_last_before_load.json`
+  for one-click undo (`restore_last_backup`).
+- **Locked-session capture**: `capture_preset_from_session` can extract a preset directly from a
+  started (frozen) conversation's `session_agents.config_snapshot`.
+- **Promotion to Workflow Pack**: `export_preset_as_pack_zip` (`POST /api/presets/{id}/export-pack` or
+  the dialog's export icon) packages a tuned preset together with its referenced `skills/` and
+  `data/graphs/` into a validated ADR-071 `.zip` ready to import on `/packs`.
+- **Tests**: `tests/test_debate_presets.py` covers secret stripping, `allow` refusal, `overlay`/
+  `exclusive`/prompt-preservation toggling, 1-click backup restore, locked-session extraction,
+  preset → pack `.zip` round-trip import, REST `/api/presets/...` (`403` remote), and MCP `list_presets`.

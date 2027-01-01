@@ -110,4 +110,4 @@ MCP 클라이언트(`/mcp`)에서는 `list_packs()`로 설치된 팩을 확인�
 
 ---
 
-> 다음 섹션: [레퍼런스 개관](../05-reference/README.md)
+> 다음: [토론 프리셋 (Debate Presets)](10-debate-presets.md)
