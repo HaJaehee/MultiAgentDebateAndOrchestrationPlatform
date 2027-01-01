@@ -163,3 +163,229 @@ async def test_the_mcp_server_runs_a_debate_for_another_agent(runner):
 
     bad = await mcp_server.start_debate(prompt="x", strategy="nope")
     assert "error" in bad and "sequential_debate" in bad["strategies"]
+
+
+def _sample_graph_dict(graph_id: str = "g-review", agents=("architect", "critic")):
+    nodes = [
+        {"id": "s", "type": "start", "label": "시작"},
+        {"id": "n1", "type": "agent", "agent": agents[0], "label": "설계"},
+        {"id": "n2", "type": "agent", "agent": agents[1], "label": "검토"},
+        {"id": "e", "type": "end", "label": "종료"},
+    ]
+    edges = [
+        {"id": "e1", "from": ["s", "out"], "to": ["n1", "in"]},
+        {"id": "e2", "from": ["n1", "out"], "to": ["n2", "in"]},
+        {"id": "e3", "from": ["n2", "out"], "to": ["e", "in"]},
+    ]
+    return {"id": graph_id, "name": "코드 검토 그래프", "nodes": nodes, "edges": edges}
+
+
+@pytest.mark.asyncio
+async def test_graphs_endpoints_and_graph_session_creation(runner, monkeypatch, tmp_path):
+    from app.common import graph_store
+
+    monkeypatch.setattr(graph_store, "graphs_dir", lambda: tmp_path)
+    (tmp_path / "g-review.json").write_text(json.dumps(_sample_graph_dict()), encoding="utf-8")
+
+    async with _client(_app()) as c:
+        listed = (await c.get("/api/graphs")).json()["graphs"]
+        assert len(listed) == 1
+        assert listed[0]["id"] == "g-review" and listed[0]["valid"] is True
+        assert set(listed[0]["agents"]) == {"architect", "critic"}
+
+        detail = (await c.get("/api/graphs/g-review")).json()
+        assert detail["id"] == "g-review" and len(detail["nodes"]) == 4
+        assert (await c.get("/api/graphs/missing-graph")).status_code == 404
+
+        # graph_debate + graph_id만 주면 그래프 참여 에이전트가 자동 채워집니다.
+        created = await c.post(
+            "/api/sessions",
+            json={
+                "strategy": "graph_debate",
+                "graph_id": "g-review",
+                "tool_mode": "read_only",
+                "parallel_limit": 2,
+            },
+        )
+        assert created.status_code == 201, created.text
+        body = created.json()
+        assert body["graph_id"] == "g-review"
+        assert body["tool_mode"] == "read_only"
+        assert body["parallel_limit"] == 2
+        assert {"orchestrator", "architect", "critic"} <= set(body["agents"])
+
+        # 그래프에 필요한 에이전트가 누락되면 400.
+        missing_agent = await c.post(
+            "/api/sessions",
+            json={"strategy": "graph_debate", "graph_id": "g-review", "agents": ["architect"]},
+        )
+        assert missing_agent.status_code == 400
+
+        # 그래프 전략이 아닌데 graph_id를 주면 400.
+        wrong_strategy = await c.post(
+            "/api/sessions",
+            json={"strategy": "sequential_debate", "graph_id": "g-review"},
+        )
+        assert wrong_strategy.status_code == 400
+
+        # 잘못된 tool_mode / parallel_limit 은 400.
+        assert (await c.post("/api/sessions", json={"tool_mode": "magic"})).status_code == 400
+        assert (await c.post("/api/sessions", json={"parallel_limit": 0})).status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_turn_attachments_and_skills_validation(runner, monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    sample_file = tmp_path / "notes.md"
+    sample_file.write_text("# Spec\n", encoding="utf-8")
+    outside_file = tmp_path.parent / "secret_outside.txt"
+    outside_file.write_text("secret", encoding="utf-8")
+
+    fake_skill = SimpleNamespace(name="code-review", title="코드 리뷰", description="리뷰 절차", scripts=[], usable=True)
+    monkeypatch.setattr(headless, "scan_skills", lambda: [fake_skill])
+
+    async with _client(_app()) as c:
+        created = await c.post("/api/sessions", json={"workspace_dir": str(tmp_path), "max_rounds": 1})
+        sid = created.json()["session_id"]
+
+        # 경로 탈출 및 절대 경로, 없는 파일은 모두 400.
+        assert (await c.post(f"/api/sessions/{sid}/turns", json={"prompt": "검토", "attachments": ["../secret_outside.txt"]})).status_code == 400
+        assert (await c.post(f"/api/sessions/{sid}/turns", json={"prompt": "검토", "attachments": [str(sample_file)]})).status_code == 400
+        assert (await c.post(f"/api/sessions/{sid}/turns", json={"prompt": "검토", "attachments": ["missing.md"]})).status_code == 400
+
+        # 알 수 없는 에이전트 / 알 수 없는 스킬은 400.
+        assert (await c.post(f"/api/sessions/{sid}/turns", json={"prompt": "검토", "skill_designations": {"nobody": ["code-review"]}})).status_code == 400
+        assert (await c.post(f"/api/sessions/{sid}/turns", json={"prompt": "검토", "skill_designations": {"architect": ["no-such-skill"]}})).status_code == 400
+
+        # 정상 첨부와 스킬 지정은 202.
+        started = await c.post(
+            f"/api/sessions/{sid}/turns",
+            json={
+                "prompt": "notes.md 검토",
+                "attachments": ["notes.md"],
+                "skill_designations": {"architect": ["code-review"]},
+            },
+        )
+        assert started.status_code == 202, started.text
+        res = (await c.get(f"/api/sessions/{sid}/result", params={"wait": 20})).json()
+        assert res["status"] == "completed"
+
+
+@pytest.mark.asyncio
+async def test_interject_and_waiting_resolution_security(runner, monkeypatch):
+    from app.orchestration.run.turn_run import TurnRun
+
+    async with _client(_app()) as c:
+        sid = (await c.post("/api/sessions", json={"max_rounds": 1})).json()["session_id"]
+
+        # 유휴 상태에서 interject는 409, 빈 텍스트는 400.
+        assert (await c.post(f"/api/sessions/{sid}/interject", json={"text": "  "})).status_code == 400
+        assert (await c.post(f"/api/sessions/{sid}/interject", json={"text": "추가 조건"})).status_code == 409
+
+        # 유휴 상태에서 waiting 조회.
+        idle_wait = (await c.get(f"/api/sessions/{sid}/waiting")).json()
+        assert idle_wait["running"] is False and idle_wait["waiting"] is False
+
+        # 가짜 진행 중 TurnRun과 대기 카드 등록.
+        run = TurnRun(sid, "원격 승인 테스트", None)
+        run.status = "running"
+        run.waiting.add_tool({"id": "tool-1", "agent_name": "Architect", "tool_name": "fs__write"})
+        run.waiting.show_plan({"id": "plan-1", "agent_name": "Orchestrator", "tasks": []})
+        run.waiting.add_question({"id": "q-1", "agent_name": "Critic", "question": "포트 번호?"})
+        run.waiting.show_decision({"id": "dec-1", "kind": "tool_budget", "agent_name": "Architect"})
+        runner._runs[sid] = run  # noqa: SLF001
+
+        calls = []
+        monkeypatch.setattr(runner, "interject", lambda s, t, **kw: calls.append(("interject", s, t)) or True)
+        monkeypatch.setattr(
+            runner,
+            "resolve_tool_approval",
+            lambda s, rid, dec, **kw: calls.append(("tool", rid, dec, kw["approver"])) or (rid == "tool-1"),
+        )
+        monkeypatch.setattr(
+            runner,
+            "resolve_plan_approval",
+            lambda s, rid, dec, **kw: calls.append(("plan", rid, dec, kw["approver"])) or (rid == "plan-1"),
+        )
+        monkeypatch.setattr(
+            runner,
+            "resolve_user_question",
+            lambda s, rid, ans, **kw: calls.append(("question", rid, ans, kw["approver"])) or (rid == "q-1"),
+        )
+        monkeypatch.setattr(
+            runner,
+            "resolve_decision",
+            lambda s, extra, rid: calls.append(("decision", rid, extra)) or (rid == "dec-1"),
+        )
+
+        # 진행 중 interject 성공.
+        ij = await c.post(f"/api/sessions/{sid}/interject", json={"text": "성능도 확인해 줘"})
+        assert ij.status_code == 200 and ij.json()["accepted"] is True
+
+        # waiting 스냅샷 확인.
+        snap = (await c.get(f"/api/sessions/{sid}/waiting")).json()
+        assert snap["running"] is True and snap["waiting"] is True
+        assert snap["plan"]["id"] == "plan-1"
+        assert snap["tools"][0]["id"] == "tool-1"
+        assert snap["questions"][0]["id"] == "q-1"
+        assert snap["decision"]["id"] == "dec-1"
+
+        # 로컬 루프백에서 allow_always 허용 + approver="local".
+        ok_local = await c.post(f"/api/sessions/{sid}/waiting/tool-1", json={"decision": "allow_always"})
+        assert ok_local.status_code == 200 and calls[-1] == ("tool", "tool-1", "allow_always", "local")
+
+        # 프록시 헤더가 붙은 루프백은 원격으로 간주 → allow_always 차단!
+        proxied_always = await c.post(
+            f"/api/sessions/{sid}/waiting/tool-1",
+            json={"decision": "allow_always"},
+            headers={"X-Forwarded-For": "203.0.113.10"},
+        )
+        assert proxied_always.status_code == 400
+
+        # 계획 승인·질문·한도 결정 응답.
+        assert (await c.post(f"/api/sessions/{sid}/waiting/plan-1", json={"decision": "approve"})).status_code == 200
+        assert (await c.post(f"/api/sessions/{sid}/waiting/q-1", json={"answer": "8080"})).status_code == 200
+        assert (await c.post(f"/api/sessions/{sid}/waiting/dec-1", json={})).status_code == 400
+        assert (await c.post(f"/api/sessions/{sid}/waiting/dec-1", json={"extra": 5})).status_code == 200
+        assert (await c.post(f"/api/sessions/{sid}/waiting/unknown-id", json={"decision": "allow_once"})).status_code == 404
+
+    # 실제 원격 IP 호출에서도 allow_always 차단, allow_once 는 approver="remote" 로 허용.
+    async with _client(_app(), client=REMOTE) as remote_c:
+        blocked = await remote_c.post(f"/api/sessions/{sid}/waiting/tool-1", json={"decision": "allow_always"})
+        assert blocked.status_code == 400
+        allowed = await remote_c.post(f"/api/sessions/{sid}/waiting/tool-1", json={"decision": "allow_once"})
+        assert allowed.status_code == 200 and calls[-1] == ("tool", "tool-1", "allow_once", "remote")
+
+
+@pytest.mark.asyncio
+async def test_mcp_new_tools_list_graphs_skills_and_interject(runner, monkeypatch, tmp_path):
+    from types import SimpleNamespace
+    from app.common import graph_store
+
+    monkeypatch.setattr(graph_store, "graphs_dir", lambda: tmp_path)
+    (tmp_path / "g-review.json").write_text(json.dumps(_sample_graph_dict()), encoding="utf-8")
+    fake_skill = SimpleNamespace(name="sec-audit", title="보안 점검", description="점검", scripts=["run.py"], usable=True)
+    monkeypatch.setattr(headless, "scan_skills", lambda: [fake_skill])
+
+    graphs = await mcp_server.list_graphs()
+    assert len(graphs) == 1 and graphs[0]["id"] == "g-review"
+    skills = await mcp_server.list_skills()
+    assert skills == [{"name": "sec-audit", "title": "보안 점검", "description": "점검", "has_scripts": True}]
+
+    started = await mcp_server.start_debate(
+        prompt="그래프 검토",
+        strategy="graph_debate",
+        graph_id="g-review",
+        tool_mode="read_only",
+        parallel_limit=2,
+        max_rounds=1,
+    )
+    assert "session_id" in started and started["graph_id"] == "g-review"
+    done = await mcp_server.get_debate_result(started["session_id"], wait_seconds=20)
+    assert done["status"] == "completed"
+
+    # 끝난 뒤 interject_debate는 오류를 반환.
+    late = await mcp_server.interject_debate(started["session_id"], "늦은 개입")
+    assert "error" in late
+

@@ -23,6 +23,7 @@ from app.config.schema.features import (
     ToolLoadingConfig,
     ToolOutputCompactionConfig,
     TrialConfig,
+    WebhooksConfig,
 )
 from app.config.schema.llm import LLMConfig, apply_llm_defaults
 from app.config.schema.mcp import MCPServerConfig
@@ -43,6 +44,7 @@ class RootConfig(BaseModel):
     tool_loading: ToolLoadingConfig = Field(default_factory=ToolLoadingConfig)
     tool_output_compaction: ToolOutputCompactionConfig = Field(default_factory=ToolOutputCompactionConfig)
     plugins: PluginsConfig = Field(default_factory=PluginsConfig)
+    webhooks: WebhooksConfig = Field(default_factory=WebhooksConfig)
 
     # 환경 변수 치환 **전**의 `mcp_servers` 원본 딕셔너리. 런타임별 작업 공간 경로를 다르게 바인딩할 때
     # 이미 치환된 문자열을 역추적하는 대신 이 원본에 치환기를 다시 실행하여 정확한 경로를 생성합니다.

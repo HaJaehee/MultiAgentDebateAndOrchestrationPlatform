@@ -8,7 +8,7 @@
 
 import asyncio
 import json
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from app.common.errors import MadoError, NotFoundError
+from app.common.security import request_is_local
 from app.common.about import APP_VERSION_LABEL, AUTHOR, AUTHOR_EMAIL
 from app.agents.personas import effective_personas
 from app.agents.pool import get_agent_pool
@@ -235,17 +236,54 @@ class NewSessionBody(BaseModel):
     safety_max_rounds: int = 10
     sub_debates: bool = False
     sub_debate_rounds: int = DEFAULT_SUB_DEBATE_ROUNDS
+    graph_id: str = ""
+    tool_mode: str = ""
+    parallel_limit: int = 3
 
 
 class TurnBody(BaseModel):
     prompt: str
     # 사용자가 UI 화면에서 승인 및 질문에 응답할지 여부(attended). False인 경우 대화형 입력 없이 무인 모드로 실행됩니다.
     attended: bool = False
+    skill_designations: Optional[Dict[str, List[str]]] = None
+    attachments: Optional[List[str]] = None
+    webhook_url: Optional[str] = None
+
+
+class InterjectBody(BaseModel):
+    text: str
+    skill_designations: Optional[Dict[str, List[str]]] = None
+    attachments: Optional[List[str]] = None
+
+
+class ResolveWaitingBody(BaseModel):
+    kind: str = ""
+    decision: str = ""
+    scope: Optional[List[str]] = None
+    reason: str = ""
+    tasks: Optional[List[Dict[str, Any]]] = None
+    comment: str = ""
+    task_comments: Optional[Dict[str, str]] = None
+    answer: str = ""
+    extra: Optional[int] = None
 
 
 def _error(exc: MadoError) -> JSONResponse:
     """도메인 예외를 JSON 오류 응답으로 변환합니다. HTTP 상태 코드는 예외 분류(`MadoError.http_status`)를 따릅니다."""
     return JSONResponse({"error": exc.user_message}, status_code=exc.http_status)
+
+
+@router.get("/api/graphs")
+async def api_list_graphs():
+    return {"graphs": headless.list_graphs()}
+
+
+@router.get("/api/graphs/{graph_id}")
+async def api_get_graph(graph_id: str):
+    try:
+        return headless.get_graph(graph_id)
+    except MadoError as exc:
+        return _error(exc)
 
 
 @router.get("/api/sessions")
@@ -264,7 +302,44 @@ async def api_create_session(body: NewSessionBody):
 @router.post("/api/sessions/{session_id}/turns", status_code=202)
 async def api_start_turn(session_id: str, body: TurnBody):
     try:
-        return await headless.start_turn(session_id, body.prompt, attended=body.attended)
+        return await headless.start_turn(
+            session_id,
+            body.prompt,
+            attended=body.attended,
+            skill_designations=body.skill_designations,
+            attachments=body.attachments,
+            webhook_url=body.webhook_url,
+        )
+    except MadoError as exc:
+        return _error(exc)
+
+
+@router.post("/api/sessions/{session_id}/interject")
+async def api_interject_turn(session_id: str, body: InterjectBody):
+    try:
+        return await headless.interject_turn(
+            session_id, body.text,
+            skill_designations=body.skill_designations, attachments=body.attachments,
+        )
+    except MadoError as exc:
+        return _error(exc)
+
+
+@router.get("/api/sessions/{session_id}/waiting")
+async def api_waiting(session_id: str):
+    try:
+        return await headless.waiting_snapshot(session_id)
+    except MadoError as exc:
+        return _error(exc)
+
+
+@router.post("/api/sessions/{session_id}/waiting/{request_id}")
+async def api_resolve_waiting(session_id: str, request_id: str, body: ResolveWaitingBody, request: Request):
+    try:
+        approver = "local" if request_is_local(request) else "remote"
+        return await headless.resolve_waiting(
+            session_id, request_id, approver=approver, **body.model_dump(),
+        )
     except MadoError as exc:
         return _error(exc)
 

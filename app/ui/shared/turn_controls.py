@@ -200,6 +200,17 @@ def request_stop(runner: Any, session_id: Optional[str], feed: Any, *, texts: Tu
     return False
 
 
+def answer_user_question(
+    runner: Any, session_id: str, request_id: str, answer: str,
+    *, approver: str, stale_message: str, position: Optional[str] = None,
+) -> bool:
+    """에이전트의 확인 질문에 답변을 전합니다. 이미 처리된 경우 안내하고 True(카드 닫기)를 반환합니다."""
+    if runner.resolve_user_question(session_id, request_id, answer, approver=approver):
+        return True
+    ui.notify(stale_message, type="info", **_notify_kwargs(position))
+    return True
+
+
 def answer_decision(
     runner: Any, session_id: Optional[str], feed: Any, extra: int, request_id: str, *, texts: TurnTexts,
 ) -> bool:

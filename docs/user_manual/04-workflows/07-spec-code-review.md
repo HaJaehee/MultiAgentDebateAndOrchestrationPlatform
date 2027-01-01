@@ -199,4 +199,4 @@ docs/payment_design_v2.md 설계서를 기준으로 현재 스테이징된 변�
 
 ---
 
-> 다음 섹션: [레퍼런스 개관](../05-reference/README.md)
+> 다음: [헤드리스 자동화와 모바일 원격 승인](08-headless-and-mobile.md)

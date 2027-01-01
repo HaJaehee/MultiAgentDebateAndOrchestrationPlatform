@@ -2,10 +2,10 @@
 
 > 상위: [레퍼런스 개관](README.md) · 다음: [프로젝트 구조](02-project-layout.md)
 >
-> 파일: `app/main.py`
+> 파일: `app/services/api.py`, `app/services/headless.py`, `app/services/mcp_server.py`, `app/services/webhook.py`
 
-FastAPI 엔드포인트는 **조회 전용**입니다. 토론 진행과 설정 변경은 NiceGUI
-화면(WebSocket)을 통합니다. 이 API 는 상태 점검과 외부 연동용입니다.
+FastAPI 엔드포인트는 상태 점검·설정 조회뿐 아니라, 브라우저 없이 토론을 생성·실행·개입·승인·구독하는
+**헤드리스 REST API(`/api/sessions/...`, `/api/graphs/...`)**와 **내장 MCP 서버(`/mcp`)**를 함께 제공합니다.
 
 ---
 
@@ -234,30 +234,37 @@ MCP 서버별 연결 상태. `"enabled": false` 로 꺼 둔 서버도 함께 보
 
 ---
 
-## 헤드리스(Headless) 토론 실행 — `/api/sessions/...`
+## 헤드리스(Headless) 토론 실행 — `/api/sessions/...` & `/api/graphs/...`
 
-외부 스크립트, CI/CD 파이프라인, 타 에이전트 환경에서 웹 UI 없이도 토론을 시작하고 결과를 수신할 수 있는 REST API입니다.
-동일한 세션을 웹 브라우저에서 열면 실시간으로 진행 상황을 함께 모니터링할 수 있습니다. 자세한 내용은 위키 `wiki/operations/headless-api.md`를 참고하세요.
+외부 스크립트, CI/CD 파이프라인, 타 에이전트 환경에서 웹 UI 없이도 토론을 시작하고 실시간으로 개입·승인·결과 수신할 수 있는 REST API입니다.
+동일한 세션을 웹 브라우저(`/`, `/mobile/{id}`)에서 열면 실시간으로 진행 상황을 함께 모니터링하고 응답할 수 있습니다. 상세 활용 절차는 [헤드리스 자동화와 모바일 원격 승인](../04-workflows/08-headless-and-mobile.md)을 참고하십시오.
 
 | 엔드포인트 | 설명 |
 | :--- | :--- |
+| `GET /api/graphs` | 저장된 실행 그래프 목록 조회 (`id`, `name`, `agents`, `node_count`, `valid`, `problems`) |
+| `GET /api/graphs/{graph_id}` | 단일 실행 그래프 요약 및 노드 목록 조회. 존재하지 않으면 `404` |
 | `GET /api/sessions?limit=50` | 최근 대화 세션 목록 조회 (세션 ID, 제목, 토론 전략, 참여 에이전트 목록, 진행 여부) |
-| `POST /api/sessions` | 새 대화 세션을 생성합니다. 요청 본문: `title`, `strategy`, `max_rounds`(1~10), `agents`(생략 시 활성화된 전체 에이전트), `custom_instructions`, `workspace_dir`, `converge_early`, `token_budget`, `sub_debates`, `sub_debate_rounds`(1~5). 상태 코드 `201` 반환 |
-| `POST /api/sessions/{id}/turns` | 토론 턴 시작 요청: `{"prompt": "...", "attended": false}`. 접수 시 `202`, 이미 진행 중인 경우 `409` |
+| `POST /api/sessions` | 새 대화 세션을 생성합니다. 요청 본문: `title`, `strategy`, `graph_id`(`graph_debate` 필수, `adaptive_graph` 선택), `max_rounds`(1~10), `round_mode`(`"fixed"` \| `"until_verified"`), `safety_max_rounds`(3~30), `parallel_limit`(1~10, 기본 3), `tool_mode`(`""` \| `"read_only"` \| `"default"` \| `"review"` \| `"auto"`), `agents`(생략 시 `graph_debate`는 그래프 참여자, 그 외 활성화된 전체 에이전트), `custom_instructions`, `workspace_dir`, `converge_early`, `token_budget`, `sub_debates`, `sub_debate_rounds`(1~5). 상태 코드 `201` 반환 |
+| `POST /api/sessions/{id}/turns` | 토론 턴 시작 요청: `{"prompt": "...", "attended": false, "skill_designations": {"architect": ["..."]}, "attachments": ["상대/경로.md"], "webhook_url": "https://..."}`. 접수 시 `202`, 이미 진행 중인 경우 `409` |
+| `POST /api/sessions/{id}/interject` | 진행 중인 토론에 실시간 끼어들기 전달: `{"text": "...", "skill_designations": ..., "attachments": ...}`. 진행 중이 아니면 `409` |
+| `GET /api/sessions/{id}/waiting` | 현재 사람 응답을 기다리는 카드 스냅샷 조회 (`plan`, `tools`, `questions`, `decision`) |
+| `POST /api/sessions/{id}/waiting/{request_id}` | 대기 중인 승인·질문·한도 요청에 응답 (`kind` 생략 시 자동 판별). 원격 및 프록시 경유 요청은 `approver="remote"`로 처리되며 `*_always` 규칙 등록은 `400`으로 차단됩니다(ADR-068). 만료·미존재 `404`, 유휴 세션 `409` |
 | `POST /api/sessions/{id}/stop` | 현재까지의 발언 내용을 바탕으로 최종 결론을 도출하도록 토론 중단(Stop) 요청 |
-| `GET /api/sessions/{id}/status` | 세션 실행 상태 조회: 진행 중인 경우 현재 페이즈, 상태 메시지, 사용자 응답 대기 여부를 반환하며, 유휴 상태인 경우 마지막 턴의 상태 반환 |
+| `GET /api/sessions/{id}/status` | 세션 실행 상태 조회: 진행 중인 경우 현재 페이즈, 상태 메시지, 사용자 응답 대기 여부(계획·도구·질문·한도)를 반환하며, 유휴 상태인 경우 마지막 턴의 상태 반환 |
 | `GET /api/sessions/{id}/result?wait=0` | 마지막 턴 결과 조회: 최종 결론, 생성된 아티팩트 목록, 결정 장부, 토큰 사용량, 조기 종료 여부, 무응답 에이전트 목록, 변경된 파일 통계 반환. `wait`(초 단위, 최대 600초) 파라미터로 턴 완료까지 롱 폴링 대기 가능 |
 | `GET /api/sessions/{id}/events` | Server-Sent Events(SSE) 스트림: 연결 시 초기 `snapshot` 이벤트, 턴 완료 시 `run_finished` 이벤트 수신. 진행 중인 턴이 없으면 `idle` 이벤트 후 대기 |
 
-오류 발생 시에는 `{"error": "..."}` 형태의 JSON과 함께 적절한 HTTP 상태 코드(`400`: 유효하지 않은 전략/에이전트/빈 요청/정적 그래프 토론(`graph_debate`는 사전 정의된 그래프 파일이 필수이나, 오케스트레이터가 그래프를 동적 생성하는 `adaptive_graph`는 API 지원), `404`: 세션 없음, `409`: 턴 충돌, `502`: LLM 엔드포인트 실패, `500`: `conf.json` 설정 읽기·검증 실패)가 반환됩니다. HTTP 상태 코드는 예외 분류 체계에 따라 자동으로 매핑되며, MCP 도구에서는 동일한 오류 메시지가 `{"error": "...", "http_status": 404}` 형식으로 반환됩니다.
+오류 발생 시에는 `{"error": "..."}` 형태의 JSON과 함께 적절한 HTTP 상태 코드(`400`: 유효하지 않은 전략/에이전트/`tool_mode`/스킬/빈 요청/`graph_id` 누락·검증 실패/작업 공간 밖 `attachments`/원격 `*_always`/미허용 `webhook_url`, `404`: 세션·그래프·요청 없음, `409`: 턴 충돌 또는 유휴 상태, `502`: LLM 엔드포인트 실패, `500`: `conf.json` 설정 읽기·검증 실패)가 반환됩니다. HTTP 상태 코드는 예외 분류 체계에 따라 자동으로 매핑되며, MCP 도구에서는 동일한 오류 메시지가 `{"error": "...", "http_status": 404}` 형식으로 반환됩니다.
 
 **비대면(Unattended) 턴 실행.** API를 통해 시작된 턴은 기본적으로 사용자가 대화창에 참여하지 않는 `attended=false` 모드로 동작합니다.
 계획 승인 카드를 띄우지 않고 자동 승인하며, 도구 보안 정책상 "사용자 확인(Ask)"으로 분류된 호출은 안전을 위해 자동 거부되고,
-예산 한도 도달 시에도 별도 확인 없이 즉시 발언을 마무리합니다. 사용자가 웹 UI에서 승인 및 질문 카드에 직접 응답하고자 하는 경우 `"attended": true`로 지정합니다.
+예산 한도 도달 시에도 별도 확인 없이 즉시 발언을 마무리합니다. 웹 UI·모바일(`/mobile/{id}?tab=action`) 또는 `POST /api/sessions/{id}/waiting/{request_id}`로 직접 응답하고자 하는 경우 `"attended": true`로 지정합니다.
+
+**아웃바운드 웹훅 (`conf.json` `webhooks`).** `webhooks.enabled: true`와 `allowed_hosts`가 설정된 경우 `POST /api/sessions/{id}/turns`에 `webhook_url`을 전달해 `waiting_for_human` 및 `turn_finished` 이벤트를 비동기 수신할 수 있습니다(`X-MADO-Event`, 선택적 `X-MADO-Signature-256` HMAC-SHA256 서명, 링크로컬/메타데이터 IP 차단, 5xx 지수 백오프 재시도).
 
 ```bash
-curl -s -X POST http://127.0.0.1:8000/api/sessions -H "Content-Type: application/json" -d "{"max_rounds": 2}"
-curl -s -X POST http://127.0.0.1:8000/api/sessions/<id>/turns -H "Content-Type: application/json" -d "{"prompt": "..."}"
+curl -s -X POST http://127.0.0.1:8000/api/sessions -H "Content-Type: application/json" -d '{"max_rounds": 2}'
+curl -s -X POST http://127.0.0.1:8000/api/sessions/<id>/turns -H "Content-Type: application/json" -d '{"prompt": "..."}'
 curl -s "http://127.0.0.1:8000/api/sessions/<id>/result?wait=300"
 ```
 
@@ -266,8 +273,8 @@ curl -s "http://127.0.0.1:8000/api/sessions/<id>/result?wait=300"
 ## MADO를 외부 MCP 서버로 제공 — `/mcp`
 
 MADO의 토론 오케스트레이션 기능을 Model Context Protocol(MCP Streamable HTTP) 도구로 외부에 제공합니다.
-제공 도구: `list_agents`, `list_debates`, `start_debate`, `get_debate_status`, `get_debate_result`(완료 대기 중 진행 알림 지원), `stop_debate`.
-`start_debate` 호출 시 기존 `session_id`를 전달하면 해당 대화 세션의 맥락을 이어서 추가 질문을 진행할 수 있습니다.
+제공 도구: `list_agents`, `list_graphs`, `list_skills`, `list_debates`, `start_debate`, `interject_debate`, `get_debate_status`, `get_debate_result`(완료 대기 중 진행 알림 지원), `stop_debate`.
+`start_debate`는 `graph_id`, `tool_mode`, `parallel_limit`, `skill_designations`, `attachments`, `attended`를 지원하며, 기존 `session_id`를 전달하면 해당 대화 세션의 맥락을 이어서 추가 질문을 진행할 수 있습니다.
 
 ```bash
 claude mcp add --transport http mado http://127.0.0.1:8000/mcp
@@ -280,9 +287,14 @@ claude mcp add --transport http mado http://127.0.0.1:8000/mcp
 | 경로 | 설명 |
 | :--- | :--- |
 | `/` | 메인 전문가 화면 (사이드바 + 로스터 패널 + 토론 피드 + 산출물 뷰어) |
+| `/mobile` · `/mobile/{session_id}` | 모바일 전용 화면 (대화 목록 · 3-탭 토론/원격 승인·질문 응답/산출물, `?tab=action` 딥링크 지원) |
+| `/stage` · `/stage/{session_id}` | 3D 로봇 토론장 및 완료 턴 다시 보기 |
+| `/focus/{session_id}?agents=...` | 선택한 에이전트 발언 모아 보기 전용 창 |
+| `/changes/{session_id}` | 파일 변경 내역(쓰기 도구별 Diff) 전용 창 |
 | `/personas/{session_id}` | 세션별 페르소나 편집 |
 | `/graphs/{graph_id}` | 그래프 토론 편집기 |
 | `/compare?a=<id>&b=<id>` | 두 대화 세션 나란히 비교 및 결론 평가 |
+| `/trial` · `/trial/easy` · `/trial/admin` | 체험 서버, 비엔지니어 쉬운 화면, 체험 운영자 대시보드 |
 
 ---
 
@@ -298,6 +310,7 @@ claude mcp add --transport http mado http://127.0.0.1:8000/mcp
 ## 관련 문서
 
 - [설치와 첫 실행](../02-getting-started/01-installation.md#6-확인) — 기동 확인 절차
+- [헤드리스 자동화와 모바일 원격 승인](../04-workflows/08-headless-and-mobile.md) — API·MCP·웹훅·모바일 실전 활용
 - [MCP 호스트](../03-core/04-mcp-host.md) — 서버 상태의 의미
 - [에이전트 풀과 페르소나](../03-core/02-agent-pool.md) — `is_live` 판정
 

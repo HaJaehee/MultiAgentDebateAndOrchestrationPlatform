@@ -52,6 +52,22 @@
     "max_upload_kb": 200,
     "max_rounds": 4
   },
+  "// webhooks": [
+    "헤드리스 API(`POST /api/sessions/{id}/turns`의 `webhook_url`) 완료·승인 대기 아웃바운드 웹훅 설정입니다.",
+    "폐쇄망·SSRF 보호를 위해 기본적으로 비활성화(`enabled: false`)되어 있습니다.",
+    "  enabled         : 웹훅 발송 허용 여부 (기본값 false)",
+    "  allowed_hosts   : 발송을 허용할 대상 호스트 또는 와일드카드 목록 (예: [\"hooks.corp.local\", \"*.internal.example\"])",
+    "  secret          : HMAC-SHA256 서명 비밀키 (`X-MADO-Signature-256: sha256=...`, .env의 MADO_WEBHOOK_SECRET 권장)",
+    "  timeout_seconds : 단일 HTTP POST 타임아웃(초, 1~60, 기본값 10)",
+    "  notify_waiting  : 사람 응답 대기(`waiting_for_human`) 이벤트 발송 여부 (기본값 true)"
+  ],
+  "webhooks": {
+    "enabled": false,
+    "allowed_hosts": [],
+    "secret": "${MADO_WEBHOOK_SECRET:-}",
+    "timeout_seconds": 10,
+    "notify_waiting": true
+  },
   "// llm": [
     "전역 LLM 기본값.",
     "여기에 지정한 값은 아래 agents의 각 에이전트가 동일한 항목을 개별 설정하지 않는 한",

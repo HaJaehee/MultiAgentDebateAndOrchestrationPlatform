@@ -54,6 +54,7 @@ from app.config.schema.features import (
     ToolLoadingConfig,
     ToolOutputCompactionConfig,
     TrialConfig,
+    WebhooksConfig,
 )
 from app.config.schema.llm import TOOL_ITERATION_CEILING, LLMConfig, SequentialThinkingConfig
 from app.config.schema.mcp import MCPServerConfig
@@ -145,6 +146,7 @@ __all__ = [
     "ToolOutputCompactionConfig",
     "ToolSecurityConfig",
     "TrialConfig",
+    "WebhooksConfig",
     "active_config_path",
     "add_agent_blocks_to_conf_file",
     "add_agent_to_conf_file",

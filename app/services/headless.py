@@ -15,20 +15,25 @@ from __future__ import annotations
 
 import asyncio
 from datetime import datetime
-from typing import Any, AsyncIterator, Dict, List, Optional
+from pathlib import Path
+from typing import Any, AsyncIterator, Dict, List, Optional, Tuple
 
 from sqlalchemy import desc, select
 
 from app.agents.llm.usage import Usage
 from app.agents.pool import get_agent_pool
+from app.agents.skills import scan_skills
 from app.config import DEFAULT_SUB_DEBATE_ROUNDS, MAX_SUB_DEBATE_ROUNDS, resolve_workspace_dir
 from app.common.names import ORCHESTRATOR_KEY
 from app.database.models import ArtifactModel, MessageModel, SessionModel, TurnModel
 from app.database.session import get_session_factory
+from app.mcp.policy import MODES as TOOL_MODES
+from app.services import webhook
 from app.services.new_session import API, add_new_session
 from app.common.errors import NotFoundError, StateConflictError, UserInputError
 from app.common.events import EventType
-from app.orchestration.graphs.graph_files import load_graph
+from app.orchestration.graphs.graph import validate_graph
+from app.orchestration.graphs.graph_files import list_graphs as list_graph_files, load_graph
 from app.orchestration import completion_gate, turns
 from app.orchestration.run.runner import get_debate_runner
 from app.orchestration.session_title import API_SESSION_TITLE
@@ -37,6 +42,7 @@ from app.orchestration.strategies import DEFAULT_STRATEGY, STRATEGY_MAP, get_str
 # SSE 스트림 유휴 시 연결 유지를 위한 하트비트(빈 줄) 전송 간격 (프록시/클라이언트 타임아웃 방지).
 KEEPALIVE_SECONDS = 15.0
 MAX_ROUNDS_LIMIT = 10
+MAX_PARALLEL_LIMIT = 10
 
 
 def _iso(value: Optional[datetime]) -> Optional[str]:
@@ -77,6 +83,143 @@ def _validate_round_mode(round_mode: str, safety_max_rounds: int, chosen: Any, k
     return mode
 
 
+def _agent_enabled_map() -> Dict[str, bool]:
+    return {a.key: bool(getattr(a, "enabled", True)) for a in get_agent_pool().list_all()}
+
+
+def _graph_summary(graph_id: str) -> Dict[str, Any]:
+    spec = load_graph(graph_id)
+    report = validate_graph(spec, _agent_enabled_map())
+    return {
+        "id": spec.id,
+        "name": spec.name or spec.id,
+        "agents": spec.agent_keys(),
+        "node_count": len(spec.nodes),
+        "valid": report.ok,
+        "problems": list(report.errors),
+    }
+
+
+def list_graphs() -> List[Dict[str, Any]]:
+    """저장된 실행 그래프 목록과 각 그래프의 참여 에이전트·검증 상태를 반환합니다."""
+    out: List[Dict[str, Any]] = []
+    for gid, _name in list_graph_files():
+        try:
+            out.append(_graph_summary(gid))
+        except (OSError, ValueError):
+            continue
+    return out
+
+
+def get_graph(graph_id: str) -> Dict[str, Any]:
+    """단일 실행 그래프의 요약과 노드 구성을 조회합니다."""
+    gid = (graph_id or "").strip()
+    try:
+        spec = load_graph(gid)
+    except FileNotFoundError as exc:
+        raise NotFoundError(f"그래프를 찾을 수 없습니다: {gid}") from exc
+    except (OSError, ValueError) as exc:
+        raise UserInputError(f"그래프를 읽지 못했습니다: {gid} ({exc})") from exc
+    report = validate_graph(spec, _agent_enabled_map())
+    return {
+        "id": spec.id,
+        "name": spec.name or spec.id,
+        "agents": spec.agent_keys(),
+        "node_count": len(spec.nodes),
+        "valid": report.ok,
+        "problems": list(report.errors),
+        "nodes": [{"id": n.id, "type": n.type, "agent": n.agent or None} for n in spec.nodes],
+    }
+
+
+def list_skills() -> List[Dict[str, Any]]:
+    """현재 활성화된(사용 가능한) 스킬 목록을 반환합니다."""
+    return [
+        {
+            "name": s.name,
+            "title": s.title,
+            "description": s.description,
+            "has_scripts": bool(s.scripts),
+        }
+        for s in scan_skills()
+        if s.usable
+    ]
+
+
+def _validate_tool_mode(tool_mode: str) -> str:
+    mode = (tool_mode or "").strip()
+    if mode and mode not in TOOL_MODES:
+        raise UserInputError(f"지원되지 않는 tool_mode 입니다: {tool_mode} (지원: {', '.join(TOOL_MODES)})")
+    return mode
+
+
+def _validate_graph_choice(chosen: Any, graph_id: str, agents: Optional[List[str]]) -> Tuple[str, Optional[List[str]]]:
+    gid = (graph_id or "").strip()
+    if chosen.uses_graph_file and not gid:
+        raise UserInputError(
+            "graph_debate 전략은 저장된 그래프 ID(graph_id)를 지정해야 합니다 (`GET /api/graphs`로 목록 조회)."
+        )
+    if gid and not (chosen.uses_graph_file or chosen.draws_graph):
+        raise UserInputError(f"전략 '{chosen.name}'에는 graph_id를 지정할 수 없습니다.")
+    if not gid:
+        return "", agents
+    try:
+        spec = load_graph(gid)
+    except (OSError, ValueError) as exc:
+        raise UserInputError(f"그래프를 읽지 못했습니다: {gid} ({exc})") from exc
+    report = validate_graph(spec, _agent_enabled_map())
+    if not report.ok:
+        raise UserInputError(f"그래프 '{gid}' 검증 실패: {'; '.join(report.errors)}")
+    if chosen.uses_graph_file:
+        graph_keys = spec.agent_keys()
+        if not agents:
+            return gid, graph_keys
+        missing = [k for k in graph_keys if k not in agents]
+        if missing:
+            raise UserInputError(f"그래프 '{gid}'가 필요로 하는 에이전트가 누락되었습니다: {', '.join(missing)}")
+    return gid, agents
+
+
+def _validate_skill_designations(raw: Optional[Dict[str, List[str]]]) -> Optional[Dict[str, List[str]]]:
+    if not raw:
+        return None
+    pool = get_agent_pool()
+    usable = {s.name for s in scan_skills() if s.usable}
+    cleaned: Dict[str, List[str]] = {}
+    for agent_key, skill_names in raw.items():
+        if pool.get(agent_key) is None:
+            raise UserInputError(f"skill_designations에 알 수 없는 에이전트가 있습니다: {agent_key}")
+        names = [str(s).strip() for s in (skill_names or []) if str(s).strip()]
+        bad = [s for s in names if s not in usable]
+        if bad:
+            raise UserInputError(f"사용할 수 없는 스킬입니다: {', '.join(bad)}")
+        if names:
+            cleaned[agent_key] = list(dict.fromkeys(names))
+    return cleaned or None
+
+
+def _validate_attachments(raw: Optional[List[str]], workspace_dir: Optional[str]) -> Optional[List[str]]:
+    if not raw:
+        return None
+    ws = resolve_workspace_dir(workspace_dir or None).resolve()
+    cleaned: List[str] = []
+    for item in raw:
+        text = str(item or "").strip().replace("\\", "/")
+        if not text:
+            continue
+        if Path(text).is_absolute() or text.startswith("/") or (len(text) >= 2 and text[1] == ":"):
+            raise UserInputError(f"attachments는 작업 공간 기준 상대 경로만 허용됩니다: {item}")
+        target = (ws / text).resolve()
+        try:
+            rel = target.relative_to(ws).as_posix()
+        except ValueError as exc:
+            raise UserInputError(f"attachments 경로가 작업 공간을 벗어났습니다: {item}") from exc
+        if not target.is_file():
+            raise UserInputError(f"첨부 파일을 찾을 수 없습니다: {rel}")
+        cleaned.append(rel)
+    return list(dict.fromkeys(cleaned)) or None
+
+
 async def create_session(
     *,
     title: str = "",
@@ -92,34 +235,29 @@ async def create_session(
     sub_debates: bool = False,
     sub_debate_rounds: int = DEFAULT_SUB_DEBATE_ROUNDS,
     graph_id: str = "",
+    tool_mode: str = "",
+    parallel_limit: int = 3,
 ) -> Dict[str, Any]:
     """새 대화 세션을 생성합니다.
 
-    그래프 토론은 여기서 그래프를 직접 생성하지 않습니다. 편집기로 저장해 둔 그래프 ID를 `graph_id`로 선택해야 하며,
-    지정하지 않으면 거절합니다(REST·MCP는 이 인자를 노출하지 않으므로 기존과 동일하게 거절됩니다). 적응형 그래프
-    토론은 `graph_id`를 전달하면 해당 그래프를 기본 골격으로 사용합니다.
+    `graph_debate`는 편집기로 저장해 둔 그래프 ID(`graph_id`)를 지정해야 하며, `adaptive_graph`는
+    선택적 기준 그래프로 사용할 수 있습니다.
     """
-    # 신규 생성이므로 레거시 별칭(`LEGACY_STRATEGY_ALIASES`)은 허용하지 않으며 정확한 전략 식별자를 요구합니다.
     name = (strategy or "").strip()
     chosen = STRATEGY_MAP.get(name)
     if chosen is None:
         raise UserInputError(f"지원되지 않는 토론 전략입니다: {strategy} (지원 전략: {', '.join(STRATEGY_MAP)})")
-    graph_id = (graph_id or "").strip()
-    if chosen.uses_graph_file and not graph_id:
-        raise UserInputError("그래프 기반 토론은 웹 UI에서 그래프를 선택하여 생성해야 합니다.")
-    if graph_id:
-        try:
-            load_graph(graph_id)
-        except (OSError, ValueError) as exc:
-            raise UserInputError(f"그래프를 읽지 못했습니다: {graph_id} ({exc})") from exc
+    graph_id, agents = _validate_graph_choice(chosen, graph_id, agents)
+    validated_tool_mode = _validate_tool_mode(tool_mode)
     if not 1 <= int(max_rounds) <= MAX_ROUNDS_LIMIT:
         raise UserInputError(f"max_rounds 값은 1~{MAX_ROUNDS_LIMIT} 사이여야 합니다.")
+    if not 1 <= int(parallel_limit) <= MAX_PARALLEL_LIMIT:
+        raise UserInputError(f"parallel_limit 값은 1~{MAX_PARALLEL_LIMIT} 사이여야 합니다.")
     if not 1 <= int(sub_debate_rounds) <= MAX_SUB_DEBATE_ROUNDS:
         raise UserInputError(f"sub_debate_rounds 값은 1~{MAX_SUB_DEBATE_ROUNDS} 사이여야 합니다.")
     keys = _clean_agents(agents)
     mode = _validate_round_mode(round_mode, safety_max_rounds, chosen, keys)
     if not chosen.uses_orchestrator and len([k for k in keys if k != ORCHESTRATOR_KEY]) != 1:
-        # 엔진은 다수 지정 시 첫 번째 에이전트만 호출하지만, API에서는 응답 주체가 명확하지 않으므로 단일 지정만 허용합니다.
         raise UserInputError("단일 에이전트 채팅은 agents에 대화할 전문가 에이전트 한 명만 지정해야 합니다.")
     async with get_session_factory()() as db:
         sid = add_new_session(
@@ -129,10 +267,12 @@ async def create_session(
             max_rounds=int(max_rounds),
             round_mode=mode,
             safety_max_rounds=int(safety_max_rounds),
+            parallel_limit=int(parallel_limit),
             active_agents=keys,
             known_agents=[a.key for a in get_agent_pool().list_all()],
             custom_instructions=custom_instructions or "",
             workspace_dir=(workspace_dir or "").strip(),
+            tool_mode=validated_tool_mode,
             converge_early=bool(converge_early),
             token_budget=max(0, int(token_budget or 0)),
             sub_debates=bool(sub_debates),
@@ -140,8 +280,15 @@ async def create_session(
             graph_id=graph_id,
         )
         await db.commit()
-    return {"session_id": sid, "strategy": name, "agents": keys,
-            "workspace_dir": str(resolve_workspace_dir(workspace_dir or None))}
+    return {
+        "session_id": sid,
+        "strategy": name,
+        "agents": keys,
+        "graph_id": graph_id or None,
+        "tool_mode": validated_tool_mode or None,
+        "parallel_limit": int(parallel_limit),
+        "workspace_dir": str(resolve_workspace_dir(workspace_dir or None)),
+    }
 
 
 async def list_sessions(limit: int = 50) -> List[Dict[str, Any]]:
@@ -164,19 +311,149 @@ async def _session_or_404(db, session_id: str) -> SessionModel:
     return session
 
 
-async def start_turn(session_id: str, prompt: str, *, attended: bool = False) -> Dict[str, Any]:
+async def start_turn(
+    session_id: str,
+    prompt: str,
+    *,
+    attended: bool = False,
+    skill_designations: Optional[Dict[str, List[str]]] = None,
+    attachments: Optional[List[str]] = None,
+    webhook_url: Optional[str] = None,
+) -> Dict[str, Any]:
     """백그라운드에서 토론 턴을 시작하고 즉시 응답합니다. 이미 실행 중인 경우 409 반환."""
     prompt = (prompt or "").strip()
     if not prompt:
         raise UserInputError("사용자 요청 프롬프트(prompt)가 비어 있습니다.")
+    validated_webhook = webhook.validate_webhook_url(webhook_url) if (webhook_url or "").strip() else None
     runner = get_debate_runner()
     async with get_session_factory()() as db:
         session = await _session_or_404(db, session_id)
         workspace = session.workspace_dir or None
+    skills = _validate_skill_designations(skill_designations)
+    files = _validate_attachments(attachments, workspace)
     if runner.is_running(session_id):
         raise StateConflictError("해당 대화 세션에서 이미 토론이 진행 중입니다. 완료 후 다시 시도해 주세요.")
-    run = runner.start(session_id, prompt, workspace, attended=attended)
-    return {"session_id": session_id, "status": run.status, "attended": attended}
+    run = runner.start(
+        session_id, prompt, workspace,
+        skill_designations=skills, attachments=files, attended=attended,
+    )
+    if validated_webhook:
+        webhook.attach_turn_webhook(run, validated_webhook, result_loader=turn_result)
+    return {
+        "session_id": session_id,
+        "status": run.status,
+        "attended": attended,
+        **({"webhook": True} if validated_webhook else {}),
+    }
+
+
+async def interject_turn(
+    session_id: str,
+    text: str,
+    *,
+    skill_designations: Optional[Dict[str, List[str]]] = None,
+    attachments: Optional[List[str]] = None,
+) -> Dict[str, Any]:
+    """진행 중인 토론에 사용자 끼어들기 메시지를 전달합니다. 진행 중이 아니면 409."""
+    body = (text or "").strip()
+    if not body:
+        raise UserInputError("끼어들기 메시지(text)가 비어 있습니다.")
+    async with get_session_factory()() as db:
+        session = await _session_or_404(db, session_id)
+        workspace = session.workspace_dir or None
+    skills = _validate_skill_designations(skill_designations)
+    files = _validate_attachments(attachments, workspace)
+    if not get_debate_runner().interject(session_id, body, skill_designations=skills, attachments=files):
+        raise StateConflictError("진행 중인 토론이 없어 끼어들기를 전달할 수 없습니다.")
+    return {"session_id": session_id, "accepted": True}
+
+
+async def waiting_snapshot(session_id: str) -> Dict[str, Any]:
+    """세션에서 현재 사람 응답을 기다리는 카드(계획·도구·질문·한도) 스냅샷을 반환합니다."""
+    async with get_session_factory()() as db:
+        await _session_or_404(db, session_id)
+    run = get_debate_runner().get(session_id)
+    if run is None or run.status != "running":
+        return {
+            "session_id": session_id, "running": False, "waiting": False,
+            "plan": None, "tools": [], "questions": [], "decision": None,
+        }
+    snap = run.waiting.snapshot()
+    plan = snap["plan_approval"]
+    tools = snap["tool_approvals"]
+    questions = snap["user_questions"]
+    decision = snap["decision_request"]
+    return {
+        "session_id": session_id,
+        "running": True,
+        "waiting": bool(plan or tools or questions or decision),
+        "plan": plan,
+        "tools": tools,
+        "questions": questions,
+        "decision": decision,
+    }
+
+
+def _detect_waiting_kind(run: Any, request_id: str) -> str:
+    if run.waiting.plan and str(run.waiting.plan.get("id") or "") == request_id:
+        return "plan"
+    if any(str(t.get("id") or "") == request_id for t in run.waiting.tools):
+        return "tool"
+    if any(str(q.get("id") or "") == request_id for q in run.waiting.questions):
+        return "question"
+    if run.waiting.decision and str(run.waiting.decision.get("id") or "") == request_id:
+        return "decision"
+    return ""
+
+
+async def resolve_waiting(
+    session_id: str,
+    request_id: str,
+    *,
+    kind: str = "",
+    decision: str = "",
+    scope: Optional[List[str]] = None,
+    reason: str = "",
+    tasks: Optional[List[Dict[str, Any]]] = None,
+    comment: str = "",
+    task_comments: Optional[Dict[str, str]] = None,
+    answer: str = "",
+    extra: Optional[int] = None,
+    approver: str = "remote",
+) -> Dict[str, Any]:
+    """대기 중인 승인·질문·한도 요청에 응답합니다 (`approver='remote'`에서는 `*_always` 차단)."""
+    async with get_session_factory()() as db:
+        await _session_or_404(db, session_id)
+    runner = get_debate_runner()
+    run = runner.get(session_id)
+    if run is None or run.status != "running":
+        raise StateConflictError("진행 중인 토론이 없어 응답을 전달할 수 없습니다.")
+    resolved_kind = (kind or "").strip().lower() or _detect_waiting_kind(run, request_id)
+    if resolved_kind not in ("tool", "plan", "question", "decision"):
+        raise NotFoundError(f"대기 중인 요청을 찾을 수 없습니다: {request_id}")
+
+    if resolved_kind == "tool":
+        if decision.endswith("_always") and approver != "local":
+            raise UserInputError("원격 호출에서는 '항상 허용/거부'(conf.json 저장) 규칙을 등록할 수 없습니다.")
+        accepted = runner.resolve_tool_approval(
+            session_id, request_id, decision,
+            scope=scope or [], reason=reason or "", approver=approver,
+        )
+    elif resolved_kind == "plan":
+        accepted = runner.resolve_plan_approval(
+            session_id, request_id, decision,
+            tasks=tasks, comment=comment or "", task_comments=task_comments, approver=approver,
+        )
+    elif resolved_kind == "question":
+        accepted = runner.resolve_user_question(session_id, request_id, answer or "", approver=approver)
+    else:
+        if extra is None:
+            raise UserInputError("한도 결정(decision) 응답에는 extra 정수 값이 필요합니다 (0=마무리, 양수=확장).")
+        accepted = runner.resolve_decision(session_id, int(extra), request_id)
+
+    if not accepted:
+        raise NotFoundError(f"이미 처리되었거나 만료된 요청입니다: {request_id}")
+    return {"session_id": session_id, "request_id": request_id, "kind": resolved_kind, "accepted": True}
 
 
 def stop_turn(session_id: str) -> bool:
@@ -193,7 +470,9 @@ async def turn_status(session_id: str) -> Dict[str, Any]:
         return {
             "session_id": session_id, "running": True, "turn_id": run.turn_id, "phase": run.phase,
             "status_text": run.status_text, "round_info": run.round_info,
-            "waiting_for_human": bool(run.waiting.plan or run.waiting.tools or run.waiting.decision),
+            "waiting_for_human": bool(
+                run.waiting.plan or run.waiting.tools or run.waiting.questions or run.waiting.decision
+            ),
         }
     result = await turn_result(session_id)
     return {"session_id": session_id, "running": False, **{k: result.get(k) for k in ("turn_id", "status", "error")}}

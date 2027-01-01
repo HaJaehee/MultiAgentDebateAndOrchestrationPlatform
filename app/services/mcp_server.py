@@ -55,7 +55,7 @@ mado_mcp = FastMCP(
 
 
 def _strategies() -> str:
-    return ", ".join(k for k, v in STRATEGY_MAP.items() if not v.uses_graph_file)
+    return ", ".join(STRATEGY_MAP.keys())
 
 
 def _error(exc: MadoError, **extra: Any) -> Dict[str, Any]:
@@ -79,6 +79,18 @@ async def list_debates(limit: int = 20) -> List[Dict[str, Any]]:
 
 
 @mado_mcp.tool()
+async def list_graphs() -> List[Dict[str, Any]]:
+    """저장된 실행 그래프 목록을 조회합니다 (id, name, agents, valid, problems). `start_debate(strategy='graph_debate', graph_id=...)`에 사용합니다."""
+    return headless.list_graphs()
+
+
+@mado_mcp.tool()
+async def list_skills() -> List[Dict[str, Any]]:
+    """현재 활성화된 스킬 목록을 조회합니다. `start_debate(skill_designations={agent_key: [skill_name]})`로 지정할 수 있습니다."""
+    return headless.list_skills()
+
+
+@mado_mcp.tool()
 async def start_debate(
     prompt: str,
     title: str = "",
@@ -89,26 +101,47 @@ async def start_debate(
     agents: Optional[List[str]] = None,
     workspace_dir: str = "",
     session_id: str = "",
+    graph_id: str = "",
+    tool_mode: str = "",
+    parallel_limit: int = 3,
+    skill_designations: Optional[Dict[str, List[str]]] = None,
+    attachments: Optional[List[str]] = None,
+    attended: bool = False,
 ) -> Dict[str, Any]:
     """토론 턴을 시작하고 세션 ID를 즉시 반환합니다. 결과는 get_debate_result 로 조회합니다.
 
     기존 session_id 를 지정하면 해당 대화 세션의 맥락(이전 결론 및 결정 장부)을 이어서 토론하며, 미지정 시 새 세션을 생성합니다.
-    지원 전략: single_agent_chat, sequential_debate, adversarial_debate, orchestrator_led, parallel_dispatch, adaptive_graph.
-    agents 목록을 생략하면 활성화된 전체 에이전트가 참여합니다. single_agent_chat 은 오케스트레이터 없이 agents 에 지정한
-    전문가 한 명이 1라운드만 답하며, 그 답이 결론입니다 (결정 장부·산출물 없음).
+    지원 전략: single_agent_chat, sequential_debate, adversarial_debate, orchestrator_led, parallel_dispatch, graph_debate, adaptive_graph.
+    `graph_debate`는 `list_graphs()`의 `graph_id`를 지정해야 합니다. `skill_designations`는 `{agent_key: [skill_name]}`,
+    `attachments`는 작업 공간 기준 상대 파일 경로 목록, `tool_mode`는 `read_only`·`default`·`review`·`auto` 중 하나입니다.
     """
+    created: Optional[Dict[str, Any]] = None
     try:
         if not session_id:
             created = await headless.create_session(
                 title=title or prompt[:60], strategy=strategy, max_rounds=max_rounds,
                 round_mode=round_mode, safety_max_rounds=safety_max_rounds,
                 agents=agents, workspace_dir=workspace_dir,
+                graph_id=graph_id, tool_mode=tool_mode, parallel_limit=parallel_limit,
             )
             session_id = created["session_id"]
-        started = await headless.start_turn(session_id, prompt, attended=False)
+        started = await headless.start_turn(
+            session_id, prompt, attended=attended,
+            skill_designations=skill_designations, attachments=attachments,
+        )
     except MadoError as exc:
         return _error(exc, strategies=_strategies())
-    return {**started, "next": "call get_debate_result(session_id, wait_seconds=300)"}
+    extra = {"graph_id": created["graph_id"]} if created and created.get("graph_id") else {}
+    return {**started, **extra, "next": "call get_debate_result(session_id, wait_seconds=300)"}
+
+
+@mado_mcp.tool()
+async def interject_debate(session_id: str, text: str) -> Dict[str, Any]:
+    """진행 중인 토론에 추가 지시나 보충 정보를 끼워 넣습니다."""
+    try:
+        return await headless.interject_turn(session_id, text)
+    except MadoError as exc:
+        return _error(exc)
 
 
 @mado_mcp.tool()

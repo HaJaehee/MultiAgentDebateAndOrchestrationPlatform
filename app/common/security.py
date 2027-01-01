@@ -143,21 +143,30 @@ def via_proxy(headers: Dict[str, str]) -> bool:
     return any(name in headers for name in PROXY_HEADERS)
 
 
+def request_is_local(request: Any) -> bool:
+    """FastAPI/Starlette 요청이 서버 PC 루프백에서 직접 왔는지 판별합니다 (프록시 헤더 있으면 원격)."""
+    try:
+        client = getattr(request, "client", None)
+        host = client.host if client is not None else ""
+        scope = getattr(request, "scope", None)
+        state = scope.get("state") if isinstance(scope, dict) else None
+        headers = getattr(request, "headers", None)
+    except Exception:  # noqa: BLE001 - 알 수 없으면 원격으로 봅니다
+        return False
+    if isinstance(state, dict) and state.get(VIA_PROXY_STATE_KEY):
+        return False
+    if headers is not None and via_proxy({str(k).lower(): str(v) for k, v in headers.items()}):
+        return False
+    return is_loopback(host)
+
+
 def client_is_local(client: Any) -> bool:
     """이 화면이 서버 PC 앞에서 열렸는가 (NiceGUI `Client`). 알 수 없으면 원격으로 봅니다.
 
     루프백 주소라도 미들웨어가 프록시를 거쳐 왔다고 적어 둔 화면은 원격입니다. 토큰 교체처럼
     서버 PC 앞의 사람에게만 허락한 버튼이 터널 너머로 열리면 안 됩니다.
     """
-    try:
-        request = client.request
-        host = request.client.host if request.client is not None else ""
-        state = request.scope.get("state")
-    except Exception:  # noqa: BLE001 - 알 수 없으면 원격으로 봅니다
-        return False
-    if isinstance(state, dict) and state.get(VIA_PROXY_STATE_KEY):
-        return False
-    return is_loopback(host)
+    return request_is_local(getattr(client, "request", None))
 
 
 # ---------------------------------------------------------------------------

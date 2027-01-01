@@ -493,6 +493,7 @@ class SessionHeader:
     graph_spec: Optional[Dict[str, Any]]
     participants: List[str]
     strategy: str
+    workspace_dir: str = ""
 
 
 async def read_session_header(db, session_id: str, pool: Any) -> Optional[SessionHeader]:
@@ -505,6 +506,7 @@ async def read_session_header(db, session_id: str, pool: Any) -> Optional[Sessio
     return SessionHeader(
         title=session.title or "", agents=agents, graph_spec=session.graph_snapshot or None,
         participants=participants, strategy=session.strategy or "",
+        workspace_dir=session.workspace_dir or "",
     )
 
 

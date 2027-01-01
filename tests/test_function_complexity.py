@@ -51,7 +51,6 @@ COMPLEX: Dict[str, int] = {
     "app/easy/pages/session.py:EasySessionScreen._steps": 23,
     "app/easy/pages/session.py:EasySessionScreen.apply": 25,
     "app/easy/pages/session.py:EasySessionScreen.build": 30,
-    "app/services/headless.py:create_session": 21,
     "app/mcp/exec_scan.py:_Scanner._call": 37,
     "app/mcp/policy.py:describe_verdict": 29,
     "app/mcp/policy.py:evaluate": 34,

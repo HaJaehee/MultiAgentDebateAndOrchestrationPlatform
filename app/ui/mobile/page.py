@@ -1,15 +1,13 @@
 """휴대폰 화면 — `/mobile` (대화 목록)과 `/mobile/{session_id}` (대화 하나).
 
-서버 PC 의 토론을 폰 브라우저에서 지켜보는 화면입니다 (설계: 위키 `ui/mobile.md`). 전문가 화면(`/`)은
-사이드바·스플리터·넓은 대화상자처럼 넓은 화면을 전제로 짜여 있어, 고쳐 쓰지 않고 필요한 것만 따로 그립니다.
+서버 PC 의 토론을 폰 브라우저에서 지켜보고, 진행 중인 승인·질문·한도 요청에 바로 응답하거나
+끼어들기·정지·후속 요청을 보낼 수 있는 화면입니다 (설계: 위키 `ui/mobile.md`).
 
-* 읽기 전용입니다. 승인·질문 답변·새 지시는 아직 PC 화면에서 합니다. 응답을 기다리는 물음이 있으면
-  띠로 알려 줍니다.
-* 토론은 화면이 아니라 실행기(`DebateRunner`)가 돌립니다. 대화 화면은 발언 모아 보기 창과 같은 골격
-  (`app/ui/side_window.py` 의 `LiveSessionWindow`)으로 진행 중인 실행에 붙고, 다음 턴이 PC 에서 시작되면
-  타이머로 알아채 다시 붙습니다.
-* 폰이 잠들면 웹소켓이 끊기고, 깨면 NiceGUI 가 페이지를 처음부터 다시 그립니다. 그래서 최근 턴만
-  그리고(`recent_turns`), 이전 턴은 "더 보기"로 불러옵니다.
+* 보안 경계(`ADR-068`): `항상 허용/거부`(`conf.json` 쓰기), 새 대화 생성, 로스터·모델·작업 공간
+  편집은 여전히 서버 PC 화면 전용입니다. 폰에서는 1회/이 대화 승인·질문·계획 승인·한도 결정·정지·
+  끼어들기·후속 요청 전송만 지원합니다.
+* 토론은 화면이 아니라 실행기(`DebateRunner`)가 돌립니다. 대화 화면은 `LiveSessionWindow` 골격으로
+  진행 중인 실행에 붙고, 폰이 잠들었다 깨어나 재연결되면 정본 스냅샷에서 대기 중인 카드까지 복원합니다.
 """
 
 from __future__ import annotations
@@ -33,7 +31,9 @@ from app.ui.components.artifact_viewer import ArtifactViewer
 from app.ui.components.chat_feed.cards import CardTimeline
 from app.ui.components.chat_feed.common import STREAM_RENDER_INTERVAL
 from app.ui.mermaid_export import MERMAID_EXPORT_JS, MERMAID_IMAGE_JS
+from app.ui.mobile.actions import MOBILE_TURN_TEXTS, MobileActions
 from app.ui.mobile.view import DEFAULT_TURNS, MORE_TURNS, recent_turns, short_time, strategy_label
+from app.ui.shared.turn_controls import request_stop, start_turn
 from app.ui.side_window import RUN_WATCH_INTERVAL, LiveSessionWindow, apply_feed_event, not_found_notice
 from app.ui.theme import CUSTOM_CSS, FAVICON_SVG
 
@@ -56,6 +56,8 @@ body { overscroll-behavior-y: contain; }
 .mado-mobile-tabbar { padding-bottom: env(safe-area-inset-bottom); }
 .mado-mobile-row { transition: border-color .15s ease, background .15s ease; }
 .mado-mobile-row:active { background: #111a33; border-color: #6366f1; }
+/* iOS Safari 입력창 자동 확대 방지(16px 이상) */
+.mado-mobile-root input, .mado-mobile-root textarea { font-size: 16px; }
 """
 
 
@@ -96,8 +98,8 @@ def create_mobile_pages() -> None:
         await MobileListPage().build()
 
     @ui.page(MOBILE_PAGE + "/{session_id}", title=f"{APP_SHORT_NAME} 모바일", favicon=FAVICON_SVG)
-    async def mobile_session_page(session_id: str):
-        await MobileSessionPage(session_id).build()
+    async def mobile_session_page(session_id: str, tab: str = "feed"):
+        await MobileSessionPage(session_id, initial_tab=tab).build()
 
 
 # ---------------------------------------------------------------------------- 대화 목록
@@ -157,15 +159,18 @@ class MobileListPage:
         titles = {s["session_id"]: s["title"] for s in sessions}
         with self.waiting_box:
             for sid, requests in waiting.items():
-                with ui.row().classes(
-                    "w-full items-center gap-2 px-3 py-2 rounded-lg bg-amber-500/10 border border-amber-500/40 no-wrap"
-                ):
-                    ui.icon("pending_actions", size="xs").classes("text-amber-300 flex-shrink-0")
-                    with ui.column().classes("gap-0 min-w-0"):
-                        ui.label(titles.get(sid) or "다른 대화").classes("text-xs font-bold text-amber-200 truncate")
-                        ui.label(f"{_waiting_line(requests)} PC 화면에서 응답해 주십시오.").classes(
-                            "text-[12px] text-amber-100/80"
-                        )
+                with ui.link(target=f"{mobile_url(sid)}?tab=action").classes("w-full no-underline text-inherit"):
+                    with ui.row().classes(
+                        "mado-mobile-row w-full items-center gap-2 px-3 py-2 rounded-lg "
+                        "bg-amber-500/10 border border-amber-500/40 no-wrap"
+                    ):
+                        ui.icon("pending_actions", size="xs").classes("text-amber-300 flex-shrink-0")
+                        with ui.column().classes("gap-0 min-w-0 flex-grow"):
+                            ui.label(titles.get(sid) or "다른 대화").classes("text-xs font-bold text-amber-200 truncate")
+                            ui.label(f"{_waiting_line(requests)} · 탭하여 바로 응답").classes(
+                                "text-[12px] text-amber-100/85"
+                            )
+                        ui.icon("chevron_right", size="xs").classes("text-amber-300 flex-shrink-0")
 
     def _render_list(self, sessions: List[Dict[str, Any]], waiting: Dict[str, List[WaitingRequest]]) -> None:
         assert self.container is not None
@@ -212,12 +217,14 @@ class MobileTimeline(CardTimeline):
 
 
 class MobileSessionPage(LiveSessionWindow):
-    """대화 하나를 보는 화면. 아래쪽 탭으로 '토론'(발언 피드)과 '결과'(산출물)를 오갑니다."""
+    """대화 하나를 보고 원격 승인·질문·개입·후속 요청을 처리하는 모바일 화면."""
 
-    idle_text = "대기 중 · PC 에서 다음 턴이 시작되면 이어서 보여 줍니다"
+    idle_text = "대기 중 · 아래 입력창에서 후속 요청을 보낼 수 있습니다"
 
-    def __init__(self, session_id: str) -> None:
+    def __init__(self, session_id: str, *, initial_tab: str = "feed") -> None:
         self.title = ""
+        self._workspace_dir = ""
+        self._active_tab = initial_tab if initial_tab in ("feed", "action", "result") else "feed"
         self.keep_turns = DEFAULT_TURNS
         self.timeline = MobileTimeline(collapse_finished=True)
         self.viewer = ArtifactViewer()
@@ -225,11 +232,25 @@ class MobileSessionPage(LiveSessionWindow):
         self._waiting_ids: Tuple[str, ...] = ()
         self.waiting_row: Optional[ui.row] = None
         self.waiting_label: Optional[ui.label] = None
+        self.stop_button: Optional[ui.button] = None
         self.more_button: Optional[ui.button] = None
         self.feed_pane: Optional[ui.column] = None
+        self.action_pane: Optional[ui.column] = None
         self.result_pane: Optional[ui.column] = None
+        self.composer_row: Optional[ui.row] = None
+        self.prompt_input: Optional[ui.input] = None
+        self.send_button: Optional[ui.button] = None
         self.tab_buttons: Dict[str, ui.button] = {}
         super().__init__(session_id, name="mobile page")
+        self.actions = MobileActions(
+            session_id=session_id,
+            runner=self.runner,
+            client=self.client,
+            alive=self.alive,
+            style_for=self.timeline.style_for,
+            on_changed=self._sync_action_badge,
+            on_aborted=self._on_aborted,
+        )
 
     def alive(self) -> bool:
         return self.timeline.alive
@@ -255,14 +276,18 @@ class MobileSessionPage(LiveSessionWindow):
                 ).classes("self-center flex-shrink-0")
                 self.more_button.set_visibility(False)
                 self.timeline.build_area()
+            with ui.column().classes("w-full flex-grow min-h-0 p-2 gap-2 overflow-y-auto flex-nowrap") as self.action_pane:
+                self.actions.build()
             with ui.column().classes("w-full flex-grow min-h-0 p-2 flex-nowrap") as self.result_pane:
                 self.viewer.build_ui().classes("flex-grow min-h-0")
-            self.result_pane.set_visibility(False)
+            self._build_composer()
             self._build_tab_bar()
+            self._show_tab(self._active_tab)
 
         ui.timer(STREAM_RENDER_INTERVAL, self.timeline.flush_streams)
         ui.timer(0.2, self.timeline.scroll.settle)
         ui.timer(RUN_WATCH_INTERVAL, self._watch_run)
+        ui.timer(1.0, self.actions.tick_countdowns)
         await self.load()
 
     def _build_top_bar(self) -> None:
@@ -272,6 +297,10 @@ class MobileSessionPage(LiveSessionWindow):
                     "flat dense round size=13px color=slate-3"
                 ).tooltip("대화 목록")
                 ui.label(self.title or "제목 없음").classes("text-sm font-bold text-slate-100 truncate min-w-0 flex-grow")
+                self.stop_button = ui.button("정지", icon="stop_circle", on_click=self._on_stop).props(
+                    "flat dense no-caps size=12px color=amber-4"
+                ).tooltip("현재 발언을 마친 뒤 지금까지의 논의로 결론을 합성합니다.")
+                self.stop_button.set_visibility(False)
                 ui.button(icon="desktop_windows", on_click=lambda: ui.navigate.to("/")).props(
                     "flat dense round size=13px color=slate-4"
                 ).tooltip("데스크톱 화면")
@@ -285,34 +314,62 @@ class MobileSessionPage(LiveSessionWindow):
                     self.timeline.build_status_buttons()
                     self.status.badge = ui.badge("Ready", color="slate-700").props("dense")
             with ui.row().classes(
-                "w-full items-start gap-2 px-3 py-2 rounded-lg bg-amber-500/10 border border-amber-500/40 no-wrap"
+                "w-full items-center gap-2 px-3 py-2 rounded-lg bg-amber-500/15 border border-amber-500/50 "
+                "no-wrap cursor-pointer"
             ) as self.waiting_row:
-                ui.icon("pending_actions", size="xs").classes("text-amber-300 flex-shrink-0 mt-0.5")
-                self.waiting_label = ui.label("").classes("text-[12px] text-amber-100 min-w-0")
+                ui.icon("pending_actions", size="xs").classes("text-amber-300 flex-shrink-0")
+                self.waiting_label = ui.label("").classes("text-[12px] text-amber-100 min-w-0 flex-grow")
+                ui.icon("chevron_right", size="xs").classes("text-amber-300 flex-shrink-0")
+            self.waiting_row.on("click", lambda: self._show_tab("action"))
             self.waiting_row.set_visibility(False)
+
+    def _build_composer(self) -> None:
+        with ui.row().classes(
+            "w-full items-center gap-1.5 px-2 py-1.5 flex-shrink-0 border-t border-slate-800 bg-slate-950 no-wrap"
+        ) as self.composer_row:
+            self.prompt_input = ui.input(placeholder="후속 요청 입력...").props(
+                "outlined dense dark rounded"
+            ).classes("flex-grow min-w-0")
+            self.prompt_input.on("keydown.enter", lambda _e: self._on_send())
+            self.send_button = ui.button(icon="send", on_click=self._on_send).props(
+                "unelevated round dense color=indigo-6 size=13px"
+            ).tooltip("전송")
 
     def _build_tab_bar(self) -> None:
         with ui.row().classes(
             "mado-mobile-tabbar w-full gap-0 flex-shrink-0 border-t border-slate-800 bg-slate-950 no-wrap"
         ):
-            for key, label, icon in (("feed", "토론", "forum"), ("result", "결과", "inventory_2")):
+            for key, label, icon in (
+                ("feed", "토론", "forum"),
+                ("action", "응답", "pending_actions"),
+                ("result", "결과", "inventory_2"),
+            ):
                 self.tab_buttons[key] = ui.button(label, icon=icon, on_click=lambda _, k=key: self._show_tab(k)).props(
                     "flat no-caps stack size=12px"
                 ).classes("flex-1 py-1")
-        self._paint_tabs("feed")
+        self._paint_tabs(self._active_tab)
 
     def _show_tab(self, key: str) -> None:
-        if self.feed_pane is None or self.result_pane is None:
+        if self.feed_pane is None or self.action_pane is None or self.result_pane is None:
             return
+        self._active_tab = key
         self.feed_pane.set_visibility(key == "feed")
+        self.action_pane.set_visibility(key == "action")
         self.result_pane.set_visibility(key == "result")
+        if self.composer_row is not None and not self.composer_row.is_deleted:
+            self.composer_row.set_visibility(key == "feed")
         self._paint_tabs(key)
         if key == "feed":
             self.timeline.scroll.scroll_to_bottom()
 
     def _paint_tabs(self, active: str) -> None:
+        pending = self.actions.pending_count()
         for key, button in self.tab_buttons.items():
-            button.props(f"color={'indigo-3' if key == active else 'grey-6'}")
+            if key == "action" and pending > 0 and active != "action":
+                color = "amber-4"
+            else:
+                color = "indigo-3" if key == active else "grey-6"
+            button.props(f"color={color}")
 
     # ------------------------------------------------------------ 불러오기
 
@@ -322,6 +379,7 @@ class MobileSessionPage(LiveSessionWindow):
         if head is None:
             return False
         self.title = head.title
+        self._workspace_dir = str(getattr(head, "workspace_dir", "") or "")
         self.timeline.set_agent_styles(head.agents)
         self._graph_spec = head.graph_spec
         return True
@@ -336,9 +394,67 @@ class MobileSessionPage(LiveSessionWindow):
         self._set_result_count(len(artifacts))
 
     async def load(self) -> None:
-        """기록과 진행 중인 턴으로 화면을 다시 그리고, 응답 대기 띠도 맞춥니다."""
+        """기록과 진행 중인 턴으로 화면을 다시 그리고, 응답 카드·입력창 상태도 맞춥니다."""
         await super().load()
+        run = self.runner.get(self.session_id)
+        running = run is not None and run.status == "running"
+        self.actions.sync_snapshot(run.snapshot() if running else None)
+        self._sync_controls(running)
         self._show_waiting()
+
+    def _sync_controls(self, running: bool) -> None:
+        if self.stop_button is not None and not self.stop_button.is_deleted:
+            self.stop_button.set_visibility(running)
+        if self.prompt_input is not None and not self.prompt_input.is_deleted:
+            self.prompt_input.props(
+                f'placeholder="{"진행 중 끼어들기 입력..." if running else "후속 요청 입력..."}"'
+            )
+
+    def _sync_action_badge(self) -> None:
+        pending = self.actions.pending_count()
+        btn = self.tab_buttons.get("action")
+        if btn is not None and not btn.is_deleted:
+            btn.set_text(f"응답 {pending}" if pending else "응답")
+        self._paint_tabs(self._active_tab)
+        self._show_waiting()
+
+    async def _on_aborted(self, prompt: str) -> None:
+        self.binding.detach()
+        await self.load()
+        if prompt and self.prompt_input is not None and not self.prompt_input.is_deleted:
+            if not str(self.prompt_input.value or "").strip():
+                self.prompt_input.value = prompt
+
+    async def _on_stop(self) -> None:
+        request_stop(self.runner, self.session_id, _MobileStatusFeed(self), texts=MOBILE_TURN_TEXTS)
+
+    async def _on_send(self) -> None:
+        if self.prompt_input is None or self.prompt_input.is_deleted:
+            return
+        text = str(self.prompt_input.value or "").strip()
+        if not text:
+            return
+        self.prompt_input.value = ""
+        if self.runner.is_running(self.session_id):
+            if self.runner.interject(self.session_id, text):
+                ui.notify("끼어들기를 전달했습니다. 다음 발언 순서에 반영됩니다.", type="positive", position="top")
+            else:
+                self.prompt_input.value = text
+                ui.notify("토론이 방금 종료되어 끼어들기를 전달하지 못했습니다.", type="warning", position="top")
+            return
+        run = start_turn(
+            self.runner,
+            self.session_id,
+            _MobileStatusFeed(self),
+            text,
+            texts=MOBILE_TURN_TEXTS,
+            workspace=self._workspace_dir or None,
+            attended=True,
+        )
+        if run is None:
+            self.prompt_input.value = text
+            return
+        await self.load()
 
     def _set_more(self, hidden: int) -> None:
         if self.more_button is None or self.more_button.is_deleted:
@@ -372,7 +488,7 @@ class MobileSessionPage(LiveSessionWindow):
         if self.waiting_row is None or self.waiting_row.is_deleted or self.waiting_label is None:
             return
         if requests:
-            self.waiting_label.set_text(f"{_waiting_line(requests)} PC 화면에서 응답해 주십시오.")
+            self.waiting_label.set_text(f"{_waiting_line(requests)} · 탭하여 응답")
         self.waiting_row.set_visibility(bool(requests))
 
     # ------------------------------------------------------------ 이벤트
@@ -380,6 +496,20 @@ class MobileSessionPage(LiveSessionWindow):
     async def apply(self, event: Event) -> None:
         self.show_progress(event)
         apply_feed_event(self.timeline, event)
+        self.actions.handle_event(event)
         if event.get("type") == EventType.RUN_FINISHED:
             # DB 기록이 끝난 때입니다. 산출물과, 되돌리거나 다시 실행해 바뀐 발언도 여기서 맞춥니다.
             await self.load()
+
+
+class _MobileStatusFeed:
+    """`turn_controls` 공용 헬퍼가 상태 줄만 갱신하도록 넘기는 최소 어댑터."""
+
+    def __init__(self, page: MobileSessionPage) -> None:
+        self._page = page
+
+    def set_busy(self, busy: bool, text: str, badge: str = "") -> None:
+        self._page.status.set(busy, text, badge)
+
+    def set_unfinished_turn(self, _info: Any) -> None:
+        return None

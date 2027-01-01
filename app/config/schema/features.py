@@ -157,3 +157,32 @@ class PluginsConfig(BaseModel):
                 path = Path(text).expanduser()
                 found[kind] = path if path.is_absolute() else PROJECT_ROOT / path
         return found
+
+
+class WebhooksConfig(BaseModel):
+    """헤드리스 API 턴 완료·승인 대기 비동기 웹훅 발송 설정 (`webhooks`).
+
+    SSRF 방어를 위해 기본값은 꺼져 있으며(`enabled=False`), `allowed_hosts`에 명시된 호스트로만
+    발송합니다. 시크릿은 `conf.json`에 평문으로 적지 말고 `${MADO_WEBHOOK_SECRET:-}` 참조를 사용합니다.
+    """
+
+    enabled: bool = Field(
+        default=False,
+        description="Enable outbound webhook delivery for headless turns (default off).",
+    )
+    allowed_hosts: List[str] = Field(
+        default_factory=list,
+        description="Allowed destination host patterns (exact host, parent domain, or * glob).",
+    )
+    secret: str = Field(
+        default="",
+        description="Optional HMAC-SHA256 signing secret (sent as X-MADO-Signature-256).",
+    )
+    timeout_seconds: float = Field(
+        default=10.0, ge=1.0, le=60.0,
+        description="HTTP timeout per webhook attempt in seconds.",
+    )
+    notify_waiting: bool = Field(
+        default=True,
+        description="Also emit waiting_for_human notifications when human approval/input is requested.",
+    )
