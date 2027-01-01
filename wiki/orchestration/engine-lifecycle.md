@@ -65,7 +65,7 @@ time. Every `call_agent()` in the turn is handed that runtime explicitly. See
 ### v1.5 additions around the phases
 - **Usage**: the whole turn runs inside a usage meter; speeches open their own ([LLM Integration §6](../agents/llm-integration.md)).
 - **Checkpoints**: the workspace is snapshotted right after the request is recorded and again when the turn ends or fails ([Workspace Checkpoints](workspace-checkpoints.md)).
-- **Early end**: closing a round may skip the rest — converged ledger or turn token budget ([Conversation Memory §2.6](context-memory.md)).
+- **Early end & diagnostic completion**: closing a round may end the debate early on ledger convergence or turn token budget ([Conversation Memory §2.6](context-memory.md)), or run in diagnostic completion mode (`round_mode = "until_verified"`) until `diagnostician` agents verify fixed acceptance criteria — bounded by `safety_max_rounds`, token budget, and the stagnation circuit breaker ([Diagnostic Completion Mode](completion-mode.md)).
 - **Unattended turns**: `TurnControl(attended=False)` (API, MCP, bench) asks nobody; see [Headless API §2](../operations/headless-api.md).
 
 ### Phase 2: Multi-Round Specialist Debate Loop
@@ -115,7 +115,7 @@ string and goes out as JSON unchanged). Senders and receivers never spell an eve
 | Event Type | Payload Attributes | UI Reaction |
 | :--- | :--- | :--- |
 | `status_changed` | `status`, `speaker`, `round` | Updates progress banner in the chat header. |
-| `round_started` | `round`, `max_rounds` | Displays round transition notifications. |
+| `round_started` | `round`, `max_rounds`, `round_mode` | Displays round transition notifications (`Round r/M` in `fixed`, `Round r (완료까지 · 상한 M)` in `until_verified`). |
 | `message_stream_start` | `msg_id`, `sender_key`, `sender_name`, `sender_role` | Creates an in-flight streaming message card in the chat feed. |
 | `message_stream_chunk` | `message_id`, `delta` | Appends streaming token chunks to the active markdown message card. |
 | `session_titled` | `session_id`, `title` | A new conversation got its first title, just before the speech's `message_added`. The sidebar redraws ([UI Components §1.1](../ui/components.md#11-session-sidebar-appuicomponentssidebarpy)). |
@@ -131,9 +131,10 @@ string and goes out as JSON unchanged). Senders and receivers never spell an eve
 | `graph_started` / `graph_step_started` / `graph_gate_decided` / `graph_finished` | graph id, nodes and `spec` (the frozen graph, drawn by the overlay); `step`, `max_steps`, active `nodes`; `node_id`, `decision`, `reason`, `fallback`; `reason` (`end` · `idle` · `step_cap` · `stopped`) | Graph debate only. Status line shows the step and its nodes; gate verdicts and early stops toast. `round_started` is also sent per step. |
 | `ledger_update_started` / `ledger_updated` / `ledger_update_failed` | `reason`; `ledger` on success; `error` on failure | Status line; `ledger_updated` refreshes the roster's 결정 장부 panel; failure toasts and keeps the previous ledger. |
 | `context_summarizing` / `context_summarized` / `context_summary_failed` | `agent_name`; `messages` / `folded`, `total` / `error` | Status line and toasts. On failure the oldest messages are dropped as before. |
-| `debate_ended_early` | `reason` (`converged` · `budget`), `round`, `max_rounds` | v1.5. Toast; the remaining rounds are skipped ([Conversation Memory §2.6](context-memory.md)). |
+| `verdict_recorded` | `round`, `completed`, `verdict`, `overridden`, `override_reason`, `passed`, `failed`, `passed_ac`, `failed_ac`, `next_focus`, `s2_count`, `s1_count`, `detail`, `max_rounds`, `round_mode` | v2.5 (`until_verified`). Records each round's diagnostic completion gate verdict; shows a warning toast when a `COMPLETE` verdict was overridden ([Diagnostic Completion Mode](completion-mode.md)). |
+| `debate_ended_early` | `reason` (`converged` · `budget` · `verified` · `stagnation` · `round_cap`), `round`, `max_rounds`, `round_mode` | v1.5 / v2.5. Toast; the remaining rounds are skipped ([Conversation Memory §2.6](context-memory.md), [Diagnostic Completion Mode](completion-mode.md)). |
 | `user_question_requested` / `user_question_resolved` | the question card (`id`, `agent_name`, `question`, `options`, `opened_at`, `wait_seconds`); `outcome`, `answer` | v1.5. Question card in the feed ([Ask the User](../agents/ask-user.md)). |
-| `turn_completed` | `status`, `failed_agents`, `error_message`, `usage`, `converged_round`, `budget_stopped`, `consensus`, `synthesis_id` | Re-enables user input and marks personas locked; names any agent that never answered; status line ends with the turn's usage; conclusion card gets its buttons. |
+| `turn_completed` | `status`, `failed_agents`, `error_message`, `usage`, `round_mode`, `converged_round`, `verified_round`, `stagnation_stopped`, `cap_reached`, `budget_stopped`, `consensus`, `synthesis_id` | Re-enables user input and marks personas locked; names any agent that never answered; status line ends with the turn's usage; conclusion card gets its buttons. |
 | `workspace_checkpointed` | `turn_id`, `changed`, `message_id` | v1.5, after `turn_completed`. File chip on the conclusion card ([Workspace Checkpoints](workspace-checkpoints.md)). |
 | `run_finished` | `status` (`completed` / `failed` / `cancelled`), `error`, `parked`; `retry_target` on a single-speech run only | Emitted by `DebateRunner`, not the engine. Detaches the page's subscription. With `retry_target`, the page rebuilds from the database and returns to that card. |
 

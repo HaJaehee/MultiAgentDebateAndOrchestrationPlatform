@@ -12,7 +12,7 @@ question and read back the conclusion. Both are thin layers over one service,
 | Method & path | What it does |
 | :--- | :--- |
 | `GET /api/sessions?limit=50` | Recent conversations: id, title, strategy, agents, `running` |
-| `POST /api/sessions` | Create a conversation. Body: `title`, `strategy`, `max_rounds` (1–10), `agents` (keys; empty = every enabled agent), `custom_instructions`, `workspace_dir`, `converge_early`, `token_budget`, `sub_debates`, `sub_debate_rounds` (1–5). `201` |
+| `POST /api/sessions` | Create a conversation. Body: `title`, `strategy`, `max_rounds` (1–10), `round_mode` (`"fixed"` \| `"until_verified"`, default `"fixed"`), `safety_max_rounds` (3–30, default 10), `agents` (keys; empty = every enabled agent), `custom_instructions`, `workspace_dir`, `converge_early`, `token_budget`, `sub_debates`, `sub_debate_rounds` (1–5). `201` |
 | `POST /api/sessions/{id}/turns` | Start a turn: `{"prompt": "...", "attended": false}`. `202`; `409` if one is running |
 | `POST /api/sessions/{id}/stop` | Ask the running turn to stop and conclude with what it has |
 | `GET /api/sessions/{id}/status` | Running: phase, status line, whether a person's answer is awaited. Idle: last turn's status |
@@ -52,7 +52,7 @@ streamable-HTTP MCP server (FastMCP, stateless) mounted at `/mcp`:
 | :--- | :--- |
 | `list_agents` | Agent keys, names, roles, enabled |
 | `list_debates` | Recent conversations |
-| `start_debate(prompt, title, strategy, max_rounds, agents, workspace_dir, session_id)` | New conversation, or a follow-up turn when `session_id` is given. Returns immediately |
+| `start_debate(prompt, title, strategy, max_rounds, round_mode, safety_max_rounds, agents, workspace_dir, session_id)` | New conversation, or a follow-up turn when `session_id` is given. Returns immediately. `round_mode="until_verified"` requires a round-based orchestrated strategy and at least one `diagnostician` agent ([Diagnostic Completion Mode](../orchestration/completion-mode.md)) |
 | `get_debate_status(session_id)` | As the REST status |
 | `get_debate_result(session_id, wait_seconds)` | Waits up to 600 s, sending MCP progress notifications with the status line; returns `"status": "running"` if not done yet |
 | `stop_debate(session_id)` | As the REST stop |

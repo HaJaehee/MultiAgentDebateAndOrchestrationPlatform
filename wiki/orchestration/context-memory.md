@@ -63,7 +63,9 @@ than clipped when too large), with a reference left in its transcript position.
 ### 2.2. Decision ledger
 
 The orchestrator rewrites a structured ledger with five fixed sections — `요구사항·제약`, `결정 사항`,
-`기각된 대안`, `미해결 쟁점`, `담당·다음 할 일`.
+`기각된 대안`, `미해결 쟁점`, `담당·다음 할 일` (plus a sixth protected `완료 기준 상태` section when
+running in [Diagnostic Completion Mode](completion-mode.md) to track cumulative `[AC-n]` pass/fail status
+across long rounds).
 
 - **Where it goes**: a `[Session Decision Ledger]` block at the **start of the last user message** —
   directly before "this is your turn" — added in one place, `LLMCaller.call_agent` →
@@ -351,9 +353,12 @@ The same boundary checks the **turn token budget** (`sessions.token_budget`, 0 =
 reach it, the debate ends with `reason = budget` — which, unlike convergence, counts as stopped early.
 
 `is_consensus_reached` now means consensus: everyone spoke, nothing stopped the turn, the synthesis
-exists, **and the final ledger has no open issues**. The synthesis JSON's former `consensus_reached`
-(clean completion) is `completed_cleanly`. A resumed turn that had already ended early goes straight to
-synthesis (`turns.early_end`).
+exists, **and either the final ledger has no open issues or the turn completed via `until_verified`
+diagnostic verification (`verified_round is not None`)**. In `until_verified` mode (`sessions.round_mode`),
+the diagnostic completion gate replaces `converge_early` and can end a turn with `verified`, `budget`,
+`stagnation` (circuit breaker), or `round_cap` — see [Diagnostic Completion Mode](completion-mode.md). The
+synthesis JSON's former `consensus_reached` (clean completion) is `completed_cleanly`. A resumed turn that
+had already ended early goes straight to synthesis (`turns.early_end`).
 
 ## 3. Persistence
 

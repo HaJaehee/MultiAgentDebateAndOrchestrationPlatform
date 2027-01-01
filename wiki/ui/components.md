@@ -149,8 +149,8 @@ The web application workspace is organized into four primary UI components in [a
   `orchestrator_led`, `parallel_dispatch`, `graph_debate` and `adaptive_graph`. Populated from `STRATEGY_MAP`, so a
   newly registered strategy appears without touching the UI.
 - **Agent Cards**: Drag to reorder (writes `debate_priority` to `conf.json`); the ⋮ menu sets `debate_stance` and can disable or delete the agent.
-- **Max Rounds Slider**: Sets the maximum debate depth ($1$ to $10$ rounds).
-- **합의되면 일찍 끝내기** (v1.5, default on): ends the debate when two consecutive ledgers of the turn
+- **종료 방식 (Round Mode, v2.5) & Max Rounds / Safety Cap**: Switches between **최대 라운드** (`fixed`, slider $1$ to $5$ rounds + `합의되면 일찍 끝내기`) and **진단 완료까지** (`until_verified`, enabled on round-based orchestrated strategies). In `until_verified` mode, the slider and convergence switch are replaced by **안전 상한** (`3`–`30` rounds, default `10`) and an amber `진단자 필요` badge whenever no `diagnostician` specialist is active ([Diagnostic Completion Mode](../orchestration/completion-mode.md)).
+- **합의되면 일찍 끝내기** (v1.5, default on, `fixed` mode): ends the debate when two consecutive ledgers of the turn
   have no open issues and no new decisions ([Conversation Memory §2.6](../orchestration/context-memory.md)).
 - **에이전트 질문 받기** (v1.5): specialists may ask the person a question mid-speech
   ([Ask the User](../agents/ask-user.md)). New conversations start with it on.

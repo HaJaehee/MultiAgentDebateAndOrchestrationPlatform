@@ -22,7 +22,9 @@ erDiagram
         string id PK "UUID4"
         string title "Session Name"
         string strategy "single_agent_chat | sequential_debate | adversarial_debate | orchestrator_led | parallel_dispatch | graph_debate | adaptive_graph"
-        integer max_rounds "Max debate rounds"
+        integer max_rounds "Max debate rounds (fixed mode)"
+        string round_mode "fixed | until_verified (v2.5)"
+        integer safety_max_rounds "Safety round cap in until_verified mode (3..30, default 10)"
         boolean sub_debates "Allow two-specialist sub-debates between rounds"
         integer sub_debate_rounds "Max rounds of one sub-debate, apart from max_rounds"
         integer parallel_limit "Max agents running at once (parallel_dispatch)"
@@ -153,7 +155,9 @@ Represents a single multi-agent collaboration workspace or discussion thread.
 | `id` | `VARCHAR(36)` | No | `uuid4()` | Primary key. |
 | `title` | `VARCHAR(255)` | No | `'New Debate Session'` | Session title displayed in the sidebar. A conversation with a placeholder title takes the first sentence of the orchestrator's first official speech; after that only the person changes it (`app/orchestration/session_title.py`). |
 | `strategy` | `VARCHAR(50)` | No | `'sequential_debate'` | Selected debate strategy (`single_agent_chat`, `sequential_debate`, `adversarial_debate`, `orchestrator_led`, `parallel_dispatch`, `graph_debate`, `adaptive_graph`). Rows saved under the retired `free_debate` / `sequential_review` names are mapped to `sequential_debate` on read by `resolve_strategy_name()`. |
-| `max_rounds` | `INTEGER` | No | `3` | Maximum specialist debate rounds per user turn. |
+| `max_rounds` | `INTEGER` | No | `3` | Maximum specialist debate rounds per user turn (`fixed` mode). |
+| `round_mode` | `VARCHAR(24)` | No | `'fixed'` | Round termination mode: `'fixed'` (fixed max rounds) or `'until_verified'` (diagnostic completion mode — see [Diagnostic Completion Mode](../orchestration/completion-mode.md)). Added by `_ADDED_COLUMNS`. |
+| `safety_max_rounds` | `INTEGER` | No | `10` | Safety round cap (`3..30`) for `until_verified` mode, kept separate from `max_rounds`. Added by `_ADDED_COLUMNS`. |
 | `sub_debates` | `BOOLEAN` | No | `False` | Whether two specialists may settle an open issue on the side between rounds or graph steps ([Debate Strategies §2-b](../orchestration/debate-strategies.md)). Off by default because it adds calls nobody chose. |
 | `sub_debate_rounds` | `INTEGER` | No | `2` | Maximum rounds of one sub-debate (1–5), where a round is one speech from each of the two. Kept apart from `max_rounds`. Added by the lightweight migration in `session.py`. |
 | `parallel_limit` | `INTEGER` | No | `3` | How many agents may run concurrently in one round. Read only by `parallel_dispatch`; assignments beyond it queue on a semaphore rather than being dropped. Added by the lightweight migration in `session.py`, so existing databases get `3`. |
