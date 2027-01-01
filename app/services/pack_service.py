@@ -256,7 +256,7 @@ def preflight_pack(
 ) -> Dict[str, Any]:
     """팩 설치 전 환경변수·충돌·보안 규칙 diff를 계산합니다 (디스크를 수정하지 않음)."""
     pack = _load_pack_or_404(pack_id, packs_root)
-    cpath = conf_path or roster_reads.conf_path()
+    cpath = Path(conf_path) if conf_path else Path(roster_reads.conf_path())
     conf_data = read_conf_file(cpath) if cpath.is_file() else {}
     existing_agents = conf_data.get("agents") if isinstance(conf_data.get("agents"), dict) else {}
     existing_mcp = conf_data.get("mcp_servers") if isinstance(conf_data.get("mcp_servers"), dict) else {}
@@ -478,7 +478,7 @@ def install_pack(
         raise UserInputError(f"conflict_policy는 'reuse' 또는 'rename'이어야 합니다: {conflict_policy}")
     root = packs_root or packs_dir()
     pack = _load_pack_or_404(pack_id, root)
-    cpath = conf_path or roster_reads.conf_path()
+    cpath = Path(conf_path) if conf_path else Path(roster_reads.conf_path())
     target_skills = skills_dir or skills_root()
     target_graphs = graphs_dir or graph_store.graphs_dir()
 
@@ -599,11 +599,11 @@ def uninstall_pack(
     receipts = load_receipts(receipts_file)
     rec = receipts.get(pack_id)
     if rec is None:
-        raise NotFoundError(f"설치된 워크플로 팩 영수증이 없습니다: {pack_id}")
+        raise NotFoundError(f"이 워크플로 팩의 설치 기록이 없어 제거할 수 없습니다: {pack_id}")
 
     shared = _shared_items(receipts, exclude_pack=pack_id)
     conf_removed = remove_pack_from_conf_file(
-        conf_path or roster_reads.conf_path(),
+        Path(conf_path) if conf_path else Path(roster_reads.conf_path()),
         remove_agents=[k for k in (rec.get("added_agents") or []) if k not in shared["agents"]],
         remove_mcp_servers=[m for m in (rec.get("added_mcp_servers") or []) if m not in shared["mcp"]],
         remove_security_rules=_unshared_security(rec, shared["security"]),

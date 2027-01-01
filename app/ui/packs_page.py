@@ -331,15 +331,21 @@ class PacksPage:
                         on_click=lambda _, pid=pf["id"]: self._do_uninstall(pid),
                     ).props("flat dense no-caps color=red-4")
                 if self._is_local():
+                    already = pf["install_state"] == "installed"
                     ui.button(
-                        "설치 및 적용" if pf["install_state"] != "installed" else "영수증·구성 재적용",
+                        "구성 다시 적용" if already else "설치 및 적용",
                         icon="download_done",
                         on_click=lambda _, pid=pf["id"]: self._do_install(
                             pid,
                             str(policy_select.value) if policy_select is not None else "reuse",
                             {k: bool(cb.value) for k, cb in mcp_toggles.items()},
                         ),
-                    ).props("unelevated dense no-caps color=indigo-6")
+                    ).props(
+                        f"{'outline' if already else 'unelevated'} dense no-caps color=indigo-{'3' if already else '6'}"
+                    ).tooltip(
+                        "팩의 에이전트·스킬·그래프·MCP·보안 설정을 현재 환경에 다시 반영합니다."
+                        if already else "사전 점검 결과대로 이 워크플로 팩을 설치하고 바로 적용합니다."
+                    )
                 if pf["install_state"] == "installed":
                     ui.button(
                         "이 워크플로로 새 대화",

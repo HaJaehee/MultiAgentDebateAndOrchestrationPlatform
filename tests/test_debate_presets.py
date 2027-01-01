@@ -390,7 +390,7 @@ async def preset_env(tmp_path, monkeypatch):
 
     monkeypatch.setattr(headless, "get_debate_runner", lambda: debate_runner)
     monkeypatch.setattr(api_mod, "get_debate_runner", lambda: debate_runner)
-    monkeypatch.setattr(roster_reads, "conf_path", lambda: conf)
+    monkeypatch.setattr(roster_reads, "conf_path", lambda: str(conf))
     monkeypatch.setattr(preset_schema, "presets_dir", lambda: pdir)
     monkeypatch.setattr(preset_service, "presets_dir", lambda: pdir)
     monkeypatch.setattr(preset_service, "backup_path", lambda: pdir / "_last_before_load.json")

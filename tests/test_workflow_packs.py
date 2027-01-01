@@ -302,7 +302,7 @@ async def pack_env(tmp_path, monkeypatch):
 
     monkeypatch.setattr(headless, "get_debate_runner", lambda: debate_runner)
     monkeypatch.setattr(api_mod, "get_debate_runner", lambda: debate_runner)
-    monkeypatch.setattr(roster_reads, "conf_path", lambda: conf)
+    monkeypatch.setattr(roster_reads, "conf_path", lambda: str(conf))
     monkeypatch.setattr(pack_service, "skills_root", lambda: skills_dir)
     monkeypatch.setattr(pack_service, "receipts_path", lambda: receipts_file)
     monkeypatch.setattr(graph_store, "graphs_dir", lambda: graphs_dir)
